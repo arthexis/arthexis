@@ -4,6 +4,7 @@ import re
 from datetime import date, datetime
 
 from .codec import ConfigurationError, canonical_json
+from .rules import enforce_rules, validate_rules
 
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9_-]{0,79}$")
 DECIMAL = re.compile(r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]*[1-9])?$")
@@ -65,7 +66,7 @@ def scalar(kind, value):
 def validate_document(document):
     """Validate a v1 record definition and return a field-ID mapping."""
     canonical_json(document)
-    _keys(document, ("schema_version", "kind", "fields"), ("label",))
+    _keys(document, ("schema_version", "kind", "fields"), ("label", "rules"))
     if type(document["schema_version"]) is not int or document["schema_version"] != 1:
         raise ConfigurationError("Unsupported configuration schema version.")
     if document["kind"] not in ("record", "node_extension"):
@@ -77,7 +78,7 @@ def validate_document(document):
         raise ConfigurationError("Invalid field list.")
     result = {}
     for field in fields:
-        _keys(field, ("id", "type"), ("label", "required", "default", "target"))
+        _keys(field, ("id", "type"), ("label", "required", "default", "target", "visible"))
         key = identifier(field["id"])
         kind = field["type"]
         if key in result or type(kind) is not str or kind not in TYPES:
@@ -86,6 +87,8 @@ def validate_document(document):
             _label(field["label"])
         if type(field.get("required", False)) is not bool:
             raise ConfigurationError("Required must be boolean.")
+        if type(field.get("visible", True)) is not bool:
+            raise ConfigurationError("Visible must be boolean.")
         if kind == "relation":
             if "target" not in field or "default" in field:
                 raise ConfigurationError("Relations require a target and cannot default.")
@@ -100,6 +103,7 @@ def validate_document(document):
             if "default" in field:
                 scalar(kind, field["default"])
         result[key] = field
+    validate_rules(document.get("rules", []), result, scalar, identifier)
     return result
 
 
@@ -154,4 +158,5 @@ def validate_values(document, values, relations):
             elif field.get("required", False):
                 raise ConfigurationError("Missing required scalar.")
     canonical_json(normalized)
+    enforce_rules(document.get("rules", []), fields, normalized, relations)
     return normalized
