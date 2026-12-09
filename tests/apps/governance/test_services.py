@@ -1,0 +1,157 @@
+from datetime import timedelta
+from uuid import uuid4
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.utils import timezone
+
+from apps.configuration.codec import ConfigurationError
+from apps.configuration.models import Record
+from apps.configuration.services import (
+    create_definition, create_record, publish_draft, review_draft, update_record,
+)
+from apps.governance.models import ExternalAccount, GovernanceEvent
+from apps.governance.services import (
+    GovernanceConflict, authorize, bootstrap_owner, grant_task,
+    link_account, recover_owner_locally, revoke_account, revoke_task,
+)
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def identities(django_user_model):
+    owner = django_user_model.objects.create_superuser(username="primary")
+    peer = django_user_model.objects.create_superuser(username="secondary")
+    delegate = django_user_model.objects.create_user(username="delegate")
+    bootstrap_owner(actor=owner)
+    return owner, peer, delegate
+
+
+def _record(owner):
+    doc = {"schema_version": 1, "kind": "record", "fields": [
+        {"id": "name", "type": "string", "required": True},
+    ]}
+    draft = create_definition(key="work", document=doc, actor=owner)
+    draft = review_draft(definition_id=draft.pk, expected_version=1, actor=owner)
+    revision = publish_draft(
+        definition_id=draft.pk, expected_version=draft.version, actor=owner,
+    )
+    return create_record(revision_id=revision.pk, values={"name": "old"}, relations={}, actor=owner)
+
+
+def _grant(owner, delegate, record, operation="configuration.record.update"):
+    return grant_task(
+        actor=owner, recipient_id=delegate.pk, task="task-one",
+        capabilities=[{"operation": operation, "resource": f"record:{record.pk}"}],
+        expires_at=timezone.now() + timedelta(hours=1),
+    )
+
+
+def test_only_designated_owner_and_exact_delegation(identities):
+    owner, peer, delegate = identities
+    record = _record(owner)
+    other = create_record(
+        revision_id=record.revision_id, values={"name": "other"}, relations={}, actor=owner,
+    )
+    grant = _grant(owner, delegate, record)
+    with pytest.raises(PermissionDenied):
+        bootstrap_owner(actor=peer)
+    for actor, pk, kwargs in (
+        (peer, record.pk, {}),
+        (delegate, record.pk, {}),
+        (delegate, other.pk, {"delegation_id": grant.pk, "task": grant.task}),
+        (delegate, record.pk, {"delegation_id": grant.pk, "task": "wrong"}),
+    ):
+        with pytest.raises(PermissionDenied):
+            update_record(
+                actor=actor, record_id=pk, expected_version=1,
+                values={"name": "denied"}, relations={}, **kwargs,
+            )
+    updated = update_record(
+        actor=delegate, record_id=record.pk, expected_version=1,
+        values={"name": "allowed"}, relations={}, delegation_id=grant.pk, task=grant.task,
+    )
+    assert updated.values == {"name": "allowed"}
+    event = GovernanceEvent.objects.get(operation="configuration.record.update", delegation=grant)
+    assert event.actor_id == delegate.pk and event.resource == f"record:{record.pk}"
+    assert Record.objects.get(pk=other.pk).values == {"name": "other"}
+    with pytest.raises(PermissionDenied):
+        review_draft(definition_id=record.definition_id, expected_version=3, actor=delegate)
+
+
+def test_revocation_and_owner_epoch(identities):
+    owner, peer, delegate = identities
+    record = _record(owner)
+    grant = _grant(owner, delegate, record)
+    revoke_task(actor=owner, delegation_id=grant.pk, expected_version=1)
+    with pytest.raises(GovernanceConflict):
+        revoke_task(actor=owner, delegation_id=grant.pk, expected_version=1)
+    def check(g):
+        return authorize(
+            actor=delegate, operation="configuration.record.update",
+            resource=f"record:{record.pk}", delegation_id=g.pk, task=g.task,
+        )
+    with pytest.raises(PermissionDenied):
+        check(grant)
+    grant = _grant(owner, delegate, record)
+    assert check(grant).owner_epoch == 1
+    recover_owner_locally(owner_id=peer.pk, expected_epoch=1)
+    with pytest.raises(PermissionDenied):
+        check(grant)
+    with pytest.raises(PermissionDenied):
+        authorize(actor=owner, operation="configuration.record.read", resource=f"record:{record.pk}")
+    with pytest.raises(GovernanceConflict):
+        recover_owner_locally(owner_id=owner.pk, expected_epoch=1)
+    assert authorize(actor=peer, operation="configuration.record.read",
+                     resource=f"record:{record.pk}").owner_epoch == 2
+
+
+def test_expiry_live_recipient_and_no_scope_escalation(identities):
+    owner, peer, delegate = identities
+    record = _record(owner)
+    grant = _grant(owner, delegate, record)
+    for cap in (
+        {"operation": "node.exec", "resource": f"record:{record.pk}"},
+        {"operation": "configuration.record.update", "resource": "*"},
+        {"operation": "configuration.review", "resource": f"record:{record.pk}"},
+    ):
+        with pytest.raises(ValueError):
+            grant_task(actor=owner, recipient_id=delegate.pk, task="task-two",
+                       capabilities=[cap], expires_at=timezone.now() + timedelta(hours=1))
+    with pytest.raises(PermissionDenied):
+        _grant(delegate, delegate, record)
+    with pytest.raises(PermissionDenied):
+        _grant(owner, peer, record)
+    delegate.is_active = False
+    delegate.save(update_fields=("is_active",))
+    delegate.is_active = True  # stale authenticated object is insufficient
+    with pytest.raises(PermissionDenied):
+        authorize(actor=delegate, operation="configuration.record.update",
+                  resource=f"record:{record.pk}", delegation_id=grant.pk, task=grant.task)
+
+
+def test_audit_rolls_back_with_invalid_record_update(identities):
+    owner, _, delegate = identities
+    record = _record(owner)
+    grant = _grant(owner, delegate, record)
+    with pytest.raises(ConfigurationError):
+        update_record(
+            actor=delegate, record_id=record.pk, expected_version=1,
+            values={"name": 1}, relations={}, delegation_id=grant.pk, task=grant.task,
+        )
+    assert not GovernanceEvent.objects.filter(operation="configuration.record.update").exists()
+    assert Record.objects.get(pk=record.pk).version == 1
+
+
+def test_account_reference_is_not_provider_grant(identities):
+    owner, _, delegate = identities
+    ref = uuid4()
+    account = link_account(actor=owner, provider="github", subject="12345", credential_ref=ref)
+    assert account.credential_ref == ref
+    with pytest.raises(ValueError):
+        link_account(actor=owner, provider="github", subject="other", credential_ref="not-a-uuid")
+    with pytest.raises(PermissionDenied):
+        link_account(actor=delegate, provider="github", subject="other")
+    revoke_account(actor=owner, account_id=account.pk, expected_version=1)
+    assert ExternalAccount.objects.get(pk=account.pk).revoked_at is not None

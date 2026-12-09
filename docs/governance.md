@@ -1,0 +1,48 @@
+# EH-02C: Owner-first governance
+
+Issue #683. No change to Django authentication, existing OCPP accounts,
+GWay scopes or provider deployment. Select a primary owner explicitly using
+an independently authorized local operator:
+`python manage.py governance_owner <existing-active-superuser-id> --confirm-local-operator`.
+Recovery uses the same local command with `--recover-epoch <current-epoch>`;
+it does not create a user, issue credentials or grant remote execution.
+This command is a trusted OS-operator boundary, not a remote endpoint.
+Do not grant node shell to constrained collaborators.
+
+New governance capabilities require a selected primary owner. Until bootstrap,
+existing configuration services retain their original Django permission checks
+for backwards compatibility; no task delegation is accepted. After bootstrap,
+configuration writes require the designated active superuser or an exact
+explicit task grant for the registered record-update operation. Owner review and
+publication need no second identity. Existing Django Admin for legacy apps is
+unchanged; no new governance or configuration model is registered in Admin.
+
+Grant scope is exact operation/resource pairs (no wildcard or cross-product),
+recipient, task, owner epoch and expiration (up to 30 days). Only the owner
+can grant or revoke, and recipients must be active non-staff, non-superusers.
+A trusted adapter binds the authenticated actor and task; callers must never
+construct a privileged actor, pick another user's identity, or use a grant ID
+as a bearer credential. Recovery increments the owner epoch and invalidates
+all older grants and account associations. Grant revocation and local admitted
+writes serialize through a short SQLite transaction; audit and domain state
+commit together. Read-only admission evidence is not a reusable authorization;
+recheck at each continuation and before effects. Already committed effects
+are not undone by revocation. No network or provider invocation is allowed
+inside this local transaction.
+
+ExternalAccount records an owner-approved provider and stable subject with
+an optional opaque UUID reference to an independently managed credential.
+No tokens, secret values, automatic connection, validation of provider
+entitlements or secret retrieval; local revocation is not external revocation.
+Existing GWay/AgentOps and GitHub admission must independently authorize each
+future action. No external dispatch service exists in this increment.
+
+The first integrated grant is configuration.record.update (exact record ID);
+configuration.record.read is exposed through a bounded read service returning
+only scalar values and record revision/version, not relation targets or secrets.
+Do not use delegated identity with legacy generic ORM/admin paths or caller
+constructed sigil scopes. Full integration of sigil context assembly,
+workflows, provider verification, authenticated principal binding, manual
+Workbench and MCP operation catalog/adapters remains under #669, #670, #673
+and #691. This is not a claim of whole-platform containment against a
+privileged host/database operator. No provider activation or deployment.

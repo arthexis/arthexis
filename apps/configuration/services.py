@@ -18,6 +18,12 @@ class ConfigurationConflict(ConfigurationError):
 
 
 def _require(actor, permission):
+    from apps.governance.models import OwnerState
+    from apps.governance.services import authorize
+
+    if OwnerState.objects.filter(pk=1).exists():
+        authorize(actor=actor, operation=f"configuration.{permission}", resource="configuration")
+        return
     if not actor.is_authenticated or not actor.is_active or not actor.has_perm(
         f"configuration.{permission}"
     ):
@@ -179,9 +185,23 @@ def create_record(*, revision_id, values, relations, actor, native_node_id=None)
         return record
 
 
-def update_record(*, record_id, expected_version, values, relations, actor):
+def update_record(*, record_id, expected_version, values, relations, actor,
+                  delegation_id=None, task=None):
     """Replace values and links atomically without changing the pinned revision."""
+    from apps.governance.models import OwnerState
+    from apps.governance.services import local_operation
+
+    if OwnerState.objects.filter(pk=1).exists() or delegation_id is not None or task is not None:
+        with local_operation(
+            actor=actor, operation="configuration.record.update",
+            resource=f"record:{record_id}", delegation_id=delegation_id, task=task,
+        ):
+            return _update_record(record_id, expected_version, values, relations, actor)
     _require(actor, "change_record")
+    return _update_record(record_id, expected_version, values, relations, actor)
+
+
+def _update_record(record_id, expected_version, values, relations, actor):
     with _atomic():
         record = _claim(Record, record_id, expected_version, updated_by=actor)
         normalized, targets = _record_data(record.revision, values, relations)
@@ -189,3 +209,18 @@ def update_record(*, record_id, expected_version, values, relations, actor):
         record.save(update_fields=("values",))
         _write_links(record, targets)
         return record
+
+
+def read_record(*, record_id, actor, delegation_id=None, task=None):
+    """Read scoped scalar record data; no linked-record traversal."""
+    from apps.governance.services import local_operation
+
+    with local_operation(
+        actor=actor, operation="configuration.record.read",
+        resource=f"record:{record_id}", delegation_id=delegation_id, task=task,
+    ):
+        record = Record.objects.get(pk=record_id)
+        return {
+            "id": record.pk, "revision_id": record.revision_id,
+            "version": record.version, "values": record.values,
+        }

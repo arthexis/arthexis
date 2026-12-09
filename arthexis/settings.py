@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "apps.configuration",
     "apps.energy",
     "apps.events",
+    "apps.governance",
     "apps.nodes",
     "apps.ocpp",
     "apps.sigils",
