@@ -161,3 +161,38 @@ def test_published_revision_bulk_upsert_is_rejected(actor):
             unique_fields=["id"], update_fields=["document"],
         )
     assert Revision.objects.get(pk=revision.pk).document == document()
+
+
+def test_rules_are_revision_pinned_and_failed_update_rolls_back(actor):
+    first = document({"id": "count", "type": "integer"})
+    revision = publish("validated", first, actor)
+    record = create_record(
+        revision_id=revision.pk, values={"count": 0}, relations={}, actor=actor,
+    )
+    definition = revision.definition
+    definition.refresh_from_db()
+    draft = save_draft(
+        definition_id=definition.pk, expected_version=definition.version,
+        document={**first, "rules": [
+            {"id": "positive", "field": "count", "op": "gt", "value": 0},
+        ]}, actor=actor,
+    )
+    reviewed = review_draft(
+        definition_id=draft.pk, expected_version=draft.version, actor=actor,
+    )
+    new = publish_draft(
+        definition_id=draft.pk, expected_version=reviewed.version, actor=actor,
+    )
+    update_record(
+        record_id=record.pk, expected_version=1, values={"count": -1}, relations={}, actor=actor,
+    )
+    validated = create_record(
+        revision_id=new.pk, values={"count": 1}, relations={}, actor=actor,
+    )
+    with pytest.raises(ConfigurationError):
+        update_record(
+            record_id=validated.pk, expected_version=1, values={"count": 0}, relations={}, actor=actor,
+        )
+    validated.refresh_from_db()
+    assert validated.version == 1
+    assert validated.values == {"count": 1}
