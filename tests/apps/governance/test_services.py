@@ -185,3 +185,33 @@ def test_uninitialized_instance_denies_configuration(django_user_model):
             key="work", document={"schema_version": 1, "kind": "record", "fields": []},
             actor=owner,
         )
+
+
+def test_expired_grant_and_demoted_owner_fail_closed(identities, monkeypatch):
+    owner, _, delegate = identities
+    record = _record(owner)
+    grant = _grant(owner, delegate, record)
+    now = timezone.now()
+    with monkeypatch.context() as patch:
+        patch.setattr(timezone, "now", lambda: now + timedelta(hours=2))
+        with pytest.raises(PermissionDenied):
+            authorize(
+                actor=delegate, operation="configuration.record.update",
+                resource=f"record:{record.pk}", delegation_id=grant.pk, task=grant.task,
+            )
+    owner.is_superuser = False
+    owner.save(update_fields=("is_superuser",))
+    with pytest.raises(PermissionDenied):
+        authorize(
+            actor=delegate, operation="configuration.record.update",
+            resource=f"record:{record.pk}", delegation_id=grant.pk, task=grant.task,
+        )
+
+
+def test_local_recovery_has_distinct_attribution(identities):
+    owner, peer, _ = identities
+    recover_owner_locally(owner_id=peer.pk, expected_epoch=1)
+    event = GovernanceEvent.objects.get(operation="owner.local_recovery")
+    assert event.origin == "local_operator"
+    assert event.actor_id == peer.pk
+    assert event.resource == f"previous-owner:{owner.pk}"

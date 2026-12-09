@@ -55,6 +55,8 @@ class GovernanceEvent(ImmutableModel):
     delegation = models.ForeignKey(
         Delegation, null=True, on_delete=models.PROTECT
     )
+    origin = models.CharField(max_length=24, default="authenticated")
+    local_uid = models.PositiveBigIntegerField(null=True, blank=True)
     operation = models.CharField(max_length=100)
     resource = models.CharField(max_length=180)
     task = models.CharField(max_length=80, blank=True)

@@ -7,6 +7,9 @@ an independently authorized local operator:
 Recovery uses the same local command with `--recover-epoch <current-epoch>`;
 it does not create a user, issue credentials or grant remote execution.
 This command is a trusted OS-operator boundary, not a remote endpoint.
+Bootstrap/recovery audit records mark local-operator origin and OS UID where
+available; their actor field identifies the selected account, not a claim
+that the new owner authenticated the recovery.
 Do not grant node shell to constrained collaborators.
 
 New governance capabilities and configuration writes require a selected primary

@@ -1,5 +1,6 @@
 """Shared local admission services; never grant external execution authority."""
 
+import os
 import re
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -71,11 +72,13 @@ def _lock_owner():
     return OwnerState.objects.filter(pk=1).first()
 
 
-def _event(authority, operation, resource):
+def _event(authority, operation, resource, *, local=False):
     GovernanceEvent.objects.create(
         actor_id=authority.actor_id, owner_epoch=authority.owner_epoch,
         delegation_id=authority.delegation_id, task=authority.task,
         operation=operation, resource=resource,
+        origin="local_operator" if local else "authenticated",
+        local_uid=getattr(os, "geteuid", lambda: None)() if local else None,
     )
 
 
@@ -93,7 +96,7 @@ def bootstrap_owner(*, actor):
                 state = OwnerState.objects.create(owner=current)
         except IntegrityError as exc:
             raise GovernanceConflict("Owner already initialized.") from exc
-        _event(Authority(current.pk, state.epoch), "owner.bootstrap", "instance")
+        _event(Authority(current.pk, state.epoch), "owner.bootstrap", "instance", local=True)
         return state
 
 
@@ -120,7 +123,7 @@ def recover_owner_locally(*, owner_id, expected_epoch):
         state.save(update_fields=("owner", "epoch"))
         _event(
             Authority(candidate.pk, state.epoch),
-            "owner.local_recovery", f"previous-owner:{previous}",
+            "owner.local_recovery", f"previous-owner:{previous}", local=True,
         )
         return state
 

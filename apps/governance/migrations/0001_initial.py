@@ -70,6 +70,8 @@ class Migration(migrations.Migration):
             fields=[
                 ("id", pk()),
                 ("owner_epoch", models.PositiveBigIntegerField()),
+                ("origin", models.CharField(default="authenticated", max_length=24)),
+                ("local_uid", models.PositiveBigIntegerField(blank=True, null=True)),
                 ("operation", models.CharField(max_length=100)),
                 ("resource", models.CharField(max_length=180)),
                 ("task", models.CharField(blank=True, max_length=80)),
