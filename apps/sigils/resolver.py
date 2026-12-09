@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 from apps.configuration.schema import scalar
@@ -29,7 +29,7 @@ class Binding:
 
     kind: str
     source_revision: str
-    value: object = None
+    value: object = field(default=None, repr=False)
     reference: str | None = None
     sensitive: bool = False
     visible: bool = True  # presentation hint only; never a permission
@@ -178,9 +178,10 @@ def resolve_inputs(arguments, *, parameter_types, actor, scope):
             )
         elif entry.keys() == {"literal"}:
             value = _scalar(kind, entry["literal"])
-            if type(value) is str and REFERENCE.search(value):
-                raise SigilError("unresolved_reference")
             resolved[name] = Resolution(kind, value, ())
         else:
             raise SigilError("invalid_arguments")
+        value = resolved[name].value
+        if type(value) is str and REFERENCE.search(value):
+            raise SigilError("unresolved_reference")
     return resolved

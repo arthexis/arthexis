@@ -1,6 +1,6 @@
 import pytest
 
-from apps.configuration.codec import ConfigurationError, digest
+from apps.configuration.codec import ConfigurationError, digest, dumps, loads
 from apps.configuration.rules import RuleViolation
 from apps.configuration.schema import validate_document, validate_values
 
@@ -29,7 +29,7 @@ def test_typed_rules_use_defaults_and_cross_field_dependencies():
     )
     values = {"maximum": 3, "price": "9.5", "ready": True, "note": "approved"}
     assert validate_values(doc, values, {}) == {**values, "minimum": 1}
-    assert digest(doc) == digest(doc)
+    assert digest(loads(dumps(doc, format="yaml"), format="yaml")) == digest(doc)
     for changed, rule in (
         ({"maximum": 0}, "range"),
         ({"price": "11"}, "cost"),

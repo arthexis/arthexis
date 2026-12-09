@@ -92,3 +92,15 @@ def test_action_inputs_fail_closed(owner, context):
     ):
         with pytest.raises(SigilError):
             resolve_inputs(arguments, parameter_types=types, actor=owner, scope=context)
+
+
+def test_action_input_does_not_expand_or_pass_unresolved_bound_text(owner, context):
+    scope = Scope(context.roots, {
+        "[REQUEST.TEXT]": Binding("string", "request:2", value="literal [REQUEST.ID]"),
+    })
+    with pytest.raises(SigilError) as exc:
+        resolve_inputs(
+            {"name": {"sigil": "[REQUEST.TEXT]"}},
+            parameter_types={"name": "string"}, actor=owner, scope=scope,
+        )
+    assert exc.value.code == "unresolved_reference"
