@@ -70,3 +70,10 @@ def test_schema_and_typed_values():
     ):
         with pytest.raises(ConfigurationError):
             validate_document(bad)
+
+
+def test_yaml_round_trip_unicode_line_breaks_and_controls():
+    value = {"text": "a\u0085b\u007fc\u009fd\u2028e\u2029f\ufeffg\ufffeh\U0001f389"}
+    exported = dumps(value, format="yaml")
+    assert loads(exported, format="yaml") == value
+    assert digest(loads(exported, format="yaml")) == digest(value)

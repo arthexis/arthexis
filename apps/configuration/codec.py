@@ -151,6 +151,11 @@ def dumps(value, *, format="json"):
     if format == "json":
         return text
     if format == "yaml":
-        # JSON is valid YAML 1.2. Quoted keys/strings avoid YAML 1.1 ambiguities.
-        return text
+        # Escape YAML-specific line breaks and forbidden literal control ranges.
+        # Keep astral Unicode intact: YAML does not combine JSON surrogate pairs.
+        return re.sub(
+            r"[\x7f-\x9f\u2028\u2029\ufeff\ufffe\uffff]",
+            lambda match: "\\u%04x" % ord(match.group()),
+            text,
+        )
     raise ConfigurationError("Unsupported configuration format.")

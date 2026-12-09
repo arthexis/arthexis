@@ -7,6 +7,10 @@ from .codec import ConfigurationError
 
 
 class ImmutableQuerySet(models.QuerySet):
+    def bulk_create(self, objs, *args, **kwargs):
+        # Publication is a service-controlled insert, not a bulk upsert.
+        raise ConfigurationError("Published configuration requires individual inserts.")
+
     def update(self, **kwargs):
         raise ConfigurationError("Published configuration is immutable.")
 

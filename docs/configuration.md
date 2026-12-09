@@ -10,7 +10,7 @@ Canonical encoding is UTF-8 JSON, sorted keys, compact separators, no floats,
 portable integers within +/- (2^53 - 1), strict duplicate-key rejection,
 bounded bytes/nodes/depth. SHA-256 covers canonical bytes. YAML import accepts
 a safe JSON-scalar subset, forbids aliases/anchors/tags and multiple documents;
-export currently emits canonical JSON (also valid YAML 1.2). No executable
+export emits JSON-compatible YAML with YAML-sensitive Unicode scalars escaped (the digest is always computed over canonical JSON). No executable
 tags or dynamic imports. Schema version 1 only; unknown versions fail closed.
 
 Example:

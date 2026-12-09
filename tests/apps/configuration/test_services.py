@@ -150,3 +150,14 @@ def test_edit_invalidates_review(actor):
     with pytest.raises(ConfigurationError):
         publish_draft(definition_id=draft.pk, expected_version=changed.version, actor=actor)
     assert not Revision.objects.exists()
+
+
+def test_published_revision_bulk_upsert_is_rejected(actor):
+    revision = publish("work", document(), actor)
+    revision.document = {"changed": True}
+    with pytest.raises(ConfigurationError):
+        Revision.objects.bulk_create(
+            [revision], update_conflicts=True,
+            unique_fields=["id"], update_fields=["document"],
+        )
+    assert Revision.objects.get(pk=revision.pk).document == document()
