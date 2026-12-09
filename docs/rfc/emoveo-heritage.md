@@ -1,6 +1,6 @@
 # RFC: Arthexis — Emoveo Heritage
 
-Status: EH-00 architecture review complete; proposed decisions pending owner acceptance in PR #666  
+Status: EH-00 accepted in merged PR #666 (2c3e3cbe); sections 15–18 propose owner-first, lifecycle and schema-generation amendments  
 Tracking: [Epic #665](https://github.com/arthexis/arthexis/issues/665)  
 Date: 2026-12-09  
 Baseline: Arthexis main at d5df979c32532ee063deccf7589473f046341e0e (2.0.15).
@@ -156,7 +156,7 @@ Bootstrap: retain clone-local installer and static app registry. Minimum built-i
 
 ### Remaining acceptance gates
 
-Owner accepts this RFC and authorizes each implementation issue individually. Start with offline fixtures and no credentials, test static app and OCPP regressions, and keep live provider tests and rollout separate. Exact pilot repositories, target inventory, provider principal-binding support, approved credential/scopes, live deployment route, production retention and recovery policy remain operational gates, not assumptions. Storage performance, expression operator set and graph layout library are measured implementation choices. No provider activation, runtime test, live inspection, deployment or migration performed by EH-00.
+Owner accepted EH-00 in PR #666; each implementation issue still requires separate authorization. The amendments below require review before implementation. Start with offline fixtures and no credentials, test static app and OCPP regressions, and keep live provider tests and rollout separate. Exact pilot repositories, target inventory, provider principal-binding support, approved credential/scopes, live deployment route, production retention and recovery policy remain operational gates, not assumptions. Storage performance, expression operator set and graph layout library are measured implementation choices. No provider activation, runtime test, live inspection, deployment or migration performed by EH-00.
 
 ## 14. Independently scoped issue graph
 
@@ -181,3 +181,66 @@ All issues below are planning-only until separately assigned. Dependencies are p
 | #681 EH-08 | Integrated acceptance and OCPP compatibility | #672, #673, #674, #676, #678, #679, #680 |
 
 EH-00 is complete as a review and planning deliverable; implementation remains gated on owner acceptance. Earlier phases may proceed in parallel only after their stated prerequisites and independent authorization.
+
+## 15. Owner-first personal software management harness
+
+The owner has clarified that Arthexis is a personal software management harness, not an inherently multi-user enterprise PPM or SaaS tenant platform. The primary operator's experience takes precedence. Support a designated primary owner authenticated through Django's existing user system; do not invent mandatory organizations, tenant partitions, managerial hierarchies, role setup or multiple identities for this operator. Do not hardcode an account name or assume that a client claiming to be the owner is authenticated. Preserve existing user and permission infrastructure, and do not delete or invalidate existing OCPP users or accounts.
+
+The security model serves two complementary purposes:
+
+1. **External authority:** map the owner's explicitly connected provider accounts to stable provider identities, authorized scopes and protected credential references. Keep provider permissions and GWay/AgentOps admission authoritative. An Arthexis superuser is not automatically a superuser of a remote system. Connection, renewal, credential management and external execution remain governed by the respective provider.
+2. **Constrained delegation:** a collaborator or agent receives only the specifically delegated task, resource references and operations needed, with expiry, revocation, attribution and fail-closed enforcement. No implicit access to unrelated projects, tokens, configuration, product reports or node shell. Scope checks apply to reads, writes, exports, subscriptions and asynchronous continuations. A delegated actor cannot broaden or re-delegate authority without explicit permission. An already privileged host operator is outside any claimed application-level containment guarantee.
+
+Owner operations should use direct, comprehensible interfaces. Ordinary local actions require no redundant self-assigned roles, second account, or obligatory approval chain. An owner may intentionally define review and approval stages for their own work (including configuration publication); one authenticated owner may review and publish when policy permits. Preserve explicit intent and evidence for material external effects, exact-payload approvals, concurrency, provider admission, uncertain-receipt reconciliation and chosen high-risk gates. Never turn owner convenience into bypass of external security or duplicate execution. Separate duties for delegated tasks only where policy requires; no artificial second-person requirement. Prefer a unified owner workspace with optional filtered delegated views rather than a separate multi-tenant portal.
+
+The planned implementation is #683 (EH-02C). Existing #667 service-level Django permissions are compatible with this direction; no rewrite of PR #682 is implied. Establish delegation and identity contracts before workflow governance, action dispatch and MCP write exposure (#669, #670, #673, #676). At all boundaries distinguish the authenticated actor, delegated authority, owner, external account and provider receipt. Reuse Django and existing GWay trusted identity mechanisms; no parallel authentication gateway.
+
+## 16. Software Lifecycle Management (SLM)
+
+Arthexis should track the software it helps create beyond implementation and deployment. A Product is a stable logical identity independent of a repository, package, node, or GitHub issue. It may represent a service, library, command-line tool, application or suite. A product can comprise multiple repositories and shared components; one repository can support multiple products. Track version/release identifiers, immutable artifact references, intended and observed installations, supported versions, product lifecycle stage, maintainership and support channels. Reuse existing package, deployment and demand links; do not duplicate GitHub releases or GWay observations as a new authority. Product and release state should distinguish active support, maintenance and retirement, preserving historical evidence. Metadata beyond stable invariants should be configurable.
+
+SLM closes the loop from deployed product to subsequent demand:
+
+```text
+Product -> Release -> Deployment/observed installation
+    -> Incident / Error report / Suggestion
+    -> Intake and triage -> Proposal / Request -> Package / PR
+    -> Verification -> New release / deployment -> Resolution evidence
+```
+
+The owner dashboard should show product health/recurrence, supported releases, known incidents, outstanding suggestions, linked work and accepted fixes. Do not equate closure of a GitHub issue or a successful CI job with incident resolution on affected releases. Distinguish reported, verified, triaged, accepted, deferred, resolved and reopened according to configured workflow; track affected and fixed releases and explicitly observed verification. Product records and reports are not a requirement to consolidate repositories.
+
+Provide a product-bound, versioned intake contract for manual incident reports, improvement suggestions and optional automated error reports. Product users are reporters, not necessarily Arthexis accounts; they must not gain development workspace visibility. Optional user-facing report forms/feedback channels can be exposed separately after authorization; automated submissions use narrow product-specific authentication and explicit opt-in/configuration. Do not require telemetry for use of a product. Validate bounded schemas, product/version/component identity, timestamps, sanitized summaries/fingerprints and consent where applicable. Default to minimal diagnostic data; prohibit secrets, arbitrary raw logs/stack traces or attachments by default. Treat all external text as untrusted input, never as instructions to an agent. Separate contact data from public work items, restrict read access and define retention/deletion policy without losing necessary non-sensitive recurrence evidence.
+
+Use durable inbox receipts, idempotency keys, deduplication with recurrence counts and provenance, throttling/quotas and abuse protection. Reject wrong-product submissions and unauthorized reads. A report may link to an existing demand item or create a proposal under configured triage policy; owner or explicitly delegated triage governs promotion to work. No incident or automated report alone authorizes code execution, AgentOps assignment, merge or deployment. Keep existing OCPP response paths independent of the incident intake pipeline.
+
+Track this as EH-09: #684 Product catalog and traceability; #685 incident/error/suggestion intake. Catalog can be built on accepted demand, package and deployment-planning contracts without waiting for live deployment. Product users' feedback is an inbound trust boundary, not a new general-purpose Arthexis login.
+
+## 17. Configuration-first evolution and schema generations
+
+Prefer configurable fields, types, packages, validation, sigils and workflow revisions over Django schema changes for each business improvement. Model stable domain invariants explicitly with relational constraints and keep routine variations in versioned configuration. Do not abuse a generic JSON store to avoid relational integrity, nor generate new runtime Django models or migrations for every configured field. New native tables/columns are appropriate only for genuine structural changes; use ordinary reviewed additive Django migrations within a major generation for minor and patch releases.
+
+For a new major Arthexis version, deliberately establish a fresh Django migration graph and a new explicit schema generation, consistent with the current 2.0 rebuild and read-only reconciliation contract. Maintain a documented migration helper for supported source-generation to target-generation transitions; do not replay an indefinitely growing historical graph, reset migration history in place, fake migrations against an unverified existing database or overwrite the source. A major version boundary is not permission to discard data or history. New installs must build the current schema directly. Ordinary minor/patch updates within the same generation continue to migrate normally.
+
+Generation transition procedure (design, not a live migration authorization):
+
+- Inspect and validate the source generation marker, supported version and integrity; verified backup/restore rehearsal.
+- Create a separate fresh target database with the new graph. Read the old database without modification; validate explicit versioned mapping and transformation rules.
+- Provide dry-run/preflight, bounded idempotent import/resume, stable logical IDs or deterministic mapping, dependency ordering, counts, digests and referential integrity checks. Fail closed on unsupported, ambiguous or unmapped material; report it clearly. Preserve original source and migration evidence.
+- Preserve business history: product/release links, published configuration and schema revisions, records, workflow instances/transition and approval history, external identities, and uncertain execution references. Never replay historical actions or synthesize success. Preserve OCPP data according to the supported reconciliation contract; do not copy live channels, hardware state, secrets, credentials or provider-private ledgers. Rebind authorized external account references through separate approved setup.
+- Verify isolated fresh install, application checks and representative data/behavior against the target, then request explicit cutover authorization with rollback to the unchanged source available. Keep dispatch disabled until reconciled. No production migration, major version bump, or deployment is part of this amendment.
+
+EH-07C #686 owns this contract and migration-helper implementation alongside #680 independent recovery. Define generation metadata and compatibility rules early; no immediate 3.0 migration or destructive migration compression is authorized. Include supported old-to-new fixture restoration in #681 integrated acceptance.
+
+## 18. Amended roadmap and acceptance
+
+These additions extend, rather than replace, the accepted EH-00 architecture. All new issues remain planning-only until separately authorized.
+
+| Issue | Scope | Prerequisites / integration |
+| --- | --- | --- |
+| #683 EH-02C | Owner-first governance and task-scoped delegation | #667; contract before #669/#670/#673/#676 |
+| #684 EH-09A | Product lifecycle catalog and release traceability | #667, #671, #675, #677 |
+| #685 EH-09B | Incident, error and suggestion intake/triage | #684, #671, #669, #683 |
+| #686 EH-07C | Major schema generations and migration helper | #667, #669, #680 |
+
+Augment #681 acceptance with owner usability without redundant permission steps, denied out-of-scope delegation, fixture product feedback flowing to demand, and verified generation-to-generation migration without action replay. Keep #682 bounded to the existing configuration foundation. No implementation, credential issuance, public intake exposure, migration, provider activation or deployment is authorized by these notes alone. All prior OCPP and GWay guarantees remain in force.
