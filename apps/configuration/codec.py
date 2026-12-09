@@ -155,7 +155,7 @@ def dumps(value, *, format="json"):
         # Keep astral Unicode intact: YAML does not combine JSON surrogate pairs.
         return re.sub(
             r"[\x7f-\x9f\u2028\u2029\ufeff\ufffe\uffff]",
-            lambda match: "\\u%04x" % ord(match.group()),
+            lambda match: f"\\u{ord(match.group()):04x}",
             text,
         )
     raise ConfigurationError("Unsupported configuration format.")
