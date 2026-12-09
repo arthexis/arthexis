@@ -42,9 +42,10 @@ extension exists.
 
 ## Service boundary
 
-Internal services in `apps.configuration.services` require an active Django
-actor with appropriate model permission (review/publish have distinct
-permissions). There is no new permission assignment, endpoint or gateway
+Internal services in `apps.configuration.services` require the explicitly
+selected active primary Django superuser or a scoped grant for supported record
+operations. See [governance](governance.md). Review/publish are owner-only and
+may be performed by the same owner. There is no new permission assignment, endpoint or gateway
 scope. Actor identity must come from a trusted authenticated caller; future
 MCP/web adapters must apply domain authorization and context filtering.
 Use service functions rather than direct ORM mutation.

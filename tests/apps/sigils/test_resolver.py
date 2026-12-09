@@ -104,3 +104,14 @@ def test_action_input_does_not_expand_or_pass_unresolved_bound_text(owner, conte
             parameter_types={"name": "string"}, actor=owner, scope=scope,
         )
     assert exc.value.code == "unresolved_reference"
+
+
+def test_selected_owner_restricts_legacy_sigil_access(owner, delegate, context, django_user_model):
+    from apps.governance.services import bootstrap_owner
+
+    bootstrap_owner(actor=owner)
+    other = django_user_model.objects.create_superuser(username="other-superuser")
+    allowed = Scope(context.roots, context.bindings, frozenset({"[REQUEST.ID]"}))
+    assert resolve("[REQUEST.ID]", actor=owner, scope=context).value == 42
+    assert preview("[REQUEST.ID]", actor=other, scope=context)["ok"] is False
+    assert preview("[REQUEST.ID]", actor=delegate, scope=allowed)["ok"] is False

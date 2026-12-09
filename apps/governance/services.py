@@ -3,7 +3,7 @@
 import re
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
@@ -151,8 +151,6 @@ def grant_task(*, actor, recipient_id, task, capabilities, expires_at):
         raise ValueError("Invalid task identifier.")
     normalized = _capabilities(capabilities)
     now = timezone.now()
-    from datetime import datetime
-
     if (
         not isinstance(expires_at, datetime) or timezone.is_naive(expires_at)
         or not now < expires_at <= now + timedelta(days=30)
@@ -161,6 +159,11 @@ def grant_task(*, actor, recipient_id, task, capabilities, expires_at):
     with _atomic():
         state = _lock_owner()
         current = _owner(state, actor)
+        from apps.configuration.models import Record
+
+        record_ids = {int(item["resource"].split(":")[1]) for item in normalized}
+        if max(record_ids) > 2**63 - 1 or Record.objects.filter(pk__in=record_ids).count() != len(record_ids):
+            raise ValueError("Delegated resource does not exist.")
         recipient = get_user_model().objects.filter(
             pk=recipient_id, is_active=True, is_superuser=False, is_staff=False
         ).first()
@@ -216,7 +219,13 @@ def _authorize(state, actor, operation, resource, delegation_id, task):
         pk=delegation_id, owner_epoch=state.epoch, recipient_id=current.pk,
         task=task, revoked_at__isnull=True, expires_at__gt=timezone.now(),
     ).first()
-    if grant is None or {"operation": operation, "resource": resource} not in grant.capabilities:
+    if grant is None:
+        _deny()
+    try:
+        capabilities = _capabilities(grant.capabilities)
+    except ValueError:
+        _deny()
+    if {"operation": operation, "resource": resource} not in capabilities:
         _deny()
     return Authority(current.pk, state.epoch, grant.pk, grant.task)
 

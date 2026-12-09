@@ -4,6 +4,8 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from django.core.exceptions import PermissionDenied
+
 from apps.configuration.codec import ConfigurationError, canonical_json
 from apps.configuration.schema import scalar
 
@@ -79,7 +81,16 @@ def resolve(reference, *, actor, scope, expected_kind=None):
     """Resolve a scalar through bounded aliases; authorize every hop."""
     if not actor.is_authenticated or not actor.is_active:
         raise SigilError("unavailable")
+    from apps.governance.models import OwnerState
+    from apps.governance.services import authorize
+
     owner = actor.is_superuser
+    if OwnerState.objects.filter(pk=1).exists():
+        try:
+            authorize(actor=actor, operation="sigils.resolve", resource="sigils")
+        except PermissionDenied as exc:
+            raise SigilError("unavailable") from exc
+        owner = True
     if not owner and (
         scope.allowed is None or not actor.has_perm("sigils.view_sigilroot")
     ):

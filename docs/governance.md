@@ -9,11 +9,12 @@ it does not create a user, issue credentials or grant remote execution.
 This command is a trusted OS-operator boundary, not a remote endpoint.
 Do not grant node shell to constrained collaborators.
 
-New governance capabilities require a selected primary owner. Until bootstrap,
-existing configuration services retain their original Django permission checks
-for backwards compatibility; no task delegation is accepted. After bootstrap,
-configuration writes require the designated active superuser or an exact
-explicit task grant for the registered record-update operation. Owner review and
+New governance capabilities and configuration writes require a selected primary
+owner; uninitialized instances fail closed. Existing OCPP accounts and legacy
+application administration are unaffected. Configuration writes require the
+designated active superuser or an exact explicit task grant for the registered
+record-update operation. Once initialized, the sigil resolver accepts only the
+selected owner until trusted delegated context assembly is implemented. Owner review and
 publication need no second identity. Existing Django Admin for legacy apps is
 unchanged; no new governance or configuration model is registered in Admin.
 
@@ -39,7 +40,9 @@ future action. No external dispatch service exists in this increment.
 
 The first integrated grant is configuration.record.update (exact record ID);
 configuration.record.read is exposed through a bounded read service returning
-only scalar values and record revision/version, not relation targets or secrets.
+only configured scalar values and record revision/version, not relation targets.
+Delegated edits cannot change relation links. Configuration fields are not a
+secret store; do not put credentials into these values.
 Do not use delegated identity with legacy generic ORM/admin paths or caller
 constructed sigil scopes. Full integration of sigil context assembly,
 workflows, provider verification, authenticated principal binding, manual

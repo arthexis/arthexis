@@ -8,7 +8,7 @@ from django.utils import timezone
 from apps.configuration.codec import ConfigurationError
 from apps.configuration.models import Record
 from apps.configuration.services import (
-    create_definition, create_record, publish_draft, review_draft, update_record,
+    create_definition, create_record, publish_draft, read_record, review_draft, update_record,
 )
 from apps.governance.models import ExternalAccount, GovernanceEvent
 from apps.governance.services import (
@@ -155,3 +155,33 @@ def test_account_reference_is_not_provider_grant(identities):
         link_account(actor=delegate, provider="github", subject="other")
     revoke_account(actor=owner, account_id=account.pk, expected_version=1)
     assert ExternalAccount.objects.get(pk=account.pk).revoked_at is not None
+
+
+def test_read_scope_and_relation_mutation_denial(identities):
+    owner, _, delegate = identities
+    record = _record(owner)
+    grant = _grant(owner, delegate, record, "configuration.record.read")
+    assert read_record(
+        actor=delegate, record_id=record.pk, delegation_id=grant.pk, task=grant.task,
+    )["values"] == {"name": "old"}
+    with pytest.raises(PermissionDenied):
+        update_record(
+            actor=delegate, record_id=record.pk, expected_version=1,
+            values={"name": "bad"}, relations={}, delegation_id=grant.pk, task=grant.task,
+        )
+    edit = _grant(owner, delegate, record)
+    with pytest.raises(PermissionDenied):
+        update_record(
+            actor=delegate, record_id=record.pk, expected_version=1,
+            values={"name": "bad"}, relations={"other": 999}, delegation_id=edit.pk, task=edit.task,
+        )
+    assert Record.objects.get(pk=record.pk).version == 1
+
+
+def test_uninitialized_instance_denies_configuration(django_user_model):
+    owner = django_user_model.objects.create_superuser(username="not-selected")
+    with pytest.raises(PermissionDenied):
+        create_definition(
+            key="work", document={"schema_version": 1, "kind": "record", "fields": []},
+            actor=owner,
+        )

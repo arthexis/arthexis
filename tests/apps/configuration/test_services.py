@@ -13,13 +13,16 @@ from apps.configuration.services import (
     update_record,
 )
 from apps.nodes.models import Node, NodeRole
+from apps.governance.services import bootstrap_owner
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
 def actor(django_user_model):
-    return django_user_model.objects.create_superuser(username="config-owner")
+    user = django_user_model.objects.create_superuser(username="config-owner")
+    bootstrap_owner(actor=user)
+    return user
 
 
 def document(*fields, kind="record"):
