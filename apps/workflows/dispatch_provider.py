@@ -1,7 +1,7 @@
 """Independent simulated provider ledger. No network, scheduler or real effects."""
 
 from django.db import connection, transaction
-from django.db.models import F, OuterRef, Subquery
+from django.db.models import Count, F, OuterRef, Subquery
 
 from apps.configuration.codec import digest
 from .action_registry import specification, validate_inputs
@@ -49,14 +49,17 @@ def execute(intent, fence):
         latest = DispatchFixtureReceipt.objects.filter(job_id=OuterRef("pk")).order_by("-sequence")
         busy = DispatchFixtureJob.objects.filter(
             destination=inputs["destination"], admitted=True,
-        ).annotate(last_state=Subquery(latest.values("state")[:1]))
+        ).annotate(last_state=Subquery(latest.values("state")[:1]),
+                   last_sequence=Subquery(latest.values("sequence")[:1]),
+                   receipt_count=Count("receipts"))
         # Missing receipt also occupies the fixture slot, never infer release.
         reason = "admitted"
         if not permitted:
             reason = "provider-denied"
         elif DispatchFixtureJob.objects.filter(identity_digest=key, admitted=True).exists():
             reason = "duplicate-assignment"
-        elif busy.filter(last_state__in=ACTIVE).exists() or busy.filter(last_state__isnull=True).exists():
+        elif (busy.filter(last_state__in=ACTIVE).exists() or busy.filter(last_state__isnull=True).exists()
+              or busy.exclude(receipt_count=F("last_sequence")).exists()):
             reason = "provider-capacity"
         admitted = reason == "admitted"
         job = DispatchFixtureJob.objects.create(
@@ -84,7 +87,7 @@ def advance_fixture(*, invocation_id, expected_sequence, state, heartbeat=False)
     with transaction.atomic():
         _lock()
         prior = observe(invocation_id)
-        if prior is None or prior.sequence != expected_sequence or not prior.job.admitted:
+        if prior is None or prior.sequence != expected_sequence or prior.sequence >= 1024 or not prior.job.admitted:
             raise ValueError("No current admitted fixture job.")
         if heartbeat:
             valid = prior.state == state == "running"
