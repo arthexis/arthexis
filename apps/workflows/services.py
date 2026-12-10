@@ -15,7 +15,7 @@ from apps.governance.services import local_operation
 
 from .definitions import WorkflowConflict, positive
 from .graph import edge_for, status_for
-from .models import Transition, WorkflowInstance, WorkflowRevision
+from .models import Execution, Transition, WorkflowInstance, WorkflowRevision
 
 
 def _command(value):
@@ -83,6 +83,11 @@ def start(*, actor, revision_id, subject_id, expected_subject_version, command_i
 def _preview(instance, outcome, auth):
     if instance.status != "active":
         raise WorkflowConflict("Workflow instance is terminal.")
+    execution = Execution.objects.filter(
+        intent__instance=instance, intent__workflow_version=instance.version,
+    ).first()
+    if execution is not None and execution.state not in ("succeeded", "failed", "cancelled"):
+        raise WorkflowConflict("Action delivery unresolved; reconcile before transition.")
     subject = instance.subject
     target = edge_for(instance.revision.graph, instance.step, outcome, subject.values)
     intent = {
@@ -92,6 +97,9 @@ def _preview(instance, outcome, auth):
         "source": instance.step, "target": target, "outcome": outcome,
         "actor": auth.actor_id, "epoch": auth.owner_epoch,
     }
+    if execution is not None:
+        intent["execution"] = {"id": execution.pk, "version": execution.version,
+                               "state": execution.state}
     return {**intent, "approval_digest": digest(intent)}
 
 

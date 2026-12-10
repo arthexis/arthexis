@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
 
@@ -77,3 +79,66 @@ class Transition(ImmutableModel):
                 fields=("instance", "sequence"), name="workflows_transition_unique",
             )
         ]
+
+
+class ActionIntent(ImmutableModel):
+    instance = models.ForeignKey("workflows.WorkflowInstance", on_delete=models.PROTECT)
+    workflow_version = models.PositiveIntegerField()
+    subject_version = models.PositiveIntegerField()
+    action = models.CharField(max_length=80)
+    action_version = models.PositiveIntegerField()
+    effect = models.CharField(max_length=16)
+    provider = models.CharField(max_length=80)
+    invocation_id = models.UUIDField(default=uuid.uuid4, unique=True)
+    command_id = models.UUIDField(unique=True)
+    inputs = models.JSONField()
+    approval_digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("instance", "workflow_version"), name="workflows_action_occurrence_unique",
+        )]
+
+
+class Execution(models.Model):
+    intent = models.OneToOneField(ActionIntent, on_delete=models.PROTECT)
+    state = models.CharField(max_length=16, default="queued")
+    version = models.PositiveIntegerField(default=1)
+    fence = models.PositiveIntegerField(default=0)
+    lease_until = models.DateTimeField(null=True, blank=True)
+
+
+class ExecutionEvent(ImmutableModel):
+    execution = models.ForeignKey(Execution, on_delete=models.PROTECT, related_name="history")
+    sequence = models.PositiveIntegerField()
+    state = models.CharField(max_length=16)
+    fence = models.PositiveIntegerField()
+    reason = models.CharField(max_length=80)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    evidence = models.JSONField(default=dict)
+    event = models.OneToOneField("events.EventEnvelope", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("sequence",)
+        constraints = [models.UniqueConstraint(
+            fields=("execution", "sequence"), name="workflows_execution_sequence_unique",
+        )]
+
+
+class FixtureReceipt(ImmutableModel):
+    """Isolated simulated provider ledger. Not a real external receipt."""
+
+    invocation_id = models.UUIDField(unique=True)
+    provider = models.CharField(max_length=80)
+    approval_digest = models.CharField(max_length=64)
+    action = models.CharField(max_length=80)
+    action_version = models.PositiveIntegerField()
+    fence = models.PositiveIntegerField()
+    status = models.CharField(max_length=16)
+    result = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
