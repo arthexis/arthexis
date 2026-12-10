@@ -21,8 +21,11 @@ def test_recovery_minor_upgrade_preserves_release(tmp_path):
 
         # Construct a fresh fixture at the preceding recovery migration,
         # without reversing any existing database or generation marker.
-        call_command("migrate", "recovery", "0001_initial", verbosity=0, interactive=False)
-        call_command("migrate", "auth", verbosity=0, interactive=False)
+        from django.db.migrations.executor import MigrationExecutor
+
+        executor = MigrationExecutor(connection)
+        targets = [leaf for leaf in executor.loader.graph.leaf_nodes() if leaf[0] != "recovery"]
+        executor.migrate([*targets, ("recovery", "0001_initial")])
         owner = get_user_model().objects.create_superuser(username="upgrade-owner")
         bootstrap_owner(actor=owner)
         first = services.bootstrap_locally(owner_id=owner.pk)
