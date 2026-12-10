@@ -10,7 +10,7 @@ from apps.governance.services import GovernanceConflict, local_operation
 
 from .change_fixtures import _sha, validate
 from .models import (
-    IssueLink, PackageDecision, ProductRelease, ProductRevision, PullObservation,
+    IssueLink, PackageDecision, Product, ProductRelease, ProductRevision, PullObservation,
     ReleaseArtifact, ReleaseInstallation,
 )
 from .products import _int, _key
@@ -203,3 +203,30 @@ def lineage(*, actor, artifact_id, after_issue_id=0, limit=50):
                 "demand_id": package.demand_id, "pull_id": row.pull_observation.pull_id,
                 "pull_observation_id": row.pull_observation_id, "issue_link_scope": "current_demand_links",
                 "issue_ids": issues[:limit], "next_cursor": issues[limit - 1] if len(issues) > limit else None}
+
+
+def list_releases(*, actor, key, after_id=0, limit=50):
+    """Enumerate declared releases, including historical catalog revisions."""
+    _key(key)
+    _int(after_id, minimum=0)
+    _int(limit, maximum=100)
+    with local_operation(actor=actor, operation="product.release.list", resource=f"product:{key}"):
+        if not Product.objects.filter(key=key).exists():
+            raise ConfigurationError("Unknown product.")
+        rows = list(ProductRelease.objects.filter(product__key=key, pk__gt=after_id)
+                    .order_by("pk").values("id", "version", "revision_id", "digest")[:limit + 1])
+        return {"releases": rows[:limit], "next_cursor": rows[limit - 1]["id"] if len(rows) > limit else None}
+
+
+def list_installations(*, actor, release_id, after_id=0, limit=50):
+    """Enumerate intended installations, not verified runtime deployments."""
+    _int(release_id)
+    _int(after_id, minimum=0)
+    _int(limit, maximum=100)
+    with local_operation(actor=actor, operation="product.installation.list", resource=f"release:{release_id}"):
+        if not ProductRelease.objects.filter(pk=release_id).exists():
+            raise ConfigurationError("Unknown release.")
+        rows = list(ReleaseInstallation.objects.filter(artifact__release_id=release_id, pk__gt=after_id)
+                    .order_by("pk").values("id", "artifact_id", "plan_id", "target")[:limit + 1])
+        return {"installations": rows[:limit],
+                "next_cursor": rows[limit - 1]["id"] if len(rows) > limit else None}
