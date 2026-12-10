@@ -31,6 +31,8 @@ def test_native_generation_history(tmp_path):
         from apps.governance.services import bootstrap_owner
         from apps.nodes.models import Node
         from apps.ocpp.models import Charger, Connector, MeterValue, OcppTransaction, StationModel
+        from apps.ocpp.models import ChargingProfile, Reservation, ChargerVariable, CertificateRecord
+        from apps.ocpp.models import NotificationRecord, MonitoringRecord, OperationalStatusRecord
         from apps.recovery import services
         from apps.recovery.models import RecoveryState
         from apps.workflows import executions
@@ -93,6 +95,13 @@ def test_native_generation_history(tmp_path):
             meter_start=Decimal("1.0000"), meter_stop=Decimal("2.0000"), energy_kwh=Decimal("0.0010"))
         for value in ("1.0000", "2.0000"):
             MeterValue.objects.create(transaction=session, sampled_at=stamp, value=Decimal(value))
+        ChargingProfile.objects.create(charger=charger, remote_id="profile-1", purpose="TxProfile", kind="Absolute", payload={"fixture": "excluded-profile-payload"})
+        Reservation.objects.create(charger=charger, connector=connector, remote_id="reservation-1", id_tag="fixture-excluded-tag", expires_at=stamp)
+        ChargerVariable.objects.create(charger=charger, component="fixture", variable="secret", value="fixture-excluded-value")
+        CertificateRecord.objects.create(charger=charger, certificate_type="fixture", fingerprint="fixture-fingerprint")
+        NotificationRecord.objects.create(charger=charger, action="fixture", payload={"fixture": "excluded-notification-payload"})
+        MonitoringRecord.objects.create(charger=charger, event_type="fixture", severity=1)
+        OperationalStatusRecord.objects.create(charger=charger, kind="firmware", status="fixture")
         native = Path(os.environ["ARTHEXIS_NATIVE_FIXTURE"])
         normalized = Path(os.environ["ARTHEXIS_NORMALIZED_FIXTURE"])
         db = Path(connections["default"].settings_dict["NAME"])
@@ -103,9 +112,10 @@ def test_native_generation_history(tmp_path):
         result = export_native(native, fingerprint, normalized, confirm_disposable_fixture=True)
         assert _hash(native) == fingerprint
         assert result["counts"]["group"] == 2 and result["counts"]["settlement"] == 1
-        assert result["counts"]["extension"] == 1 and result["counts"]["ocpp"] == 6
+        assert result["counts"]["extension"] == 1 and result["counts"]["ocpp"] == 13
         assert result["uncertain_references"] == 1 and result["counts"]["external"] == 1
-        assert b"fixture-excluded-token" not in normalized.read_bytes()
+        for secret in (b"fixture-excluded-token", b"fixture-excluded-tag", b"fixture-excluded-value", b"excluded-profile-payload", b"excluded-notification-payload"):
+            assert secret not in normalized.read_bytes()
         assert normalized.stat().st_mode & 0o077 == 0
         report, archive, rows = inspect(normalized, result["source_sha256"])
         assert rows["source"][1]["sha256"] == fingerprint
@@ -139,7 +149,7 @@ def test_native_generation_history(tmp_path):
         from apps.configuration.models import Record, Revision
         from apps.governance.services import bootstrap_owner
         from apps.nodes.models import Node
-        from apps.ocpp.models import Charger, MeterValue, OcppTransaction
+        from apps.ocpp.models import Charger, MeterValue, OcppTransaction, ChargingProfile, Reservation, ChargerVariable
         from apps.recovery import generation, services
         from apps.recovery.models import GenerationImport, HistoricalReference, RecoveryState
         from apps.workflows.models import ActionIntent, WorkflowInstance
@@ -184,6 +194,9 @@ def test_native_generation_history(tmp_path):
         assert Charger.objects.get().connection_token_hash == "" and not Charger.objects.get().active
         assert OcppTransaction.objects.get().historical and str(OcppTransaction.objects.get().energy_kwh) == "0.0010"
         assert MeterValue.objects.count() == 2
+        assert HistoricalReference.objects.filter(kind="ocpp").count() == 13
+        assert HistoricalReference.objects.filter(kind="ocpp", document__kind="reservation").exists()
+        assert not ChargingProfile.objects.exists() and not Reservation.objects.exists() and not ChargerVariable.objects.exists()
         assert RecoveryState.objects.get().mode == "restored"
         try:
             services.require_dispatch()

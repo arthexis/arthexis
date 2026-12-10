@@ -87,8 +87,13 @@ The OCPP retained subset integrates with the existing legacy asset
 importer; exact session and meter history is restored separately to avoid
 defaulted values and duplicate meter collapse. Imported chargers are
 disabled and sessions are historical. Original statuses and identities
-remain in immutable references. Credential associations, unsupported OCPP
-tables, and nonempty station integration notes fail closed. Counts, values
+remain in immutable references. The secondary metadata retained by the legacy importer (profiles,
+reservations, variables, certificate metadata, notifications, monitoring and
+operational statuses) is preserved as immutable historical references, not
+live OCPP rows. Original metadata counts, identities and times are verified.
+Raw payloads, reservation tags and variable values are not selected or copied;
+these can contain credentials or secrets. Session credential associations,
+unsupported OCPP tables and nonempty station integration notes fail closed. Counts, values
 and references are checked against the normalized mapping on import and
 retry. Existing legacy reconciliation and protocol behavior unchanged.
 

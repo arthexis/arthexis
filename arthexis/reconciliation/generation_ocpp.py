@@ -14,12 +14,21 @@ from apps.workflows.definitions import positive
 from .generation import _shape
 
 
+NATIVE_OCPP = ("station", "charger", "connector", "session", "meter")
+
 SHAPES = {
     "station": "vendor family model preferred_protocol",
     "charger": "identity station_model node active",
     "connector": "charger number status",
     "session": "charger connector remote_id started_at stopped_at last_activity_at historical recovery_state meter_start meter_stop energy_kwh meter_evidence_revision energy_derived_revision recovery_cleared_at recovery_clear_reason",
     "meter": "transaction sampled_at value measurand unit multiplier source_fingerprint",
+    "profile": "charger remote_id stack_level purpose kind active updated_at",
+    "reservation": "charger connector remote_id expires_at status updated_at",
+    "variable": "charger component variable attribute_type mutable updated_at",
+    "certificate": "charger certificate_type fingerprint status expires_at updated_at",
+    "notification": "charger action reported_at received_at",
+    "monitoring": "charger component variable severity event_type reported_at occurred_at",
+    "status": "charger kind status source_action reported_at occurred_at",
 }
 
 
@@ -110,6 +119,51 @@ def validate_ocpp(rows):
         _text(data["source_fingerprint"], 64, blank=True)
     _unique({pk: data for pk, data in by_kind["meter"].items() if data["source_fingerprint"]},
             lambda d: (d["transaction"], d["source_fingerprint"]))
+    # These legacy-retained metadata classes have no safe native historical
+    # mode. Preserve identities, status and timestamps only in immutable
+    # references. Never synthesize a blank credential or live reservation.
+    for kind in SHAPES.keys() - set(NATIVE_OCPP):
+        for data in by_kind[kind].values():
+            _check(data["charger"] in by_kind["charger"] or (kind == "certificate" and data["charger"] is None))
+            for field in ("updated_at", "received_at", "occurred_at"):
+                if field in data:
+                    _time(data[field])
+            for field in ("reported_at", "expires_at"):
+                if field in data:
+                    _time(data[field], optional=field != "expires_at" or kind == "certificate")
+    for data in by_kind["profile"].values():
+        _text(data["remote_id"], 80)
+        _text(data["purpose"], 60)
+        _text(data["kind"], 60)
+        _check(type(data["stack_level"]) is int and 0 <= data["stack_level"] <= 32767 and type(data["active"]) is bool)
+    _unique(by_kind["profile"], lambda d: (d["charger"], d["remote_id"]))
+    for data in by_kind["reservation"].values():
+        _text(data["remote_id"], 80)
+        _text(data["status"], 30)
+        _check(data["connector"] is None or (data["connector"] in by_kind["connector"] and by_kind["connector"][data["connector"]]["charger"] == data["charger"]))
+    _unique(by_kind["reservation"], lambda d: d["remote_id"])
+    for data in by_kind["variable"].values():
+        for field in ("component", "variable"):
+            _text(data[field], 120)
+        _text(data["attribute_type"], 30)
+        _check(type(data["mutable"]) is bool)
+    _unique(by_kind["variable"], lambda d: (d["charger"], d["component"], d["variable"], d["attribute_type"]))
+    for data in by_kind["certificate"].values():
+        _text(data["certificate_type"], 60)
+        _text(data["fingerprint"], 128)
+        _text(data["status"], 40)
+    _unique(by_kind["certificate"], lambda d: d["fingerprint"])
+    for data in by_kind["notification"].values():
+        _text(data["action"], 80)
+    for data in by_kind["monitoring"].values():
+        _text(data["component"], 120, blank=True)
+        _text(data["variable"], 120, blank=True)
+        _text(data["event_type"], 80)
+        _check(data["severity"] is None or (type(data["severity"]) is int and -2**31 <= data["severity"] < 2**31))
+    for data in by_kind["status"].values():
+        _check(data["kind"] in ("diagnostics", "firmware", "log"))
+        _text(data["status"], 80)
+        _text(data["source_action"], 80, blank=True)
     return by_kind
 
 

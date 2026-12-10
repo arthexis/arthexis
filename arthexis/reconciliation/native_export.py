@@ -250,7 +250,11 @@ class Extractor:
 
     def ocpp(self):
         mapping = {"station": "ocpp_stationmodel", "charger": "ocpp_charger", "connector": "ocpp_connector",
-                   "session": "ocpp_ocpptransaction", "meter": "ocpp_metervalue"}
+                   "session": "ocpp_ocpptransaction", "meter": "ocpp_metervalue",
+                   "profile": "ocpp_chargingprofile", "reservation": "ocpp_reservation",
+                   "variable": "ocpp_chargervariable", "certificate": "ocpp_certificaterecord",
+                   "notification": "ocpp_notificationrecord", "monitoring": "ocpp_monitoringrecord",
+                   "status": "ocpp_operationalstatusrecord"}
         refs = {"station_model", "node", "charger", "connector", "transaction"}
         for kind, table in mapping.items():
             fields = SHAPES[kind].split()
@@ -262,7 +266,7 @@ class Extractor:
                 data = {}
                 for field, column in zip(fields, columns):
                     value = row[column]
-                    if field in ("active", "historical"):
+                    if field in ("active", "historical", "mutable"):
                         value = bool(value)
                     elif field.endswith("_at"):
                         value = _time(value)

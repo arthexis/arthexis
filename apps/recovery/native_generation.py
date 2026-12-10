@@ -4,7 +4,7 @@ from apps.configuration.codec import ConfigurationError
 from apps.configuration.models import Record
 from apps.nodes.models import Node, NodeLink
 from apps.ocpp.models import Charger, Connector, MeterValue, OcppTransaction, StationModel
-from arthexis.reconciliation.generation_ocpp import SHAPES, validate_ocpp
+from arthexis.reconciliation.generation_ocpp import NATIVE_OCPP, SHAPES, validate_ocpp
 
 from .restore import _insert_revision
 
@@ -19,7 +19,8 @@ def restore_nodes(rows):
 def restore_ocpp(rows):
     from arthexis.reconciliation.ocpp import import_generation_history
 
-    import_generation_history(validate_ocpp(rows["ocpp"]))
+    mapped = validate_ocpp(rows["ocpp"])
+    import_generation_history({kind: mapped[kind] for kind in NATIVE_OCPP})
 
 
 def _value(model, field):
@@ -57,7 +58,8 @@ def verify_native(rows):
     meters = {pk: MeterValue.objects.filter(pk=pk).first() for pk in by_kind["meter"]}
     maps = {"station": stations, "charger": chargers, "connector": connectors, "session": sessions, "meter": meters}
     models = {"station": StationModel, "charger": Charger, "connector": Connector, "session": OcppTransaction, "meter": MeterValue}
-    for kind, items in by_kind.items():
+    for kind in NATIVE_OCPP:
+        items = by_kind[kind]
         if models[kind].objects.count() != len(items):
             raise ConfigurationError("Imported OCPP count differs.")
         for pk, data in items.items():
