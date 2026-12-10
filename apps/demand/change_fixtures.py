@@ -109,7 +109,9 @@ def blockers(payload):
         reasons.append("native-protection")
     if payload["state"] == "closed":
         reasons.append("closed-unmerged")
-    exact = lambda item: item["head"] == payload["head"] and item["base"] == payload["base"]
+    def exact(item):
+        return item["head"] == payload["head"] and item["base"] == payload["base"]
+
     checks = {row["name"]: row for row in payload["checks"]}
     for name in payload["required_checks"]:
         row = checks.get(name)

@@ -19,6 +19,7 @@ from .services import DemandConflict, FRESHNESS_WINDOW
 
 MAX_LINES = 32
 MAX_LINKS = 16
+MAX_PACKAGE_LINKS = 100
 
 
 def observe_pull(*, actor, source):
@@ -123,7 +124,8 @@ def link_pull(*, actor, package_id, expected_version, line_id, pull_id):
         package = _claim(package_id, expected_version)
         line = package.lines.filter(pk=line_id).first()
         pull = PullRequest.objects.filter(pk=pull_id, repository__enabled=True).first()
-        if line is None or pull is None or line.pull_links.count() >= MAX_LINKS:
+        if (line is None or pull is None or line.pull_links.count() >= MAX_LINKS
+                or PackagePull.objects.filter(line__package=package).count() >= MAX_PACKAGE_LINKS):
             raise DemandConflict("Line or scoped pull unavailable.")
         if line.pull_links.filter(pull=pull).exists():
             raise DemandConflict("Pull already linked.")
@@ -135,7 +137,7 @@ def link_pull(*, actor, package_id, expected_version, line_id, pull_id):
 
 def _evidence(package):
     lines = list(package.lines.select_related("record").order_by("pk")[:MAX_LINES + 1])
-    if len(lines) > MAX_LINES:
+    if len(lines) > MAX_LINES or PackagePull.objects.filter(line__package=package).count() > MAX_PACKAGE_LINKS:
         raise DemandConflict("Package exceeds evidence budget.")
     reasons = [] if lines else ["no-lines"]
     merged = bool(lines)

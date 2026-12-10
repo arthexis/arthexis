@@ -41,3 +41,5 @@ attest deployment or authorize provider execution.
 Shared domain services are intended for manual/MCP adapters under #691;
 no new live interface in this milestone. Existing OCPP, GWay and AgentOps
 contracts remain intact. Additive SQLite migration; no production migration.
+
+Bounds: 32 lines, 16 links per line, 100 links per package; exact evidence stays within the canonical codec budget. No automatic link removal or reassignment is provided in v1.
