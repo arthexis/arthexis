@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arthexis — Workflow monitor</title>
+<style>
+body{font:15px system-ui,sans-serif;margin:2rem auto;max-width:1200px;padding:0 1rem;color:#222;background:#fafafa}
+section{border:1px solid #ddd;background:white;padding:1rem;margin:1rem 0}
+h1,h2{margin-bottom:.5rem} a{color:#1655a3} .scroll{overflow:auto;max-height:520px}
+table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:.5rem;border-bottom:1px solid #ddd}
+#connection[data-stale="true"]{color:#923500} svg text{font-size:13px;fill:#222}
+svg .node{fill:#f5f6f8;stroke:#64748b} svg .visited{fill:#e4f3e8;stroke:#277a46}
+svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;stroke:#777;stroke-width:1.3}
+</style></head><body>
+<p><a href="{% url 'demand-workspace' %}">Development workspace</a> ·
+<a href="{% url 'context-export' 'workflow' snapshot.instance_id %}">Share workflow context</a></p>
+<h1>Workflow instance #{{ snapshot.instance_id }}</h1>
+<p id="connection" role="status" aria-live="polite" data-stale="true">Snapshot only — connecting. Refresh to update without JavaScript.</p>
+<main id="projection">
+<section><h2>Committed state</h2><p id="summary">Revision {{ snapshot.revision_id }} · sequence {{ snapshot.sequence }} · {{ snapshot.step }} · {{ snapshot.status }}</p>
+<p id="subject">Subject version {{ snapshot.subject_version }}</p></section>
+<section><h2>Workflow diagram</h2><div id="diagram" class="scroll" tabindex="0" aria-label="Scrollable workflow diagram"></div>
+<details open><summary>Text alternative: nodes and named routes</summary>
+<ul id="nodes">{% for node in snapshot.diagram.nodes %}<li>{{ node.id }} — {{ node.kind }}{% if node.result %} ({{ node.result }}){% endif %}</li>{% endfor %}</ul>
+<ul id="edges">{% for edge in snapshot.diagram.edges %}<li>{{ edge.source }} → {{ edge.target }} via {{ edge.outcome }}{% if edge.guarded %} (conditional){% endif %}</li>{% endfor %}</ul>
+</details></section>
+<section><h2>Committed transitions</h2><table><thead><tr><th>Sequence</th><th>Target step</th><th>Outcome</th><th>State</th></tr></thead>
+<tbody id="history">{% for row in snapshot.history %}<tr><td>{{ row.sequence }}</td><td>{{ row.target_step }}</td><td>{{ row.outcome }}</td><td>{{ row.status }}</td></tr>{% endfor %}</tbody></table></section>
+<section><h2>Execution evidence</h2><p>Fixture execution states only; this monitor cannot dispatch or approve work.</p>
+<table><thead><tr><th>Execution</th><th>Occurrence</th><th>Sequence</th><th>State</th></tr></thead>
+<tbody id="executions">{% for row in snapshot.executions %}<tr><td>{{ row.id }}</td><td>{{ row.occurrence }}</td><td>{{ row.sequence }}</td><td>{{ row.state }}</td></tr>{% empty %}<tr><td colspan="4">No executions recorded.</td></tr>{% endfor %}</tbody></table></section>
+</main>
+{{ snapshot|json_script:"initial-monitor-state" }}
+<script>
+(() => {
+  "use strict";
+  const el = id => document.getElementById(id);
+  let state = JSON.parse(el("initial-monitor-state").textContent);
+  let cursor = state.cursor, socket = null, outstanding = null, serial = 0;
+  let retry = 1000, retryAt = 0, stopped = false;
+  const SVG = "http://www.w3.org/2000/svg";
+  const wsPath = "/ws/workspace/workflow/" + state.instance_id + "/";
+  function connection(text, stale) {
+    el("connection").textContent = text;
+    el("connection").dataset.stale = String(stale);
+  }
+  function list(id, values) {
+    el(id).replaceChildren(...values.map(value => {
+      const item = document.createElement("li"); item.textContent = value; return item;
+    }));
+  }
+  function table(id, rows) {
+    const elements = rows.map(row => {
+      const tr = document.createElement("tr");
+      row.forEach(value => {
+        const td = document.createElement("td"); td.textContent = String(value); tr.append(td);
+      });
+      return tr;
+    });
+    if (!elements.length) {
+      const tr = document.createElement("tr"), td = document.createElement("td");
+      td.colSpan = 4; td.textContent = "No executions recorded."; tr.append(td); elements.push(tr);
+    }
+    el(id).replaceChildren(...elements);
+  }
+  function svgNode(name, attrs, text) {
+    const node = document.createElementNS(SVG, name);
+    Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, String(value)));
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function draw(s) {
+    const nodes = s.diagram.nodes, positions = new Map();
+    let width = 240, height = 100;
+    nodes.forEach(node => {
+      const pos = {x: 20 + node.rank * 240, y: 20 + node.row * 90};
+      positions.set(node.id, pos);
+      width = Math.max(width, pos.x + 220); height = Math.max(height, pos.y + 80);
+    });
+    const svg = svgNode("svg", {width, height, viewBox: "0 0 " + width + " " + height, "aria-hidden": "true"});
+    const defs = svgNode("defs", {});
+    const marker = svgNode("marker", {id:"arrowhead", viewBox:"0 0 10 10", refX:9, refY:5, markerWidth:6, markerHeight:6, orient:"auto"});
+    marker.append(svgNode("path", {d:"M0 0 L10 5 L0 10 Z", fill:"#777"})); defs.append(marker); svg.append(defs);
+    s.diagram.edges.forEach(edge => {
+      const a = positions.get(edge.source), b = positions.get(edge.target);
+      const x = a.x + 180, y = a.y + 27, end = b.x, ey = b.y + 27;
+      const path = svgNode("path", {d:"M"+x+" "+y+" C"+(x+25)+" "+y+" "+(end-25)+" "+ey+" "+end+" "+ey,
+        class:"edge", "marker-end":"url(#arrowhead)"});
+      path.append(svgNode("title", {}, edge.outcome + (edge.guarded ? " (conditional)" : ""))); svg.append(path);
+    });
+    const visited = new Set(s.history.map(row => row.target_step));
+    nodes.forEach(node => {
+      const p = positions.get(node.id);
+      const cls = node.id === s.step ? "node current" : visited.has(node.id) ? "node visited" : "node";
+      svg.append(svgNode("rect", {x:p.x,y:p.y,width:180,height:54,rx:8,class:cls}));
+      const title = node.id.length > 23 ? node.id.slice(0,20)+"…" : node.id;
+      const label = svgNode("text", {x:p.x+90,y:p.y+21,"text-anchor":"middle"}, title);
+      label.append(svgNode("title", {}, node.id)); svg.append(label);
+      svg.append(svgNode("text", {x:p.x+90,y:p.y+39,"text-anchor":"middle"}, node.kind + (node.result ? " · "+node.result : "")));
+    });
+    el("diagram").replaceChildren(svg);
+  }
+  function render(s) {
+    el("summary").textContent = "Revision "+s.revision_id+" · sequence "+s.sequence+" · "+s.step+" · "+s.status;
+    el("subject").textContent = "Subject version "+s.subject_version;
+    list("nodes", s.diagram.nodes.map(n => n.id+" — "+n.kind+(n.result?" ("+n.result+")":"")+(n.id===s.step?" — current":"")));
+    list("edges", s.diagram.edges.map(e => e.source+" → "+e.target+" via "+e.outcome+(e.guarded?" (conditional)":"")));
+    table("history", s.history.map(r => [r.sequence,r.target_step,r.outcome,r.status]));
+    table("executions", s.executions.map(r => [r.id,r.occurrence,r.sequence,r.state]));
+    draw(s);
+  }
+  function disconnect(ws) {
+    if (socket !== ws) return;
+    socket = null; outstanding = null;
+    connection("Stale — disconnected; reconnecting.", true);
+    retryAt = Date.now() + retry; retry = Math.min(10000, retry * 2);
+    ws.close();
+  }
+  function sync() {
+    if (!socket || socket.readyState !== WebSocket.OPEN || outstanding) return;
+    outstanding = {id: ++serial, at: Date.now()};
+    socket.send(JSON.stringify({type:"sync",cursor,request:outstanding.id}));
+  }
+  function connect() {
+    if (stopped || socket || Date.now() < retryAt) return;
+    const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + wsPath);
+    socket = ws;
+    ws.onopen = () => {if(socket===ws) sync();};
+    ws.onmessage = event => {
+      if (socket!==ws || !outstanding) return;
+      try {
+        const m = JSON.parse(event.data);
+        if (m.request !== outstanding.id) return; // duplicate, delayed or out of order
+        if (m.type === "snapshot") {
+          const next = m.snapshot;
+          if (next.instance_id !== state.instance_id || next.owner_epoch !== state.owner_epoch ||
+              next.revision_id !== state.revision_id || next.cursor !== m.cursor ||
+              next.sequence < state.sequence || next.subject_version < state.subject_version) {
+            throw new Error("Snapshot mismatch");
+          }
+          const old = new Map(state.executions.map(e => [e.id,e.sequence]));
+          if (next.executions.some(e => old.has(e.id) && e.sequence < old.get(e.id))) throw new Error("Execution sequence regressed");
+          render(next); state = next; cursor = next.cursor;
+        } else if (m.type !== "unchanged" || m.cursor !== cursor) throw new Error("Invalid sync response");
+        outstanding = null; retry = 1000;
+        connection("Live — committed SQL evidence verified.", false);
+      } catch (_) { disconnect(ws); }
+    };
+    ws.onclose = event => {
+      if(socket!==ws) return;
+      if(event.code===4403) {
+        stopped = true; socket = null; outstanding = null;
+        el("projection").hidden = true; el("initial-monitor-state").remove();
+        connection("Authorization changed — reload after signing in.", true);
+      } else disconnect(ws);
+    };
+    ws.onerror = () => disconnect(ws);
+  }
+  render(state);
+  if (!("WebSocket" in window)) return;
+  connect();
+  setInterval(() => {
+    if (stopped) return;
+    if (outstanding && Date.now()-outstanding.at > 3000) disconnect(socket);
+    if (socket) sync(); else connect();
+  }, 750);
+  window.addEventListener("pagehide", () => { stopped=true; if(socket) socket.close(); });
+})();
+</script></body></html>
