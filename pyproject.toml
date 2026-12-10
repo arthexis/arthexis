@@ -128,6 +128,7 @@ py-modules = ["manage"]
 [tool.setuptools.package-data]
 "apps.base" = ["templates/**/*.html"]
 "apps.demand" = ["templates/**/*.html"]
+"apps.workflows" = ["templates/**/*.html"]
 
 [tool.setuptools.packages.find]
 include = ["apps*", "arthexis*", "scripts*"]

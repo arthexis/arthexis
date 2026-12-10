@@ -15,11 +15,12 @@ def build_application():
     from channels.routing import ProtocolTypeRouter, URLRouter
 
     from apps.ocpp.routes import websocket_urlpatterns
+    from apps.workflows.monitor_routes import websocket_urlpatterns as monitor_urlpatterns
 
     return ProtocolTypeRouter(
         {
             "http": django_asgi_application,
-            "websocket": AuthMiddlewareStack(URLRouter(websocket_urlpatterns)),
+            "websocket": AuthMiddlewareStack(URLRouter(websocket_urlpatterns + monitor_urlpatterns)),
         }
     )
 

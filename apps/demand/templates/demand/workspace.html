@@ -25,7 +25,7 @@ small{color:#555} .scroll{overflow-x:auto} .warn{color:#923500} a{color:#1655a3}
 <div class="scroll"><table><thead><tr><th>Demand</th><th>Workflow / milestones</th><th>Dependencies / blockers</th><th>Issue observations</th><th>Reservation</th></tr></thead><tbody>
 {% for item in snapshot.demands %}
 <tr><td>#{{ item.id }} · {{ item.kind }}<br><small>Record {{ item.record_id }}</small><br><a href="{% url 'context-export' 'demand' item.id %}">Share demand context</a><br><a href="{% url 'context-export' 'record' item.record_id %}">Share record context</a></td>
-<td>{{ item.workflow_status }}{% if item.workflow_id %}<br><a href="{% url 'context-export' 'workflow' item.workflow_id %}">Share workflow context</a>{% endif %}{% if item.step %} · {{ item.step }}{% endif %}{% if item.complete %}<br>Verified complete{% endif %}
+<td>{{ item.workflow_status }}{% if item.workflow_id %}<br><a href="{% url 'context-export' 'workflow' item.workflow_id %}">Share workflow context</a><br><a href="{% url 'workflow-monitor' item.workflow_id %}">Live workflow monitor</a>{% endif %}{% if item.step %} · {{ item.step }}{% endif %}{% if item.complete %}<br>Verified complete{% endif %}
 {% for milestone in item.milestones %}<br><small>{{ milestone.sequence }}. {{ milestone.target_step }} ({{ milestone.outcome }})</small>{% endfor %}
 {% if item.workflow_candidates %}<br><small>Selectable instances: {{ item.workflow_candidates|join:", " }}</small>{% endif %}</td>
 <td>{% if item.prerequisite_ids %}Requires {{ item.prerequisite_ids|join:", " }}<br>{% endif %}
