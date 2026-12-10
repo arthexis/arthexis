@@ -5,7 +5,7 @@ from django.db.models import F
 
 from apps.configuration.codec import ConfigurationError, digest
 from .action_registry import specification, validate_inputs
-from .dispatch_contract import ACTIONS, destination_policy, identity
+from .dispatch_contract import ACTIONS, DEPLOYMENT_PROVIDER, destination_policy, identity
 from .models import DispatchFixtureGate, DispatchFixtureJob, DispatchFixtureReceipt, Execution
 
 ACTIVE = ("accepted", "running")
@@ -43,6 +43,12 @@ def _occupied(destination):
     return False
 
 
+def _deployment_permits(intent):
+    from apps.deployments.adapter import provider_permits
+
+    return provider_permits(intent)
+
+
 def execute(intent, fence):
     """Independent admission after committed local possible-delivery boundary."""
     if connection.in_atomic_block or not connection.get_autocommit():
@@ -69,6 +75,8 @@ def execute(intent, fence):
         reason = "admitted"
         if not permitted:
             reason = "provider-denied"
+        elif intent.provider == DEPLOYMENT_PROVIDER and not _deployment_permits(intent):
+            reason = "provider-scope"
         elif DispatchFixtureJob.objects.filter(identity_digest=key, admitted=True).exists():
             reason = "duplicate-assignment"
         elif _occupied(inputs["destination"]):
@@ -144,6 +152,7 @@ def verified_evidence(execution, receipt):
                     or (not job.admitted and state == "failed" and (
                         (not permitted and reason == "provider-denied")
                         or (permitted and reason in ("duplicate-assignment", "provider-capacity"))
+                        or (permitted and intent.provider == DEPLOYMENT_PROVIDER and reason == "provider-scope")
                     ))))
             elif heartbeat:
                 valid = previous == state == "running" and reason == "heartbeat"
