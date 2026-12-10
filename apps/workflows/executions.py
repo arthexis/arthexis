@@ -48,7 +48,7 @@ def _preview(instance, action, inputs, auth):
         raise WorkflowConflict("Fixture actions require an active wait occurrence.")
     from .live import check_token
 
-    managed = check_token(instance)
+    managed = check_token(instance, allow_root=True)
     spec = specification(action)
     if managed and spec.provider != "fixture-v1":
         raise WorkflowConflict("Managed child tokens admit only local fixture actions.")

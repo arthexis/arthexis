@@ -141,7 +141,7 @@ def snapshot(*, actor, instance_id, expected_epoch=None):
             from .live import projection
 
             history, groups = projection(instance)
-            executions = []
+            executions = [{**row, "token": "root", "child": instance.pk} for row in _executions(instance)]
             for group in groups:
                 for token in group["tokens"]:
                     child = WorkflowInstance.objects.get(pk=token["instance"])

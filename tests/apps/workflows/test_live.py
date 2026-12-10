@@ -180,3 +180,24 @@ def test_subworkflow_failure_propagates(setup):
     _command(owner, parent, "open")
     services.transition(**_args(owner, _children(parent)["iteration"], "reject"))
     assert _command(owner, parent, "settle").status == "failure"
+
+
+def test_root_wait_action_requires_reconciliation(setup):
+    owner, subject, child = setup
+    graph = _graph(child)
+    graph["steps"]["root-wait"] = {"kind": "wait", "edges": {"continue": {"target": "fork"}}}
+    graph["start"] = "root-wait"
+    revision = _publish(owner, graph)
+    parent = services.start(actor=owner, revision_id=revision.pk, subject_id=subject.pk,
+                            expected_subject_version=subject.version, command_id=uuid4()).instance_id
+    view = executions.preview(actor=owner, instance_id=parent, action="fixture.inspect", inputs={"amount": 1})
+    queued = executions.queue(actor=owner, instance_id=parent, action="fixture.inspect",
+                              inputs=view["inputs"], approval_digest=view["approval_digest"], command_id=uuid4())
+    with pytest.raises(WorkflowConflict):
+        _command(owner, parent, "route", "continue")
+    claimed = executions.claim(actor=owner, execution_id=queued.pk, expected_version=queued.version)
+    done = executions.dispatch(actor=owner, execution_id=claimed.pk, expected_version=claimed.version,
+                               fence=claimed.fence)
+    assert done.state == "succeeded"
+    assert _command(owner, parent, "route", "continue").target_step == "fork"
+    assert monitor.snapshot(actor=owner, instance_id=parent)["executions"][0]["token"] == "root"

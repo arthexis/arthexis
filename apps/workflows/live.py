@@ -47,12 +47,15 @@ def _tokens(group):
     return list(group.tokens.select_related("instance__revision", "instance__subject").order_by("name"))
 
 
-def check_token(instance):
+def check_token(instance, *, allow_root=False):
     """Common admission gate for sequential transitions and action preview/claim/dispatch."""
     token = ChildToken.objects.filter(instance=instance).select_related("group__parent").first()
     if token is None:
         if instance.revision.graph.get("schema_version") == 2:
-            raise definitions.WorkflowConflict("Use advanced parent commands.")
+            if not allow_root or instance.status != "active" or _pending(instance):
+                raise definitions.WorkflowConflict("Use advanced parent commands.")
+            projection(instance)
+            return True
         return False
     group = token.group
     parent = group.parent
@@ -108,9 +111,12 @@ def _token_state(group, parent):
         child = token.instance
         _transitions(child, child.revision.graph)
         _executions(child)
+        actions = _action_state(child)
+        if child.status in TERMINAL and any(row["state"] not in ACTION_TERMINAL for row in actions):
+            raise definitions.WorkflowConflict("Terminal child has unresolved action evidence.")
         rows.append({"name": token.name, "instance": child.pk, "revision": child.revision_id,
                      "step": child.step, "status": child.status, "version": child.version,
-                     "executions": _action_state(child)})
+                     "executions": actions})
     return rows
 
 
@@ -120,6 +126,9 @@ def _preview(parent, operation, outcome, auth):
     group = _pending(parent)
     node = parent.revision.graph["steps"][parent.step]
     tokens = _token_state(group, parent) if group else []
+    root_actions = _action_state(parent)
+    if operation != "cancel" and any(row["state"] not in ACTION_TERMINAL for row in root_actions):
+        raise definitions.WorkflowConflict("Root action delivery unresolved.")
     if parent.status == "cancelling" and operation != "cancel":
         raise definitions.WorkflowConflict("Parent cancellation requires draining.")
     if operation == "open":
@@ -146,7 +155,7 @@ def _preview(parent, operation, outcome, auth):
             "graph_digest": parent.revision.digest, "version": parent.version,
             "subject_version": parent.subject.version, "step": parent.step,
             "status": parent.status, "operation": operation, "outcome": outcome,
-            "group": group.pk if group else None, "tokens": tokens,
+            "group": group.pk if group else None, "tokens": tokens, "root_actions": root_actions,
             "actor": auth.actor_id, "epoch": auth.owner_epoch}
     return {**data, "approval_digest": digest(data)}
 
@@ -238,6 +247,15 @@ def command(*, actor, instance_id, operation, expected_version, expected_subject
             return _advance(parent, target, status_for(graph, target), auth, command_id, fingerprint,
                             outcome, approval_digest)
         if group is None:
+            from . import executions
+
+            for row in Execution.objects.filter(intent__instance=parent, state__in=("queued", "claimed")):
+                executions.cancel(actor=actor, execution_id=row.pk, expected_version=row.version)
+            if Execution.objects.filter(intent__instance=parent).exclude(state__in=ACTION_TERMINAL).exists():
+                if parent.status == "cancelling":
+                    raise definitions.WorkflowConflict("Root possible delivery unresolved; reconcile first.")
+                return _advance(parent, parent.step, "cancelling", auth, command_id, fingerprint,
+                                "drain-root", approval_digest)
             return _advance(parent, parent.step, "cancelled", auth, command_id, fingerprint,
                             "cancel-parent", approval_digest)
         tokens = _token_state(group, parent)
@@ -273,7 +291,12 @@ def command(*, actor, instance_id, operation, expected_version, expected_subject
 
 def projection(parent):
     """Read-only correlated token ledger and historical parent transition projection."""
+    from .monitor import _executions
+
     designer._revision(parent.revision_id)
+    _executions(parent)
+    if parent.status in TERMINAL and any(row["state"] not in ACTION_TERMINAL for row in _action_state(parent)):
+        raise definitions.WorkflowConflict("Terminal parent has unresolved action evidence.")
     groups = _groups(parent)
     history = list(parent.transitions.values("sequence", "revision_id", "source_step", "target_step",
                                              "outcome", "status", "subject_version"))
@@ -324,6 +347,8 @@ def projection(parent):
         elif outcome == "drain-group" and pending is not None:
             valid = target == previous and status in ("active", "cancelling") and not (
                 previous_status == "cancelling" and status != "cancelling")
+        elif outcome == "drain-root" and pending is None:
+            valid = target == previous and status == "cancelling" and previous_status == "active"
         elif outcome == "cancel-parent" and pending is None and target == previous and status == "cancelled":
             valid = True
         else:
