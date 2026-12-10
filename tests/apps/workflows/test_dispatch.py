@@ -263,3 +263,17 @@ def test_provider_requires_committed_exact_fence(setup):
     with pytest.raises(ValueError):
         dispatch_provider.execute(admitted.intent, admitted.fence + 1)
     assert not DispatchFixtureReceipt.objects.exists()
+
+
+def test_releasing_local_reservation_does_not_release_provider_capacity(setup):
+    owner = setup[0]
+    first = _work(setup)
+    queued, _ = _queued(first)
+    active = _launch(owner, queued)
+    workspace.release(actor=owner, reservation_id=first[1].pk,
+                      expected_version=workspace.dashboard(actor=owner)["version"], reason="Local handoff")
+    assert workspace.dashboard(actor=owner)["reserved"] == 0
+    second, _ = _queued(_work(setup), stamp=_stamp(1))
+    rejected = _launch(owner, second)
+    assert rejected.history.last().evidence["reason"] == "provider-capacity"
+    assert _reconcile(owner, active).state == "accepted"

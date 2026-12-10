@@ -13,8 +13,9 @@ TERMINAL = ("succeeded", "failed")
 
 
 def _lock():
-    DispatchFixtureGate.objects.get_or_create(pk=1)
-    DispatchFixtureGate.objects.filter(pk=1).update(serial=F("serial") + 1)
+    # First statement is a write, avoiding SQLite read-to-write upgrade races.
+    if DispatchFixtureGate.objects.filter(pk=1).update(serial=F("serial") + 1) == 0:
+        DispatchFixtureGate.objects.create(pk=1, serial=1)
 
 
 def _intent_digest(intent):
