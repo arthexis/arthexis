@@ -1,0 +1,140 @@
+"""Cross-generation normalized fixture rehearsal on two independent SQLite DBs."""
+
+import os
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+
+
+def test_generation_rehearsal(tmp_path):
+    common = {**os.environ, "DJANGO_SETTINGS_MODULE": "arthexis.settings",
+              "ARTHEXIS_GENERATION_FIXTURE": str(tmp_path / "generation-1.sqlite3")}
+    source = """
+        import django
+        django.setup()
+        import os
+        import sqlite3
+        from pathlib import Path
+        from uuid import uuid4
+        from django.contrib.auth import get_user_model
+        from django.core.management import call_command
+        from apps.configuration.codec import canonical_json
+        from apps.governance.services import bootstrap_owner
+        from apps.recovery import services
+        from arthexis.reconciliation.generation import TABLES, _hash, inspect
+        from tests.apps.recovery.test_releases import _new_artifacts, _proposal, _approve, _accept
+
+        call_command("migrate", verbosity=0, interactive=False)
+        owner = get_user_model().objects.create_superuser(username="source")
+        bootstrap_owner(actor=owner)
+        services.bootstrap_locally(owner_id=owner.pk)
+        schema, workflow = _new_artifacts(owner)
+        proposal, view = _proposal(owner)
+        _approve(owner, proposal)
+        _accept(owner, proposal, view)
+        archive = services.export(actor=owner)
+        path = Path(os.environ["ARTHEXIS_GENERATION_FIXTURE"])
+        with sqlite3.connect(path) as db:
+            for table, fields in TABLES.items():
+                db.execute("CREATE TABLE " + table + " (" + ",".join(
+                    name + (" INTEGER PRIMARY KEY" if name == "id" else " INTEGER" if name == "generation" else " TEXT")
+                    for name in fields) + ")")
+            db.execute("INSERT INTO base_schemageneration VALUES (1)")
+            db.execute("INSERT INTO migration_archive VALUES (?)", (canonical_json(archive),))
+            records = {
+                "record": [(41, {"revision": schema.pk, "version": 3, "values": {"private": "fixture-value"}, "relations": {}})],
+                "workflow": [(51, {"revision": workflow.pk, "record": 41, "version": 1, "step": "wait", "status": "active"})],
+                "transition": [(61, {"workflow": 51, "sequence": 1, "source": "", "target": "wait",
+                                      "outcome": "start", "status": "active", "subject_version": 2,
+                                      "command_id": str(uuid4())})],
+                "execution": [(71, {"workflow": 51, "occurrence": 1, "invocation_id": str(uuid4()), "state": "uncertain"})],
+                "external": [(81, {"provider": "github-fixture-v1", "repository_id": 100, "issue_id": 200, "record": 41})],
+            }
+            for kind, rows in records.items():
+                db.executemany("INSERT INTO migration_" + kind + " VALUES (?,?)",
+                               [(pk, canonical_json(row)) for pk, row in rows])
+        fingerprint = _hash(path)
+        report, _, _ = inspect(path, fingerprint)
+        assert report["counts"]["record"] == 1 and report["uncertain_references"] == 1
+        assert _hash(path) == fingerprint
+        path.with_suffix(".sha").write_text(fingerprint, encoding="ascii")
+    """
+    destination = """
+        import django
+        django.setup()
+        import os
+        import shutil
+        import sqlite3
+        from pathlib import Path
+        from unittest.mock import patch
+        from django.contrib.auth import get_user_model
+        from django.core.management import call_command
+        from apps.configuration.codec import ConfigurationError, digest
+        from apps.configuration.models import Record, Revision
+        from apps.governance.services import bootstrap_owner
+        from apps.recovery import generation as target, services
+        from apps.recovery.models import GenerationImport, HistoricalReference, RecoveryState
+        from apps.workflows.models import ActionIntent, WorkflowInstance
+        from arthexis.reconciliation.generation import _hash, inspect
+
+        call_command("migrate", verbosity=0, interactive=False)
+        owner = get_user_model().objects.create_superuser(username="destination")
+        bootstrap_owner(actor=owner)
+        path = Path(os.environ["ARTHEXIS_GENERATION_FIXTURE"])
+        fingerprint = path.with_suffix(".sha").read_text(encoding="ascii")
+        report, _, _ = inspect(path, fingerprint)
+        args = dict(owner_id=owner.pk, source=path, expected_sha256=fingerprint,
+                    expected_plan_digest=digest(report), confirm_disposable_clone=True)
+        def reject(fn):
+            try:
+                fn()
+            except ConfigurationError:
+                return
+            raise AssertionError("Invalid generation operation accepted")
+        reject(lambda: target.apply_locally(**{**args, "expected_plan_digest": "0"*64}))
+        reject(lambda: target.apply_locally(**{**args, "confirm_disposable_clone": False}))
+        assert not Revision.objects.exists()
+        # Inject an error after native restore and before migration receipt.
+        with patch.object(target, "publish", side_effect=RuntimeError("outbox unavailable")):
+            try:
+                target.apply_locally(**args)
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError("Failed publication accepted")
+        assert not Revision.objects.exists() and not RecoveryState.objects.exists()
+        row = target.apply_locally(**args)
+        assert target.apply_locally(**args).pk == row.pk
+        assert GenerationImport.objects.count() == 1
+        assert Record.objects.get(pk=41).version == 3
+        assert HistoricalReference.objects.get(kind="execution").document["state"] == "uncertain"
+        assert not WorkflowInstance.objects.exists() and not ActionIntent.objects.exists()
+        assert RecoveryState.objects.get().mode == "restored"
+        reject(lambda: services.require_dispatch())
+        assert _hash(path) == fingerprint
+        # Unsupported source table and OCPP data block instead of disappearing.
+        bad = path.with_name("bad.sqlite3")
+        shutil.copyfile(path, bad)
+        with sqlite3.connect(bad) as db:
+            db.execute("INSERT INTO migration_ocpp VALUES (1, '{}')")
+        reject(lambda: inspect(bad, _hash(bad)))
+        with sqlite3.connect(bad) as db:
+            db.execute("DELETE FROM migration_ocpp")
+            db.execute("CREATE TABLE unrecognized (id INTEGER)")
+        reject(lambda: inspect(bad, _hash(bad)))
+        # Idempotent resume is evidence-bound, not a second import or overwrite.
+        Record.objects.filter(pk=41).update(version=4)
+        reject(lambda: target.apply_locally(**args))
+        assert GenerationImport.objects.count() == 1
+        assert _hash(path) == fingerprint
+    """
+    for name, script in (("source", source), ("destination", destination)):
+        directory = tmp_path / name
+        directory.mkdir()
+        env = {**common, "ARTHEXIS_DATA_DIR": str(directory),
+               "ARTHEXIS_DATABASE_PATH": str(directory / "db.sqlite3")}
+        result = subprocess.run([sys.executable, "-c", textwrap.dedent(script)],
+                                cwd=Path(__file__).resolve().parents[3], env=env,
+                                capture_output=True, text=True, timeout=90)
+        assert result.returncode == 0, result.stdout + result.stderr

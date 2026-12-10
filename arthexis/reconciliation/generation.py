@@ -104,12 +104,16 @@ def _validate(archive, rows):
         if record["revision"] != schema_refs[(ref["definition"], ref["revision"])] or graph["schema_version"] != 1:
             raise ConfigurationError("Only exact sequential historical workflow mapping supported.")
         positive(row["version"])
+        if type(row["step"]) is not str or row["step"] not in graph["steps"]:
+            raise ConfigurationError("Unknown historical step.")
     for row in rows["transition"].values():
         _shape(row, "workflow sequence source target outcome status subject_version command_id")
         _reference(row["workflow"], rows["workflow"])
         positive(row["sequence"])
         positive(row["subject_version"])
         _uuid(row["command_id"])
+        if any(type(row[key]) is not str for key in ("source", "target", "outcome", "status")):
+            raise ConfigurationError("Invalid historical transition scalar.")
         by_workflow[row["workflow"]].append(row)
     commands = [row["command_id"] for row in rows["transition"].values()]
     if len(set(commands)) != len(commands):
@@ -173,6 +177,7 @@ def _validate(archive, rows):
 def inspect(source, expected_sha256):
     """Read an already finalized capture with no journal/WAL and an independent hash."""
     path = Path(source).resolve(strict=True)
+
     def stable():
         if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
             raise ConfigurationError("Finalized capture must not have SQLite sidecars.")
