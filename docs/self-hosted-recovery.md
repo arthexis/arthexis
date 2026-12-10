@@ -76,3 +76,5 @@ this milestone: actual identity/authority recovery requires #688/#690 and
 separate approval. No provider registration or live restore. Shared normal
 services are intended for full MCP/manual parity #691; protected OS
 recovery is an explicit exception to remote operations.
+
+Independent owner recovery also pauses initialized instances atomically; a restored instance retains its permanent fence. A missing recovery state with existing release history fails closed. The emergency path cannot enable dispatch.

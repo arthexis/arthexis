@@ -174,3 +174,14 @@ def test_owner_epoch_and_cli_private_export(owner, django_user_model, tmp_path):
     assert path.stat().st_mode & 0o077 == 0
     with pytest.raises(CommandError):
         call_command("configuration_recovery", "export", owner_id=other.pk, file=str(path), confirm_local_operator=True)
+
+
+def test_owner_recovery_reestablishes_dispatch_fence(owner, django_user_model):
+    release = _seed(owner)
+    state = RecoveryState.objects.get()
+    services.resume(actor=owner, expected_version=state.version, expected_digest=release.digest)
+    other = django_user_model.objects.create_superuser(username="recovered")
+    recover_owner_locally(owner_id=other.pk, expected_epoch=1)
+    assert RecoveryState.objects.get().mode == "paused"
+    with pytest.raises(ConfigurationError):
+        services.require_dispatch()

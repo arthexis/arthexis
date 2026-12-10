@@ -127,6 +127,13 @@ def recover_owner_locally(*, owner_id, expected_epoch):
         Definition.objects.filter(reviewed_by__isnull=False).update(
             reviewed_by=None, reviewed_digest="", version=F("version") + 1,
         )
+        # Initialized self-hosted instances require a new explicit dispatch
+        # admission after independent owner recovery; restored clones stay fenced.
+        from apps.recovery.models import RecoveryState
+
+        RecoveryState.objects.filter(pk=1).exclude(mode="restored").update(
+            mode="paused", version=F("version") + 1,
+        )
         _event(
             Authority(candidate.pk, state.epoch),
             "owner.local_recovery", f"previous-owner:{previous}", local=True,

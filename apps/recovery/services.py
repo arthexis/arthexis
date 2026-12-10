@@ -278,6 +278,8 @@ def require_dispatch(instance=None):
     """Called inside local serialized admission. Legacy uninitialized databases unchanged."""
     state = RecoveryState.objects.select_related("active").filter(pk=1).first()
     if state is None:
+        if Release.objects.exists():
+            raise ConfigurationError("Recovery state missing; dispatch fenced.")
         return
     _state()
     if state.mode != "enabled":
