@@ -69,6 +69,8 @@ def start(*, actor, revision_id, subject_id, expected_subject_version, command_i
             raise WorkflowConflict("Workflow revision or subject unavailable.") from exc
         if subject.revision_id != revision.subject_revision_id or subject.version != expected_subject_version:
             raise WorkflowConflict("Subject revision or version changed.")
+        if revision.graph.get("schema_version") != 1:
+            raise WorkflowConflict("Advanced graph is simulation-only; live token engine not enabled.")
         step = revision.graph["start"]
         instance = WorkflowInstance.objects.create(
             revision=revision, subject=subject, step=step,

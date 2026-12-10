@@ -8,7 +8,7 @@ from apps.configuration.schema import identifier
 from apps.governance.services import local_operation
 
 from .graph import subject_reference, validate_graph
-from .models import WorkflowDefinition, WorkflowRevision
+from .models import WorkflowDefinition, WorkflowRevision, WorkflowRevisionDependency
 
 
 class WorkflowConflict(ConfigurationError):
@@ -29,7 +29,12 @@ def _subject(graph):
         )
     except Revision.DoesNotExist as exc:
         raise ConfigurationError("Workflow subject revision unavailable.") from exc
-    validate_graph(graph, revision.document)
+    if graph["schema_version"] == 2:
+        from .advanced import validate
+
+        validate(graph, revision)
+    else:
+        validate_graph(graph, revision.document)
     return revision
 
 
@@ -90,6 +95,11 @@ def publish_draft(*, actor, definition_id, expected_version):
             reviewed_by_id=auth.actor_id, published_by_id=auth.actor_id,
             owner_epoch=auth.owner_epoch,
         )
+        if revision.graph["schema_version"] == 2:
+            from .advanced import validate
+
+            for child in validate(revision.graph, subject).values():
+                WorkflowRevisionDependency.objects.create(parent=revision, child=child)
         definition.latest_revision = revision.number
         definition.reviewed_digest = ""
         definition.reviewed_epoch = None
