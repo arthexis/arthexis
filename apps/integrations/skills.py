@@ -6,7 +6,7 @@ from apps.configuration.codec import ConfigurationError, digest
 _SKILLS = {
     ("workspace-context", 1): (
         "Inspect local procedural capacity, demand, and workflow evidence.",
-        ("workspace", "demand", "workflow", "repository", "record", "configuration", "execution"),
+        ("workspace", "demand", "workflow", "repository", "record", "configuration", "execution", "issue"),
         ("arthexis_context_export", "arthexis_context_check", "arthexis_skill_get"),
         (
             "Use the exact locator and version evidence; refresh stale context.",

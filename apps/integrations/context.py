@@ -8,7 +8,7 @@ from django.utils import timezone
 from apps.configuration.codec import ConfigurationError, canonical_json, digest
 from apps.configuration.models import Definition, Record
 from apps.demand.contracts import positive
-from apps.demand.models import DemandItem, Dependency, IssueLink, Repository, Reservation, WorkspaceEntry, WorkspacePolicy
+from apps.demand.models import DemandItem, Dependency, Issue, Repository, Reservation, WorkspaceEntry, WorkspacePolicy
 from apps.demand.services import FRESHNESS_WINDOW
 from apps.governance.models import OwnerState
 from apps.governance.services import local_operation
@@ -16,11 +16,11 @@ from apps.workflows.models import Execution, WorkflowInstance
 
 from .skills import get_skill
 
-KINDS = ("workspace", "demand", "workflow", "repository", "record", "configuration", "execution")
+KINDS = ("workspace", "demand", "workflow", "repository", "record", "configuration", "execution", "issue")
 TTL = timedelta(minutes=5)
 PAGE = 25
 _FIELDS = {
-    "schema_version", "source", "locator", "issued_at", "expires_at",
+    "schema_version", "source", "source_epoch", "locator", "issued_at", "expires_at",
     "snapshot", "skill", "digest",
 }
 
@@ -62,6 +62,18 @@ def _bounded(query, field):
     return {"ids": values[:PAGE], "truncated": len(values) > PAGE}
 
 
+def _issue_metadata(item, now):
+    repo = item.repository
+    return {
+        "id": item.pk, "external_id": item.external_id, "repository_id": repo.pk,
+        "number": item.number, "state": item.state, "conflict": item.conflict,
+        "updated_at": _stamp(item.remote_updated_at), "observed_at": _stamp(item.observed_at),
+        "stale": not repo.enabled or repo.status != "complete" or item.conflict
+        or item.poll_generation != repo.poll_generation or item.observed_at < now - FRESHNESS_WINDOW
+        or repo.observed_at is None or repo.observed_at < now - FRESHNESS_WINDOW,
+    }
+
+
 def _snapshot(ref, now):
     """Allowlist only structural metadata; never serialize ORM records wholesale."""
     kind, pk = ref["kind"], ref["id"]
@@ -77,6 +89,7 @@ def _snapshot(ref, now):
         item = _get(DemandItem, pk, "record")
         entry = WorkspaceEntry.objects.filter(demand=item).select_related("workflow").first()
         reservation = Reservation.objects.filter(demand=item, released_at__isnull=True).first()
+        links = list(Issue.objects.filter(issuelink__demand=item).select_related("repository").order_by("pk")[:PAGE + 1])
         return {
             "kind": item.kind, "record_id": item.record_id, "record_version": item.record.version,
             "workflow_id": entry.workflow_id if entry else None,
@@ -84,7 +97,8 @@ def _snapshot(ref, now):
             "workflow_status": entry.workflow.status if entry else "unselected",
             "reservation_id": reservation.pk if reservation else None,
             "prerequisites": _bounded(Dependency.objects.filter(demand=item, active=True), "prerequisite_id"),
-            "issues": _bounded(IssueLink.objects.filter(demand=item), "issue_id"),
+            "issues": {"items": [_issue_metadata(issue, now) for issue in links[:PAGE]],
+                       "truncated": len(links) > PAGE},
         }
     if kind == "record":
         item = _get(Record, pk)
@@ -94,11 +108,12 @@ def _snapshot(ref, now):
         return {"version": item.version, "latest_revision": item.latest_revision}
     if kind == "workflow":
         item = _get(WorkflowInstance, pk, "subject")
+        executions = list(Execution.objects.filter(intent__instance=item).order_by("pk").values("pk", "version", "state")[:PAGE + 1])
         return {
             "version": item.version, "revision_id": item.revision_id,
             "subject_id": item.subject_id, "subject_version": item.subject.version,
             "status": item.status,
-            "executions": _bounded(Execution.objects.filter(intent__instance=item), "pk"),
+            "executions": {"items": executions[:PAGE], "truncated": len(executions) > PAGE},
         }
     if kind == "repository":
         item = _get(Repository, pk)
@@ -110,6 +125,8 @@ def _snapshot(ref, now):
             "stale": not item.enabled or item.status != "complete"
             or item.observed_at is None or item.observed_at < now - FRESHNESS_WINDOW,
         }
+    if kind == "issue":
+        return _issue_metadata(_get(Issue, pk, "repository"), now)
     if kind == "execution":
         item = _get(Execution, pk, "intent")
         return {"version": item.version, "state": item.state,
@@ -129,7 +146,7 @@ def export_context(*, actor, kind, resource_id):
         now = timezone.now()
         source = OwnerState.objects.get(pk=1)
         payload = {
-            "schema_version": 1, "source": str(source.context_namespace),
+            "schema_version": 1, "source": str(source.context_namespace), "source_epoch": source.epoch,
             "locator": ref, "issued_at": _stamp(now), "expires_at": _stamp(now + TTL),
             "snapshot": _snapshot(ref, now), "skill": _skill_pin(),
         }
@@ -142,6 +159,7 @@ def _validate(envelope):
         raise ConfigurationError("Invalid context envelope.")
     if type(envelope["schema_version"]) is not int or envelope["schema_version"] != 1:
         raise ConfigurationError("Unsupported context schema.")
+    positive(envelope["source_epoch"])
     ref = envelope["locator"]
     if type(ref) is not dict or ref.keys() != {"kind", "id"}:
         raise ConfigurationError("Invalid context locator.")
@@ -173,10 +191,13 @@ def check_context(*, actor, envelope):
     with local_operation(actor=actor, operation="context.check", resource="context"):
         ref, issued, expires = _validate(envelope)
         now = timezone.now()
-        if envelope["source"] != str(OwnerState.objects.get(pk=1).context_namespace):
+        source = OwnerState.objects.get(pk=1)
+        if envelope["source"] != str(source.context_namespace):
             return {"status": "foreign"}
         if issued > now or expires <= now:
             return {"status": "expired"}
+        if envelope["source_epoch"] != source.epoch:
+            return {"status": "stale"}
         try:
             snapshot = _snapshot(ref, now)
         except ConfigurationError:

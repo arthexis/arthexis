@@ -13,7 +13,7 @@ outside the isolation claim. Before registration, separately review actual
 GWay trusted principal binding, transport, exact source revision, scoped
 admission and replay handling; do not infer availability from declarations.
 
-Context v1 is portable canonical JSON: namespace UUID, kind and local stable
+Context v1 is portable canonical JSON: namespace UUID, owner epoch, kind and local stable
 ID, issued/expiry UTC timestamps (five minutes), allowlisted structural
 snapshot, exact skill pin and SHA-256 checksum. UUID is created with the
 owner singleton (additive migration for existing owner); remains stable on
@@ -30,7 +30,7 @@ are unchanged. Bounded ID lists are explicitly truncated. Read operations
 write only existing governance audit, never business state or external effects.
 
 Manual /workspace/ links export the workspace, demand, record, selected
-workflow and repository contexts as JSON attachments. The generic
+workflow, issue and repository contexts as JSON attachments. The generic
 authenticated context route supports configuration and execution locators
 too; future significant screens should link to the same shared service.
 No agent-specific URL or automatic transmission. User chooses how to share.
@@ -45,3 +45,5 @@ manual paths using shared domain services, not generic ORM/shell or a
 parallel execution path. This read-first milestone does not claim parity,
 provider activation, complete wire-level MCP conformance or federation.
 No live registration or deployment. Source-owned isolated tests only.
+
+Owner recovery makes existing envelopes stale even if their redacted state has not changed. Issue metadata includes conflict and freshness, and workflow snapshots include bounded execution state/version evidence. These are local observations, not external assertions.

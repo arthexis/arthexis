@@ -30,7 +30,7 @@ small{color:#555} .scroll{overflow-x:auto} .warn{color:#923500} a{color:#1655a3}
 {% if item.workflow_candidates %}<br><small>Selectable instances: {{ item.workflow_candidates|join:", " }}</small>{% endif %}</td>
 <td>{% if item.prerequisite_ids %}Requires {{ item.prerequisite_ids|join:", " }}<br>{% endif %}
 {% for blocker in item.blockers %}<span class="warn">{{ blocker }}</span><br>{% endfor %}{% if item.ready %}Ready for reservation{% endif %}</td>
-<td>{% for issue in item.issues %}{{ issue.repository }} #{{ issue.number }}: {{ issue.title }}{% if issue.stale %} <span class="warn">(stale)</span>{% endif %}<br>{% empty %}None linked{% endfor %}{% if item.more_issues %}<small>More linked issues</small>{% endif %}</td>
+<td>{% for issue in item.issues %}{{ issue.repository }} #{{ issue.number }}: {{ issue.title }} <a href="{% url 'context-export' 'issue' issue.id %}">Share issue context</a>{% if issue.stale %} <span class="warn">(stale)</span>{% endif %}<br>{% empty %}None linked{% endfor %}{% if item.more_issues %}<small>More linked issues</small>{% endif %}</td>
 <td>{% if item.reservation_id %}#{{ item.reservation_id }}{% else %}Not reserved{% endif %}</td></tr>
 {% empty %}<tr><td colspan="5">No demand on this page.</td></tr>{% endfor %}
 </tbody></table></div>
