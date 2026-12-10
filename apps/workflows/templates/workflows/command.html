@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Confirm workflow command</title></head><body><main>
+<h1>Confirm {{ operation }} on workflow #{{ instance_id }}</h1>
+<p>Inspect the exact version-bound preview. This command does not dispatch any provider action.</p>
+<pre style="white-space:pre-wrap">{{ preview }}</pre>
+<form method="post" action="{% url 'workflow-command' instance_id %}">{% csrf_token %}
+<input type="hidden" name="phase" value="commit"><input type="hidden" name="operation" value="{{ operation }}">
+<input type="hidden" name="outcome" value="{{ outcome }}"><input type="hidden" name="expected_version" value="{{ preview.version }}">
+<input type="hidden" name="expected_subject_version" value="{{ preview.subject_version }}">
+<input type="hidden" name="approval_digest" value="{{ preview.approval_digest }}"><input type="hidden" name="command_id" value="{{ command_id }}">
+<button>Confirm exact command</button></form>
+<p><a href="{% url 'workflow-monitor' instance_id %}">Cancel and return to monitor</a></p></main></body></html>

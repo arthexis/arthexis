@@ -18,6 +18,11 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
 <main id="projection">
 <section><h2>Committed state</h2><p id="summary">Revision {{ snapshot.revision_id }} · sequence {{ snapshot.sequence }} · {{ snapshot.step }} · {{ snapshot.status }}</p>
 <p id="subject">Subject version {{ snapshot.subject_version }}</p></section>
+<section><h2>Explicit workflow command</h2>
+<form method="post" action="{% url 'workflow-command' snapshot.instance_id %}">{% csrf_token %}<input type="hidden" name="phase" value="preview">
+<label>Operation <select name="operation"><option value="route">Named route</option>{% if snapshot.advanced %}<option value="open">Open group</option><option value="settle">Settle group</option><option value="cancel">Cancel parent</option>{% endif %}</select></label>
+<label>Named outcome (route only) <input name="outcome" maxlength="80"></label><button>Preview exact command</button></form>
+<p>Commands require separate confirmation and reject stale state.</p></section>
 <section><h2>Workflow diagram</h2><div id="diagram" class="scroll" tabindex="0" aria-label="Scrollable workflow diagram"></div>
 <details open><summary>Text alternative: nodes and named routes</summary>
 <ul id="nodes">{% for node in snapshot.diagram.nodes %}<li>{{ node.id }} — {{ node.kind }}{% if node.result %} ({{ node.result }}){% endif %}</li>{% endfor %}</ul>
@@ -25,6 +30,8 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
 </details></section>
 <section><h2>Committed transitions</h2><table><thead><tr><th>Sequence</th><th>Target step</th><th>Outcome</th><th>State</th></tr></thead>
 <tbody id="history">{% for row in snapshot.history %}<tr><td>{{ row.sequence }}</td><td>{{ row.target_step }}</td><td>{{ row.outcome }}</td><td>{{ row.status }}</td></tr>{% endfor %}</tbody></table></section>
+<section id="group-section" {% if not snapshot.groups %}hidden{% endif %}><h2>Correlated tokens and iterations</h2>
+<div id="groups">{% for group in snapshot.groups %}<h3>{{ group.node }} · iteration {{ group.iteration }} · {{ group.result|default:"open" }}</h3><ul>{% for token in group.tokens %}<li><a href="{% url 'workflow-monitor' token.instance %}">{{ token.name }}</a> · {{ token.step }} · {{ token.status }} · sequence {{ token.version }}</li>{% endfor %}</ul>{% endfor %}</div></section>
 <section><h2>Execution evidence</h2><p>Fixture execution states only; this monitor cannot dispatch or approve work.</p>
 <table><thead><tr><th>Execution</th><th>Occurrence</th><th>Sequence</th><th>State</th></tr></thead>
 <tbody id="executions">{% for row in snapshot.executions %}<tr><td>{{ row.id }}</td><td>{{ row.occurrence }}</td><td>{{ row.sequence }}</td><td>{{ row.state }}</td></tr>{% empty %}<tr><td colspan="4">No executions recorded.</td></tr>{% endfor %}</tbody></table></section>
@@ -88,6 +95,9 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
       path.append(svgNode("title", {}, edge.outcome + (edge.guarded ? " (conditional)" : ""))); svg.append(path);
     });
     const visited = new Set(s.history.map(row => row.target_step));
+    (s.groups||[]).filter(g=>g.result).forEach(g=>{
+      const edge=s.diagram.edges.find(e=>e.source===g.node&&e.outcome==="joined");if(edge)visited.add(edge.target);
+    });
     nodes.forEach(node => {
       const p = positions.get(node.id);
       const cls = node.id === s.step ? "node current" : visited.has(node.id) ? "node visited" : "node";
@@ -105,7 +115,18 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
     list("nodes", s.diagram.nodes.map(n => n.id+" — "+n.kind+(n.result?" ("+n.result+")":"")+(n.id===s.step?" — current":"")));
     list("edges", s.diagram.edges.map(e => e.source+" → "+e.target+" via "+e.outcome+(e.guarded?" (conditional)":"")));
     table("history", s.history.map(r => [r.sequence,r.target_step,r.outcome,r.status]));
-    table("executions", s.executions.map(r => [r.id,r.occurrence,r.sequence,r.state]));
+    table("executions", s.executions.map(r => [r.id,r.token ? r.token+" / "+r.occurrence : r.occurrence,r.sequence,r.state]));
+    const groups = s.groups || [];
+    el("group-section").hidden = !groups.length;
+    const groupNodes = groups.map(group => {
+      const div=document.createElement("div"), heading=document.createElement("h3"), ul=document.createElement("ul");
+      heading.textContent=group.node+" · iteration "+group.iteration+" · "+(group.result||"open");
+      group.tokens.forEach(token=>{
+        const li=document.createElement("li"), a=document.createElement("a");
+        a.href="/workspace/workflow/"+token.instance+"/";a.textContent=token.name;
+        li.append(a,document.createTextNode(" · "+token.step+" · "+token.status+" · sequence "+token.version));ul.append(li);
+      });div.append(heading,ul);return div;
+    });el("groups").replaceChildren(...groupNodes);
     draw(s);
   }
   function invalidate(ws) {
@@ -148,6 +169,8 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
               next.sequence < state.sequence || next.subject_version < state.subject_version) {
             throw new Error("Snapshot mismatch");
           }
+          const tokens = new Map((next.groups||[]).flatMap(g=>g.tokens.map(t=>[t.instance,t.version])));
+          if ((state.groups||[]).some(g=>g.tokens.some(t=>!tokens.has(t.instance)||tokens.get(t.instance)<t.version))) throw new Error("Token sequence regressed");
           const current = new Map(next.executions.map(e => [e.id,e.sequence]));
           if (state.executions.some(e => !current.has(e.id) || current.get(e.id) < e.sequence)) throw new Error("Execution sequence regressed");
           render(next); state = next; cursor = next.cursor;

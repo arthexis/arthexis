@@ -181,3 +181,64 @@ class DispatchFixtureReceipt(ImmutableModel):
         constraints = [models.UniqueConstraint(
             fields=("job", "sequence"), name="workflows_fixture_dispatch_sequence",
         )]
+
+
+class WorkflowRevisionDependency(ImmutableModel):
+    parent = models.ForeignKey(WorkflowRevision, on_delete=models.PROTECT, related_name="child_pins")
+    child = models.ForeignKey(WorkflowRevision, on_delete=models.PROTECT, related_name="parent_pins")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("parent", "child"), name="workflow_child_pin_unique")]
+
+
+class DesignerLayout(models.Model):
+    definition = models.ForeignKey(WorkflowDefinition, on_delete=models.PROTECT)
+    graph_digest = models.CharField(max_length=64)
+    version = models.PositiveIntegerField(default=1)
+    coordinates = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("definition", "graph_digest"), name="workflow_layout_unique")]
+
+
+class SimulationReceipt(ImmutableModel):
+    revision = models.ForeignKey(WorkflowRevision, on_delete=models.PROTECT)
+    subject = models.ForeignKey("configuration.Record", on_delete=models.PROTECT)
+    subject_version = models.PositiveIntegerField()
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    result = models.JSONField()
+    result_digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    event = models.OneToOneField("events.EventEnvelope", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class TokenGroup(ImmutableModel):
+    """One opened correlation group or counted iteration."""
+
+    parent = models.ForeignKey(WorkflowInstance, on_delete=models.PROTECT, related_name="token_groups")
+    node = models.SlugField(max_length=80)
+    iteration = models.PositiveIntegerField()
+    opened = models.OneToOneField(Transition, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("parent", "node", "iteration"), name="workflow_group_unique")]
+
+
+class ChildToken(ImmutableModel):
+    group = models.ForeignKey(TokenGroup, on_delete=models.PROTECT, related_name="tokens")
+    name = models.SlugField(max_length=80)
+    instance = models.OneToOneField(WorkflowInstance, on_delete=models.PROTECT, related_name="parent_token")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("group", "name"), name="workflow_token_unique")]
+
+
+class GroupSettlement(ImmutableModel):
+    group = models.OneToOneField(TokenGroup, on_delete=models.PROTECT, related_name="settlement")
+    transition = models.OneToOneField(Transition, on_delete=models.PROTECT)
+    result = models.CharField(max_length=16)
+    evidence = models.JSONField()
+    digest = models.CharField(max_length=64)

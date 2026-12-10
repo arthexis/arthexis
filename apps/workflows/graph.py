@@ -18,7 +18,7 @@ def subject_reference(graph):
     """Return the exact configured subject type revision reference."""
     canonical_json(graph)
     _keys(graph, ("schema_version", "subject", "start", "steps"))
-    if type(graph["schema_version"]) is not int or graph["schema_version"] != 1:
+    if type(graph["schema_version"]) is not int or graph["schema_version"] not in (1, 2):
         raise ConfigurationError("Unsupported workflow schema version.")
     subject = graph["subject"]
     _keys(subject, ("definition", "revision"))
@@ -31,6 +31,8 @@ def subject_reference(graph):
 def validate_graph(graph, subject_document):
     """Reject invalid edges, unreachable steps and cycles before publication."""
     subject_reference(graph)
+    if graph["schema_version"] != 1:
+        raise ConfigurationError("Sequential engine requires schema v1.")
     fields = validate_document(subject_document)
     steps = graph["steps"]
     start = identifier(graph["start"])

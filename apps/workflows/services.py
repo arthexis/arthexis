@@ -69,6 +69,12 @@ def start(*, actor, revision_id, subject_id, expected_subject_version, command_i
             raise WorkflowConflict("Workflow revision or subject unavailable.") from exc
         if subject.revision_id != revision.subject_revision_id or subject.version != expected_subject_version:
             raise WorkflowConflict("Subject revision or version changed.")
+        if digest(revision.graph) != revision.digest:
+            raise WorkflowConflict("Published graph integrity mismatch.")
+        if revision.graph.get("schema_version") == 2:
+            from .designer import _revision
+
+            _revision(revision.pk)
         step = revision.graph["start"]
         instance = WorkflowInstance.objects.create(
             revision=revision, subject=subject, step=step,
@@ -81,6 +87,9 @@ def start(*, actor, revision_id, subject_id, expected_subject_version, command_i
 
 
 def _preview(instance, outcome, auth):
+    from .live import check_token
+
+    check_token(instance)
     if instance.status != "active":
         raise WorkflowConflict("Workflow instance is terminal.")
     execution = Execution.objects.filter(
@@ -164,6 +173,13 @@ def inspect(*, actor, instance_id):
             instance = WorkflowInstance.objects.select_related("revision").get(pk=instance_id)
         except WorkflowInstance.DoesNotExist as exc:
             raise WorkflowConflict("Workflow instance unavailable.") from exc
+        if instance.revision.graph.get("schema_version") == 2:
+            from .live import projection
+
+            history, groups = projection(instance)
+            return {"id": instance.pk, "revision": instance.revision_id, "subject": instance.subject_id,
+                    "step": instance.step, "status": instance.status, "version": instance.version,
+                    "graph": instance.revision.graph, "history": history, "groups": groups}
         history = list(instance.transitions.values(
             "sequence", "source_step", "target_step", "outcome", "status",
             "subject_version", "actor_id", "owner_epoch", "approval_digest",

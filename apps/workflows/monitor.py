@@ -20,6 +20,9 @@ MAX_SNAPSHOT_BYTES = 256 * 1024
 def diagram(graph):
     """Deterministic layered layout of the validated sequential DAG."""
     steps = graph["steps"]
+    if graph.get("schema_version") == 2:
+        steps = {key: ({**node, "edges": {"joined": {"target": node["join"]}}}
+                       if node["kind"] == "fork" else node) for key, node in steps.items()}
     ranks = {graph["start"]: 0}
     # A topological relaxation is bounded by the published graph size.
     for _ in range(len(steps)):
@@ -67,12 +70,18 @@ def _transitions(instance, graph):
         if (
             row["sequence"] != index or row["revision_id"] != instance.revision_id
             or row["source_step"] != previous or target not in graph["steps"]
-            or row["status"] != status_for(graph, target)
+            or (row["outcome"] != "@cancel" and row["status"] != status_for(graph, target))
         ):
             raise WorkflowConflict("Workflow transition evidence conflicts.")
         if index == 1:
-            if target != graph["start"] or row["outcome"] != "start":
+            if target != graph["start"] or row["outcome"] != "start" or row["status"] != status_for(graph, target):
                 raise WorkflowConflict("Workflow start evidence conflicts.")
+        elif row["outcome"] == "@cancel":
+            from .models import ChildToken
+
+            if (index != len(history) or target != previous or row["status"] != "cancelled"
+                    or not ChildToken.objects.filter(instance=instance).exists()):
+                raise WorkflowConflict("Child cancellation evidence conflicts.")
         else:
             edge = graph["steps"][previous].get("edges", {}).get(row["outcome"])
             if edge is None or edge["target"] != target:
@@ -127,15 +136,30 @@ def snapshot(*, actor, instance_id, expected_epoch=None):
         graph = revision.graph
         if revision.digest != digest(graph) or instance.subject.revision_id != revision.subject_revision_id:
             raise WorkflowConflict("Pinned workflow evidence conflicts.")
-        validate_graph(graph, revision.subject_revision.document)
+        groups = None
+        if graph["schema_version"] == 2:
+            from .live import projection
+
+            history, groups = projection(instance)
+            executions = [{**row, "token": "root", "child": instance.pk} for row in _executions(instance)]
+            for group in groups:
+                for token in group["tokens"]:
+                    child = WorkflowInstance.objects.get(pk=token["instance"])
+                    executions.extend({**row, "token": token["name"], "child": child.pk} for row in _executions(child))
+        else:
+            validate_graph(graph, revision.subject_revision.document)
+            history, executions = _transitions(instance, graph), _executions(instance)
         data = {
             "schema_version": 1, "instance_id": instance.pk, "owner_epoch": auth.owner_epoch,
             "revision_id": instance.revision_id, "revision_digest": revision.digest,
             "sequence": instance.version, "subject_version": instance.subject.version,
             "step": instance.step, "status": instance.status,
-            "diagram": diagram(graph), "history": _transitions(instance, graph),
-            "executions": _executions(instance),
+            "diagram": diagram(graph), "history": history,
+            "executions": executions,
         }
+        if groups is not None:
+            data["groups"] = groups
+            data["advanced"] = True
         encoded = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
         if len(encoded) > MAX_SNAPSHOT_BYTES:
             raise WorkflowConflict("Workflow snapshot exceeds transport budget.")
