@@ -1,0 +1,1 @@
+"""Federated demand intake domain."""
