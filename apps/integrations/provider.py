@@ -82,10 +82,15 @@ class FixtureProvider:
             raise PermissionDenied("Trusted fixture binding required.")
         self._principal = principal
         self._initialized = False
+        self._negotiated = False
 
     def _actor(self):
         principal = self._principal
-        if type(principal.actor_id) is not int or type(principal.owner_epoch) is not int:
+        if (
+            type(principal.actor_id) is not int or not 1 <= principal.actor_id <= 2**53 - 1
+            or type(principal.owner_epoch) is not int or not 1 <= principal.owner_epoch <= 2**53 - 1
+            or type(principal.namespace) is not UUID
+        ):
             raise PermissionDenied("Invalid fixture principal.")
         actor = get_user_model().objects.filter(pk=principal.actor_id, is_active=True).first()
         if actor is None:
@@ -109,16 +114,21 @@ class FixtureProvider:
             params = request.get("params", {})
             if type(params) is not dict:
                 raise ConfigurationError("Invalid parameters.")
-            if method == "notifications/initialized" and "id" not in request and not params:
-                return None
-            if "id" not in request:
+            notification = "id" not in request
+            if notification and (method != "notifications/initialized" or params):
                 return None  # notifications never perform domain operations
             actor = self._actor()
             with local_operation(actor=actor, operation="mcp.fixture.read", resource="integration") as auth:
                 state = OwnerState.objects.get(pk=1)
                 if auth.owner_epoch != self._principal.owner_epoch or state.context_namespace != self._principal.namespace:
                     raise PermissionDenied("Fixture binding expired.")
+                if notification:
+                    if self._negotiated:
+                        self._initialized = True
+                    return None
                 if method == "initialize":
+                    if self._negotiated:
+                        raise ConfigurationError("Fixture already negotiated.")
                     if params.keys() != {"protocolVersion", "capabilities", "clientInfo"} or (
                         type(params["protocolVersion"]) is not str
                         or type(params["capabilities"]) is not dict
@@ -140,11 +150,17 @@ class FixtureProvider:
                 else:
                     return _error(request_id, -32601, "Method unavailable.")
             if method == "initialize":
-                self._initialized = True
+                self._negotiated = True
             return {"jsonrpc": "2.0", "id": request_id, "result": result}
         except PermissionDenied:
+            if type(request) is dict and "id" not in request:
+                return None
             return _error(request_id, -32001, "Authority unavailable.")
         except GovernanceConflict:
+            if type(request) is dict and "id" not in request:
+                return None
             return _error(request_id, -32002, "Concurrent state change; refresh.")
         except ConfigurationError:
+            if type(request) is dict and "id" not in request and request.get("jsonrpc") == "2.0" and type(request.get("method")) is str:
+                return None
             return _error(request_id, -32602, "Invalid or unavailable context operation.")

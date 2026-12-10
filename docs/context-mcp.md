@@ -47,3 +47,5 @@ provider activation, complete wire-level MCP conformance or federation.
 No live registration or deployment. Source-owned isolated tests only.
 
 Owner recovery makes existing envelopes stale even if their redacted state has not changed. Issue metadata includes conflict and freshness, and workflow snapshots include bounded execution state/version evidence. These are local observations, not external assertions.
+
+The fixture requires initialize followed by notifications/initialized before tool discovery or invocation; repeated initialize is rejected. Notifications do not execute tools or emit responses. Fixture principal identifiers must be bounded portable integers and the namespace an exact UUID.

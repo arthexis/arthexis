@@ -101,8 +101,11 @@ def _rpc(provider, method, params=None):
 
 
 def _initialize(provider):
-    return _rpc(provider, "initialize", {"protocolVersion": "2025-06-18",
+    result = _rpc(provider, "initialize", {"protocolVersion": "2025-06-18",
                                           "capabilities": {}, "clientInfo": {"name": "fixture", "version": "1"}})
+    if "result" in result:
+        assert provider.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
+    return result
 
 
 def test_fixture_mcp_typed_read_only_and_identity_injection(setup, django_user_model):
@@ -180,3 +183,23 @@ def test_skill_versions_are_pinned_and_results_are_isolated():
     for version in (True, 2):
         with pytest.raises(ConfigurationError):
             skills.get_skill("workspace-context", version)
+
+
+def test_mcp_initialization_order_and_invalid_fixture_binding(setup):
+    owner, _, _, _, _ = setup
+    provider = _provider(owner)
+    assert provider.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
+    assert "error" in _rpc(provider, "tools/list")
+    params = {"protocolVersion": "2025-06-18", "capabilities": {},
+              "clientInfo": {"name": "fixture", "version": "1"}}
+    assert "result" in _rpc(provider, "initialize", params)
+    assert "error" in _rpc(provider, "tools/list")
+    assert provider.handle({"jsonrpc": "2.0", "method": "notifications/initialized",
+                            "params": {"actor_id": owner.pk}}) is None
+    assert "error" in _rpc(provider, "tools/list")
+    assert provider.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
+    assert "result" in _rpc(provider, "tools/list")
+    assert "error" in _rpc(provider, "initialize", params)
+    state = OwnerState.objects.get(pk=1)
+    invalid = FixtureProvider(FixturePrincipal(2**100, state.epoch, state.context_namespace))
+    assert _rpc(invalid, "initialize", params)["error"]["code"] == -32001
