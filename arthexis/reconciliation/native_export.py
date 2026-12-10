@@ -28,6 +28,7 @@ EXCLUDED = {
     "workflows_fixturereceipt", "workflows_dispatchfixturegate", "workflows_dispatchfixturejob",
     "workflows_dispatchfixturereceipt", "ocpp_chargerconnection",
     "demand_webhookdelivery", "demand_pollreceipt", "demand_observation", "demand_pullobservation",
+    "ocpp_inboundprotocolrequest",
 }
 
 
@@ -316,6 +317,9 @@ def export_native(source, expected_sha256, destination, *, confirm_disposable_fi
 
             extract_energy(extractor, _time)
             extractor.ocpp()
+            from .generation_auxiliary import extract as extract_auxiliary
+
+            extract_auxiliary(extractor, _time)
             from .generation_lineage import extract as extract_lineage
 
             extract_lineage(extractor, _time)

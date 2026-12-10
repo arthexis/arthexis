@@ -18,9 +18,13 @@ def restore_nodes(rows):
 
 def restore_ocpp(rows):
     from arthexis.reconciliation.ocpp import import_generation_history
+    from apps.ocpp.models import OcppPolicy
 
     mapped = validate_ocpp(rows["ocpp"], accounts=rows.get("account", {}))
     import_generation_history({kind: mapped[kind] for kind in NATIVE_OCPP})
+    # The ordinary default is open admission. A disposable restored clone
+    # must not inherit it even if someone later starts its OCPP process.
+    OcppPolicy.objects.create(pk=1, charger_admission_mode="restricted", protocol_mode="restricted", card_mode="restricted")
 
 
 def _value(model, field):
@@ -85,6 +89,9 @@ def verify_native(rows):
             if actual != expected:
                 raise ConfigurationError("Imported OCPP values or references differ.")
     from django.apps import apps
+    from apps.ocpp.models import OcppPolicy
 
-    if any(model.objects.exists() for model in apps.get_app_config("ocpp").get_models() if model not in models.values()):
+    if list(OcppPolicy.objects.values_list("pk", "charger_admission_mode", "protocol_mode", "card_mode")) != [(1, "restricted", "restricted", "restricted")]:
+        raise ConfigurationError("Restored OCPP policy is not restricted.")
+    if any(model.objects.exists() for model in apps.get_app_config("ocpp").get_models() if model not in (*models.values(), OcppPolicy)):
         raise ConfigurationError("Unexpected OCPP authority or operational data.")

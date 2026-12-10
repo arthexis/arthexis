@@ -51,7 +51,7 @@ def _verify(row, report, rows):
             or any(model.objects.exists() for model in (ActionIntent, Execution, WorkflowInstance,
                                                         FixtureReceipt, DispatchFixtureJob, Delegation, ExternalAccount))):
         raise ConfigurationError("Migration receipt or authority boundary changed.")
-    for label in ("demand", "deployments"):
+    for label in ("demand", "deployments", "sigils"):
         if any(model.objects.exists() for model in apps.get_app_config(label).get_models()):
             raise ConfigurationError("Target contains unexpected operational records.")
     if row.report != report or row.report_digest != digest(report) or row.plan_digest != digest(report):
