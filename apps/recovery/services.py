@@ -2,7 +2,7 @@
 
 from uuid import UUID, uuid4
 
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.db.models import F
 
 from apps.configuration import services as config
@@ -34,6 +34,8 @@ def _state():
     state = RecoveryState.objects.select_related("active").filter(pk=1).first()
     if state is None:
         raise ConfigurationError("Independent bootstrap required.")
+    if state.active.sequence != Release.objects.order_by("-sequence").values_list("sequence", flat=True).first():
+        raise ConfigurationError("Accepted release pointer conflicts with history.")
     return state
 
 
@@ -44,6 +46,10 @@ def _verified(release):
 
 
 def _release(snapshot, auth, origin, *, state=None, workflow=None, provenance=None):
+    # Ensure the accepted release can actually be exported within the codec budget.
+    bundle.envelope(snapshot, {"namespace": str(OwnerState.objects.get(pk=1).context_namespace),
+                               "release": state.active.sequence + 1 if state else 1,
+                               "release_digest": digest(snapshot)})
     event = publish(event_type="recovery.release.accepted", producer="recovery",
                     payload={"origin": origin, "digest": digest(snapshot),
                              **({"source": provenance} if provenance is not None else {})})
@@ -171,9 +177,10 @@ def _diagnostics():
     if state:
         result.update({"version": state.version, "release": state.active.sequence, "digest": state.active.digest})
         try:
+            _state()
             _verified(state.active)
             result["release_valid"] = True
-        except (ConfigurationError, KeyError, TypeError):
+        except (ConfigurationError, ObjectDoesNotExist, KeyError, TypeError):
             pass
         result["dispatch"] = state.mode == "enabled" and result["release_valid"]
     # Never return invalid document content or query a provider.
@@ -272,6 +279,7 @@ def require_dispatch(instance=None):
     state = RecoveryState.objects.select_related("active").filter(pk=1).first()
     if state is None:
         return
+    _state()
     if state.mode != "enabled":
         raise ConfigurationError("Recovery gate blocks new dispatch.")
     _verified(state.active)

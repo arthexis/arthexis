@@ -114,7 +114,9 @@ def capture():
 
 def envelope(snapshot, origin):
     body = {"schema_version": 1, "snapshot": snapshot, "source": origin}
-    return {**body, "digest": digest(body)}
+    result = {**body, "digest": digest(body)}
+    canonical_json(result)
+    return result
 
 
 def verify_envelope(document, expected_digest):
