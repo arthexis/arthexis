@@ -48,6 +48,13 @@ def _inputs(instance, action, package_id, issue_id, pull_id, frozen_utc, destina
     ).first()
     if issue is None or link is None or issue.state != "open" or _stale(issue, now - FRESHNESS_WINDOW):
         raise WorkflowConflict("Fresh scoped open issue and linked PR required.")
+    issue_payload = {
+        "id": issue.external_id, "repository_id": issue.repository.external_id,
+        "number": issue.number, "title": issue.title, "state": issue.state,
+        "updated_at": issue.remote_updated_at.isoformat().replace("+00:00", "Z"),
+    }
+    if digest(issue_payload) != issue.payload_digest:
+        raise WorkflowConflict("Stored issue projection differs from its evidence.")
     pull = link.pull
     if pull.repository_id != issue.repository_id or pull.latest is None:
         raise WorkflowConflict("Issue and pull repository identity must agree.")

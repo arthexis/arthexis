@@ -1,9 +1,9 @@
 """Independent simulated provider ledger. No network, scheduler or real effects."""
 
 from django.db import connection, transaction
-from django.db.models import Count, F, OuterRef, Subquery
+from django.db.models import F
 
-from apps.configuration.codec import digest
+from apps.configuration.codec import ConfigurationError, digest
 from .action_registry import specification, validate_inputs
 from .dispatch_contract import ACTIONS, destination_policy, identity
 from .models import DispatchFixtureGate, DispatchFixtureJob, DispatchFixtureReceipt, Execution
@@ -22,6 +22,25 @@ def _intent_digest(intent):
     return digest({"invocation": str(intent.invocation_id), "approval": intent.approval_digest,
                    "action": intent.action, "version": intent.action_version,
                    "provider": intent.provider, "inputs": intent.inputs})
+
+
+def _occupied(destination):
+    # An invalid terminal-looking tail is not proof that capacity was released.
+    # Bound verification; exhaustion fails closed instead of inventing capacity.
+    jobs = DispatchFixtureJob.objects.filter(destination=destination, admitted=True).order_by("-pk")
+    for index, job in enumerate(jobs.iterator(chunk_size=64)):
+        if index >= 1024:
+            return True
+        execution = Execution.objects.select_related("intent").filter(
+            intent__invocation_id=job.invocation_id,
+        ).first()
+        receipt = observe(job.invocation_id)
+        if execution is None or receipt is None or receipt.state not in TERMINAL:
+            return True
+        evidence = verified_evidence(execution, receipt)
+        if evidence is None or evidence["status"] not in TERMINAL:
+            return True
+    return False
 
 
 def execute(intent, fence):
@@ -47,20 +66,12 @@ def execute(intent, fence):
         key = identity(intent.provider, inputs)
         if DispatchFixtureJob.objects.filter(invocation_id=intent.invocation_id).exists():
             raise ValueError("Invocation already observed; reconcile only.")
-        latest = DispatchFixtureReceipt.objects.filter(job_id=OuterRef("pk")).order_by("-sequence")
-        busy = DispatchFixtureJob.objects.filter(
-            destination=inputs["destination"], admitted=True,
-        ).annotate(last_state=Subquery(latest.values("state")[:1]),
-                   last_sequence=Subquery(latest.values("sequence")[:1]),
-                   receipt_count=Count("receipts"))
-        # Missing receipt also occupies the fixture slot, never infer release.
         reason = "admitted"
         if not permitted:
             reason = "provider-denied"
         elif DispatchFixtureJob.objects.filter(identity_digest=key, admitted=True).exists():
             reason = "duplicate-assignment"
-        elif (busy.filter(last_state__in=ACTIVE).exists() or busy.filter(last_state__isnull=True).exists()
-              or busy.exclude(receipt_count=F("last_sequence")).exists()):
+        elif _occupied(inputs["destination"]):
             reason = "provider-capacity"
         admitted = reason == "admitted"
         job = DispatchFixtureJob.objects.create(
@@ -130,8 +141,9 @@ def verified_evidence(execution, receipt):
             if index == 1:
                 valid = (not heartbeat and (
                     (job.admitted and permitted and state == "accepted" and reason == "admitted")
-                    or (not job.admitted and state == "failed" and reason in (
-                        "provider-denied", "duplicate-assignment", "provider-capacity",
+                    or (not job.admitted and state == "failed" and (
+                        (not permitted and reason == "provider-denied")
+                        or (permitted and reason in ("duplicate-assignment", "provider-capacity"))
                     ))))
             elif heartbeat:
                 valid = previous == state == "running" and reason == "heartbeat"
@@ -153,5 +165,5 @@ def verified_evidence(execution, receipt):
             "admitted": job.admitted, "reason": receipt.reason, "heartbeat": receipt.heartbeat,
             "deployment_verified": False,
         }
-    except (AttributeError, ValueError, TypeError):
+    except (AttributeError, ConfigurationError, ValueError, TypeError, KeyError):
         return None

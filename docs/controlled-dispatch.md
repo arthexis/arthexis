@@ -50,3 +50,5 @@ scope and exact native GitHub ref/admission semantics. Shared domain APIs
 are intended for manual/MCP parity #691; no live tools or registration here.
 
 The fixture provider ledger is bounded to 1024 reports per job; incomplete receipt sequences cannot establish a free provider slot. A repeated identical reconciliation does not append redundant execution evidence.
+
+Admission verifies full terminal receipt history before releasing fixture capacity, failing closed on invalid history or a 1024-job verification budget. The issue projection must match its canonical observation digest before dispatch.

@@ -277,3 +277,28 @@ def test_releasing_local_reservation_does_not_release_provider_capacity(setup):
     rejected = _launch(owner, second)
     assert rejected.history.last().evidence["reason"] == "provider-capacity"
     assert _reconcile(owner, active).state == "accepted"
+
+
+def test_invalid_terminal_provider_history_does_not_release_capacity(setup):
+    owner = setup[0]
+    queued, _ = _queued(_work(setup))
+    active = _launch(owner, queued)
+    # Deliberately inconsistent simulated ledger in disposable DB:
+    # accepted cannot transition directly to succeeded.
+    job = DispatchFixtureJob.objects.get(invocation_id=active.intent.invocation_id)
+    DispatchFixtureReceipt.objects.create(job=job, sequence=2, state="succeeded", reason="provider-report")
+    assert _reconcile(owner, active).state == "uncertain"
+    second, _ = _queued(_work(setup), stamp=_stamp(1))
+    rejected = _launch(owner, second)
+    assert rejected.history.last().evidence["reason"] == "provider-capacity"
+
+
+def test_issue_projection_integrity_before_admission(setup):
+    owner = setup[0]
+    queued, _ = _queued(_work(setup))
+    claimed = _claim(owner, queued)
+    Issue.objects.filter(pk=setup[3].pk).update(number=99)
+    with pytest.raises(WorkflowConflict):
+        executions.dispatch(actor=owner, execution_id=claimed.pk,
+                            expected_version=claimed.version, fence=claimed.fence)
+    assert not DispatchFixtureJob.objects.exists()
