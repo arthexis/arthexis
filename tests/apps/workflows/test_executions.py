@@ -244,3 +244,38 @@ def test_queue_outbox_failure_rolls_back_everything(work, monkeypatch):
     assert not ActionIntent.objects.exists()
     assert not Execution.objects.exists()
     assert not ExecutionEvent.objects.exists()
+
+
+def test_fixture_requires_committed_admission_and_uses_stored_intent(work):
+    owner, _, _ = work
+    execution, _ = _queue(work)
+    with pytest.raises(ValueError):
+        fixture_provider.execute(execution.intent, 1)
+    claimed = _claim(owner, execution)
+    with pytest.raises(ValueError):
+        fixture_provider.execute(claimed.intent, claimed.fence)
+    admitted = executions._begin_dispatch(
+        actor=owner, execution_id=claimed.pk, expected_version=claimed.version, fence=claimed.fence,
+    )
+    with pytest.raises(ValueError):
+        fixture_provider.execute(admitted.intent, True)
+    admitted.intent.inputs = {"amount": 999, "succeed": True}
+    receipt = fixture_provider.execute(admitted.intent, admitted.fence)
+    assert receipt.result == {"amount": 42}
+    assert _reconcile(owner, admitted).state == "succeeded"
+
+
+def test_boolean_receipt_fence_is_not_integer_evidence(work, monkeypatch):
+    owner, _, _ = work
+    execution, _ = _queue(work)
+    claimed = _claim(owner, execution)
+    admitted = executions._begin_dispatch(
+        actor=owner, execution_id=claimed.pk, expected_version=claimed.version, fence=claimed.fence,
+    )
+    receipt = fixture_provider.execute(admitted.intent, admitted.fence)
+    receipt.fence = True
+    with monkeypatch.context() as patch:
+        patch.setattr(fixture_provider, "observe", lambda _: receipt)
+        unknown = _reconcile(owner, admitted)
+    assert unknown.state == "uncertain"
+    assert _reconcile(owner, unknown).state == "succeeded"

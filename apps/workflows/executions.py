@@ -77,6 +77,7 @@ def _record(execution, auth, reason, evidence=None):
 
 def queue(*, actor, instance_id, action, inputs, approval_digest, command_id):
     """Persist one exact approved intent per wait occurrence, before admission."""
+    positive(instance_id)
     if not isinstance(command_id, UUID):
         raise ConfigurationError("Command ID must be a UUID.")
     with local_operation(actor=actor, operation="execution.queue", resource=f"workflow-instance:{instance_id}") as auth:
@@ -184,6 +185,7 @@ def _receipt_evidence(execution, receipt):
         if (
             receipt.invocation_id != intent.invocation_id or receipt.provider != intent.provider
             or receipt.approval_digest != intent.approval_digest or receipt.action != intent.action
+            or type(receipt.action_version) is not int or type(receipt.fence) is not int
             or receipt.action_version != intent.action_version or receipt.fence != execution.fence
             or digest({"status": receipt.status, "result": receipt.result}) != digest(expected)
         ):

@@ -47,3 +47,5 @@ binding remain #673/#691; no endpoint or live activation.
 
 Additive migration only; preserve accepted history. Default tests use
 disposable SQLite and fixtures, no provider credentials or external effects.
+
+The fixture adapter independently requires a committed possible-delivery event and matching fence, and reads the stored immutable intent instead of caller-mutated model values. Boolean fence/version evidence is rejected.
