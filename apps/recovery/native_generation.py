@@ -45,7 +45,7 @@ def verify_native(rows):
     extensions = dict(Record.objects.exclude(native_node=None).values_list("pk", "native_node_id"))
     if extensions != {item["record"]: item["node"] for item in rows.get("extension", {}).values()}:
         raise ConfigurationError("Imported node extension differs.")
-    by_kind = validate_ocpp(rows["ocpp"])
+    by_kind = validate_ocpp(rows["ocpp"], accounts=rows.get("account", {}))
     # Legacy asset mapping resolves stable identities, not transient target PKs.
     stations = {pk: StationModel.objects.filter(vendor=data["vendor"], model=data["model"]).first()
                 for pk, data in by_kind["station"].items()}
