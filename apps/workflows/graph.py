@@ -41,7 +41,11 @@ def validate_graph(graph, subject_document):
         _keys(step, ("kind",), ("edges", "result"))
         kind = step["kind"]
         if kind == "terminal":
-            if step.keys() != {"kind", "result"} or step["result"] not in TERMINALS:
+            if (
+                step.keys() != {"kind", "result"}
+                or type(step["result"]) is not str
+                or step["result"] not in TERMINALS
+            ):
                 raise ConfigurationError("Invalid terminal step.")
             continue
         if kind not in ("decision", "wait") or step.keys() != {"kind", "edges"}:

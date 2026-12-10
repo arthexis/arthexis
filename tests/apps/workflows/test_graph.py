@@ -49,3 +49,10 @@ def test_invalid_graph(defect):
         graph["steps"]["done"]["result"] = "invalid"
     with pytest.raises(ConfigurationError):
         validate_graph(graph, SUBJECT)
+
+
+def test_malformed_terminal_result_is_configuration_error():
+    graph = deepcopy(GRAPH)
+    graph["steps"]["done"]["result"] = []
+    with pytest.raises(ConfigurationError):
+        validate_graph(graph, SUBJECT)

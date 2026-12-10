@@ -65,3 +65,5 @@ registration and exact task scope; no delegated approval is enabled here.
 Additive migration creates only workflow tables. No seed, existing data
 rewrite, production migration or deployment. Preserve history if disabling
 the feature after acceptance.
+
+The concurrency regression uses independent connections against a disposable file-backed SQLite database: two commands compete for the same approval, only one commits, and retrying its UUID returns the original receipt.
