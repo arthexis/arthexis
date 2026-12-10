@@ -23,6 +23,8 @@ class FixtureSource:
     pages: tuple[Page, ...]
 
     def read(self, cursor):
+        if type(self.pages) is not tuple or len(self.pages) > 128:
+            raise ConfigurationError("Invalid fixture snapshot bounds.")
         if type(cursor) is not int or not 0 <= cursor < len(self.pages):
             return Page((), "incomplete")
         page = self.pages[cursor]
@@ -36,6 +38,8 @@ class FixtureSource:
             type(page.next_cursor) is not int or page.next_cursor != cursor + 1
         ):
             raise ConfigurationError("Invalid fixture cursor.")
+        if page.status == "ok" and page.next_cursor is None and cursor + 1 < len(self.pages):
+            raise ConfigurationError("Premature fixture end of snapshot.")
         if page.status != "ok" and (page.issues or page.next_cursor is not None):
             raise ConfigurationError("Failed page cannot assert issue data.")
         return page

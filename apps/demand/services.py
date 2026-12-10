@@ -1,15 +1,21 @@
 """Owner-admitted local projection and demand operations; no remote writes."""
 
+from datetime import timedelta
+
 from django.db.models import F
 from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.configuration.models import Record
+from apps.events.services import publish
 from apps.governance.services import local_operation
 
 from .contracts import issue_payload, positive, repository_name, verify_delivery
 from .fixture_provider import MAX_PAGES, PROVIDER, FixtureSource
 from .models import DemandItem, Issue, IssueLink, Observation, PollReceipt, Repository, WebhookDelivery
+
+
+FRESHNESS_WINDOW = timedelta(minutes=15)
 
 
 class DemandConflict(ConfigurationError):
@@ -98,10 +104,13 @@ def ingest_webhook(*, actor, body, signature, fixture_key):
                 raise DemandConflict("Delivery ID reused for different content.")
             return prior
         observation = _observe(repository, payload, "webhook")
-        return WebhookDelivery.objects.create(
+        receipt = WebhookDelivery.objects.create(
             repository=repository, delivery_id=delivery_id, digest=fingerprint,
             observation=observation,
         )
+        publish(event_type="demand.issue.observed", producer="demand",
+                payload={"repository_id": repository.pk, "observation_id": observation.pk})
+        return receipt
 
 
 def poll(*, actor, external_id, expected_version, source, max_pages=MAX_PAGES):
@@ -147,10 +156,13 @@ def poll(*, actor, external_id, expected_version, source, max_pages=MAX_PAGES):
         repository.observed_at = timezone.now()
         repository.version += 1
         repository.save(update_fields=("name", "poll_generation", "status", "observed_at", "version"))
-        return PollReceipt.objects.create(
+        receipt = PollReceipt.objects.create(
             repository=repository, generation=generation, status=status,
             pages=pages, observed=observed, next_cursor=cursor,
         )
+        publish(event_type="demand.repository.observed", producer="demand",
+                payload={"repository_id": repository.pk, "poll_id": receipt.pk})
+        return receipt
 
 
 def create_demand(*, actor, record_id, kind):
@@ -164,7 +176,9 @@ def create_demand(*, actor, record_id, kind):
             raise DemandConflict("Local demand record unavailable.")
         if DemandItem.objects.filter(record=record).exists():
             raise DemandConflict("Record already classified as demand.")
-        return DemandItem.objects.create(record=record, kind=kind)
+        item = DemandItem.objects.create(record=record, kind=kind)
+        publish(event_type="demand.created", producer="demand", payload={"demand_id": item.pk})
+        return item
 
 
 def link_issue(*, actor, demand_id, issue_id):
@@ -177,7 +191,12 @@ def link_issue(*, actor, demand_id, issue_id):
         if demand is None or issue is None:
             raise DemandConflict("Demand or scoped issue unavailable.")
         prior = IssueLink.objects.filter(demand=demand, issue=issue).first()
-        return prior if prior is not None else IssueLink.objects.create(demand=demand, issue=issue)
+        if prior is not None:
+            return prior
+        link = IssueLink.objects.create(demand=demand, issue=issue)
+        publish(event_type="demand.issue.linked", producer="demand",
+                payload={"demand_id": demand.pk, "link_id": link.pk})
+        return link
 
 
 def inspect_repository(*, actor, external_id, after_id=0, limit=50):
@@ -189,6 +208,7 @@ def inspect_repository(*, actor, external_id, after_id=0, limit=50):
         repository = Repository.objects.filter(provider=PROVIDER, external_id=external_id).first()
         if repository is None:
             raise DemandConflict("Repository unavailable.")
+        cutoff = timezone.now() - FRESHNESS_WINDOW
         rows = list(Issue.objects.filter(repository=repository, pk__gt=after_id).order_by("pk")[:limit + 1])
         return {
             "id": repository.external_id, "name": repository.name, "version": repository.version,
@@ -201,8 +221,28 @@ def inspect_repository(*, actor, external_id, after_id=0, limit=50):
                  "observed_at": issue.observed_at.isoformat(),
                  "conflict": issue.conflict,
                  "stale": (not repository.enabled or repository.status != "complete"
-                           or issue.conflict or issue.poll_generation != repository.poll_generation)}
+                           or issue.conflict or issue.poll_generation != repository.poll_generation
+                           or issue.observed_at < cutoff or repository.observed_at is None
+                           or repository.observed_at < cutoff)}
                 for issue in rows[:limit]
             ],
             "next_cursor": rows[limit - 1].pk if len(rows) > limit else None,
+        }
+
+
+def inspect_demand(*, actor, demand_id, after_id=0, limit=50):
+    """Bounded local links; the record and workflow retain their own authority."""
+    positive(demand_id)
+    if type(after_id) is not int or not 0 <= after_id <= 2**53 - 1 or type(limit) is not int or not 1 <= limit <= 100:
+        raise ConfigurationError("Invalid link page bounds.")
+    with local_operation(actor=actor, operation="demand.inspect", resource=f"demand:{demand_id}"):
+        demand = DemandItem.objects.filter(pk=demand_id).first()
+        if demand is None:
+            raise DemandConflict("Demand unavailable.")
+        links = list(demand.issue_links.filter(pk__gt=after_id).select_related("issue").order_by("pk")[:limit + 1])
+        return {
+            "id": demand.pk, "kind": demand.kind, "record_id": demand.record_id,
+            "links": [{"id": link.pk, "issue_id": link.issue_id,
+                       "external_id": link.issue.external_id} for link in links[:limit]],
+            "next_cursor": links[limit - 1].pk if len(links) > limit else None,
         }

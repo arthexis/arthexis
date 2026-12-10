@@ -46,3 +46,5 @@ incremental cursor/reconciliation semantics, retention and provider permission.
 No public endpoint or remote action exists in this increment.
 
 Additive migration only. Tests use fixture IDs and isolated databases.
+
+The provisional freshness window is fifteen minutes after the complete poll and individual observation; expiration is computed on reads, not by a worker. Observation/link/creation events persist atomically using EventEnvelope (only local IDs in payloads). No raw titles are broadcast.

@@ -59,7 +59,7 @@ def verify_delivery(*, body, signature, fixture_key):
         type(body) is not bytes or len(body) > 128 * 1024
         or type(fixture_key) is not bytes or len(fixture_key) < 32
         or type(signature) is not str or len(signature) != 71
-        or not signature.startswith("sha256=")
+        or re.fullmatch(r"sha256=[0-9a-f]{64}", signature) is None
     ):
         raise ConfigurationError("Invalid fixture signature input.")
     expected = "sha256=" + hmac.new(fixture_key, body, hashlib.sha256).hexdigest()
