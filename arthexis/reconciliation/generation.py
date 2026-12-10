@@ -6,8 +6,11 @@ contract, without pretending to support unknown production schemas.
 """
 
 import hashlib
+import os
 import sqlite3
-from contextlib import closing
+import stat
+import tempfile
+from contextlib import closing, contextmanager
 from pathlib import Path
 from uuid import UUID
 
@@ -40,11 +43,51 @@ def _shape(value, keys):
         raise ConfigurationError("Unsupported generation row shape.")
 
 
-def _hash(path):
-    if not path.is_file() or path.stat().st_size > MAX_FILE:
-        raise ConfigurationError("Bounded finalized capture required.")
+def _capture_bytes(path):
+    # Open once, reject special files, hash exactly the bytes SQLite will see.
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else hashlib.sha256(stream.read(MAX_FILE + 1)).hexdigest()
+        before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_FILE:
+            raise ConfigurationError("Bounded finalized capture required.")
+        content = stream.read(MAX_FILE + 1)
+        after = os.fstat(stream.fileno())
+        if (len(content) != before.st_size or len(content) > MAX_FILE
+                or (before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                != (after.st_size, after.st_mtime_ns, after.st_ctime_ns)):
+            raise ConfigurationError("Source changed during capture.")
+    return content
+
+
+def _hash(path):
+    return hashlib.sha256(_capture_bytes(path)).hexdigest()
+
+
+def _sidecars(path):
+    if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
+        raise ConfigurationError("Finalized capture must not have SQLite sidecars.")
+
+
+@contextmanager
+def frozen_source(source, expected_sha256):
+    path = Path(source).resolve(strict=True)
+    _sidecars(path)
+    content = _capture_bytes(path)
+    if hashlib.sha256(content).hexdigest() != expected_sha256:
+        raise ConfigurationError("Source capture digest changed.")
+    # A private bounded snapshot eliminates path replacement and ABA races
+    # between the hash and SQL reads. Never open the original in SQLite.
+    with tempfile.TemporaryDirectory(prefix="arthexis-generation-") as directory:
+        captured = Path(directory) / "source.sqlite3"
+        captured.write_bytes(content)
+        with closing(sqlite3.connect(captured.as_uri() + "?mode=ro&immutable=1", uri=True)) as connection:
+            connection.execute("PRAGMA query_only=ON")
+            connection.execute("PRAGMA trusted_schema=OFF")
+            if connection.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                raise ConfigurationError("Source SQLite integrity failed.")
+            yield connection
+    _sidecars(path)
+    if _hash(path) != expected_sha256:
+        raise ConfigurationError("Source capture digest changed.")
 
 
 def _uuid(value):
@@ -176,20 +219,8 @@ def _validate(archive, rows):
 
 def inspect(source, expected_sha256):
     """Read an already finalized capture with no journal/WAL and an independent hash."""
-    path = Path(source).resolve(strict=True)
-
-    def stable():
-        if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
-            raise ConfigurationError("Finalized capture must not have SQLite sidecars.")
-        if _hash(path) != expected_sha256:
-            raise ConfigurationError("Source capture digest changed.")
-    stable()
     try:
-        with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as connection:
-            connection.execute("PRAGMA query_only=ON")
-            connection.execute("PRAGMA trusted_schema=OFF")
-            if connection.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
-                raise ConfigurationError("Source SQLite integrity failed.")
+        with frozen_source(source, expected_sha256) as connection:
             tables = dict(connection.execute("SELECT name, type FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"))
             if tables != {name: "table" for name in TABLES}:
                 raise ConfigurationError("Unsupported source table, view, index or trigger; mapping required.")
@@ -210,11 +241,11 @@ def inspect(source, expected_sha256):
             _validate(archive, rows)
     except (sqlite3.DatabaseError, KeyError, TypeError, ValueError) as exc:
         raise ConfigurationError("Source capture rejected by mapping contract.") from exc
-    stable()
     counts = {kind: len(items) for kind, items in rows.items()}
     fingerprints = {kind: digest([[pk, digest(row)] for pk, row in items.items()]) for kind, items in rows.items()}
     report = {"mapping": MAPPING, "source_generation": 1, "target_generation": TARGET_GENERATION,
               "source_sha256": expected_sha256, "archive_digest": archive["digest"],
+              "release_digest": archive["source"]["release_digest"], "source_namespace": archive["source"]["namespace"],
               "counts": counts, "digests": fingerprints,
               "uncertain_references": sum(row["state"] in ("dispatching", "accepted", "running", "uncertain")
                                           for row in rows["execution"].values()),

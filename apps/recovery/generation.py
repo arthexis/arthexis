@@ -44,12 +44,25 @@ def _pristine():
 
 
 def _verify(row, report, rows):
+    from apps.workflows.models import ActionIntent, Execution, WorkflowInstance, FixtureReceipt, DispatchFixtureJob
+    from apps.governance.models import Delegation, ExternalAccount
+
+    if (row.source_digest != report["source_sha256"] or row.mapping != report["mapping"]
+            or any(model.objects.exists() for model in (ActionIntent, Execution, WorkflowInstance,
+                                                        FixtureReceipt, DispatchFixtureJob, Delegation, ExternalAccount))):
+        raise ConfigurationError("Migration receipt or authority boundary changed.")
     if row.report != report or row.report_digest != digest(report) or row.plan_digest != digest(report):
         raise ConfigurationError("Stored migration report differs.")
     state = services._state()
     if state.mode != "restored" or state.active_id != row.release_id:
         raise ConfigurationError("Rehearsal target no longer matches its migration receipt.")
-    services._verified(row.release)
+    snapshot = services._verified(row.release)
+    from apps.recovery import bundle
+    from apps.governance.models import OwnerState
+
+    # The exact accepted artifact digest is independently pinned in the plan.
+    if digest(snapshot) != report["release_digest"] or str(OwnerState.objects.get(pk=1).context_namespace) == report["source_namespace"]:
+        raise ConfigurationError("Imported release or independent identity differs.")
     records = {}
     for record in Record.objects.order_by("pk"):
         records[record.pk] = {"revision": record.revision_id, "version": record.version,
