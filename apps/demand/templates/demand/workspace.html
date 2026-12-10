@@ -11,6 +11,7 @@ small{color:#555} .scroll{overflow-x:auto} .warn{color:#923500} a{color:#1655a3}
 </style></head>
 <body>
 <h1>Development workspace</h1>
+<p><a href="{% url 'context-export' 'workspace' 1 %}">Share workspace context with agent (JSON)</a></p>
 <p>Local procedural coordination · fixture issue evidence only · no provider admission</p>
 <section><h2>Capacity: {{ snapshot.reserved }} / {{ snapshot.limit }}</h2>
 <p>{{ snapshot.available }} available; {{ snapshot.over_capacity }} above limit. Workspace version {{ snapshot.version }}.</p>
@@ -23,8 +24,8 @@ small{color:#555} .scroll{overflow-x:auto} .warn{color:#923500} a{color:#1655a3}
 <form method="get"><label>Repository catalog ID <input type="number" min="1" name="repository_id" value="{{ repository_filter }}"></label><button>Filter</button> <a href="{% url 'demand-workspace' %}">Clear</a></form>
 <div class="scroll"><table><thead><tr><th>Demand</th><th>Workflow / milestones</th><th>Dependencies / blockers</th><th>Issue observations</th><th>Reservation</th></tr></thead><tbody>
 {% for item in snapshot.demands %}
-<tr><td>#{{ item.id }} · {{ item.kind }}<br><small>Record {{ item.record_id }}</small></td>
-<td>{{ item.workflow_status }}{% if item.step %} · {{ item.step }}{% endif %}{% if item.complete %}<br>Verified complete{% endif %}
+<tr><td>#{{ item.id }} · {{ item.kind }}<br><small>Record {{ item.record_id }}</small><br><a href="{% url 'context-export' 'demand' item.id %}">Share demand context</a><br><a href="{% url 'context-export' 'record' item.record_id %}">Share record context</a></td>
+<td>{{ item.workflow_status }}{% if item.workflow_id %}<br><a href="{% url 'context-export' 'workflow' item.workflow_id %}">Share workflow context</a>{% endif %}{% if item.step %} · {{ item.step }}{% endif %}{% if item.complete %}<br>Verified complete{% endif %}
 {% for milestone in item.milestones %}<br><small>{{ milestone.sequence }}. {{ milestone.target_step }} ({{ milestone.outcome }})</small>{% endfor %}
 {% if item.workflow_candidates %}<br><small>Selectable instances: {{ item.workflow_candidates|join:", " }}</small>{% endif %}</td>
 <td>{% if item.prerequisite_ids %}Requires {{ item.prerequisite_ids|join:", " }}<br>{% endif %}
@@ -48,6 +49,6 @@ small{color:#555} .scroll{overflow-x:auto} .warn{color:#923500} a{color:#1655a3}
 <p><small>Reservations and releases do not admit, cancel or attest any provider execution.</small></p>
 </section>
 <section><h2>Repository catalog</h2><table><thead><tr><th>ID</th><th>Repository</th><th>Observation</th></tr></thead><tbody>
-{% for repository in snapshot.repositories %}<tr><td>{{ repository.id }}</td><td><a href="?repository_id={{ repository.id }}">{{ repository.name }}</a></td><td>{{ repository.status }}{% if repository.stale %} · stale{% endif %}</td></tr>{% empty %}<tr><td colspan="3">No repositories on this page.</td></tr>{% endfor %}
+{% for repository in snapshot.repositories %}<tr><td>{{ repository.id }}</td><td><a href="?repository_id={{ repository.id }}">{{ repository.name }}</a><br><a href="{% url 'context-export' 'repository' repository.id %}">Share repository context</a></td><td>{{ repository.status }}{% if repository.stale %} · stale{% endif %}</td></tr>{% empty %}<tr><td colspan="3">No repositories on this page.</td></tr>{% endfor %}
 </tbody></table>{% if snapshot.repository_next_cursor %}<a href="?repository_after_id={{ snapshot.repository_next_cursor }}&amp;after_id={{ after_id }}&amp;repository_id={{ repository_filter }}">Next repository page</a>{% endif %}</section>
 </body></html>
