@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "apps.events",
     "apps.governance",
     "apps.integrations",
+    "apps.recovery",
     "apps.nodes",
     "apps.ocpp",
     "apps.sigils",

@@ -15,11 +15,12 @@ MAX_LOOPS = 8
 RESULTS = ("success", "failure", "cancelled")
 
 
-def _pin(ref, subject):
+def _pin(ref, subject, lookup=None):
     _keys(ref, ("id", "digest"))
     if type(ref["id"]) is not int or not 1 <= ref["id"] <= 2**53 - 1:
         raise ConfigurationError("Invalid subworkflow revision ID.")
-    row = WorkflowRevision.objects.select_related("subject_revision").filter(pk=ref["id"]).first()
+    row = (lookup(ref["id"]) if lookup is not None else
+           WorkflowRevision.objects.select_related("subject_revision").filter(pk=ref["id"]).first())
     if (row is None or row.subject_revision_id != subject.pk
             or row.graph.get("schema_version") != 1 or ref["digest"] != row.digest
             or digest(row.graph) != row.digest):
@@ -28,7 +29,7 @@ def _pin(ref, subject):
     return row
 
 
-def validate(graph, subject):
+def validate(graph, subject, *, lookup=None):
     """Compile structured control nodes to a bounded acyclic outer graph."""
     ref = subject_reference(graph)
     if graph["schema_version"] != 2 or ref != {"definition": subject.definition.key, "revision": subject.number}:
@@ -68,7 +69,7 @@ def validate(graph, subject):
             forks[join] = key
             for name, ref in branches.items():
                 identifier(name)
-                row = _pin(ref, subject)
+                row = _pin(ref, subject, lookup)
                 pins[row.pk] = row
                 budget += len(row.graph["steps"]) + 2
             routes[key] = {"joined": {"target": join}}
@@ -78,7 +79,7 @@ def validate(graph, subject):
             joins[key] = identifier(node["fork"])
         elif kind in ("loop", "subworkflow"):
             _keys(node, ("kind", "revision", "edges") + (("count",) if kind == "loop" else ()))
-            row = _pin(node["revision"], subject)
+            row = _pin(node["revision"], subject, lookup)
             pins[row.pk] = row
             count = node.get("count", 1)
             if type(count) is not int or not 1 <= count <= MAX_LOOPS:
