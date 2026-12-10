@@ -185,3 +185,39 @@ def test_owner_recovery_reestablishes_dispatch_fence(owner, django_user_model):
     assert RecoveryState.objects.get().mode == "paused"
     with pytest.raises(ConfigurationError):
         services.require_dispatch()
+
+
+def test_bootstrap_cannot_implicitly_accept_existing_artifacts(owner):
+    _new_artifacts(owner)
+    with pytest.raises(ConfigurationError):
+        _seed(owner)
+    assert not Release.objects.exists()
+
+
+def test_archive_dependency_closure_verified_before_restore(owner):
+    from copy import deepcopy
+    from apps.configuration.codec import digest
+
+    _seed(owner)
+    _, revision = _new_artifacts(owner)
+    snapshot = bundle.capture()
+    bad = deepcopy(snapshot)
+    bad["configuration"] = [row for row in bad["configuration"] if row["key"] != "recovery-test"]
+    with pytest.raises(ConfigurationError):
+        bundle.verify_snapshot(bad, installed=False)
+    bad = deepcopy(snapshot)
+    row = next(item for item in bad["workflows"] if item["id"] == revision.pk)
+    graph = revision.graph
+    graph["steps"]["wait"]["edges"]["continue"]["target"] = "missing"
+    row["document"] = canonical_json(graph)
+    row["digest"] = digest(graph)
+    with pytest.raises(ConfigurationError):
+        bundle.verify_snapshot(bad, installed=False)
+
+
+def test_local_export_attribution(owner):
+    from apps.governance.models import GovernanceEvent
+
+    _seed(owner)
+    services.export_locally(owner_id=owner.pk)
+    assert GovernanceEvent.objects.filter(operation="recovery.export", origin="local_operator").exists()

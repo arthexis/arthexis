@@ -78,3 +78,5 @@ services are intended for full MCP/manual parity #691; protected OS
 recovery is an explicit exception to remote operations.
 
 Independent owner recovery also pauses initialized instances atomically; a restored instance retains its permanent fence. A missing recovery state with existing release history fails closed. The emergency path cannot enable dispatch.
+
+Bootstrap refuses preexisting published revisions rather than implicitly accepting them. Existing artifact adoption needs a separately reviewed path. Offline archive verification validates dependency order and graph closure without accessing installed revision rows. The release chain is checked before dispatch, and restored origin cannot be resumed by changing its mutable mode alone. Local CLI export is explicitly attributed to the OS operator.

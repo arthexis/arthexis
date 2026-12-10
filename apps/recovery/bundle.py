@@ -1,5 +1,7 @@
 """Bounded, configuration-only snapshots; no credentials or runtime ledgers."""
 
+from types import SimpleNamespace
+
 from apps.configuration.codec import ConfigurationError, canonical_json, digest, loads
 from apps.configuration.models import Revision
 from apps.configuration.schema import identifier, validate_compatible, validate_document
@@ -34,6 +36,7 @@ def verify_snapshot(snapshot, *, installed=True):
     if type(snapshot["schema_version"]) is not int or snapshot["schema_version"] != 1:
         raise ConfigurationError("Unsupported recovery schema.")
     total = 0
+    schemas, children = {}, {}
     for kind, model in (("configuration", Revision), ("workflows", WorkflowRevision)):
         rows = snapshot[kind]
         if type(rows) is not list:
@@ -75,8 +78,28 @@ def verify_snapshot(snapshot, *, installed=True):
                     pins = advanced.validate(doc, subject) if doc["schema_version"] == 2 else {}
                     if set(row.child_pins.values_list("child_id", flat=True)) != set(pins):
                         raise ConfigurationError("Workflow dependency evidence mismatch.")
-            elif kind == "configuration":
-                validate_document(doc)
+            if kind == "configuration":
+                fields = validate_document(doc)
+                for field in fields.values():
+                    if field["type"] == "relation" and (field["target"]["definition"], field["target"]["revision"]) not in schemas:
+                        raise ConfigurationError("Missing or forward configuration dependency.")
+                if number > 1:
+                    validate_compatible(schemas[(key, number - 1)].document, doc)
+                schemas[(key, number)] = SimpleNamespace(pk=pk, definition=SimpleNamespace(key=key),
+                                                         number=number, document=doc)
+            else:
+                from apps.workflows.graph import subject_reference, validate_graph
+
+                ref = subject_reference(doc)
+                subject = schemas.get((ref["definition"], ref["revision"]))
+                if subject is None:
+                    raise ConfigurationError("Missing workflow subject dependency.")
+                if doc["schema_version"] == 2:
+                    advanced.validate(doc, subject, lookup=children.get)
+                else:
+                    validate_graph(doc, subject.document)
+                children[pk] = SimpleNamespace(pk=pk, subject_revision_id=subject.pk,
+                                               graph=doc, digest=item["digest"])
     if type(snapshot["skills"]) is not list or len(snapshot["skills"]) > 64:
         raise ConfigurationError("Invalid skill pins.")
     pins = []

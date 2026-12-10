@@ -51,7 +51,7 @@ class Command(BaseCommand):
                 if state.owner_id != owner_id or not options["file"]:
                     raise ConfigurationError("Selected owner and new output path required.")
                 owner = _owner(state, state.owner)
-                archive = services.export(actor=owner)
+                archive = services.export_locally(owner_id=owner.pk)
                 content = canonical_json(archive).encode("utf-8")
                 # Never overwrite a previous backup or follow its final symlink.
                 fd = os.open(options["file"], os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)

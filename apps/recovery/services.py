@@ -34,8 +34,16 @@ def _state():
     state = RecoveryState.objects.select_related("active").filter(pk=1).first()
     if state is None:
         raise ConfigurationError("Independent bootstrap required.")
-    if state.active.sequence != Release.objects.order_by("-sequence").values_list("sequence", flat=True).first():
+    rows = list(Release.objects.order_by("sequence").values_list("pk", "sequence", "previous_id", "origin")[:4097])
+    previous = None
+    if not rows or len(rows) > 4096 or rows[-1][0] != state.active_id:
         raise ConfigurationError("Accepted release pointer conflicts with history.")
+    for sequence, (pk, number, predecessor, origin) in enumerate(rows, 1):
+        if number != sequence or predecessor != previous or (sequence == 1 and origin not in ("bootstrap", "restore")) or (sequence > 1 and origin not in ("publication", "rollback")):
+            raise ConfigurationError("Accepted release chain conflicts with history.")
+        previous = pk
+    if rows[0][3] == "restore" and state.mode != "restored":
+        raise ConfigurationError("Restored release history cannot enable dispatch.")
     return state
 
 
@@ -92,6 +100,11 @@ def bootstrap_locally(*, owner_id):
         auth = governance.Authority(owner.pk, state.epoch)
         if RecoveryState.objects.exists() or Release.objects.exists():
             raise ConfigurationError("Recovery already initialized.")
+        from apps.configuration.models import Revision
+        from apps.workflows.models import WorkflowRevision
+
+        if Revision.objects.exists() or WorkflowRevision.objects.exists():
+            raise ConfigurationError("Bootstrap cannot accept preexisting published artifacts without review.")
         if Definition.objects.filter(key=SEED_KEY).exists() or WorkflowDefinition.objects.filter(key=SEED_KEY).exists():
             raise ConfigurationError("Reserved seed key already occupied.")
         draft = config.create_definition(actor=owner, key=SEED_KEY, document=SEED_SCHEMA)
@@ -188,6 +201,13 @@ def _diagnostics():
         try:
             definitions._subject(row.draft)
         except (ConfigurationError, KeyError, TypeError):
+            result["invalid_draft_count"] += 1
+    from apps.configuration.services import _validate_draft
+
+    for row in Definition.objects.all().order_by("pk").iterator(chunk_size=32):
+        try:
+            _validate_draft(row)
+        except (ConfigurationError, ObjectDoesNotExist, KeyError, TypeError):
             result["invalid_draft_count"] += 1
     result["draft_valid"] = result["invalid_draft_count"] == 0
     result["unresolved_executions"] = Execution.objects.exclude(state__in=("succeeded", "failed", "cancelled")).count()
@@ -290,3 +310,14 @@ def require_dispatch(instance=None):
         for item in state.active.snapshot["workflows"]
     ):
         raise ConfigurationError("Workflow revision outside accepted release.")
+
+
+def export_locally(*, owner_id):
+    with governance._atomic():
+        state = governance._lock_owner()
+        if state is None or state.owner_id != owner_id:
+            raise PermissionDenied("Selected local owner required.")
+        owner = governance._owner(state, state.owner)
+        archive = _export()
+        governance._event(governance.Authority(owner.pk, state.epoch), "recovery.export", "instance", local=True)
+        return archive
