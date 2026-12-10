@@ -70,17 +70,25 @@ def _terminal(execution_id):
     return execution, plan, stored, receipt, evidence
 
 
-def _post_evidence(execution_id, kind, auth):
+def _post_evidence(execution_id, kind, auth, *, pending_intent_id=None):
     execution, plan, stored, receipt, evidence = _terminal(execution_id)
     inputs = execution.intent.inputs
     target, revision = inputs["destination"], inputs["revision"]
-    if execution.intent.action == DEPLOY and stored["arguments"]["targets"] != [target]:
+    if (stored["arguments"]["targets"] != [target]
+            or inputs["route"] != ROUTE
+            or (execution.intent.action == DEPLOY and stored["arguments"]["revision"] != revision)):
         raise PlanConflict("Execution target differs from plan.")
     inventory, item = _scope(stored, target, timezone.now())
     probe, status = _latest("probe", stored["arguments"]["catalog_id"], target, timezone.now())
     if (status != "current" or probe.observed_at <= receipt.created_at
             or item["component"] != "managed"):
         raise PlanConflict("Independent post-execution probe and managed identity required.")
+    # Later possible delivery invalidates evidence for the earlier execution,
+    # even before a new terminal receipt or probe is available.
+    if Execution.objects.filter(intent__provider=PROVIDER, intent__inputs__destination=target,
+                                history__reason="possible-delivery",
+                                history__created_at__gt=receipt.created_at).exclude(pk=execution.pk).exclude(intent_id=pending_intent_id).exists():
+        raise PlanConflict("Later possible delivery invalidates this decision.")
     state = _state(probe, status, revision)
     if kind == "accepted":
         if execution.state != "succeeded" or not state["desired_activated"] or not state["runtime_healthy"]:
@@ -131,12 +139,13 @@ def decide(*, actor, execution_id, kind, expected_digest):
         )
 
 
-def _decision(decision_id, kind, auth):
-    positive(decision_id)
+def _decision(decision_id, kind, auth, *, pending_intent_id=None):
+    if type(decision_id) is not int or not 1 <= decision_id <= 2**53 - 1:
+        raise PlanConflict("Current explicit decision required.")
     row = DeploymentDecision.objects.filter(pk=decision_id, kind=kind).first()
     if row is None or row.actor_id != auth.actor_id or row.owner_epoch != auth.owner_epoch:
         raise PlanConflict("Current explicit decision required.")
-    _, plan, data = _post_evidence(row.execution_id, kind, auth)
+    _, plan, data = _post_evidence(row.execution_id, kind, auth, pending_intent_id=pending_intent_id)
     if row.plan_id != plan.pk or row.evidence != data or row.digest != digest(data):
         raise PlanConflict("Decision evidence changed.")
     return row
@@ -226,7 +235,7 @@ def provider_permits(intent):
     """
     try:
         state = OwnerState.objects.get(pk=1)
-        if state.epoch != intent.owner_epoch or state.owner_id != intent.actor_id or not state.owner.is_active:
+        if state.epoch != intent.owner_epoch or state.owner_id != intent.actor_id or not state.owner.is_active or not state.owner.is_superuser:
             return False
         auth = SimpleNamespace(actor_id=intent.actor_id, owner_epoch=intent.owner_epoch)
         plan = _plan(intent.inputs["plan_id"])
@@ -244,7 +253,7 @@ def provider_permits(intent):
             expected = "absent" if stored["arguments"]["operation"] == "install" else "managed"
             return item["component"] == expected
         if intent.action == ROLLBACK:
-            row = _decision(intent.inputs["decision_id"], "rollback", auth)
+            row = _decision(intent.inputs["decision_id"], "rollback", auth, pending_intent_id=intent.pk)
             return (row.plan_id == plan.pk and row.evidence["target"] == target
                     and row.evidence["revision"] == intent.inputs["revision"] and item["component"] == "managed")
         return False

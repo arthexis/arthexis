@@ -35,3 +35,5 @@ also requires separate post-execution acceptance; no rollback receipt implies
 actual restoration. A failed or uncertain execution is not automatically
 retried. Source-owned tests simulate receipts and probes only. No production
 migration. Shared services remain intended for #691 manual/MCP parity.
+
+Later possible delivery on the same target invalidates earlier acceptance or rollback decisions. The provider's own pending rollback invocation is excluded only when validating its exact source rollback decision. A demoted owner cannot pass independent fixture admission.

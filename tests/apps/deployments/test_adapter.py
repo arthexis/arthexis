@@ -212,3 +212,19 @@ def test_revision_scope_owner_and_approval_revalidated(work, django_user_model):
     assert not DispatchFixtureJob.objects.exists()
     assert Execution.objects.get(pk=row.pk).state == "claimed"
     assert DeploymentPlan.objects.count() == 1
+
+
+def test_later_possible_delivery_invalidates_canary_acceptance(work):
+    owner, _, instance, args = work
+    row = _finish(owner, _dispatch(owner, _queue(work)))
+    _ingest(owner, "probe", _probe(KEY, activated=DESIRED))
+    accepted = _decision(owner, row, "accepted")
+    rollback = _decision(owner, row, "rollback")
+    _advance(owner, instance)
+    claimed = _claim(owner, _queue(work, action=adapter.ROLLBACK, decision_id=rollback.pk))
+    executions._begin_dispatch(actor=owner, execution_id=claimed.pk,
+                               expected_version=claimed.version, fence=claimed.fence)
+    _ingest(owner, "probe", _probe(KEY, target="fixture-secondary"))
+    view = services.preview(**{**args, "phase": "rollout", "targets": ["fixture-secondary"],
+                               "canary_acceptance": accepted.pk})
+    assert "rollout-gated-by-canary-acceptance" in view["document"]["blockers"]
