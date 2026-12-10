@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 from apps.configuration.models import ImmutableModel
@@ -88,3 +89,65 @@ class IssueLink(ImmutableModel):
         constraints = [models.UniqueConstraint(
             fields=("demand", "issue"), name="demand_issue_link_unique",
         )]
+
+
+class WorkspacePolicy(models.Model):
+    """One local procedural capacity policy, not provider admission."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    limit = models.PositiveSmallIntegerField(default=3)
+    version = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id=1), name="demand_workspace_singleton"),
+            models.CheckConstraint(condition=models.Q(limit__gte=1, limit__lte=100),
+                                   name="demand_workspace_limit"),
+        ]
+
+
+class WorkspaceEntry(ImmutableModel):
+    """Explicitly select a workflow for a demand record, not latest-by-date."""
+
+    demand = models.OneToOneField(DemandItem, on_delete=models.PROTECT)
+    workflow = models.OneToOneField("workflows.WorkflowInstance", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Dependency(models.Model):
+    demand = models.ForeignKey(DemandItem, on_delete=models.PROTECT, related_name="prerequisites")
+    prerequisite = models.ForeignKey(DemandItem, on_delete=models.PROTECT, related_name="dependents")
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("demand", "prerequisite"), name="demand_dependency_unique"),
+            models.CheckConstraint(condition=~models.Q(demand=models.F("prerequisite")),
+                                   name="demand_dependency_not_self"),
+        ]
+
+
+class Reservation(models.Model):
+    demand = models.ForeignKey(DemandItem, on_delete=models.PROTECT)
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    override_reason = models.CharField(max_length=240, blank=True)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    released_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("demand",), condition=models.Q(released_at__isnull=True),
+            name="demand_one_active_reservation",
+        )]
+
+
+class WorkspaceEvent(ImmutableModel):
+    sequence = models.PositiveIntegerField(unique=True)
+    operation = models.CharField(max_length=48)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    evidence = models.JSONField()
+    event = models.OneToOneField("events.EventEnvelope", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)

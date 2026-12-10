@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arthexis — Development workspace</title>
+<style>
+body{font:15px system-ui,sans-serif;margin:2rem auto;padding:0 1rem;max-width:1100px;color:#222;background:#fafafa}
+h1,h2{margin-bottom:.5rem} section{background:white;border:1px solid #ddd;padding:1rem;margin:1rem 0}
+table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:.5rem;border-bottom:1px solid #ddd;vertical-align:top}
+label{display:inline-block;margin:.25rem} input,select,button{font:inherit;padding:.3rem;max-width:100%;box-sizing:border-box}
+small{color:#555} .scroll{overflow-x:auto} .warn{color:#923500} a{color:#1655a3}
+</style></head>
+<body>
+<h1>Development workspace</h1>
+<p>Local procedural coordination · fixture issue evidence only · no provider admission</p>
+<section><h2>Capacity: {{ snapshot.reserved }} / {{ snapshot.limit }}</h2>
+<p>{{ snapshot.available }} available; {{ snapshot.over_capacity }} above limit. Workspace version {{ snapshot.version }}.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="operation" value="limit">
+<input type="hidden" name="expected_version" value="{{ snapshot.version }}">
+<label>Limit <input type="number" name="limit" min="1" max="100" value="{{ snapshot.limit }}" required></label>
+<label>Override reason <input name="reason" maxlength="240"></label><button>Set limit</button></form>
+</section>
+<section><h2>Demand</h2>
+<form method="get"><label>Repository catalog ID <input type="number" min="1" name="repository_id" value="{{ repository_filter }}"></label><button>Filter</button> <a href="{% url 'demand-workspace' %}">Clear</a></form>
+<div class="scroll"><table><thead><tr><th>Demand</th><th>Workflow / milestones</th><th>Dependencies / blockers</th><th>Issue observations</th><th>Reservation</th></tr></thead><tbody>
+{% for item in snapshot.demands %}
+<tr><td>#{{ item.id }} · {{ item.kind }}<br><small>Record {{ item.record_id }}</small></td>
+<td>{{ item.workflow_status }}{% if item.step %} · {{ item.step }}{% endif %}{% if item.complete %}<br>Verified complete{% endif %}
+{% for milestone in item.milestones %}<br><small>{{ milestone.sequence }}. {{ milestone.target_step }} ({{ milestone.outcome }})</small>{% endfor %}
+{% if item.workflow_candidates %}<br><small>Selectable instances: {{ item.workflow_candidates|join:", " }}</small>{% endif %}</td>
+<td>{% if item.prerequisite_ids %}Requires {{ item.prerequisite_ids|join:", " }}<br>{% endif %}
+{% for blocker in item.blockers %}<span class="warn">{{ blocker }}</span><br>{% endfor %}{% if item.ready %}Ready for reservation{% endif %}</td>
+<td>{% for issue in item.issues %}{{ issue.repository }} #{{ issue.number }}: {{ issue.title }}{% if issue.stale %} <span class="warn">(stale)</span>{% endif %}<br>{% empty %}None linked{% endfor %}{% if item.more_issues %}<small>More linked issues</small>{% endif %}</td>
+<td>{% if item.reservation_id %}#{{ item.reservation_id }}{% else %}Not reserved{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5">No demand on this page.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if snapshot.next_cursor %}<a href="?after_id={{ snapshot.next_cursor }}&amp;repository_after_id={{ repository_after_id }}&amp;repository_id={{ repository_filter }}">Next demand page</a>{% endif %}
+</section>
+<section><h2>Manual coordination</h2>
+<form method="post">{% csrf_token %}<input type="hidden" name="operation" value="select"><input type="hidden" name="expected_version" value="{{ snapshot.version }}">
+<label>Demand ID <input type="number" min="1" name="demand_id" required></label><label>Workflow instance ID <input type="number" min="1" name="workflow_id" required></label><button>Select workflow</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="operation" value="dependency"><input type="hidden" name="expected_version" value="{{ snapshot.version }}">
+<label>Demand ID <input type="number" min="1" name="demand_id" required></label><label>Prerequisite ID <input type="number" min="1" name="prerequisite_id" required></label>
+<label>Relationship <select name="active"><option value="yes">Add</option><option value="no">Remove</option></select></label><label>Removal reason <input name="reason" maxlength="240"></label><button>Update dependency</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="operation" value="reserve"><input type="hidden" name="expected_version" value="{{ snapshot.version }}"><input type="hidden" name="command_id" value="{{ command_id }}">
+<label>Request ID <input type="number" min="1" name="demand_id" required></label><label>Capacity override reason <input name="override_reason" maxlength="240"></label><button>Reserve workstream</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="operation" value="release"><input type="hidden" name="expected_version" value="{{ snapshot.version }}">
+<label>Reservation ID <input type="number" min="1" name="reservation_id" required></label><label>Release reason <input name="reason" maxlength="240" required></label><button>Release workstream</button></form>
+<p><small>Reservations and releases do not admit, cancel or attest any provider execution.</small></p>
+</section>
+<section><h2>Repository catalog</h2><table><thead><tr><th>ID</th><th>Repository</th><th>Observation</th></tr></thead><tbody>
+{% for repository in snapshot.repositories %}<tr><td>{{ repository.id }}</td><td><a href="?repository_id={{ repository.id }}">{{ repository.name }}</a></td><td>{{ repository.status }}{% if repository.stale %} · stale{% endif %}</td></tr>{% empty %}<tr><td colspan="3">No repositories on this page.</td></tr>{% endfor %}
+</tbody></table>{% if snapshot.repository_next_cursor %}<a href="?repository_after_id={{ snapshot.repository_next_cursor }}&amp;after_id={{ after_id }}&amp;repository_id={{ repository_filter }}">Next repository page</a>{% endif %}</section>
+</body></html>
