@@ -171,3 +171,31 @@ def test_manual_dashboard_uses_owner_and_csrf(setup, django_user_model):
     assert client.post(url, data).status_code == 302
     assert workspace.dashboard(actor=owner)["limit"] == 2
     assert client.post(url, data).status_code == 409
+
+
+def test_transitive_prerequisite_completion_is_current(setup):
+    owner, _, _ = setup
+    first, wf1 = make_request(setup)
+    second, wf2 = make_request(setup)
+    third, _ = make_request(setup)
+    workspace.set_dependency(actor=owner, demand_id=second.pk, prerequisite_id=first.pk,
+                             active=True, expected_version=version(owner))
+    workspace.set_dependency(actor=owner, demand_id=third.pk, prerequisite_id=second.pk,
+                             active=True, expected_version=version(owner))
+    complete(owner, wf1)
+    complete(owner, wf2)
+    assert next(row for row in workspace.dashboard(actor=owner)["demands"] if row["id"] == third.pk)["ready"]
+    config.update_record(actor=owner, record_id=first.record_id, expected_version=1,
+                         values={}, relations={})
+    with pytest.raises(demand.DemandConflict):
+        reserve(owner, third, "Capacity override cannot bypass transitive evidence")
+
+
+def test_full_capacity_is_not_ready_without_override(setup):
+    owner, _, _ = setup
+    workspace.set_limit(actor=owner, limit=1, expected_version=version(owner))
+    first, _ = make_request(setup)
+    second, _ = make_request(setup)
+    reserve(owner, first)
+    row = next(row for row in workspace.dashboard(actor=owner)["demands"] if row["id"] == second.pk)
+    assert not row["ready"] and not row["blockers"]

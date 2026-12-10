@@ -142,14 +142,33 @@ def set_dependency(*, actor, demand_id, prerequisite_id, active, expected_versio
 
 
 def _completion(item):
-    entry = WorkspaceEntry.objects.filter(demand=item).select_related("workflow__revision").first()
-    if entry is None:
-        return False
-    workflow = entry.workflow
-    return workflow.status == "success" and Transition.objects.filter(
-        instance=workflow, sequence=workflow.version, status="success",
-        subject_version=item.record.version,
-    ).exists()
+    """Verify current successful evidence throughout the prerequisite closure."""
+    pending, seen = [item.pk], set()
+    while pending:
+        pk = pending.pop()
+        if pk in seen:
+            continue
+        seen.add(pk)
+        if len(seen) > MAX_GRAPH_EDGES:
+            return False
+        entry = WorkspaceEntry.objects.filter(demand_id=pk).select_related(
+            "workflow", "demand__record",
+        ).first()
+        if entry is None:
+            return False
+        workflow = entry.workflow
+        if workflow.status != "success" or not Transition.objects.filter(
+            instance=workflow, sequence=workflow.version, status="success",
+            subject_version=entry.demand.record.version,
+        ).exists():
+            return False
+        targets = list(Dependency.objects.filter(demand_id=pk, active=True).values_list(
+            "prerequisite_id", flat=True,
+        )[:MAX_PREREQUISITES + 1])
+        if len(targets) > MAX_PREREQUISITES:
+            return False
+        pending.extend(targets)
+    return True
 
 
 def _blockers(item, workflow):
@@ -270,7 +289,7 @@ def dashboard(*, actor, after_id=0, repository_after_id=0, limit=25, repository_
                 "milestones": history, "complete": _completion(item), "blockers": blockers,
                 "prerequisite_ids": list(item.prerequisites.filter(active=True).order_by("prerequisite_id").values_list("prerequisite_id", flat=True)[:MAX_PREREQUISITES]),
                 "reservation_id": reservation.pk if reservation else None,
-                "ready": item.kind == "request" and not blockers and reservation is None,
+                "ready": item.kind == "request" and not blockers and reservation is None and active < capacity,
                 "issues": [{"id": issue.pk, "repository": issue.repository.name,
                             "number": issue.number, "title": issue.title, "stale": _stale(issue, cutoff)}
                            for issue in issues[:MAX_PAGE]],

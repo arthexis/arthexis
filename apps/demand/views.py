@@ -10,19 +10,19 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
 
 from apps.configuration.codec import ConfigurationError
-from apps.governance.services import GovernanceConflict
+from apps.governance.services import GovernanceConflict, authorize
 
 from . import workspace
 
 
 class PageForm(forms.Form):
-    after_id = forms.IntegerField(min_value=0, required=False)
+    after_id = forms.IntegerField(min_value=0, max_value=2**53 - 1, required=False)
     repository_after_id = forms.IntegerField(min_value=0, required=False)
-    repository_id = forms.IntegerField(min_value=1, required=False)
+    repository_id = forms.IntegerField(min_value=1, max_value=2**53 - 1, required=False)
 
 
 class VersionForm(forms.Form):
-    expected_version = forms.IntegerField(min_value=1)
+    expected_version = forms.IntegerField(min_value=1, max_value=2**53 - 1)
 
 
 class LimitForm(VersionForm):
@@ -67,6 +67,7 @@ _OPERATIONS = {
 @csrf_protect
 @require_http_methods(["GET", "POST"])
 def dashboard(request):
+    authorize(actor=request.user, operation="workspace.dashboard", resource="workspace")
     if request.method == "POST":
         # No generic service dispatch or caller-supplied actor identity.
         operation = _OPERATIONS.get(request.POST.get("operation"))
