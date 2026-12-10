@@ -342,6 +342,9 @@ def validate_history(archive, rows):
     from .native_domains import validate as validate_domains
 
     validate_domains(archive, rows)
+    from .generation_lineage import validate as validate_lineage
+
+    validate_lineage(rows, namespace=archive["source"]["namespace"])
     from .generation_ocpp import validate_ocpp
 
     from .generation_energy import validate as validate_energy

@@ -37,7 +37,7 @@ def _pristine():
         return False
     # No live topology, charger, business, card or provider authority may be
     # hidden behind an otherwise empty configuration domain.
-    for label in ("nodes", "ocpp", "cards", "energy", "demand", "deployments"):
+    for label in ("nodes", "ocpp", "cards", "energy", "demand", "deployments", "sigils"):
         if any(model.objects.exists() for model in apps.get_app_config(label).get_models()):
             return False
     return True
@@ -89,7 +89,7 @@ def _verify(row, report, rows):
         if item.digest != digest(item.document):
             raise ConfigurationError("Historical reference digest mismatch.")
         actual.setdefault(item.kind, {})[item.source_id] = item.document
-    if actual != {kind: items for kind, items in rows.items() if kind != "record" and items}:
+    if actual != {kind: items for kind, items in rows.items() if items}:
         raise ConfigurationError("Historical reference mapping differs.")
     with connection.cursor() as cursor:
         cursor.execute("PRAGMA foreign_key_check")
@@ -145,10 +145,9 @@ def apply_locally(*, owner_id, source, expected_sha256, expected_plan_digest, co
             mapping=report["mapping"], report=report, report_digest=digest(report), release=release,
             actor_id=auth.actor_id, owner_epoch=auth.owner_epoch, event=event)
         for kind, items in rows.items():
-            if kind != "record":
-                for pk, item in items.items():
-                    HistoricalReference.objects.create(migration=row, kind=kind, source_id=pk,
-                                                       document=item, digest=digest(item))
+            for pk, item in items.items():
+                HistoricalReference.objects.create(migration=row, kind=kind, source_id=pk,
+                                                   document=item, digest=digest(item))
         # Re-read the exact finalized source before committing. This does not
         # authorize any changes on the source or imply a cutover decision.
         latest, _, _ = generation.inspect(source, expected_sha256)

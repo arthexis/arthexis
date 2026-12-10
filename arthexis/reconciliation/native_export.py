@@ -316,6 +316,9 @@ def export_native(source, expected_sha256, destination, *, confirm_disposable_fi
 
             extract_energy(extractor, _time)
             extractor.ocpp()
+            from .generation_lineage import extract as extract_lineage
+
+            extract_lineage(extractor, _time)
             rows = extractor.finish(expected_sha256, archive)
     except (sqlite3.DatabaseError, KeyError, ValueError, TypeError, InvalidOperation) as exc:
         raise ConfigurationError("Native source rejected by explicit mapping.") from exc
