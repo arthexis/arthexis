@@ -182,7 +182,11 @@ def create_demand(*, actor, record_id, kind):
         record = Record.objects.filter(pk=record_id).first()
         if record is None or record.native_node_id is not None:
             raise DemandConflict("Local demand record unavailable.")
-        if DemandItem.objects.filter(record=record).exists():
+        from .models import Package, PackageLine
+
+        if (DemandItem.objects.filter(record=record).exists()
+                or Package.objects.filter(record=record).exists()
+                or PackageLine.objects.filter(record=record).exists()):
             raise DemandConflict("Record already classified as demand.")
         item = DemandItem.objects.create(record=record, kind=kind)
         publish(event_type="demand.created", producer="demand", payload={"demand_id": item.pk})

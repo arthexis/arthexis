@@ -225,3 +225,24 @@ def test_pull_identity_and_fixture_schema_fail_closed(setup):
     with pytest.raises(ConfigurationError):
         observe(owner, p)
     assert PullObservation.objects.count() == 1
+
+
+def test_record_classification_is_symmetric(setup):
+    owner, _, package = setup
+    line = _line(setup)
+    for record_id in (package.record_id, line.record_id):
+        with pytest.raises(demand.DemandConflict):
+            demand.create_demand(actor=owner, record_id=record_id, kind="request")
+
+
+def test_projection_cannot_substitute_another_pull_observation(setup):
+    owner, _, _ = setup
+    one = observe(owner, payload()).pull
+    two = observe(owner, payload(repo=22, external_id=102))
+    _link(setup, _line(setup), one)
+    _review(setup)
+    # Deliberate corruption of a disposable mutable projection.
+    PullRequest.objects.filter(pk=one.pk).update(latest=two)
+    with pytest.raises(demand.DemandConflict):
+        _accept(setup)
+    assert PackageDecision.objects.count() == 1

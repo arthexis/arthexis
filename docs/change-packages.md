@@ -43,3 +43,5 @@ no new live interface in this milestone. Existing OCPP, GWay and AgentOps
 contracts remain intact. Additive SQLite migration; no production migration.
 
 Bounds: 32 lines, 16 links per line, 100 links per package; exact evidence stays within the canonical codec budget. No automatic link removal or reassignment is provided in v1.
+
+Record classification is mutually exclusive in both directions through supported services. Review and acceptance verify the persisted observation's exact identity, source timestamp and canonical digest; a mismatched projection fails closed.

@@ -8,7 +8,7 @@ from apps.configuration.models import Record
 from apps.events.services import publish
 from apps.governance.services import local_operation
 
-from .change_fixtures import FixturePull, blockers
+from .change_fixtures import FixturePull, blockers, validate
 from .contracts import positive
 from .fixture_provider import PROVIDER
 from .models import (
@@ -161,6 +161,11 @@ def _evidence(package):
                 merged = False
                 continue
             p = latest.payload
+            if (latest.pull_id != pull.pk or latest.result != "current"
+                    or validate(p) != latest.source_time or digest(p) != latest.digest
+                    or p["id"] != pull.external_id or p["repository_id"] != pull.repository.external_id
+                    or p["number"] != pull.number):
+                raise DemandConflict("Stored pull evidence identity or digest conflicts.")
             entry["pulls"].append({"id": pull.pk, "repository": pull.repository_id,
                                   "observation": latest.pk, "digest": latest.digest,
                                   "head": p["head"], "base": p["base"], "state": p["state"],
@@ -188,7 +193,8 @@ def preview(*, actor, package_id):
                 "decision": latest.kind if latest else None,
                 "decision_current": bool(latest and latest.sequence == package.version
                                          and latest.evidence_digest == fingerprint
-                                         and latest.owner_epoch == auth.owner_epoch and not reasons)}
+                                         and latest.owner_epoch == auth.owner_epoch
+                                         and latest.actor_id == auth.actor_id and not reasons)}
 
 
 def _decision(package, auth, kind, evidence, fingerprint):
