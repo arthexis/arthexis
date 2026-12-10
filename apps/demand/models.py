@@ -151,3 +151,60 @@ class WorkspaceEvent(ImmutableModel):
     evidence = models.JSONField()
     event = models.OneToOneField("events.EventEnvelope", on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PullRequest(models.Model):
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    external_id = models.PositiveBigIntegerField(unique=True)
+    number = models.PositiveBigIntegerField()
+    latest = models.ForeignKey("PullObservation", null=True, on_delete=models.PROTECT, related_name="+")
+    conflict = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("repository", "number"), name="demand_pull_number_unique",
+        )]
+
+
+class PullObservation(ImmutableModel):
+    pull = models.ForeignKey(PullRequest, on_delete=models.PROTECT)
+    delivery_id = models.UUIDField(unique=True)
+    payload = models.JSONField()
+    digest = models.CharField(max_length=64)
+    source_time = models.DateTimeField()
+    received_at = models.DateTimeField(auto_now_add=True)
+    result = models.CharField(max_length=16)
+
+
+class Package(models.Model):
+    demand = models.ForeignKey(DemandItem, on_delete=models.PROTECT)
+    record = models.OneToOneField("configuration.Record", on_delete=models.PROTECT)
+    version = models.PositiveIntegerField(default=1)
+
+
+class PackageLine(ImmutableModel):
+    package = models.ForeignKey(Package, on_delete=models.PROTECT, related_name="lines")
+    record = models.OneToOneField("configuration.Record", on_delete=models.PROTECT)
+
+
+class PackagePull(ImmutableModel):
+    line = models.ForeignKey(PackageLine, on_delete=models.PROTECT, related_name="pull_links")
+    pull = models.ForeignKey(PullRequest, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("line", "pull"), name="demand_package_pull_unique")]
+
+
+class PackageDecision(ImmutableModel):
+    package = models.ForeignKey(Package, on_delete=models.PROTECT, related_name="decisions")
+    sequence = models.PositiveIntegerField()
+    kind = models.CharField(max_length=16)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    evidence = models.JSONField()
+    evidence_digest = models.CharField(max_length=64)
+    event = models.OneToOneField("events.EventEnvelope", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("package", "sequence"), name="demand_package_decision_unique")]
