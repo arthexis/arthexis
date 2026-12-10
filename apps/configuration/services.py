@@ -17,11 +17,12 @@ class ConfigurationConflict(ConfigurationError):
     """Stale version or SQLite contention; refresh before retrying."""
 
 
-def _require(actor, permission):
-    if not actor.is_authenticated or not actor.is_active or not actor.has_perm(
-        f"configuration.{permission}"
-    ):
-        raise PermissionDenied("Configuration permission required.")
+@contextmanager
+def _owner_operation(actor, operation, resource):
+    from apps.governance.services import local_operation
+
+    with local_operation(actor=actor, operation=operation, resource=resource):
+        yield
 
 
 @contextmanager
@@ -76,18 +77,16 @@ def _validate_draft(definition):
 
 def create_definition(*, key, document, actor):
     """Create an unpublished definition with a validated draft."""
-    _require(actor, "add_definition")
     identifier(key)
-    with _atomic():
+    with _owner_operation(actor, "configuration.definition.create", f"definition:{key}"), _atomic():
         _dependencies(document)
         return Definition.objects.create(key=key, draft=document, updated_by=actor)
 
 
 def save_draft(*, definition_id, expected_version, document, actor):
     """Replace the draft via CAS and invalidate any previous review."""
-    _require(actor, "change_definition")
     validate_document(document)
-    with _atomic():
+    with _owner_operation(actor, "configuration.definition.update", f"definition:{definition_id}"), _atomic():
         definition = _claim(
             Definition, definition_id, expected_version, draft=document,
             reviewed_digest="", reviewed_by=None, updated_by=actor,
@@ -98,8 +97,7 @@ def save_draft(*, definition_id, expected_version, document, actor):
 
 def review_draft(*, definition_id, expected_version, actor):
     """Record review of the exact validated draft digest."""
-    _require(actor, "review_definition")
-    with _atomic():
+    with _owner_operation(actor, "configuration.definition.review", f"definition:{definition_id}"), _atomic():
         definition = _claim(Definition, definition_id, expected_version)
         _validate_draft(definition)
         definition.reviewed_digest = digest(definition.draft)
@@ -110,8 +108,7 @@ def review_draft(*, definition_id, expected_version, actor):
 
 def publish_draft(*, definition_id, expected_version, actor):
     """Publish a reviewed immutable revision and pinned dependencies atomically."""
-    _require(actor, "publish_definition")
-    with _atomic():
+    with _owner_operation(actor, "configuration.definition.publish", f"definition:{definition_id}"), _atomic():
         definition = _claim(Definition, definition_id, expected_version)
         targets = _validate_draft(definition)
         fingerprint = digest(definition.draft)
@@ -162,8 +159,7 @@ def _write_links(record, targets):
 
 def create_record(*, revision_id, values, relations, actor, native_node_id=None):
     """Create a typed record or a Node extension without modifying Node itself."""
-    _require(actor, "add_record")
-    with _atomic():
+    with _owner_operation(actor, "configuration.record.create", f"revision:{revision_id}"), _atomic():
         revision = Revision.objects.get(pk=revision_id)
         is_native = revision.document["kind"] == "node_extension"
         if is_native != (native_node_id is not None):
@@ -179,13 +175,46 @@ def create_record(*, revision_id, values, relations, actor, native_node_id=None)
         return record
 
 
-def update_record(*, record_id, expected_version, values, relations, actor):
+def update_record(*, record_id, expected_version, values, relations, actor,
+                  delegation_id=None, task=None):
     """Replace values and links atomically without changing the pinned revision."""
-    _require(actor, "change_record")
+    from apps.governance.services import local_operation
+
+    with local_operation(
+        actor=actor, operation="configuration.record.update",
+        resource=f"record:{record_id}", delegation_id=delegation_id, task=task,
+    ) as authority:
+        if authority.delegation_id is not None and relations != {}:
+            raise PermissionDenied("Delegated edits cannot alter relation links.")
+        return _update_record(
+            record_id, expected_version, values, relations, actor,
+            preserve_links=authority.delegation_id is not None,
+        )
+
+
+def _update_record(record_id, expected_version, values, relations, actor, *, preserve_links=False):
     with _atomic():
         record = _claim(Record, record_id, expected_version, updated_by=actor)
+        if preserve_links:
+            relations = dict(record.links.values_list("field_id", "target_id"))
         normalized, targets = _record_data(record.revision, values, relations)
         record.values = normalized
         record.save(update_fields=("values",))
-        _write_links(record, targets)
+        if not preserve_links:
+            _write_links(record, targets)
         return record
+
+
+def read_record(*, record_id, actor, delegation_id=None, task=None):
+    """Read scoped scalar record data; no linked-record traversal."""
+    from apps.governance.services import local_operation
+
+    with local_operation(
+        actor=actor, operation="configuration.record.read",
+        resource=f"record:{record_id}", delegation_id=delegation_id, task=task,
+    ):
+        record = Record.objects.get(pk=record_id)
+        return {
+            "id": record.pk, "revision_id": record.revision_id,
+            "version": record.version, "values": record.values,
+        }

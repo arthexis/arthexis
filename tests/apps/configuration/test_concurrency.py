@@ -26,9 +26,11 @@ def test_concurrent_draft_writers_have_one_winner(tmp_path):
             ConfigurationConflict, create_definition, save_draft,
         )
         from apps.configuration.models import Definition
+        from apps.governance.services import bootstrap_owner
 
         call_command("migrate", verbosity=0, interactive=False)
         user = get_user_model().objects.create_superuser(username="owner")
+        bootstrap_owner(actor=user)
         doc = {"schema_version": 1, "kind": "record", "fields": []}
         definition = create_definition(key="concurrency", document=doc, actor=user)
         barrier = Barrier(2)
