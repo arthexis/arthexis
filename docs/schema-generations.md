@@ -16,7 +16,7 @@ directory for rollback; do not overwrite or drop it.
 
 ## Implemented mapping
 
-normalized-fixture-1-to-2-v1 is a source-owned normalized fixture format,
+normalized-fixture-1-to-2-v2 is a source-owned normalized fixture format,
 NOT a supported real legacy production schema or proposed generation 3.
 It uses the existing generation marker and exact tables/columns documented
 in arthexis/reconciliation/generation.py. Unknown tables, columns, malformed
@@ -80,6 +80,9 @@ permission is recreated. Native node extension records retain their
 logical Node IDs; target nodes are inactive, without links or enrollment.
 External repository/issue/pull and demand identities are historical only.
 
+Both normalized generation-1 and native generation-2 rehearsals support the
+same strict OCPP retained subset (generation-1 input cannot reference native
+nodes). Mapping v2 requires a fresh exact plan digest, not a replay of v1.
 The OCPP retained subset integrates with the existing legacy asset
 importer; exact session and meter history is restored separately to avoid
 defaulted values and duplicate meter collapse. Imported chargers are

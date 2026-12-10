@@ -20,7 +20,7 @@ from apps.recovery import bundle
 from apps.workflows.definitions import positive
 from apps.workflows.graph import status_for
 
-MAPPING = "normalized-fixture-1-to-2-v1"
+MAPPING = "normalized-fixture-1-to-2-v2"
 TARGET_GENERATION = 2
 MAX_ROWS = 1024
 MAX_FILE = 16 * 1024 * 1024
@@ -214,10 +214,11 @@ def _validate(archive, rows, *, native=False):
         if key in external:
             raise ConfigurationError("Duplicate external reference.")
         external.add(key)
-    # Do not claim that historical OCPP metadata is imported by this adapter.
-    # Native charger/session data must pass the existing dedicated importer.
-    if rows["ocpp"] and not native:
-        raise ConfigurationError("OCPP mapping requires separately verified legacy reconciliation.")
+    from .generation_ocpp import validate_ocpp
+
+    ocpp = validate_ocpp(rows["ocpp"])
+    if not native and any(row["node"] is not None for row in ocpp["charger"].values()):
+        raise ConfigurationError("Generation-1 fixture has no native node identity mapping.")
 
 
 def inspect(source, expected_sha256):

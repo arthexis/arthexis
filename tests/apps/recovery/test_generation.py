@@ -51,12 +51,23 @@ def test_generation_rehearsal(tmp_path):
                 "execution": [(71, {"workflow": 51, "occurrence": 1, "invocation_id": str(uuid4()), "state": "uncertain"})],
                 "external": [(81, {"provider": "github-fixture-v1", "repository_id": 100, "issue_id": 200, "record": 41})],
             }
+            stamp = "2026-01-01T00:00:00Z"
+            records["ocpp"] = [(1, {"kind": "station", "id": 10, "data": {"vendor": "Fixture", "family": "", "model": "Legacy", "preferred_protocol": "ocpp1.6"}}),
+                (2, {"kind": "charger", "id": 20, "data": {"identity": "legacy-fixture", "station_model": 10, "node": None, "active": True}}),
+                (3, {"kind": "connector", "id": 30, "data": {"charger": 20, "number": 1, "status": "available"}}),
+                (4, {"kind": "session", "id": 40, "data": {"charger": 20, "connector": 30, "remote_id": "legacy-session",
+                    "started_at": stamp, "stopped_at": None, "last_activity_at": stamp, "historical": False,
+                    "recovery_state": "unresolved", "meter_start": "0.0000", "meter_stop": None, "energy_kwh": None,
+                    "meter_evidence_revision": 0, "energy_derived_revision": 0, "recovery_cleared_at": None, "recovery_clear_reason": ""}}),
+                (5, {"kind": "meter", "id": 50, "data": {"transaction": 40, "sampled_at": stamp, "value": "0.0000",
+                    "measurand": "Energy.Active.Import.Register", "unit": "Wh", "multiplier": 0, "source_fingerprint": ""}})]
             for kind, rows in records.items():
                 db.executemany("INSERT INTO migration_" + kind + " VALUES (?,?)",
                                [(pk, canonical_json(row)) for pk, row in rows])
         fingerprint = _hash(path)
         report, _, _ = inspect(path, fingerprint)
         assert report["counts"]["record"] == 1 and report["uncertain_references"] == 1
+        assert report["counts"]["ocpp"] == 5 and report["mapping"] == "normalized-fixture-1-to-2-v2"
         assert _hash(path) == fingerprint
         path.with_suffix(".sha").write_text(fingerprint, encoding="ascii")
     """
@@ -76,6 +87,7 @@ def test_generation_rehearsal(tmp_path):
         from apps.recovery import generation as target, services
         from apps.recovery.models import GenerationImport, HistoricalReference, RecoveryState
         from apps.workflows.models import ActionIntent, WorkflowInstance
+        from apps.ocpp.models import Charger, OcppTransaction, MeterValue
         from arthexis.reconciliation.generation import _hash, inspect
 
         call_command("migrate", verbosity=0, interactive=False)
@@ -104,6 +116,7 @@ def test_generation_rehearsal(tmp_path):
             else:
                 raise AssertionError("Failed publication accepted")
         assert not Revision.objects.exists() and not RecoveryState.objects.exists()
+        assert not Charger.objects.exists()
         row = target.apply_locally(**args)
         assert target.apply_locally(**args).pk == row.pk
         assert GenerationImport.objects.count() == 1
@@ -111,16 +124,20 @@ def test_generation_rehearsal(tmp_path):
         assert HistoricalReference.objects.get(kind="execution").document["state"] == "uncertain"
         assert not WorkflowInstance.objects.exists() and not ActionIntent.objects.exists()
         assert RecoveryState.objects.get().mode == "restored"
+        assert not Charger.objects.get().active
+        session = OcppTransaction.objects.get(pk=40)
+        assert session.historical and session.recovery_state == "unresolved" and session.meter_stop is None
+        assert MeterValue.objects.get(pk=50).transaction_id == session.pk
         reject(lambda: services.require_dispatch())
         assert _hash(path) == fingerprint
         # Unsupported source table and OCPP data block instead of disappearing.
         bad = path.with_name("bad.sqlite3")
         shutil.copyfile(path, bad)
         with sqlite3.connect(bad) as db:
-            db.execute("INSERT INTO migration_ocpp VALUES (1, '{}')")
+            db.execute("INSERT INTO migration_ocpp VALUES (999, '{}')")
         reject(lambda: inspect(bad, _hash(bad)))
         with sqlite3.connect(bad) as db:
-            db.execute("DELETE FROM migration_ocpp")
+            db.execute("DELETE FROM migration_ocpp WHERE id=999")
             db.execute("CREATE TABLE unrecognized (id INTEGER)")
         reject(lambda: inspect(bad, _hash(bad)))
         # Idempotent resume is evidence-bound, not a second import or overwrite.
