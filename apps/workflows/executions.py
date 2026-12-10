@@ -46,7 +46,12 @@ def _instance(pk):
 def _preview(instance, action, inputs, auth):
     if instance.status != "active" or instance.revision.graph["steps"][instance.step]["kind"] != "wait":
         raise WorkflowConflict("Fixture actions require an active wait occurrence.")
+    from .live import check_token
+
+    managed = check_token(instance)
     spec = specification(action)
+    if managed and spec.provider != "fixture-v1":
+        raise WorkflowConflict("Managed child tokens admit only local fixture actions.")
     normalized = validate_inputs(spec, inputs)
     if spec.provider == DEPLOYMENT_PROVIDER:
         from apps.deployments.adapter import verify_inputs

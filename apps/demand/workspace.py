@@ -8,7 +8,7 @@ from django.utils import timezone
 from apps.configuration.codec import ConfigurationError, digest
 from apps.events.services import publish
 from apps.governance.services import local_operation
-from apps.workflows.models import Execution, Transition, WorkflowInstance
+from apps.workflows.models import ChildToken, Execution, Transition, WorkflowInstance
 
 from .contracts import positive
 from .models import (
@@ -87,7 +87,7 @@ def select_workflow(*, actor, demand_id, workflow_id, expected_version):
         policy = _claim(expected_version)
         item = _demand(demand_id)
         workflow = WorkflowInstance.objects.filter(pk=workflow_id, subject_id=item.record_id).first()
-        if workflow is None or WorkspaceEntry.objects.filter(Q(demand=item) | Q(workflow=workflow)).exists():
+        if workflow is None or ChildToken.objects.filter(instance=workflow).exists() or WorkspaceEntry.objects.filter(Q(demand=item) | Q(workflow=workflow)).exists():
             raise DemandConflict("Matching unselected workflow required.")
         entry = WorkspaceEntry.objects.create(demand=item, workflow=workflow)
         _event(policy, auth, "workflow.select", {"demand_id": item.pk, "workflow_id": workflow.pk})
@@ -284,7 +284,7 @@ def dashboard(*, actor, after_id=0, repository_after_id=0, limit=25, repository_
             rows.append({
                 "id": item.pk, "kind": item.kind, "record_id": item.record_id,
                 "workflow_id": workflow.pk if workflow else None, "step": workflow.step if workflow else None,
-                "workflow_candidates": [] if workflow else list(WorkflowInstance.objects.filter(subject_id=item.record_id).order_by("pk").values_list("pk", flat=True)[:MAX_PAGE]),
+                "workflow_candidates": [] if workflow else list(WorkflowInstance.objects.filter(subject_id=item.record_id, parent_token__isnull=True).order_by("pk").values_list("pk", flat=True)[:MAX_PAGE]),
                 "workflow_status": workflow.status if workflow else "unselected",
                 "milestones": history, "complete": _completion(item), "blockers": blockers,
                 "prerequisite_ids": list(item.prerequisites.filter(active=True).order_by("prerequisite_id").values_list("prerequisite_id", flat=True)[:MAX_PREREQUISITES]),

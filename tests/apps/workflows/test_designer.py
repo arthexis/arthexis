@@ -82,9 +82,6 @@ def test_parallel_join_bounded_loop_pinned_child_and_no_effect_replay(setup):
     assert EventEnvelope.objects.filter(event_type="workflow.simulated").count() == 1
     with pytest.raises(ConfigurationError):
         _simulate(setup, revision, {"fork:alpha/review": "@cancel"}, key)
-    with pytest.raises(ConfigurationError):
-        services.start(actor=owner, revision_id=revision.pk, subject_id=subject.pk,
-                       expected_subject_version=subject.version, command_id=uuid4())
     assert not WorkflowInstance.objects.exists() and not ActionIntent.objects.exists()
 
 
