@@ -98,8 +98,11 @@ mapping is not a full database backup; source credentials and provider
 private receipts must never be imported. Historical actor IDs are
 namespace-scoped references, not impersonated local users. Actual
 cutover, live restore, provider activation and deployment are unavailable.
-Independent backup retention and ordinary within-generation upgrade
-verification remain required. Do not close #686 until all accepted
+The disposable within-generation upgrade test constructs the previous
+recovery migration graph, publishes a release, and applies ordinary Django
+migrations while checking the marker, prior archive and paused state.
+Independent backup retention remains an operator requirement; the verified
+source and normalized captures are never overwritten. Do not close #686 until all accepted
 retained-domain fixtures and verification gates are satisfied.
 
 Native export stages a protected archive, verifies it independently, then publishes it without overwriting an existing path. Historical attribution is strictly shape-checked; original action input and execution-event evidence digests are retained without copying their contents. Receipt retry verifies the entire accepted artifact set and required outbox evidence.

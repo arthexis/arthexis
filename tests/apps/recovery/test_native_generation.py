@@ -134,6 +134,8 @@ def test_native_generation_history(tmp_path):
         from django.contrib.auth import get_user_model
         from django.core.management import call_command
         from apps.configuration.codec import ConfigurationError, digest
+        from copy import deepcopy
+        from arthexis.reconciliation.native_generation import validate_history
         from apps.configuration.models import Record, Revision
         from apps.governance.services import bootstrap_owner
         from apps.nodes.models import Node
@@ -150,7 +152,17 @@ def test_native_generation_history(tmp_path):
         bootstrap_owner(actor=owner)
         path = Path(os.environ["ARTHEXIS_NORMALIZED_FIXTURE"])
         sha = path.with_suffix(".sha").read_text(encoding="ascii")
-        report, _, rows = inspect(path, sha)
+        report, archive, rows = inspect(path, sha)
+        # Direct normalized evidence tampering must fail before any target write.
+        for kind, field, value in (("settlement", "digest", "0"*64), ("token", "instance", 999999),
+                                   ("attribution", "meta", {"unexpected": "field"})):
+            bad = deepcopy(rows)
+            next(iter(bad[kind].values()))[field] = value
+            try:
+                validate_history(archive, bad)
+                raise AssertionError("invalid native evidence accepted")
+            except ConfigurationError:
+                pass
         args = dict(owner_id=owner.pk, source=path, expected_sha256=sha,
                     expected_plan_digest=digest(report), confirm_disposable_clone=True)
         with patch.object(generation, "publish", side_effect=RuntimeError("audit unavailable")):
