@@ -71,7 +71,7 @@ def validate(provider, inputs):
 def identity(provider, inputs):
     """Independent provider deduplication, not an Arthexis command UUID."""
     if provider == DEPLOYMENT_PROVIDER:
-        fields = ("plan_id", "destination", "revision")
+        fields = ("plan_digest", "destination", "revision")
     elif provider == ACTIONS["fixture.agentops.submit"]:
         fields = ("repository_id", "external_issue_id", "issue_number", "frozen_utc", "destination")
     else:

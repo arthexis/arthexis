@@ -190,6 +190,13 @@ def _inputs(instance, action, plan_id, decision_id, auth):
     else:
         raise PlanConflict("Unknown fixture deployment action.")
     _scope(stored, target, timezone.now())
+    # A different unresolved possible delivery on this target cannot be
+    # bypassed by freezing a new plan or choosing another workflow.
+    if Execution.objects.filter(intent__provider=PROVIDER, intent__inputs__destination=target,
+                                state__in=("dispatching", "uncertain", "accepted", "running")).exclude(
+        intent__instance=instance, intent__workflow_version=instance.version,
+    ).exists():
+        raise PlanConflict("Prior possible delivery on this target is unresolved.")
     return {"plan_id": plan.pk, "decision_id": decision_id, "plan_digest": plan.digest,
             "destination": target, "revision": revision, "route": ROUTE,
             "binding_digest": digest({**binding, "reservation": reservation.pk,
@@ -219,7 +226,7 @@ def provider_permits(intent):
     """
     try:
         state = OwnerState.objects.get(pk=1)
-        if state.epoch != intent.owner_epoch or state.owner_id != intent.actor_id:
+        if state.epoch != intent.owner_epoch or state.owner_id != intent.actor_id or not state.owner.is_active:
             return False
         auth = SimpleNamespace(actor_id=intent.actor_id, owner_epoch=intent.owner_epoch)
         plan = _plan(intent.inputs["plan_id"])
