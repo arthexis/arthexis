@@ -42,3 +42,32 @@ class Publication(ImmutableModel):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     owner_epoch = models.PositiveBigIntegerField()
     event = models.OneToOneField("events.EventEnvelope", on_delete=models.PROTECT)
+
+
+class GenerationImport(ImmutableModel):
+    """Completed rehearsal receipt; never a cutover authorization."""
+
+    source_digest = models.CharField(max_length=64, unique=True)
+    plan_digest = models.CharField(max_length=64)
+    mapping = models.CharField(max_length=80)
+    report = models.JSONField()
+    report_digest = models.CharField(max_length=64)
+    release = models.ForeignKey(Release, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    event = models.OneToOneField("events.EventEnvelope", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class HistoricalReference(ImmutableModel):
+    """Imported evidence, deliberately not a runnable execution or provider ledger."""
+
+    migration = models.ForeignKey(GenerationImport, on_delete=models.PROTECT, related_name="references")
+    kind = models.CharField(max_length=24)
+    source_id = models.PositiveBigIntegerField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("migration", "kind", "source_id"),
+                                               name="generation_reference_unique")]
