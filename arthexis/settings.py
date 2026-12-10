@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "apps.nodes",
     "apps.ocpp",
     "apps.sigils",
+    "apps.workflows",
 ]
 
 MIDDLEWARE = [
