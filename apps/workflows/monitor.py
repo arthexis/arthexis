@@ -74,7 +74,7 @@ def _transitions(instance, graph):
         ):
             raise WorkflowConflict("Workflow transition evidence conflicts.")
         if index == 1:
-            if target != graph["start"] or row["outcome"] != "start":
+            if target != graph["start"] or row["outcome"] != "start" or row["status"] != status_for(graph, target):
                 raise WorkflowConflict("Workflow start evidence conflicts.")
         elif row["outcome"] == "@cancel":
             from .models import ChildToken

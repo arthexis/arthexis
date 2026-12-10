@@ -34,11 +34,4 @@ alter execution digest or review. Published revision history is retained.
 The initial visual editor uses JSON node properties for advanced branches
 and guards; it is not a free-form drag-and-drop BPMN editor.
 
-Important remaining scope: advanced v2 is simulation-only and explicitly
-rejected by the existing v1 execution start service. Durable live parallel
-token transitions, live instance projection, per-token effect admission,
-concurrent join/cancellation and recovery integration remain to be completed
-before full #679 acceptance. Existing v1 engine and OCPP/GWay behavior
-unchanged. No deployment, provider activation or production migration.
-Full manual/MCP parity #691 remains required; shared domain services are
-the future adapter contract.
+Live v2 parents now use existing WorkflowInstance and Transition receipts, with immutable TokenGroup, ChildToken and GroupSettlement records. Open, settle, route and cancel are explicit owner preview/CAS commands. Each child is an existing pinned v1 workflow instance with its own occurrence and action intent; controlled remote and deployment dispatch are denied on managed children. Parent root control nodes never dispatch. Atomic group settlement requires every token terminal; failure or cancellation drains siblings, cancelling only pre-delivery actions and waiting for reconciliation of possible delivery. No implicit effect or redispatch. Bounded loops create distinct child instances. Parent and child monitoring uses SQL projections over the existing Channels route; workspace excludes managed children from selection. No deployment, provider activation or production migration. Full manual/MCP parity #691 remains required; shared domain services are the future adapter contract.

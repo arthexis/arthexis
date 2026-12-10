@@ -28,6 +28,7 @@ def _parent(pk):
     designer._revision(row.revision_id)
     if row.subject.revision_id != row.revision.subject_revision_id:
         raise definitions.WorkflowConflict("Subject revision mismatch.")
+    projection(row)
     return row
 
 
@@ -59,7 +60,7 @@ def check_token(instance):
             or GroupSettlement.objects.filter(group=group).exists()
             or group.tokens.filter(instance__status__in=("failure", "cancelled")).exists()):
         raise definitions.WorkflowConflict("Token group is settled or draining.")
-    _check_group(group, parent)
+    projection(parent)
     return True
 
 
@@ -100,12 +101,13 @@ def _action_state(child):
 
 
 def _token_state(group, parent):
-    from .monitor import _transitions
+    from .monitor import _executions, _transitions
 
     rows = []
     for token in _check_group(group, parent):
         child = token.instance
         _transitions(child, child.revision.graph)
+        _executions(child)
         rows.append({"name": token.name, "instance": child.pk, "revision": child.revision_id,
                      "step": child.step, "status": child.status, "version": child.version,
                      "executions": _action_state(child)})
@@ -280,12 +282,62 @@ def projection(parent):
     if (history[0]["outcome"] != "start" or history[0]["source_step"] != ""
             or history[0]["target_step"] != parent.revision.graph["start"]):
         raise definitions.WorkflowConflict("Parent start evidence conflicts.")
-    previous = ""
+    graph = parent.revision.graph
+    openings = {group.opened.sequence: group for group in groups}
+    settlements = {group.settlement.transition.sequence: group for group in groups if hasattr(group, "settlement")}
+    if len(openings) != len(groups) or len(settlements) != sum(hasattr(group, "settlement") for group in groups):
+        raise definitions.WorkflowConflict("Duplicate group evidence.")
+    previous, previous_status, pending = "", "active", None
+    counts = {}
     for index, row in enumerate(history, 1):
         if (row["sequence"] != index or row["revision_id"] != parent.revision_id
                 or row["source_step"] != previous or row["target_step"] not in parent.revision.graph["steps"]):
             raise definitions.WorkflowConflict("Parent transition ledger conflicts.")
-        previous = row["target_step"]
+        target, status, outcome = row["target_step"], row["status"], row["outcome"]
+        if index == 1:
+            valid = status == "active" and index not in openings and index not in settlements
+        elif previous_status not in ("active", "cancelling"):
+            valid = False
+        elif index in openings:
+            group = openings[index]
+            count = counts.get(previous, 0) + 1
+            valid = (pending is None and previous_status == "active" and group.node == previous
+                     and group.iteration == count and target == previous and status == "active"
+                     and outcome == "open-group" and index not in settlements)
+            pending = group.pk
+            counts[previous] = count
+        elif index in settlements:
+            group = settlements[index]
+            settled = group.settlement
+            node = graph["steps"][previous]
+            result = settled.result
+            valid = pending == group.pk and group.node == previous and result in TERMINAL
+            if outcome == "cancel-parent":
+                valid = valid and result == "cancelled" and target == previous and status == "cancelled"
+            elif valid:
+                routing = graph["steps"][node["join"]] if node["kind"] == "fork" else node
+                expected = (previous if node["kind"] == "loop" and result == "success"
+                            and group.iteration < node["count"] else routing["edges"][result]["target"])
+                valid = (previous_status == "active" and outcome == "settle-" + result
+                         and target == expected and status == status_for(graph, target))
+            pending = None
+        elif outcome == "drain-group" and pending is not None:
+            valid = target == previous and status in ("active", "cancelling") and not (
+                previous_status == "cancelling" and status != "cancelling")
+        elif outcome == "cancel-parent" and pending is None and target == previous and status == "cancelled":
+            valid = True
+        else:
+            node = graph["steps"][previous]
+            edge = node.get("edges", {}).get(outcome)
+            valid = (pending is None and previous_status == "active" and node["kind"] in ("wait", "decision")
+                     and edge is not None and edge["target"] == target and status == status_for(graph, target))
+        if not valid:
+            raise definitions.WorkflowConflict("Invalid parent route or group evidence.")
+        previous, previous_status = target, status
+    if any(sequence > parent.version for sequence in (*openings, *settlements)):
+        raise definitions.WorkflowConflict("Group receipt outside parent ledger.")
+    if pending is not None and parent.status not in ("active", "cancelling"):
+        raise definitions.WorkflowConflict("Terminal parent has an open group.")
     if previous != parent.step or history[-1]["status"] != parent.status:
         raise definitions.WorkflowConflict("Parent projection conflicts.")
     projections = []
@@ -293,7 +345,9 @@ def projection(parent):
         tokens = _token_state(group, parent)
         settled = getattr(group, "settlement", None)
         if settled and (settled.transition.instance_id != parent.pk or settled.digest != digest(settled.evidence)
-                        or settled.evidence != tokens):
+                        or settled.evidence != tokens or any(token["status"] not in TERMINAL for token in tokens)
+                        or (settled.result == "success" and any(token["status"] != "success" for token in tokens))
+                        or (settled.result == "failure" and not any(token["status"] == "failure" for token in tokens))):
             raise definitions.WorkflowConflict("Settlement evidence conflicts.")
         projections.append({"id": group.pk, "node": group.node, "iteration": group.iteration,
                             "result": settled.result if settled else None, "tokens": tokens})

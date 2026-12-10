@@ -1,7 +1,7 @@
 """Structured v2 graph validation and deterministic, effect-free simulation.
 
-Advanced graphs pin sequential child revisions. They are not admitted to the
-v1 production execution engine; simulation has no provider adapter.
+Advanced graphs pin sequential child revisions. Simulation has no provider adapter;
+live parent commands use the same pinned structure and separate token occurrences.
 """
 
 from apps.configuration.codec import ConfigurationError, canonical_json, digest

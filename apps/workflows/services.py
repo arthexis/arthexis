@@ -69,6 +69,8 @@ def start(*, actor, revision_id, subject_id, expected_subject_version, command_i
             raise WorkflowConflict("Workflow revision or subject unavailable.") from exc
         if subject.revision_id != revision.subject_revision_id or subject.version != expected_subject_version:
             raise WorkflowConflict("Subject revision or version changed.")
+        if digest(revision.graph) != revision.digest:
+            raise WorkflowConflict("Published graph integrity mismatch.")
         if revision.graph.get("schema_version") == 2:
             from .designer import _revision
 

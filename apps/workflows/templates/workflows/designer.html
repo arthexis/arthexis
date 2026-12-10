@@ -9,7 +9,7 @@ svg path{stroke:#64748b;fill:none} .controls{display:flex;gap:.5rem;flex-wrap:wr
 </style></head><body><main>
 <p><a href="{% url 'workflow-designer-index' %}">Workflow definitions</a> · <a href="{% url 'demand-workspace' %}">Workspace</a></p>
 <h1>{{ data.key }} — designer</h1><p>Draft version {{ data.version }} · {% if data.reviewed %}Reviewed{% else %}Review required{% endif %} · latest revision {{ data.latest_revision }}</p>
-<p>Schema v2 supports structured advanced graph simulation only. No provider effects or live token execution.</p>
+<p>Schema v2 supports structured token workflows and offline simulation. Only local fixture actions are admitted within managed child tokens.</p>
 <section><h2>Graphical editor</h2><p id="editor-status" role="status" aria-live="polite">Edit a node or canonical document, then save the validated draft.</p>
 <div id="diagram" class="scroll" tabindex="0" aria-label="Scrollable workflow graph"></div>
 <div class="controls"><button type="button" id="zoom-in">Zoom in</button><button type="button" id="zoom-out">Zoom out</button></div>
