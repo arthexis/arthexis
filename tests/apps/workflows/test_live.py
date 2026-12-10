@@ -226,3 +226,52 @@ def test_manual_advanced_preview_and_context_staleness(setup):
     envelope = export_context(actor=owner, kind="workflow", resource_id=parent)
     _finish(owner, _children(parent)["alpha"])
     assert check_context(actor=owner, envelope=envelope)["status"] == "stale"
+
+
+def test_channels_catchup_includes_child_changes(setup, settings):
+    from asgiref.sync import async_to_sync
+    from channels.db import database_sync_to_async
+    from tests.apps.workflows.test_monitor import _session, _socket, _sync
+
+    settings.ALLOWED_HOSTS = ["testserver"]
+    owner, parent = _start(setup)
+    _, cookie = _session(owner, settings)
+    _command(owner, parent, "open")
+    child = _children(parent)["alpha"]
+
+    async def exchange():
+        socket = _socket(parent, cookie)
+        assert (await socket.connect())[0]
+        first = await _sync(socket, None)
+        await socket.disconnect()
+        await database_sync_to_async(_finish)(owner, child)
+        second = _socket(parent, cookie)
+        assert (await second.connect())[0]
+        reply = await _sync(second, first["cursor"], 2)
+        assert reply["type"] == "snapshot"
+        assert reply["snapshot"]["sequence"] == first["snapshot"]["sequence"]
+        assert reply["snapshot"]["groups"][0]["tokens"][0]["status"] == "success"
+        assert (await _sync(second, reply["cursor"], 3))["type"] == "unchanged"
+        await second.disconnect()
+
+    async_to_sync(exchange)()
+
+
+def test_explicit_child_cancelled_outcome_propagates(setup):
+    from copy import deepcopy
+
+    owner, subject, child = setup
+    graph = deepcopy(child.graph)
+    graph["steps"]["review"]["edges"]["cancel"] = {"target": "cancelled"}
+    graph["steps"]["cancelled"] = {"kind": "terminal", "result": "cancelled"}
+    cancelled_child = _publish(owner, graph, key="cancel-child")
+    revision = _publish(owner, _graph(cancelled_child))
+    parent = services.start(actor=owner, revision_id=revision.pk, subject_id=subject.pk,
+                            expected_subject_version=subject.version, command_id=uuid4()).instance_id
+    _command(owner, parent, "open")
+    children = _children(parent)
+    services.transition(**_args(owner, children["alpha"], "cancel"))
+    assert _command(owner, parent, "settle").status == "cancelled"
+    state = monitor.snapshot(actor=owner, instance_id=parent)
+    assert state["groups"][0]["result"] == "cancelled"
+    assert all(token["status"] == "cancelled" for token in state["groups"][0]["tokens"])

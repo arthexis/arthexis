@@ -162,6 +162,13 @@ def _completion(item):
             subject_version=entry.demand.record.version,
         ).exists():
             return False
+        if workflow.revision.graph.get("schema_version") == 2:
+            from apps.workflows.live import projection
+
+            try:
+                projection(workflow)
+            except ConfigurationError:
+                return False
         targets = list(Dependency.objects.filter(demand_id=pk, active=True).values_list(
             "prerequisite_id", flat=True,
         )[:MAX_PREREQUISITES + 1])
@@ -178,6 +185,9 @@ def _blockers(item, workflow):
     elif workflow.status != "active":
         blockers.append("workflow-not-active")
     elif Execution.objects.filter(intent__instance=workflow, intent__workflow_version=workflow.version,
+                                  state__in=("dispatching", "uncertain", "accepted", "running")).exists():
+        blockers.append("possible-delivery-unresolved")
+    elif Execution.objects.filter(intent__instance__parent_token__group__parent=workflow,
                                   state__in=("dispatching", "uncertain", "accepted", "running")).exists():
         blockers.append("possible-delivery-unresolved")
     dependencies = list(item.prerequisites.filter(active=True).select_related("prerequisite__record")[:MAX_PREREQUISITES + 1])
