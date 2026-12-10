@@ -184,6 +184,9 @@ def _begin_dispatch(*, actor, execution_id, expected_version, fence):
             or execution.lease_until is None or execution.lease_until <= timezone.now()
         ):
             raise WorkflowConflict("Claim expired, fenced or already dispatched.")
+        from apps.recovery.services import require_dispatch
+
+        require_dispatch(execution.intent.instance)
         _fresh(execution, auth)
         return _change(execution, auth, "dispatching", "possible-delivery", lease_until=None)
 
