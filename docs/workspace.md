@@ -39,3 +39,5 @@ is no automated fairness scheduler in this milestone. The owner may choose
 which ready request to reserve. No delegated dashboard access is exposed yet.
 Shared services are the future MCP/manual contracts (#673/#691); live browser
 updates and advanced monitor are #674. No OCPP routes or behavior changed.
+
+The authenticated /workspace/ manual dashboard uses GET pagination and CSRF-protected POST forms for limit, workflow selection, dependency changes, reserve and release. The views invoke the same owner-admitted services as future MCP adapters, with no caller-supplied actor or arbitrary service selection. Direct prerequisites are capped at 100 per demand; larger graphs require separate review. No live updates or provider routes are added.

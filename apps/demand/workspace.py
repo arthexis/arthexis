@@ -19,6 +19,7 @@ from .services import DemandConflict, FRESHNESS_WINDOW
 
 MAX_GRAPH_EDGES = 10000
 MAX_PAGE = 50
+MAX_PREREQUISITES = 100
 DEFAULT_LIMIT = 3
 
 
@@ -120,6 +121,8 @@ def set_dependency(*, actor, demand_id, prerequisite_id, active, expected_versio
         policy = _claim(expected_version)
         item, prerequisite = _demand(demand_id), _demand(prerequisite_id)
         edge = Dependency.objects.filter(demand=item, prerequisite=prerequisite).first()
+        if active and (edge is None or not edge.active) and item.prerequisites.filter(active=True).count() >= MAX_PREREQUISITES:
+            raise DemandConflict("Too many direct prerequisites.")
         if active and _cycle(item.pk, prerequisite.pk):
             raise DemandConflict("Dependency would create a cycle.")
         if edge is None:
@@ -158,8 +161,8 @@ def _blockers(item, workflow):
     elif Execution.objects.filter(intent__instance=workflow, intent__workflow_version=workflow.version,
                                   state__in=("dispatching", "uncertain")).exists():
         blockers.append("possible-delivery-unresolved")
-    dependencies = list(item.prerequisites.filter(active=True).select_related("prerequisite__record")[:MAX_GRAPH_EDGES + 1])
-    if len(dependencies) > MAX_GRAPH_EDGES:
+    dependencies = list(item.prerequisites.filter(active=True).select_related("prerequisite__record")[:MAX_PREREQUISITES + 1])
+    if len(dependencies) > MAX_PREREQUISITES:
         blockers.append("dependency-budget-exceeded")
     else:
         for edge in dependencies:
@@ -262,8 +265,10 @@ def dashboard(*, actor, after_id=0, repository_after_id=0, limit=25, repository_
             rows.append({
                 "id": item.pk, "kind": item.kind, "record_id": item.record_id,
                 "workflow_id": workflow.pk if workflow else None, "step": workflow.step if workflow else None,
+                "workflow_candidates": [] if workflow else list(WorkflowInstance.objects.filter(subject_id=item.record_id).order_by("pk").values_list("pk", flat=True)[:MAX_PAGE]),
                 "workflow_status": workflow.status if workflow else "unselected",
                 "milestones": history, "complete": _completion(item), "blockers": blockers,
+                "prerequisite_ids": list(item.prerequisites.filter(active=True).order_by("prerequisite_id").values_list("prerequisite_id", flat=True)[:MAX_PREREQUISITES]),
                 "reservation_id": reservation.pk if reservation else None,
                 "ready": item.kind == "request" and not blockers and reservation is None,
                 "issues": [{"id": issue.pk, "repository": issue.repository.name,
