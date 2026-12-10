@@ -183,3 +183,16 @@ def test_owner_boundary_transaction_and_manual_editor(setup, django_user_model, 
     form["csrfmiddlewaretoken"] = client.cookies["csrftoken"].value
     assert client.post(url, form).status_code == 302
     assert designer.describe(actor=owner, definition_id=revision.definition_id)["layout"] == {"fork": [20, 40]}
+
+
+def test_owner_recovery_invalidates_designer_review(setup, django_user_model):
+    from apps.governance.services import recover_owner_locally
+
+    owner, _, child = setup
+    row = definitions.create_definition(actor=owner, key="advanced", graph=_graph(child))
+    row = definitions.review_draft(actor=owner, definition_id=row.pk, expected_version=row.version)
+    replacement = django_user_model.objects.create_superuser(username="replacement")
+    recover_owner_locally(owner_id=replacement.pk, expected_epoch=1)
+    assert not designer.describe(actor=replacement, definition_id=row.pk)["reviewed"]
+    with pytest.raises(ConfigurationError):
+        definitions.publish_draft(actor=replacement, definition_id=row.pk, expected_version=row.version)

@@ -20,14 +20,15 @@ def _definition(pk):
 
 
 def describe(*, actor, definition_id):
-    with local_operation(actor=actor, operation="designer.describe", resource=f"workflow:{definition_id}"):
+    with local_operation(actor=actor, operation="designer.describe", resource=f"workflow:{definition_id}") as auth:
         row = _definition(definition_id)
         fingerprint = digest(row.draft)
         layout = DesignerLayout.objects.filter(definition=row, graph_digest=fingerprint).first()
         return {"id": row.pk, "key": row.key, "version": row.version, "graph": row.draft,
                 "digest": fingerprint, "layout": layout.coordinates if layout else {},
                 "layout_version": layout.version if layout else 0,
-                "reviewed": row.reviewed_digest == fingerprint,
+                "reviewed": row.reviewed_digest == fingerprint and row.reviewed_epoch == auth.owner_epoch
+                and row.reviewed_by_id == auth.actor_id,
                 "latest_revision": row.latest_revision}
 
 
@@ -88,6 +89,7 @@ def _revision(revision_id):
 
 
 def simulate(*, actor, revision_id, subject_id, expected_subject_version, choices, command_id):
+    definitions.positive(revision_id)
     definitions.positive(subject_id)
     definitions.positive(expected_subject_version)
     if type(command_id) is not UUID:
@@ -97,7 +99,9 @@ def simulate(*, actor, revision_id, subject_id, expected_subject_version, choice
                               "choices": choices, "actor": auth.actor_id, "epoch": auth.owner_epoch})
         prior = SimulationReceipt.objects.filter(command_id=command_id).first()
         if prior is not None:
-            if prior.request_digest != fingerprint or prior.result_digest != digest(prior.result):
+            revision = _revision(prior.revision_id)
+            if (prior.request_digest != fingerprint or prior.result_digest != digest(prior.result)
+                    or prior.result["graph_digest"] != revision.digest or prior.result["effects"] is not False):
                 raise definitions.WorkflowConflict("Simulation command conflicts.")
             return prior
         revision = _revision(revision_id)

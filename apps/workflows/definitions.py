@@ -52,6 +52,8 @@ def create_definition(*, actor, key, graph):
     identifier(key)
     with local_operation(actor=actor, operation="workflow.definition.create", resource=f"workflow:{key}"):
         _subject(graph)
+        if WorkflowDefinition.objects.filter(key=key).exists():
+            raise WorkflowConflict("Definition key already exists.")
         return WorkflowDefinition.objects.create(key=key, draft=graph)
 
 
