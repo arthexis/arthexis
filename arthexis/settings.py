@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "apps.celery",
     "apps.configuration",
     "apps.demand",
+    "apps.deployments",
     "apps.energy",
     "apps.events",
     "apps.governance",
