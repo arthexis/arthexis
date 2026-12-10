@@ -71,9 +71,12 @@ def verify_native(rows):
             if obj is None:
                 raise ConfigurationError("Imported OCPP record missing.")
             expected = dict(data)
+            if kind == "station" and obj.integration_notes:
+                raise ConfigurationError("Unexpected station integration notes.")
             if kind == "charger":
                 expected.update(active=False, station_model=stations[data["station_model"]].pk if data["station_model"] else None)
-                if obj.connection_token_hash or obj.enrolled_at or obj.authority_cutover_at or obj.connected_at:
+                if (obj.connection_token_hash or obj.enrolled_at or obj.authority_cutover_at or obj.connected_at
+                        or obj.protocol_mode != "restricted" or obj.authorization_mode != "restricted"):
                     raise ConfigurationError("Imported charger gained live authority.")
             elif kind == "connector":
                 expected["charger"] = chargers[data["charger"]].pk

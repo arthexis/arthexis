@@ -1,5 +1,7 @@
 """Verified, bounded receipt lineage without restoring executable ledgers."""
 
+from datetime import datetime
+
 from apps.configuration.codec import ConfigurationError, canonical_json, digest, loads
 from apps.workflows.definitions import positive
 
@@ -63,6 +65,10 @@ def validate(rows, *, namespace, depth=0):
     sources = set()
     for pk, receipt in receipts.items():
         _shape(receipt, "source_digest plan_digest mapping report report_digest release_id actor_id owner_epoch event_id created_at event")
+        stamp = receipt["created_at"]
+        _check(type(stamp) is str and stamp.endswith("Z"))
+        parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        _check(parsed.tzinfo is not None and parsed.utcoffset().total_seconds() == 0)
         for field in ("release_id", "actor_id", "owner_epoch", "event_id"):
             positive(receipt[field])
         for field in ("source_digest", "plan_digest", "report_digest"):
@@ -89,12 +95,14 @@ def validate(rows, *, namespace, depth=0):
         counts, digests = report["counts"], report["digests"]
         _check(type(counts) is dict and type(digests) is dict and counts.keys() == digests.keys()
                and set(KINDS) <= counts.keys() <= known and not (grouped[pk].keys() - counts.keys()))
+        if receipt["mapping"] != "native-fixture-2-to-2-v2":
+            _check(counts.keys() == known)
         old = {kind: grouped[pk].get(kind, {}) for kind in counts}
         _check(sum(len(items) for items in old.values()) <= MAX_ROWS)
         for kind, items in old.items():
             _check(type(counts[kind]) is int and counts[kind] == len(items)
                    and digests[kind] == digest([[source_id, digest(document)] for source_id, document in sorted(items.items())]))
-        _check(report["uncertain_references"] == sum(row["state"] in ("dispatching", "accepted", "running", "uncertain")
+        _check(type(report["uncertain_references"]) is int and report["uncertain_references"] == sum(row["state"] in ("dispatching", "accepted", "running", "uncertain")
                                                    for row in old["execution"].values()))
         if old.get("prior_import") or old.get("prior_reference"):
             validate(old, namespace=report["source_namespace"], depth=depth + 1)

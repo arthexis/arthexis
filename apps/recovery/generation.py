@@ -54,6 +54,8 @@ def _verify(row, report, rows):
     for label in ("demand", "deployments", "sigils"):
         if any(model.objects.exists() for model in apps.get_app_config(label).get_models()):
             raise ConfigurationError("Target contains unexpected operational records.")
+    if GenerationImport.objects.count() != 1 or HistoricalReference.objects.exclude(migration=row).exists():
+        raise ConfigurationError("Unexpected target migration history.")
     if row.report != report or row.report_digest != digest(report) or row.plan_digest != digest(report):
         raise ConfigurationError("Stored migration report differs.")
     state = services._state()

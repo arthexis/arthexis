@@ -57,6 +57,13 @@ class Extractor:
         self.tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
         if connection.execute("SELECT 1 FROM sqlite_master WHERE type IN (\'view\',\'trigger\') OR upper(sql) LIKE \'CREATE VIRTUAL TABLE%\' LIMIT 1").fetchone():
             raise ConfigurationError("Unsupported native source schema objects.")
+        from django.apps import apps
+
+        # Native mapping is explicitly against this installed graph. Unknown
+        # columns in an otherwise recognized retained table are not safe to
+        # ignore; intentionally omitted fields are known to this graph.
+        self.known_columns = {model._meta.db_table: {field.column for field in model._meta.local_fields}
+                              for model in apps.get_models()}
         self.used = set()
         self.rows = {kind: {} for kind in NATIVE_KINDS}
 
@@ -67,7 +74,7 @@ class Extractor:
         self.used.add(table)
         columns = fields.split()
         actual = {row[1] for row in self.connection.execute(f"PRAGMA table_info({table})")}
-        if not set(columns) <= actual:
+        if actual != self.known_columns.get(table) or not set(columns) <= actual:
             raise ConfigurationError("Native source column mapping differs: " + table)
         result = [dict(row) for row in self.connection.execute(
             "SELECT " + ",".join('"' + column + '"' for column in columns) + " FROM " + table + " ORDER BY " + columns[0] + " LIMIT ?", (MAX_ROWS + 1,),

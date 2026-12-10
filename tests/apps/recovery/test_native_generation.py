@@ -165,6 +165,16 @@ def test_native_generation_history(tmp_path):
         except ConfigurationError:
             pass
         assert not normalized.with_name("rejected.sqlite3").exists()
+        changed = native.with_name("changed-schema.sqlite3")
+        shutil.copyfile(native, changed)
+        with sqlite3.connect(changed) as modified:
+            modified.execute("ALTER TABLE energy_customeraccount ADD COLUMN unknown_data TEXT")
+        try:
+            export_native(changed, _hash(changed), normalized.with_name("rejected.sqlite3"), confirm_disposable_fixture=True)
+            raise AssertionError("unknown retained column accepted")
+        except ConfigurationError:
+            pass
+        assert not normalized.with_name("rejected.sqlite3").exists()
     """
     destination = """
         import django
