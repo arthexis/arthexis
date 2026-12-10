@@ -78,6 +78,7 @@ def test_catalog_rejects_unknown_and_malformed_actions(work, django_user_model):
     owner, _, instance_id = work
     assert {entry["action"] for entry in executions.discover(actor=owner)} == {
         "fixture.inspect", "fixture.apply", "fixture.github.dispatch", "fixture.agentops.submit",
+        "fixture.gway.deploy", "fixture.gway.rollback",
     }
     for action, inputs in (
         ("shell.exec", {}),

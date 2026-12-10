@@ -82,7 +82,7 @@ def _state(row, status, desired):
             "runtime_healthy": current["runtime_state"] == "healthy"}
 
 
-def _proposal(*, auth, package_id, pull_id, catalog_id, targets, phase, operation, revision, extra_vars):
+def _proposal(*, auth, package_id, pull_id, catalog_id, targets, phase, operation, revision, extra_vars, canary_acceptance=None):
     positive(package_id)
     positive(pull_id)
     _sha(revision)
@@ -114,8 +114,8 @@ def _proposal(*, auth, package_id, pull_id, catalog_id, targets, phase, operatio
         blockers.append("revision-not-accepted-catalog-pull")
     if not entry["check_mode"]:
         blockers.append("check-mode-unsupported")
-    if phase == "rollout":
-        blockers.append("rollout-gated-by-canary-acceptance")
+    if phase == "canary" and canary_acceptance is not None:
+        raise PlanConflict("Canary cannot reference another acceptance.")
     now = timezone.now()
     inventory, inventory_status = _latest("inventory", catalog_id, "", now)
     if inventory_status != "current":
@@ -143,6 +143,12 @@ def _proposal(*, auth, package_id, pull_id, catalog_id, targets, phase, operatio
     arguments = {"package_id": package_id, "pull_id": pull_id, "catalog_id": catalog_id,
                  "targets": sorted(targets), "phase": phase, "operation": operation,
                  "revision": revision}
+    if phase == "rollout":
+        from .adapter import rollout_gate
+
+        arguments["canary_acceptance"] = canary_acceptance
+        if not rollout_gate(canary_acceptance, arguments, entry, digest(values), auth):
+            blockers.append("rollout-gated-by-canary-acceptance")
     # Safe fixture vars are retained for exact revalidation, but omitted from previews.
     document = {"schema_version": 1, "arguments": arguments, "variables_digest": digest(values),
                 "catalog": entry, "package_version": package.version,

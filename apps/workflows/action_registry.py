@@ -20,7 +20,9 @@ class ActionSpec:
 _SPECS = (
     ActionSpec("fixture.inspect", "read", (("amount", "integer"),)),
     ActionSpec("fixture.apply", "write", (("amount", "integer"), ("succeed", "boolean"))),
-    *(ActionSpec(name, "write", dispatch_contract.PARAMETERS, provider=provider)
+    *(ActionSpec(name, "write", dispatch_contract.DEPLOYMENT_PARAMETERS
+                 if provider == dispatch_contract.DEPLOYMENT_PROVIDER else dispatch_contract.PARAMETERS,
+                 provider=provider)
       for name, provider in dispatch_contract.ACTIONS.items()),
 )
 

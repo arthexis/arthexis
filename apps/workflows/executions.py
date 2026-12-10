@@ -17,7 +17,7 @@ from apps.governance.services import local_operation
 
 from . import dispatch as dispatch_plan
 from . import dispatch_provider, fixture_provider
-from .dispatch_contract import ACTIONS
+from .dispatch_contract import ACTIONS, DEPLOYMENT_PROVIDER
 from .action_registry import catalog, expected_result, specification, validate_inputs
 from .definitions import WorkflowConflict, positive
 from .models import ActionIntent, Execution, ExecutionEvent, WorkflowInstance
@@ -48,7 +48,11 @@ def _preview(instance, action, inputs, auth):
         raise WorkflowConflict("Fixture actions require an active wait occurrence.")
     spec = specification(action)
     normalized = validate_inputs(spec, inputs)
-    if spec.provider in ACTIONS.values():
+    if spec.provider == DEPLOYMENT_PROVIDER:
+        from apps.deployments.adapter import verify_inputs
+
+        verify_inputs(instance, action, normalized, auth)
+    elif spec.provider in ACTIONS.values():
         dispatch_plan.verify_inputs(instance, action, normalized, auth)
     data = {
         "instance": instance.pk, "workflow_version": instance.version,

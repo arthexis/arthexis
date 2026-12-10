@@ -4,11 +4,22 @@ from apps.configuration.codec import ConfigurationError, digest
 from apps.demand.change_fixtures import _sha, _stamp
 from apps.demand.contracts import positive
 
+DEPLOYMENT_PROVIDER = "gway-deployment-fixture-v1"
+DEPLOYMENT_ACTIONS = ("fixture.gway.deploy", "fixture.gway.rollback")
+DEPLOYMENT_PARAMETERS = (
+    ("plan_id", "integer"), ("decision_id", "integer"), ("plan_digest", "string"),
+    ("destination", "string"), ("revision", "string"), ("route", "string"), ("binding_digest", "string"),
+)
+
 ACTIONS = {
     "fixture.github.dispatch": "github-dispatch-fixture-v1",
     "fixture.agentops.submit": "agentops-dispatch-fixture-v1",
+    **{action: DEPLOYMENT_PROVIDER for action in DEPLOYMENT_ACTIONS},
 }
 DESTINATIONS = {
+    "fixture-canary": (DEPLOYMENT_PROVIDER, "gway-approved-fixture", True),
+    "fixture-secondary": (DEPLOYMENT_PROVIDER, "gway-approved-fixture", True),
+    "fixture-prohibited": (DEPLOYMENT_PROVIDER, "gway-approved-fixture", False),
     "fixture-github-runner": ("github-dispatch-fixture-v1", "native", True),
     "fixture-github-denied": ("github-dispatch-fixture-v1", "native", False),
     "fixture-agentops-coordinated": ("agentops-dispatch-fixture-v1", "watchtower-coordinated", True),
@@ -32,6 +43,18 @@ def destination_policy(provider, destination):
 
 
 def validate(provider, inputs):
+    if provider == DEPLOYMENT_PROVIDER:
+        positive(inputs["plan_id"])
+        if type(inputs["decision_id"]) is not int or not 0 <= inputs["decision_id"] <= 2**53 - 1:
+            raise ConfigurationError("Invalid deployment decision ID.")
+        _sha(inputs["revision"])
+        for key in ("plan_digest", "binding_digest"):
+            if len(inputs[key]) != 64 or any(c not in "0123456789abcdef" for c in inputs[key]):
+                raise ConfigurationError("Invalid deployment digest.")
+        if inputs["route"] != "gway-approved-route-fixture-v1":
+            raise ConfigurationError("Only the fixture route is supported.")
+        destination_policy(provider, inputs["destination"])
+        return inputs
     for key, kind in PARAMETERS:
         if kind == "integer":
             positive(inputs[key])
@@ -47,7 +70,9 @@ def validate(provider, inputs):
 
 def identity(provider, inputs):
     """Independent provider deduplication, not an Arthexis command UUID."""
-    if provider == ACTIONS["fixture.agentops.submit"]:
+    if provider == DEPLOYMENT_PROVIDER:
+        fields = ("plan_id", "destination", "revision")
+    elif provider == ACTIONS["fixture.agentops.submit"]:
         fields = ("repository_id", "external_issue_id", "issue_number", "frozen_utc", "destination")
     else:
         fields = ("repository_id", "external_pull_id", "head", "base", "frozen_utc", "destination")
