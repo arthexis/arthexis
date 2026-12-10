@@ -45,7 +45,8 @@ def _shape(value, keys):
 
 def _capture_bytes(path):
     # Open once, reject special files, hash exactly the bytes SQLite will see.
-    with path.open("rb") as stream:
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
         before = os.fstat(stream.fileno())
         if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_FILE:
             raise ConfigurationError("Bounded finalized capture required.")
@@ -119,7 +120,7 @@ def _reference(value, rows):
     return rows[value]
 
 
-def _validate(archive, rows):
+def _validate(archive, rows, *, native=False):
     schemas = {item["id"]: loads(item["document"]) for item in archive["snapshot"]["configuration"]}
     graphs = {item["id"]: loads(item["document"]) for item in archive["snapshot"]["workflows"]}
     schema_refs = {(item["key"], item["number"]): item["id"] for item in archive["snapshot"]["configuration"]}
@@ -127,7 +128,7 @@ def _validate(archive, rows):
         _shape(row, "revision version values relations")
         positive(row["version"])
         schema = _reference(row["revision"], schemas)
-        if schema["kind"] != "record":
+        if schema["kind"] != "record" and not native:
             raise ConfigurationError("Native node extension mapping is unavailable.")
         normalized = validate_values(schema, row["values"], row["relations"])
         if normalized != row["values"]:
@@ -144,7 +145,7 @@ def _validate(archive, rows):
         graph = _reference(row["revision"], graphs)
         record = _reference(row["record"], rows["record"])
         ref = graph["subject"]
-        if record["revision"] != schema_refs[(ref["definition"], ref["revision"])] or graph["schema_version"] != 1:
+        if record["revision"] != schema_refs[(ref["definition"], ref["revision"])] or (graph["schema_version"] != 1 and not native):
             raise ConfigurationError("Only exact sequential historical workflow mapping supported.")
         positive(row["version"])
         if type(row["step"]) is not str or row["step"] not in graph["steps"]:
@@ -163,6 +164,8 @@ def _validate(archive, rows):
         raise ConfigurationError("Duplicate transition command identity.")
     for pk, row in rows["workflow"].items():
         graph = graphs[row["revision"]]
+        if native:
+            continue  # native correlation/route validation checks every instance below
         history = sorted(by_workflow[pk], key=lambda item: item["sequence"])
         previous, status = "", "active"
         if len(history) != row["version"] or not history:
@@ -185,7 +188,7 @@ def _validate(archive, rows):
             raise ConfigurationError("Historical workflow projection mismatch.")
     invocations, occurrences = set(), set()
     for row in rows["execution"].values():
-        _shape(row, "workflow occurrence invocation_id state")
+        _shape(row, "workflow occurrence invocation_id state" + (" version fence" if native else ""))
         workflow = _reference(row["workflow"], rows["workflow"])
         positive(row["occurrence"])
         _uuid(row["invocation_id"])
@@ -195,7 +198,7 @@ def _validate(archive, rows):
                 or row["state"] not in ("queued", "claimed", "dispatching", "accepted", "running",
                                          "uncertain", "succeeded", "failed", "cancelled")):
             raise ConfigurationError("Ambiguous execution reference.")
-        if row["state"] not in ("succeeded", "failed", "cancelled") and workflow["status"] != "active":
+        if row["state"] not in ("succeeded", "failed", "cancelled") and workflow["status"] not in ("active", "cancelling"):
             raise ConfigurationError("Terminal workflow contains unresolved execution.")
         occurrences.add(occurrence)
         invocations.add(row["invocation_id"])
@@ -213,7 +216,7 @@ def _validate(archive, rows):
         external.add(key)
     # Do not claim that historical OCPP metadata is imported by this adapter.
     # Native charger/session data must pass the existing dedicated importer.
-    if rows["ocpp"]:
+    if rows["ocpp"] and not native:
         raise ConfigurationError("OCPP mapping requires separately verified legacy reconciliation.")
 
 
@@ -222,28 +225,35 @@ def inspect(source, expected_sha256):
     try:
         with frozen_source(source, expected_sha256) as connection:
             tables = dict(connection.execute("SELECT name, type FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"))
-            if tables != {name: "table" for name in TABLES}:
+            from .native_generation import NATIVE_MAPPING, NATIVE_TABLES, NATIVE_KINDS, validate_history
+
+            native = tables == {name: "table" for name in NATIVE_TABLES}
+            selected = NATIVE_TABLES if native else TABLES
+            if tables != {name: "table" for name in selected}:
                 raise ConfigurationError("Unsupported source table, view, index or trigger; mapping required.")
-            for table, columns in TABLES.items():
+            for table, columns in selected.items():
                 actual = tuple(row[1] for row in connection.execute(f"PRAGMA table_info({table})"))
                 if actual != columns:
                     raise ConfigurationError("Unsupported source column mapping.")
-            if connection.execute("SELECT generation FROM base_schemageneration").fetchall() != [(1,)]:
-                raise ConfigurationError("Only fixture generation 1 is supported.")
+            source_generation = 2 if native else 1
+            if connection.execute("SELECT generation FROM base_schemageneration").fetchall() != [(source_generation,)]:
+                raise ConfigurationError("Source generation differs from mapping.")
             archives = connection.execute("SELECT document FROM migration_archive LIMIT 2").fetchall()
             if len(archives) != 1:
                 raise ConfigurationError("Exactly one accepted artifact archive required.")
             document = archives[0][0]
             archive = bundle.verify_envelope(document, loads(document)["digest"])
-            rows = {kind: _rows(connection, kind) for kind in KINDS}
+            rows = {kind: _rows(connection, kind) for kind in (NATIVE_KINDS if native else KINDS)}
             if sum(map(len, rows.values())) > MAX_ROWS:
                 raise ConfigurationError("Aggregate row budget exceeded.")
-            _validate(archive, rows)
+            _validate(archive, rows, native=native)
+            if native:
+                validate_history(archive, rows)
     except (sqlite3.DatabaseError, KeyError, TypeError, ValueError) as exc:
         raise ConfigurationError("Source capture rejected by mapping contract.") from exc
     counts = {kind: len(items) for kind, items in rows.items()}
     fingerprints = {kind: digest([[pk, digest(row)] for pk, row in items.items()]) for kind, items in rows.items()}
-    report = {"mapping": MAPPING, "source_generation": 1, "target_generation": TARGET_GENERATION,
+    report = {"mapping": NATIVE_MAPPING if native else MAPPING, "source_generation": source_generation, "target_generation": TARGET_GENERATION,
               "source_sha256": expected_sha256, "archive_digest": archive["digest"],
               "release_digest": archive["source"]["release_digest"], "source_namespace": archive["source"]["namespace"],
               "counts": counts, "digests": fingerprints,

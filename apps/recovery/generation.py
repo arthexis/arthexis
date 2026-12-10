@@ -57,7 +57,6 @@ def _verify(row, report, rows):
     if state.mode != "restored" or state.active_id != row.release_id:
         raise ConfigurationError("Rehearsal target no longer matches its migration receipt.")
     snapshot = services._verified(row.release)
-    from apps.recovery import bundle
     from apps.governance.models import OwnerState
 
     # The exact accepted artifact digest is independently pinned in the plan.
@@ -70,6 +69,9 @@ def _verify(row, report, rows):
                               "relations": dict(record.links.values_list("field_id", "target_id"))}
     if records != rows["record"]:
         raise ConfigurationError("Restored records differ from source mapping.")
+    from .native_generation import verify_native
+
+    verify_native(rows)
     actual = {}
     for item in row.references.order_by("kind", "source_id"):
         if item.digest != digest(item.document):
@@ -110,17 +112,22 @@ def apply_locally(*, owner_id, source, expected_sha256, expected_plan_digest, co
             raise ConfigurationError("Migration target is not pristine.")
         release = restore_locally(owner_id=owner.pk, document=canonical_json(archive),
                                   expected_digest=archive["digest"], confirm_disposable_clone=True)
+        from .native_generation import restore_nodes, restore_ocpp
+
+        node_ids = restore_nodes(rows)
         for pk, item in rows["record"].items():
             revision = Revision.objects.get(pk=item["revision"])
             _insert_revision(Record, pk=pk, definition_id=revision.definition_id,
-                             revision=revision, version=item["version"], values=item["values"], updated_by=owner)
+                             revision=revision, version=item["version"], values=item["values"], updated_by=owner,
+                             native_node_id=node_ids.get(pk))
         for pk, item in rows["record"].items():
             for field, target in item["relations"].items():
                 RecordLink.objects.create(record_id=pk, field_id=field, target_id=target)
+        restore_ocpp(rows)
         event = publish(event_type="recovery.generation.imported", producer="recovery",
                         payload={"source_sha256": expected_sha256, "plan_digest": expected_plan_digest})
         row = GenerationImport.objects.create(source_digest=expected_sha256, plan_digest=expected_plan_digest,
-            mapping=generation.MAPPING, report=report, report_digest=digest(report), release=release,
+            mapping=report["mapping"], report=report, report_digest=digest(report), release=release,
             actor_id=auth.actor_id, owner_epoch=auth.owner_epoch, event=event)
         for kind, items in rows.items():
             if kind != "record":
