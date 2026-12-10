@@ -36,7 +36,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
   const el = id => document.getElementById(id);
   let state = JSON.parse(el("initial-monitor-state").textContent);
   let cursor = state.cursor, socket = null, outstanding = null, serial = 0;
-  let retry = 1000, retryAt = 0, stopped = false;
+  let retry = 1000, retryAt = 0, connectingAt = 0, stopped = false;
   const SVG = "http://www.w3.org/2000/svg";
   const wsPath = "/ws/workspace/workflow/" + state.instance_id + "/";
   function connection(text, stale) {
@@ -123,7 +123,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
   function connect() {
     if (stopped || socket || Date.now() < retryAt) return;
     const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + wsPath);
-    socket = ws;
+    socket = ws; connectingAt = Date.now();
     ws.onopen = () => {if(socket===ws) sync();};
     ws.onmessage = event => {
       if (socket!==ws || !outstanding) return;
@@ -160,6 +160,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
   connect();
   setInterval(() => {
     if (stopped) return;
+    if (socket && socket.readyState === WebSocket.CONNECTING && Date.now()-connectingAt > 3000) disconnect(socket);
     if (outstanding && Date.now()-outstanding.at > 3000) disconnect(socket);
     if (socket) sync(); else connect();
   }, 750);
