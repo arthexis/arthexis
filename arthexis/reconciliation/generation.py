@@ -36,6 +36,9 @@ TABLES = {
     "migration_ocpp": ("id", "document"),
 }
 KINDS = ("record", "workflow", "transition", "execution", "external", "ocpp")
+EXTENDED_MAPPING = "normalized-fixture-1-to-2-v3"
+EXTENDED_KINDS = KINDS + ("tariff", "account", "ledger", "card", "authorization")
+EXTENDED_TABLES = {**TABLES, **{"migration_" + kind: ("id", "document") for kind in EXTENDED_KINDS if kind not in KINDS}}
 
 
 def _shape(value, keys):
@@ -229,7 +232,8 @@ def inspect(source, expected_sha256):
             from .native_generation import NATIVE_MAPPING, NATIVE_TABLES, NATIVE_KINDS, validate_history
 
             native = tables == {name: "table" for name in NATIVE_TABLES}
-            selected = NATIVE_TABLES if native else TABLES
+            extended = tables == {name: "table" for name in EXTENDED_TABLES}
+            selected = NATIVE_TABLES if native else EXTENDED_TABLES if extended else TABLES
             if tables != {name: "table" for name in selected}:
                 raise ConfigurationError("Unsupported source table, view, index or trigger; mapping required.")
             for table, columns in selected.items():
@@ -244,9 +248,12 @@ def inspect(source, expected_sha256):
                 raise ConfigurationError("Exactly one accepted artifact archive required.")
             document = archives[0][0]
             archive = bundle.verify_envelope(document, loads(document)["digest"])
-            rows = {kind: _rows(connection, kind) for kind in (NATIVE_KINDS if native else KINDS)}
+            rows = {kind: _rows(connection, kind) for kind in (NATIVE_KINDS if native else EXTENDED_KINDS if extended else KINDS)}
             if sum(map(len, rows.values())) > MAX_ROWS:
                 raise ConfigurationError("Aggregate row budget exceeded.")
+            from .generation_energy import validate as validate_energy
+
+            validate_energy(rows)
             _validate(archive, rows, native=native)
             if native:
                 validate_history(archive, rows)
@@ -254,7 +261,7 @@ def inspect(source, expected_sha256):
         raise ConfigurationError("Source capture rejected by mapping contract.") from exc
     counts = {kind: len(items) for kind, items in rows.items()}
     fingerprints = {kind: digest([[pk, digest(row)] for pk, row in items.items()]) for kind, items in rows.items()}
-    report = {"mapping": NATIVE_MAPPING if native else MAPPING, "source_generation": source_generation, "target_generation": TARGET_GENERATION,
+    report = {"mapping": NATIVE_MAPPING if native else EXTENDED_MAPPING if extended else MAPPING, "source_generation": source_generation, "target_generation": TARGET_GENERATION,
               "source_sha256": expected_sha256, "archive_digest": archive["digest"],
               "release_digest": archive["source"]["release_digest"], "source_namespace": archive["source"]["namespace"],
               "counts": counts, "digests": fingerprints,

@@ -22,7 +22,7 @@ def test_generation_rehearsal(tmp_path):
         from apps.configuration.codec import canonical_json
         from apps.governance.services import bootstrap_owner
         from apps.recovery import services
-        from arthexis.reconciliation.generation import TABLES, _hash, inspect
+        from arthexis.reconciliation.generation import EXTENDED_TABLES, _hash, inspect
         from tests.apps.recovery.test_releases import _new_artifacts, _proposal, _approve, _accept
 
         call_command("migrate", verbosity=0, interactive=False)
@@ -36,7 +36,7 @@ def test_generation_rehearsal(tmp_path):
         archive = services.export(actor=owner)
         path = Path(os.environ["ARTHEXIS_GENERATION_FIXTURE"])
         with sqlite3.connect(path) as db:
-            for table, fields in TABLES.items():
+            for table, fields in EXTENDED_TABLES.items():
                 db.execute("CREATE TABLE " + table + " (" + ",".join(
                     name + (" INTEGER PRIMARY KEY" if name == "id" else " INTEGER" if name == "generation" else " TEXT")
                     for name in fields) + ")")
@@ -52,10 +52,15 @@ def test_generation_rehearsal(tmp_path):
                 "external": [(81, {"provider": "github-fixture-v1", "repository_id": 100, "issue_id": 200, "record": 41})],
             }
             stamp = "2026-01-01T00:00:00Z"
+            records["tariff"] = [(11, {"code": "legacy-tariff", "price_mxn_per_kwh": "3.0000", "active": True})]
+            records["account"] = [(12, {"key": "legacy-account", "name": "Legacy account", "tariff_id": 11, "user_id": 55, "balance_kwh": "1.0000", "active": True, "created_at": stamp})]
+            records["ledger"] = [(13, {"account_id": 12, "delta_kwh": "1.0000", "amount_mxn": None, "source": "legacy", "external_reference": "legacy-13", "occurred_at": stamp})]
+            records["card"] = [(14, {"account_id": 12, "user_id": 55, "active": True, "auto_learned": False, "created_at": stamp})]
+            records["authorization"] = [(15, {"card_id": 14, "accepted": False, "occurred_at": stamp})]
             records["ocpp"] = [(1, {"kind": "station", "id": 10, "data": {"vendor": "Fixture", "family": "", "model": "Legacy", "preferred_protocol": "ocpp1.6"}}),
                 (2, {"kind": "charger", "id": 20, "data": {"identity": "legacy-fixture", "station_model": 10, "node": None, "active": True}}),
                 (3, {"kind": "connector", "id": 30, "data": {"charger": 20, "number": 1, "status": "available"}}),
-                (4, {"kind": "session", "id": 40, "data": {"charger": 20, "connector": 30, "remote_id": "legacy-session",
+                (4, {"kind": "session", "id": 40, "data": {"charger": 20, "connector": 30, "remote_id": "legacy-session", "account": 12,
                     "started_at": stamp, "stopped_at": None, "last_activity_at": stamp, "historical": False,
                     "recovery_state": "unresolved", "meter_start": "0.0000", "meter_stop": None, "energy_kwh": None,
                     "meter_evidence_revision": 0, "energy_derived_revision": 0, "recovery_cleared_at": None, "recovery_clear_reason": ""}}),
@@ -67,7 +72,7 @@ def test_generation_rehearsal(tmp_path):
         fingerprint = _hash(path)
         report, _, _ = inspect(path, fingerprint)
         assert report["counts"]["record"] == 1 and report["uncertain_references"] == 1
-        assert report["counts"]["ocpp"] == 5 and report["mapping"] == "normalized-fixture-1-to-2-v2"
+        assert report["counts"]["ocpp"] == 5 and report["mapping"] == "normalized-fixture-1-to-2-v3"
         assert _hash(path) == fingerprint
         path.with_suffix(".sha").write_text(fingerprint, encoding="ascii")
     """
@@ -88,6 +93,8 @@ def test_generation_rehearsal(tmp_path):
         from apps.recovery.models import GenerationImport, HistoricalReference, RecoveryState
         from apps.workflows.models import ActionIntent, WorkflowInstance
         from apps.ocpp.models import Charger, OcppTransaction, MeterValue
+        from apps.energy.models import CustomerAccount, LedgerEntry
+        from apps.cards.models import CardCredential
         from arthexis.reconciliation.generation import _hash, inspect
 
         call_command("migrate", verbosity=0, interactive=False)
@@ -128,6 +135,10 @@ def test_generation_rehearsal(tmp_path):
         session = OcppTransaction.objects.get(pk=40)
         assert session.historical and session.recovery_state == "unresolved" and session.meter_stop is None
         assert MeterValue.objects.get(pk=50).transaction_id == session.pk
+        assert session.account_id == 12 and not session.id_tag
+        assert not CustomerAccount.objects.get(pk=12).active and LedgerEntry.objects.get(pk=13).amount_mxn is None
+        assert HistoricalReference.objects.get(kind="card", source_id=14).document["account_id"] == 12
+        assert not CardCredential.objects.exists()
         reject(lambda: services.require_dispatch())
         assert _hash(path) == fingerprint
         # Unsupported source table and OCPP data block instead of disappearing.

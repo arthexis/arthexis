@@ -167,3 +167,5 @@ check original hashes, reject backup overwrite, verify atomic rollback,
 reject tampered ancestry and exercise subsequent migration and recursive
 export. Current mapping remains a fixture contract, not a new major
 generation or actual authority cutover.
+
+The extended normalized generation-1 format (`normalized-fixture-1-to-2-v3`) adds explicit tariff/account/ledger/card/authorization tables to the earlier v2 contract. Both source formats remain recognized; account-associated sessions require the extended account mapping. The generation-1 rehearsal now verifies financial identities and historical session links as well as unknown meter values.
