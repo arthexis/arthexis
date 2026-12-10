@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "apps.cards",
     "apps.celery",
     "apps.configuration",
+    "apps.demand",
     "apps.energy",
     "apps.events",
     "apps.governance",
