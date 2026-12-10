@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Workflow designer</title>
+<style>
+body{font:15px system-ui,sans-serif;max-width:1200px;margin:2rem auto;padding:0 1rem;background:#fafafa;color:#222}
+section{background:white;border:1px solid #ddd;margin:1rem 0;padding:1rem} label{display:block;margin:.5rem 0} textarea{width:100%;box-sizing:border-box;font:14px monospace}
+button,input,select{font:inherit;padding:.3rem} .scroll{overflow:auto;max-height:500px;border:1px solid #ddd}
+svg rect{fill:#f1f5f9;stroke:#64748b} svg .selected{stroke:#1759a0;stroke-width:3} svg text{font-size:12px;fill:#222;pointer-events:none}
+svg path{stroke:#64748b;fill:none} .controls{display:flex;gap:.5rem;flex-wrap:wrap} pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body><main>
+<p><a href="{% url 'workflow-designer-index' %}">Workflow definitions</a> · <a href="{% url 'demand-workspace' %}">Workspace</a></p>
+<h1>{{ data.key }} — designer</h1><p>Draft version {{ data.version }} · {% if data.reviewed %}Reviewed{% else %}Review required{% endif %} · latest revision {{ data.latest_revision }}</p>
+<p>Schema v2 supports structured advanced graph simulation only. No provider effects or live token execution.</p>
+<section><h2>Graphical editor</h2><p id="editor-status" role="status" aria-live="polite">Edit a node or canonical document, then save the validated draft.</p>
+<div id="diagram" class="scroll" tabindex="0" aria-label="Scrollable workflow graph"></div>
+<div class="controls"><button type="button" id="zoom-in">Zoom in</button><button type="button" id="zoom-out">Zoom out</button></div>
+<label>Node <select id="node-select"></select></label>
+<label>Node ID <input id="node-id" maxlength="80"></label>
+<label>Node kind and routes (JSON) <textarea id="node-json" rows="7"></textarea></label>
+<div class="controls"><button type="button" id="replace-node">Add / replace node</button><button type="button" id="remove-node">Remove selected node</button><button type="button" id="set-start">Set selected as start</button></div>
+<p>Use the node selector for keyboard access. Layout edits are independent of graph semantics.</p>
+<div class="controls"><button type="button" data-dx="-20" data-dy="0">Move left</button><button type="button" data-dx="20" data-dy="0">Move right</button><button type="button" data-dx="0" data-dy="-20">Move up</button><button type="button" data-dx="0" data-dy="20">Move down</button></div>
+<details open><summary>Text alternative: nodes and routes</summary><ul id="node-list">{% for key,node in data.graph.steps.items %}<li>{{ key }} — {{ node.kind }}{% for outcome,edge in node.edges.items %}; {{ outcome }} → {{ edge.target }}{% endfor %}</li>{% endfor %}</ul></details>
+</section>
+<section><h2>Canonical graph</h2><form method="post">{% csrf_token %}<input type="hidden" name="operation" value="document"><input type="hidden" name="expected_version" value="{{ data.version }}">
+<label>Format <select name="format" id="format"><option value="json">JSON</option><option value="yaml">YAML</option></select></label>
+<label>Graph document <textarea name="document" id="document" rows="18" required>{{ document }}</textarea></label>
+<button type="button" id="load-document">Load JSON into diagram</button> <button>Validate and save draft</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="operation" value="layout"><input type="hidden" name="expected_digest" value="{{ data.digest }}"><input type="hidden" name="expected_version" value="{{ data.layout_version }}">
+<label>Layout coordinates <textarea name="coordinates" id="coordinates" rows="4">{{ coordinates }}</textarea></label>
+<button>Save layout only</button></form></section>
+<section><h2>Review and publish</h2>
+<form method="post">{% csrf_token %}<input type="hidden" name="expected_version" value="{{ data.version }}"><button name="operation" value="review">Review saved draft</button> <button name="operation" value="publish">Publish reviewed revision</button></form>
+<p>Published revisions are immutable. Save semantic changes before review.</p>
+<ul>{% for rev in revisions %}<li>Revision {{ rev.number }} · ID {{ rev.id }} · {{ rev.digest }}</li>{% endfor %}</ul>
+<form method="post">{% csrf_token %}<input type="hidden" name="operation" value="diff"><label>Compare draft with revision number <input type="number" min="1" name="revision_number" required></label><button>Show semantic diff</button></form>
+</section>
+<section><h2>Offline simulation</h2><form method="post">{% csrf_token %}<input type="hidden" name="operation" value="simulate"><input type="hidden" name="command_id" value="{{ command_id }}">
+<label>Published advanced revision ID <input type="number" min="1" name="revision_id" required></label>
+<label>Subject record ID <input type="number" min="1" name="subject_id" required></label>
+<label>Exact subject version <input type="number" min="1" name="expected_subject_version" required></label>
+<label>Explicit occurrence choices (JSON mapping) <textarea name="choices" rows="6" required>{}</textarea></label><button>Simulate without effects</button></form>
+{% if result %}<h3>Result</h3><pre>{{ result }}</pre>{% endif %}</section>
+</main>{{ data|json_script:"designer-data" }}
+<script>
+(() => {
+  "use strict";
+  const el = id => document.getElementById(id);
+  const initial = JSON.parse(el("designer-data").textContent);
+  let graph = initial.graph, coordinates = initial.layout, selected = graph.start, zoom = 1;
+  const svgNS = "http://www.w3.org/2000/svg";
+  const status = message => { el("editor-status").textContent = message; };
+  const svg = (tag, attrs, value) => {
+    const node = document.createElementNS(svgNS, tag);
+    Object.entries(attrs).forEach(([key, val]) => node.setAttribute(key, String(val)));
+    if (value !== undefined) node.textContent = value;
+    return node;
+  };
+  function routes(node) {
+    return node.kind === "fork" ? {joined:{target:node.join}} : (node.edges || {});
+  }
+  function position(key, index) {
+    return coordinates[key] || [20 + (index%4)*210, 20 + Math.floor(index/4)*115];
+  }
+  function render() {
+    const keys = Object.keys(graph.steps).sort(), positions = new Map();
+    let width=220,height=110;
+    keys.forEach((key,i) => {const p=position(key,i); positions.set(key,p); width=Math.max(width,p[0]+200); height=Math.max(height,p[1]+100);});
+    const image=svg("svg",{width:width*zoom,height:height*zoom,viewBox:"0 0 "+width+" "+height,"aria-hidden":"true"});
+    const defs=svg("defs",{}), marker=svg("marker",{id:"arr",viewBox:"0 0 10 10",refX:9,refY:5,markerWidth:6,markerHeight:6,orient:"auto"});
+    marker.append(svg("path",{d:"M0 0 L10 5 L0 10 Z",style:"fill:#64748b"}));defs.append(marker);image.append(defs);
+    keys.forEach(key=>{
+      const a=positions.get(key);
+      Object.entries(routes(graph.steps[key])).forEach(([outcome,edge])=>{
+        const b=positions.get(edge.target);if(!b)return;
+        const path=svg("path",{d:"M"+(a[0]+82)+" "+(a[1]+30)+" L"+(b[0]+82)+" "+(b[1]+30),"marker-end":"url(#arr)"});
+        path.append(svg("title",{},outcome));image.append(path);
+      });
+    });
+    const select=el("node-select"), list=el("node-list");select.replaceChildren();list.replaceChildren();
+    keys.forEach(key=>{
+      const p=positions.get(key), node=graph.steps[key];
+      const group=svg("g",{});group.append(svg("rect",{x:p[0],y:p[1],width:165,height:62,rx:6,class:key===selected?"selected":""}));
+      group.append(svg("text",{x:p[0]+8,y:p[1]+23},key.slice(0,22)));
+      group.append(svg("text",{x:p[0]+8,y:p[1]+42},node.kind+(key===graph.start?" · start":"")));
+      group.append(svg("title",{},key+" — "+node.kind));group.addEventListener("click",()=>{selected=key;render();});image.append(group);
+      const option=document.createElement("option");option.value=key;option.textContent=key;select.append(option);
+      const li=document.createElement("li");li.textContent=key+" — "+node.kind+" "+Object.entries(routes(node)).map(([name,edge])=>name+" → "+edge.target).join("; ");list.append(li);
+    });
+    el("diagram").replaceChildren(image);
+    if (!Object.hasOwn(graph.steps,selected)) selected=keys[0]||"";
+    select.value=selected;el("node-id").value=selected;el("node-json").value=JSON.stringify(graph.steps[selected]||{},null,2);
+  }
+  function changed() {
+    el("format").value="json"; el("document").value=JSON.stringify(graph,null,2);
+    status("Unsaved graph change. Save validated draft before layout or review.");render();
+  }
+  el("node-select").addEventListener("change",event=>{selected=event.target.value;render();});
+  el("replace-node").addEventListener("click",()=>{
+    try {
+      const key=el("node-id").value, node=JSON.parse(el("node-json").value);
+      if (!/^[a-z][a-z0-9_-]{0,79}$/.test(key)||!node||typeof node.kind!=="string") throw Error();
+      graph.steps[key]=node;selected=key;changed();
+    } catch (_) { status("Invalid node JSON or identifier."); }
+  });
+  el("remove-node").addEventListener("click",()=>{delete graph.steps[selected];delete coordinates[selected];changed();});
+  el("set-start").addEventListener("click",()=>{graph.start=selected;changed();});
+  el("load-document").addEventListener("click",()=>{
+    try {
+      if(el("format").value!=="json")throw Error();
+      const next=JSON.parse(el("document").value);
+      if(!next.steps||Array.isArray(next.steps)||typeof next.steps!=="object"||Object.keys(next.steps).length>128)throw Error();
+      if(Object.values(next.steps).some(n=>!n||typeof n.kind!=="string"||(n.edges&&Object.values(n.edges).some(e=>!e||typeof e.target!=="string"))))throw Error();
+      graph=next;selected=graph.start;render();status("Loaded unsaved JSON. Server validation is required.");
+    } catch (_) { status("Unable to display JSON; use server validation for canonical JSON or YAML."); }
+  });
+  document.querySelectorAll("[data-dx]").forEach(button=>button.addEventListener("click",()=>{
+    if(!selected||!Object.hasOwn(graph.steps,selected))return;
+    const p=position(selected,Object.keys(graph.steps).sort().indexOf(selected));
+    coordinates[selected]=[Math.max(0,Math.min(16000,p[0]+Number(button.dataset.dx))),Math.max(0,Math.min(16000,p[1]+Number(button.dataset.dy)))];
+    el("coordinates").value=JSON.stringify(coordinates);render();status("Unsaved layout change.");
+  }));
+  el("zoom-in").addEventListener("click",()=>{zoom=Math.min(2,zoom+.25);render();});
+  el("zoom-out").addEventListener("click",()=>{zoom=Math.max(.25,zoom-.25);render();});
+  render();
+})();
+</script></body></html>

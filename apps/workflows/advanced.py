@@ -6,7 +6,7 @@ v1 production execution engine; simulation has no provider adapter.
 
 from apps.configuration.codec import ConfigurationError, canonical_json, digest
 from apps.configuration.schema import identifier
-from .graph import _keys, edge_for, validate_graph
+from .graph import _keys, edge_for, subject_reference, validate_graph
 from .models import WorkflowRevision
 
 MAX_NODES = 32
@@ -30,8 +30,9 @@ def _pin(ref, subject):
 
 def validate(graph, subject):
     """Compile structured control nodes to a bounded acyclic outer graph."""
-    canonical_json(graph)
-    _keys(graph, ("schema_version", "subject", "start", "steps"))
+    ref = subject_reference(graph)
+    if graph["schema_version"] != 2 or ref != {"definition": subject.definition.key, "revision": subject.number}:
+        raise ConfigurationError("Exact advanced subject revision required.")
     steps = graph["steps"]
     if type(steps) is not dict or not 1 <= len(steps) <= MAX_NODES:
         raise ConfigurationError("Invalid advanced step count.")

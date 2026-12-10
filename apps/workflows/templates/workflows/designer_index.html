@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Workflow designer</title></head><body>
+<main><p><a href="{% url 'demand-workspace' %}">Development workspace</a></p><h1>Workflow definitions</h1>
+<ul>{% for row in rows %}<li><a href="{% url 'workflow-designer' row.id %}">{{ row.key }}</a> · latest revision {{ row.latest_revision }}</li>{% empty %}<li>No definitions on this page.</li>{% endfor %}</ul>
+{% if next_cursor %}<a href="?after={{ next_cursor }}">Next page</a>{% endif %}
+<h2>Create a definition</h2><form method="post">{% csrf_token %}
+<p><label>Stable key <input name="key" required maxlength="80"></label></p>
+<p><label>Format <select name="format"><option value="json">JSON</option><option value="yaml">YAML</option></select></label></p>
+<p><label>Canonical graph <textarea name="document" rows="14" cols="70" required></textarea></label></p>
+<button>Create validated draft</button></form>
+<p>Advanced schema v2 is simulation-only; published v1 workflows retain existing execution behavior.</p></main></body></html>
