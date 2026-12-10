@@ -10,6 +10,7 @@ class FixtureObservation(ImmutableModel):
     delivery_id = models.UUIDField(unique=True)
     kind = models.CharField(max_length=16)
     catalog = models.CharField(max_length=80)
+    catalog_digest = models.CharField(max_length=64)
     target = models.CharField(max_length=80, blank=True)
     payload = models.JSONField()
     digest = models.CharField(max_length=64)

@@ -47,3 +47,5 @@ Changed package, owner epoch, catalog, observations or expiration invalidate
 eligibility; history is preserved. Plan approval is local procedural intent,
 not dispatch or provider admission. No apply API exists. Shared services
 are intended for manual and MCP parity #691. No OCPP modifications.
+
+Each observation pins the exact catalog digest at ingestion. A changed catalog makes earlier evidence historical only; stale or conflicting inventory does not assert current ownership. Stored plan digest and owner attribution are verified before returning inspection data.

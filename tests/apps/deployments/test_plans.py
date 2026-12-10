@@ -262,3 +262,18 @@ def test_strict_fixture_schema_and_revision_binding(setup):
     with pytest.raises(ConfigurationError):
         _ingest(owner, "inventory", bad)
     assert FixtureObservation.objects.count() == 2
+
+
+def test_catalog_change_invalidates_prior_inventory_and_probe(setup, monkeypatch):
+    from apps.deployments import fixtures
+
+    args = _prepare(setup)
+    owner = args["actor"]
+    plan, _ = _freeze(args)
+    services.approve(actor=owner, plan_id=plan.pk, expected_digest=plan.digest)
+    monkeypatch.setitem(fixtures._CATALOG, "fixture-service", (11, "fixture/revised.yml", True, False))
+    view = services.preview(**args)["document"]
+    assert "inventory-catalog-changed" in view["blockers"]
+    assert view["targets"][0]["ownership"] == "unknown"
+    assert view["targets"][0]["current"]["runtime_state"] == "unknown"
+    assert not services.inspect(actor=owner, plan_id=plan.pk)["approval_current"]

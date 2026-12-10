@@ -22,6 +22,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(name="FixtureObservation", fields=[
             ("id", pk()), ("delivery_id", models.UUIDField(unique=True)),
             ("kind", models.CharField(max_length=16)), ("catalog", models.CharField(max_length=80)),
+            ("catalog_digest", models.CharField(max_length=64)),
             ("target", models.CharField(blank=True, max_length=80)), ("payload", models.JSONField()),
             ("digest", models.CharField(max_length=64)), ("observed_at", models.DateTimeField()),
             ("received_at", models.DateTimeField(auto_now_add=True)),

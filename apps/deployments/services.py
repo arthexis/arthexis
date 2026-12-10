@@ -31,12 +31,12 @@ def ingest(*, actor, source):
             raise ConfigurationError("Future observation rejected.")
         prior = FixtureObservation.objects.filter(delivery_id=source.delivery_id).first()
         if prior is not None:
-            if (prior.kind, prior.catalog, prior.target, prior.digest) != (source.kind, entry["id"], target, fingerprint):
+            if (prior.kind, prior.catalog, prior.target, prior.digest, prior.catalog_digest) != (source.kind, entry["id"], target, fingerprint, entry["digest"]):
                 raise PlanConflict("Delivery identity reused.")
             return prior
         row = FixtureObservation.objects.create(
             delivery_id=source.delivery_id, kind=source.kind, catalog=entry["id"], target=target,
-            payload=payload, digest=fingerprint, observed_at=stamp,
+            payload=payload, digest=fingerprint, observed_at=stamp, catalog_digest=entry["digest"],
         )
         publish(event_type="deployment.fixture.observed", producer="deployments",
                 payload={"observation_id": row.pk})
@@ -52,7 +52,9 @@ def _latest(kind, key, target, now):
     if (entry["id"] != key or actual_target != target or stamp != row.observed_at
             or digest(row.payload) != row.digest):
         raise PlanConflict("Observation integrity mismatch.")
-    if rows.filter(observed_at=row.observed_at).exclude(digest=row.digest).exists():
+    if row.catalog_digest != entry["digest"]:
+        return row, "catalog-changed"
+    if rows.filter(observed_at=row.observed_at).exclude(digest=row.digest, catalog_digest=row.catalog_digest).exists():
         return row, "conflict"
     if row.observed_at > now or row.observed_at < now - FRESHNESS_WINDOW:
         return row, "stale"
@@ -118,7 +120,7 @@ def _proposal(*, auth, package_id, pull_id, catalog_id, targets, phase, operatio
     inventory, inventory_status = _latest("inventory", catalog_id, "", now)
     if inventory_status != "current":
         blockers.append("inventory-" + inventory_status)
-    inventory_targets = {item["id"]: item for item in inventory.payload["targets"]} if inventory else {}
+    inventory_targets = {item["id"]: item for item in inventory.payload["targets"]} if inventory_status == "current" else {}
     projections = []
     for target in sorted(targets):
         item = inventory_targets.get(target)
@@ -190,12 +192,19 @@ def _plan(plan_id):
     return plan
 
 
-def _current(plan, auth):
+def _stored(plan):
     stored = plan.document["preview"]
     values = plan.document["variables"]
     if (digest(stored) != plan.digest or digest(values) != stored["variables_digest"]
             or stored["arguments"]["package_id"] != plan.package_id
-            or plan.actor_id != auth.actor_id or plan.owner_epoch != auth.owner_epoch):
+            or stored["actor"] != plan.actor_id or stored["owner_epoch"] != plan.owner_epoch):
+        raise PlanConflict("Stored plan integrity mismatch.")
+    return stored, values
+
+
+def _current(plan, auth):
+    stored, values = _stored(plan)
+    if plan.actor_id != auth.actor_id or plan.owner_epoch != auth.owner_epoch:
         return False
     current, _ = _proposal(auth=auth, **stored["arguments"], extra_vars=values)
     return not current["blockers"] and digest(current) == plan.digest
