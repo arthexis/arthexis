@@ -3,7 +3,8 @@
 from django.db import connection, transaction
 
 from .action_registry import expected_result, specification
-from .models import Execution, FixtureReceipt
+from .models import ActionIntent, Execution, FixtureReceipt
+from .dispatch_contract import ACTIONS
 
 
 def execute(intent, fence):
@@ -16,6 +17,11 @@ def execute(intent, fence):
         raise ValueError("Fixture requires committed dispatch admission.")
     if type(fence) is not int or fence < 1:
         raise ValueError("Invalid fixture fence.")
+    stored = ActionIntent.objects.get(pk=intent.pk)
+    if stored.provider in ACTIONS.values():
+        from . import dispatch_provider
+
+        return dispatch_provider.execute(stored, fence)
     with transaction.atomic():
         # Read the immutable stored intent, not a mutable caller model object.
         execution = Execution.objects.select_related("intent").filter(
