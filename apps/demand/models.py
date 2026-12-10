@@ -225,6 +225,7 @@ class ProductRevision(ImmutableModel):
     name = models.CharField(max_length=160)
     lifecycle = models.CharField(max_length=16)
     metadata = models.JSONField(default=dict)
+    metadata_schema = models.ForeignKey("configuration.Revision", null=True, blank=True, on_delete=models.PROTECT)
     command_id = models.UUIDField(unique=True)
     digest = models.CharField(max_length=64)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -249,4 +250,57 @@ class ProductComponent(ImmutableModel):
     class Meta:
         constraints = [models.UniqueConstraint(
             fields=("revision", "key"), name="demand_product_component_unique",
+        )]
+
+
+class ProductRelease(ImmutableModel):
+    """Declared release identity pinned to a catalog revision, not deployment."""
+
+    revision = models.ForeignKey(ProductRevision, on_delete=models.PROTECT)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    version = models.CharField(max_length=80)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("product", "version"), name="demand_product_release_unique",
+        )]
+
+
+class ReleaseArtifact(ImmutableModel):
+    """Content-addressed artifact declaration and exact accepted source lineage."""
+
+    release = models.ForeignKey(ProductRelease, on_delete=models.PROTECT, related_name="artifacts")
+    component = models.ForeignKey(ProductComponent, on_delete=models.PROTECT)
+    key = models.SlugField(max_length=80)
+    sha256 = models.CharField(max_length=64)
+    source_revision = models.CharField(max_length=40)
+    package_decision = models.ForeignKey(PackageDecision, on_delete=models.PROTECT)
+    pull_observation = models.ForeignKey(PullObservation, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("release", "component", "key"), name="demand_release_artifact_unique",
+        )]
+
+
+class ReleaseInstallation(ImmutableModel):
+    """Intended installation from an existing plan; observations remain provider-owned."""
+
+    artifact = models.ForeignKey(ReleaseArtifact, on_delete=models.PROTECT, related_name="installations")
+    plan = models.ForeignKey("deployments.DeploymentPlan", on_delete=models.PROTECT)
+    target = models.CharField(max_length=80)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("artifact", "plan", "target"), name="demand_release_installation_unique",
         )]
