@@ -57,7 +57,7 @@ explicit emergency/recovery exception, not an MCP action.
 
 ## Native disposable fixture extension
 
-The explicit native-fixture-2-to-2-v2 mapping rehearses a finalized current
+The explicit native-fixture-2-to-2-v3 mapping rehearses a finalized current
 generation capture into another independent current-generation database.
 It does not establish generation 3 or claim compatibility with arbitrary
 legacy or future graphs. Export from a finalized hashed disposable fixture:
@@ -92,8 +92,9 @@ reservations, variables, certificate metadata, notifications, monitoring and
 operational statuses) is preserved as immutable historical references, not
 live OCPP rows. Original metadata counts, identities and times are verified.
 Raw payloads, reservation tags and variable values are not selected or copied;
-these can contain credentials or secrets. Session credential associations,
-unsupported OCPP tables and nonempty station integration notes fail closed. Counts, values
+these can contain credentials or secrets. Session account associations are restored against inactive accounts; raw
+session tags are never selected. Nonempty station integration notes fail
+closed. See the retained-domain classification below. Counts, values
 and references are checked against the normalized mapping on import and
 retry. Existing legacy reconciliation and protocol behavior unchanged.
 
@@ -104,9 +105,9 @@ references with validated IDs and dependency closure. They cannot restore
 active reservations, approvals, device links or provider admission.
 Free-text override reasons and effect documents are represented by verified
 digests, not copied as potentially secret-bearing content.
-Unsupported populated native domains (including energy accounts, cards,
-additional OCPP protocol ledgers and prior generation-import history) block
-this rehearsal rather than being discarded. The current
+All legacy-retained energy, card, topology, sigil and OCPP identity
+classes now have explicit native or archival mappings. Unknown populated
+tables still block rather than disappear. The current
 mapping is not a full database backup; source credentials and provider
 private receipts must never be imported. Historical actor IDs are
 namespace-scoped references, not impersonated local users. Actual
@@ -119,3 +120,50 @@ source and normalized captures are never overwritten. Do not close #686 until al
 retained-domain fixtures and verification gates are satisfied.
 
 Native export stages a protected archive, verifies it independently, then publishes it without overwriting an existing path. Historical attribution is strictly shape-checked; original action input and execution-event evidence digests are retained without copying their contents. Receipt retry verifies the entire accepted artifact set and required outbox evidence.
+
+
+## Retained-domain classification
+
+* Native: published configuration and workflow definitions/revisions,
+  typed records/relations, inactive logical nodes, inactive energy tariffs
+  and customer accounts, exact energy ledger entries, disabled chargers,
+  station models/connectors, historical transactions (including account
+  associations) and exact meter values.
+* Historical only: card primary-key identities, account links and original
+  actor IDs; authorization attempt card links, outcome and time; original
+  active flags; node links and sigil roots; procedural/advanced workflow
+  history and prior migration receipts. Card external_id can itself be a
+  raw credential, so neither it nor a reversible/guessable tag hash is
+  retained. Source numeric IDs are scoped by the original namespace.
+* OCPP historical only: legacy-retained profile, reservation, variable,
+  certificate, notification, monitoring and operational-status metadata;
+  standalone meter-batch identity/time, compatibility observations,
+  timeline progress, protocol-operation correlation/status and original
+  policy metadata. No raw payload, variable value, enrollment, connection,
+  delivery token or active reservation is recreated. Standalone batch
+  payloads were outside the legacy retained contract and are not imported.
+* Excluded with counts: live charger connections, inbound replay ledger,
+  user/auth/session tables, provider-private ledgers and mutable outbox
+  state. Source remains the independently retained authoritative backup.
+  Unknown populated tables and nonempty station notes block explicitly.
+* Target OCPP admission policy is explicitly restricted in all three modes.
+  Imported accounts/tariffs/chargers/nodes are inactive; no card credentials
+  or source accounts/users/permissions are recreated. This is not a
+  production startup or authorization to start any service.
+
+Prior migration receipts are retained as historical evidence, not new
+GenerationImport authority. Each prior receipt retains its original plan,
+report, release reference, source namespace, attribution and exact outbox
+evidence. Each prior reference retains the original kind, ID, canonical
+document and digest. Original record snapshots are also retained to verify
+per-kind counts and digests even after subsequent changes. Older draft
+receipts lacking record snapshots require exact current-record matches.
+Nested prior receipt evidence is recursively verified under bounded codec,
+row, file and hop limits (8 hops; an earlier budget can reject). No
+unbounded lineage claim: oversized archives fail closed. New migration
+imports are independent and dispatch-disabled, not a replay of previous
+receipts. Tests create separate disposable databases and read-only backups,
+check original hashes, reject backup overwrite, verify atomic rollback,
+reject tampered ancestry and exercise subsequent migration and recursive
+export. Current mapping remains a fixture contract, not a new major
+generation or actual authority cutover.

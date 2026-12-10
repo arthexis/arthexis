@@ -32,6 +32,9 @@ def test_native_generation_history(tmp_path):
         from apps.governance.services import bootstrap_owner
         from apps.nodes.models import Node
         from apps.ocpp.models import Charger, Connector, MeterValue, OcppTransaction, StationModel
+        from apps.energy.models import EnergyTariff, CustomerAccount, LedgerEntry
+        from apps.cards.models import CardCredential, AuthorizationAttempt
+        from apps.ocpp.models import OcppPolicy, ProtocolOperation, MeterReadingBatch, CompatibilityEvidence, ChargerTimelineProgress
         from apps.ocpp.models import ChargingProfile, Reservation, ChargerVariable, CertificateRecord
         from apps.ocpp.models import NotificationRecord, MonitoringRecord, OperationalStatusRecord
         from apps.recovery import services
@@ -98,7 +101,22 @@ def test_native_generation_history(tmp_path):
                                          connection_token_hash="fixture-excluded-token")
         connector = Connector.objects.create(charger=charger, number=1)
         stamp = timezone.now()
-        session = OcppTransaction.objects.create(charger=charger, connector=connector, remote_id="fixture-session",
+        tariff = EnergyTariff.objects.create(code="fixture-tariff", price_mxn_per_kwh=Decimal("4.2500"))
+        account = CustomerAccount.objects.create(key="fixture-account", name="Fixture account", tariff=tariff, user=owner,
+            ocpp_id_tag="fixture-account-tag", balance_kwh=Decimal("5.1250"))
+        LedgerEntry.objects.create(account=account, delta_kwh=Decimal("5.1250"), amount_mxn=Decimal("21.78"),
+                                   source="fixture", external_reference="ledger-1")
+        LedgerEntry.objects.create(account=account, delta_kwh=Decimal("0.0000"), amount_mxn=None, source="fixture")
+        card = CardCredential.objects.create(external_id="fixture-raw-rfid", ocpp_id_tag="fixture-card-tag",
+                                             label="fixture-secret-label", account=account, user=owner)
+        AuthorizationAttempt.objects.create(card=card, presented_id="fixture-presented-id", accepted=True, reason="fixture-secret-reason")
+        OcppPolicy.objects.create(pk=1, charger_admission_mode="open", protocol_mode="open", card_mode="open")
+        ProtocolOperation.objects.create(charger=charger, version="ocpp1.6", direction="csms_to_charge_point",
+                                         action="Reset", status="recovery_required", request_payload={"secret": "fixture-operation-payload"})
+        MeterReadingBatch.objects.create(charger=charger, payload={"secret": "fixture-batch-payload"})
+        CompatibilityEvidence.objects.create(charger=charger, kind="fixture", details={"secret": "fixture-compatibility-payload"})
+        ChargerTimelineProgress.objects.create(charger=charger, state="historical")
+        session = OcppTransaction.objects.create(charger=charger, connector=connector, remote_id="fixture-session", account=account, id_tag="fixture-session-tag",
             started_at=stamp, stopped_at=stamp, last_activity_at=stamp, recovery_state="completed",
             meter_start=Decimal("1.0000"), meter_stop=Decimal("2.0000"), energy_kwh=Decimal("0.0010"))
         for value in ("1.0000", "2.0000"):
@@ -123,13 +141,17 @@ def test_native_generation_history(tmp_path):
         assert result["counts"]["extension"] == 1 and result["counts"]["ocpp"] == 13
         assert result["uncertain_references"] == 1 and result["counts"]["external"] == 1
         assert result["counts"]["domain"] == 5
-        for secret in (b"fixture-excluded-token", b"fixture-excluded-tag", b"fixture-excluded-value", b"excluded-profile-payload", b"excluded-notification-payload"):
+        assert result["counts"]["tariff"] == 1 and result["counts"]["account"] == 1 and result["counts"]["ledger"] == 2
+        assert result["counts"]["card"] == 1 and result["counts"]["authorization"] == 1 and result["counts"]["auxiliary"] == 5
+        for secret in (b"fixture-excluded-token", b"fixture-excluded-tag", b"fixture-excluded-value", b"excluded-profile-payload", b"excluded-notification-payload", b"fixture-account-tag", b"fixture-card-tag", b"fixture-raw-rfid",
+                       b"fixture-presented-id", b"fixture-secret-label", b"fixture-secret-reason", b"fixture-session-tag",
+                       b"fixture-operation-payload", b"fixture-batch-payload", b"fixture-compatibility-payload"):
             assert secret not in normalized.read_bytes()
         assert normalized.stat().st_mode & 0o077 == 0
         report, archive, rows = inspect(normalized, result["source_sha256"])
         assert rows["source"][1]["sha256"] == fingerprint
         assert rows["attribution"] and rows["release"]
-        assert report["mapping"] == "native-fixture-2-to-2-v2"
+        assert report["mapping"] == "native-fixture-2-to-2-v3"
         normalized.with_suffix(".sha").write_text(result["source_sha256"], encoding="ascii")
         # A populated unsupported domain must be rejected, not silently omitted.
         bad = native.with_name("bad-native.sqlite3")
@@ -158,7 +180,9 @@ def test_native_generation_history(tmp_path):
         from apps.configuration.models import Record, Revision
         from apps.governance.services import bootstrap_owner
         from apps.nodes.models import Node
-        from apps.ocpp.models import Charger, MeterValue, OcppTransaction, ChargingProfile, Reservation, ChargerVariable
+        from apps.ocpp.models import Charger, MeterValue, OcppTransaction, ChargingProfile, Reservation, ChargerVariable, OcppPolicy, ProtocolOperation
+        from apps.energy.models import EnergyTariff, CustomerAccount, LedgerEntry
+        from apps.cards.models import CardCredential, AuthorizationAttempt
         from apps.recovery import generation, services
         from apps.recovery.models import GenerationImport, HistoricalReference, RecoveryState
         from apps.workflows.models import ActionIntent, WorkflowInstance
@@ -192,6 +216,7 @@ def test_native_generation_history(tmp_path):
             else:
                 raise AssertionError("failed native migration accepted")
         assert not Revision.objects.exists() and not Charger.objects.exists() and not Node.objects.exists()
+        assert not CustomerAccount.objects.exists() and not LedgerEntry.objects.exists()
         row = generation.apply_locally(**args)
         assert generation.apply_locally(**args).pk == row.pk
         assert not Node.objects.get().active
@@ -207,6 +232,15 @@ def test_native_generation_history(tmp_path):
         assert Charger.objects.get().connection_token_hash == "" and not Charger.objects.get().active
         assert OcppTransaction.objects.get().historical and str(OcppTransaction.objects.get().energy_kwh) == "0.0010"
         assert MeterValue.objects.count() == 2
+        account = CustomerAccount.objects.get()
+        assert not account.active and not account.ocpp_id_tag and account.user_id is None and not account.tariff.active
+        assert str(account.balance_kwh) == "5.1250" and LedgerEntry.objects.filter(account=account).count() == 2
+        assert LedgerEntry.objects.filter(amount_mxn__isnull=True).count() == 1
+        assert OcppTransaction.objects.get().account_id == account.pk and not OcppTransaction.objects.get().id_tag
+        assert not CardCredential.objects.exists() and not AuthorizationAttempt.objects.exists()
+        assert HistoricalReference.objects.filter(kind="card", document__account_id=account.pk).count() == 1
+        assert HistoricalReference.objects.filter(kind="authorization").count() == 1
+        assert OcppPolicy.objects.get().charger_admission_mode == "restricted" and not ProtocolOperation.objects.exists()
         assert HistoricalReference.objects.filter(kind="ocpp").count() == 13
         assert HistoricalReference.objects.filter(kind="ocpp", document__kind="reservation").exists()
         assert not ChargingProfile.objects.exists() and not Reservation.objects.exists() and not ChargerVariable.objects.exists()
@@ -216,6 +250,34 @@ def test_native_generation_history(tmp_path):
             raise AssertionError("restored clone enabled dispatch")
         except ConfigurationError:
             pass
+        # Create a separately hashed immutable backup of the restored target.
+        import sqlite3
+        from contextlib import closing
+        from django.db import connections
+        from arthexis.reconciliation.generation import _hash
+        from arthexis.reconciliation.native_export import export_native
+
+        native = path.with_name("second-native.sqlite3")
+        normalized = path.with_name("second-normalized.sqlite3")
+        db = Path(connections["default"].settings_dict["NAME"])
+        connections.close_all()
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as source, closing(sqlite3.connect(native)) as backup:
+            source.backup(backup)
+        first_hash = _hash(native)
+        exported = export_native(native, first_hash, normalized, confirm_disposable_fixture=True)
+        assert _hash(native) == first_hash
+        assert exported["counts"]["prior_import"] == 1
+        second_report, _, second_rows = inspect(normalized, exported["source_sha256"])
+        assert second_rows["prior_import"][row.pk]["report"] == report
+        assert exported["counts"]["prior_reference"] == sum(report["counts"].values())
+        normalized.with_suffix(".sha").write_text(exported["source_sha256"], encoding="ascii")
+        # An exact second export cannot overwrite its independently retained backup.
+        try:
+            export_native(native, first_hash, normalized, confirm_disposable_fixture=True)
+            raise AssertionError("backup overwrite accepted")
+        except ConfigurationError:
+            pass
+        assert _hash(normalized) == exported["source_sha256"]
         MeterValue.objects.filter(pk=MeterValue.objects.first().pk).update(value="3.0000")
         try:
             generation.apply_locally(**args)
@@ -224,7 +286,69 @@ def test_native_generation_history(tmp_path):
             pass
         assert GenerationImport.objects.count() == 1
     """
-    for name, script in (("source", source), ("destination", destination)):
+    subsequent = """
+        import django
+        django.setup()
+        import os
+        import sqlite3
+        from contextlib import closing
+        from pathlib import Path
+        from copy import deepcopy
+        from django.contrib.auth import get_user_model
+        from django.core.management import call_command
+        from django.db import connections
+        from apps.configuration.codec import ConfigurationError, digest, loads
+        from apps.governance.services import bootstrap_owner
+        from apps.recovery import generation, services
+        from apps.recovery.models import GenerationImport, HistoricalReference
+        from apps.energy.models import CustomerAccount
+        from apps.ocpp.models import OcppTransaction
+        from apps.workflows.models import ActionIntent, WorkflowInstance
+        from arthexis.reconciliation.generation import inspect, _hash
+        from arthexis.reconciliation.native_export import export_native
+        from arthexis.reconciliation.native_generation import validate_history
+
+        call_command("migrate", verbosity=0, interactive=False)
+        owner = get_user_model().objects.create_superuser(username="subsequent-owner")
+        bootstrap_owner(actor=owner)
+        path = Path(os.environ["ARTHEXIS_NORMALIZED_FIXTURE"]).with_name("second-normalized.sqlite3")
+        sha = path.with_suffix(".sha").read_text(encoding="ascii")
+        report, archive, rows = inspect(path, sha)
+        bad = deepcopy(rows)
+        first = next(iter(bad["prior_reference"].values()))
+        first["digest"] = "0"*64
+        try:
+            validate_history(archive, bad)
+            raise AssertionError("tampered inherited evidence accepted")
+        except ConfigurationError:
+            pass
+        args = dict(owner_id=owner.pk, source=path, expected_sha256=sha, expected_plan_digest=digest(report),
+                    confirm_disposable_clone=True)
+        receipt = generation.apply_locally(**args)
+        assert generation.apply_locally(**args).pk == receipt.pk
+        assert GenerationImport.objects.count() == 1
+        assert not ActionIntent.objects.exists() and not WorkflowInstance.objects.exists()
+        assert OcppTransaction.objects.get().account_id == CustomerAccount.objects.get().pk
+        prior = HistoricalReference.objects.get(kind="prior_import").document
+        assert prior["report"]["uncertain_references"] == 1
+        original = [r.document for r in HistoricalReference.objects.filter(kind="prior_reference")
+                    if r.document["kind"] == "execution"]
+        assert len(original) == 1 and loads(original[0]["document"])["state"] == "uncertain"
+        assert not services.diagnostics_locally()["dispatch"]
+        # A third capture validates recursive lineage, not only the first hop.
+        native = path.with_name("third-native.sqlite3")
+        normalized = path.with_name("third-normalized.sqlite3")
+        db = Path(connections["default"].settings_dict["NAME"])
+        connections.close_all()
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as source, closing(sqlite3.connect(native)) as backup:
+            source.backup(backup)
+        exported = export_native(native, _hash(native), normalized, confirm_disposable_fixture=True)
+        third_report, _, third_rows = inspect(normalized, exported["source_sha256"])
+        assert third_report["counts"]["prior_import"] == 1
+        assert third_rows["prior_import"][receipt.pk]["report"] == report
+        assert _hash(path) == sha
+    """
+    for name, script in (("source", source), ("destination", destination), ("subsequent", subsequent)):
         directory = tmp_path / name
         directory.mkdir()
         env = {**common, "ARTHEXIS_DATA_DIR": str(directory),
