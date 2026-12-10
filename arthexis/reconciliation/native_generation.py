@@ -13,7 +13,7 @@ from .generation import KINDS, TABLES, _reference, _shape
 
 NATIVE_MAPPING = "native-fixture-2-to-2-v2"
 NATIVE_KINDS = KINDS + ("node", "extension", "group", "token", "settlement", "attribution",
-                        "execution_event", "release", "publication", "repository", "issue", "demand", "pull", "source")
+                        "execution_event", "release", "publication", "repository", "issue", "demand", "pull", "domain", "source")
 NATIVE_TABLES = {**TABLES, **{"migration_" + kind: ("id", "document") for kind in NATIVE_KINDS if kind not in KINDS}}
 TERMINAL = ("success", "failure", "cancelled")
 ACTION_TERMINAL = ("succeeded", "failed", "cancelled")
@@ -339,6 +339,9 @@ def validate_history(archive, rows):
         _require(row["external_id"] not in pulls and key not in numbers, "Duplicate native pull identity.")
         pulls.add(row["external_id"])
         numbers.add(key)
+    from .native_domains import validate as validate_domains
+
+    validate_domains(archive, rows)
     from .generation_ocpp import validate_ocpp
 
     ocpp = validate_ocpp(rows["ocpp"])

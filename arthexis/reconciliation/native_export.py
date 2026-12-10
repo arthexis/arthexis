@@ -309,6 +309,9 @@ def export_native(source, expected_sha256, destination, *, confirm_disposable_fi
             extractor.artifacts(archive)
             extractor.operational()
             extractor.external()
+            from .native_domains import extract
+
+            extract(extractor, _time)
             extractor.ocpp()
             rows = extractor.finish(expected_sha256, archive)
     except (sqlite3.DatabaseError, KeyError, ValueError, TypeError, InvalidOperation) as exc:

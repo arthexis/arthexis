@@ -28,6 +28,7 @@ def test_native_generation_history(tmp_path):
         from apps.configuration import services as config
         from apps.configuration.codec import ConfigurationError
         from apps.demand.models import Repository, Issue, DemandItem, IssueLink, PullRequest
+        from apps.demand.models import WorkspacePolicy, WorkspaceEntry, Package, PackageLine, PackagePull
         from apps.governance.services import bootstrap_owner
         from apps.nodes.models import Node
         from apps.ocpp.models import Charger, Connector, MeterValue, OcppTransaction, StationModel
@@ -84,7 +85,14 @@ def test_native_generation_history(tmp_path):
                                      observed_at=timezone.now(), payload_digest="a"*64)
         demand = DemandItem.objects.create(record=record, kind="request")
         IssueLink.objects.create(demand=demand, issue=issue)
-        PullRequest.objects.create(repository=repo, external_id=29, number=2)
+        pull = PullRequest.objects.create(repository=repo, external_id=29, number=2)
+        WorkspacePolicy.objects.create(limit=3)
+        WorkspaceEntry.objects.create(demand=demand, workflow_id=parent)
+        package_record = config.create_record(actor=owner, revision_id=schema.pk, values={"private": "package"}, relations={})
+        package = Package.objects.create(demand=demand, record=package_record)
+        line_record = config.create_record(actor=owner, revision_id=schema.pk, values={"private": "line"}, relations={})
+        line = PackageLine.objects.create(package=package, record=line_record)
+        PackagePull.objects.create(line=line, pull=pull)
         station = StationModel.objects.create(vendor="Fixture", model="Model", family="Family")
         charger = Charger.objects.create(identity="fixture-charger", station_model=station, node=node,
                                          connection_token_hash="fixture-excluded-token")
@@ -114,6 +122,7 @@ def test_native_generation_history(tmp_path):
         assert result["counts"]["group"] == 2 and result["counts"]["settlement"] == 1
         assert result["counts"]["extension"] == 1 and result["counts"]["ocpp"] == 13
         assert result["uncertain_references"] == 1 and result["counts"]["external"] == 1
+        assert result["counts"]["domain"] == 5
         for secret in (b"fixture-excluded-token", b"fixture-excluded-tag", b"fixture-excluded-value", b"excluded-profile-payload", b"excluded-notification-payload"):
             assert secret not in normalized.read_bytes()
         assert normalized.stat().st_mode & 0o077 == 0
@@ -188,6 +197,10 @@ def test_native_generation_history(tmp_path):
         assert not Node.objects.get().active
         assert Record.objects.get(native_node__isnull=False).native_node_id == Node.objects.get().pk
         assert HistoricalReference.objects.filter(kind="settlement").count() == 1
+        assert HistoricalReference.objects.filter(kind="domain").count() == 5
+        from apps.demand.models import WorkspacePolicy, WorkspaceEntry, Package
+
+        assert not WorkspacePolicy.objects.exists() and not WorkspaceEntry.objects.exists() and not Package.objects.exists()
         assert HistoricalReference.objects.filter(kind="execution", document__state="uncertain").count() == 1
         assert HistoricalReference.objects.filter(kind="attribution", document__actors=[1]).exists()
         assert not WorkflowInstance.objects.exists() and not ActionIntent.objects.exists()

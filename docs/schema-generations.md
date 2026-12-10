@@ -98,10 +98,15 @@ and references are checked against the normalized mapping on import and
 retry. Existing legacy reconciliation and protocol behavior unchanged.
 
 Remaining limitations: a future major version still needs its own
-reviewed actual mapping and migration graph. Unsupported populated native
-domains (including workspace and package histories, node links, energy
-accounts, cards, additional OCPP records and prior generation-import
-history) block this rehearsal rather than being discarded. The current
+reviewed actual mapping and migration graph. Workspace/package/deployment metadata, node links, designer layouts and
+simulation receipts are preserved as closed, source-scoped historical
+references with validated IDs and dependency closure. They cannot restore
+active reservations, approvals, device links or provider admission.
+Free-text override reasons and effect documents are represented by verified
+digests, not copied as potentially secret-bearing content.
+Unsupported populated native domains (including energy accounts, cards,
+additional OCPP protocol ledgers and prior generation-import history) block
+this rehearsal rather than being discarded. The current
 mapping is not a full database backup; source credentials and provider
 private receipts must never be imported. Historical actor IDs are
 namespace-scoped references, not impersonated local users. Actual
