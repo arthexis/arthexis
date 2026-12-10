@@ -113,5 +113,10 @@ def list_products(*, actor, after_id=0, limit=50):
     _int(limit, maximum=100)
     with local_operation(actor=actor, operation="product.list", resource="products"):
         rows = list(Product.objects.filter(pk__gt=after_id).order_by("pk")[:limit + 1])
-        results = [_describe(p.revisions.order_by("-number").first()) for p in rows[:limit]]
+        results = []
+        for product in rows[:limit]:
+            latest = product.revisions.order_by("-number").values("number", "name", "lifecycle", "digest").first()
+            if latest is None:
+                raise GovernanceConflict("Product identity lacks its catalog revision.")
+            results.append({"product_id": product.pk, "key": product.key, **latest})
         return {"products": results, "next_cursor": rows[limit - 1].pk if len(rows) > limit else None}
