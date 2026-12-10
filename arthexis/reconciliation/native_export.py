@@ -26,6 +26,7 @@ EXCLUDED = {
     "governance_governanceevent", "events_eventenvelope",
     "workflows_fixturereceipt", "workflows_dispatchfixturegate", "workflows_dispatchfixturejob",
     "workflows_dispatchfixturereceipt", "ocpp_chargerconnection",
+    "demand_webhookdelivery", "demand_pollreceipt", "demand_observation", "demand_pullobservation",
 }
 
 
@@ -52,6 +53,8 @@ class Extractor:
         self.connection = connection
         connection.row_factory = sqlite3.Row
         self.tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type IN (\'view\',\'trigger\') OR upper(sql) LIKE \'CREATE VIRTUAL TABLE%\' LIMIT 1").fetchone():
+            raise ConfigurationError("Unsupported native source schema objects.")
         self.used = set()
         self.rows = {kind: {} for kind in NATIVE_KINDS}
 
@@ -62,10 +65,10 @@ class Extractor:
         self.used.add(table)
         columns = fields.split()
         actual = {row[1] for row in self.connection.execute(f"PRAGMA table_info({table})")}
-        if not {column.strip(\'"\' ) for column in columns} <= actual:
+        if not set(columns) <= actual:
             raise ConfigurationError("Native source column mapping differs: " + table)
         result = [dict(row) for row in self.connection.execute(
-            "SELECT " + ",".join(\'"\' + column + \'"\' for column in columns) + " FROM " + table + " ORDER BY " + columns[0] + " LIMIT ?", (MAX_ROWS + 1,),
+            "SELECT " + ",".join('"' + column + '"' for column in columns) + " FROM " + table + " ORDER BY " + columns[0] + " LIMIT ?", (MAX_ROWS + 1,),
         )]
         if len(result) > MAX_ROWS:
             raise ConfigurationError("Native table exceeds fixture budget.")
@@ -168,7 +171,7 @@ class Extractor:
             if row["field_id"] in fields:
                 raise ConfigurationError("Duplicate native record link.")
             fields[row["field_id"]] = row["target_id"]
-        for row in self.select("configuration_record", "id definition_id revision_id native_node_id version values updated_by_id".replace(" values ", ' "values" ')):
+        for row in self.select("configuration_record", "id definition_id revision_id native_node_id version values updated_by_id"):
             pk = row["id"]
             self.put("record", pk, {"revision": row["revision_id"], "version": row["version"],
                                     "values": loads(row["values"]), "relations": links.pop(pk, {})})
@@ -224,10 +227,16 @@ class Extractor:
             self.attribute("publication", pk, [row["actor_id"]], row["owner_epoch"], None, {"event_id": row["event_id"]})
 
     def external(self):
-        repos = {row["id"]: row for row in self.select("demand_repository", "id provider external_id")}
-        issues = {row["id"]: row for row in self.select("demand_issue", "id provider external_id repository_id number")}
+        repos = {row["id"]: row for row in self.select("demand_repository", "id provider external_id name")}
+        issues = {row["id"]: row for row in self.select("demand_issue", "id provider external_id repository_id number title state")}
         demands = {row["id"]: row for row in self.select("demand_demanditem", "id record_id kind")}
-        seen_issues, seen_repos, seen_demands = set(), set(), set()
+        for pk, row in repos.items():
+            self.put("repository", pk, {key: row[key] for key in ("provider", "external_id", "name")})
+        for pk, row in issues.items():
+            self.put("issue", pk, {**{key: row[key] for key in ("provider", "external_id", "number", "title", "state")},
+                                   "repository": row["repository_id"]})
+        for pk, row in demands.items():
+            self.put("demand", pk, {"record": row["record_id"], "kind": row["kind"]})
         for row in self.select("demand_issuelink", "id demand_id issue_id"):
             issue, demand = issues[row["issue_id"]], demands[row["demand_id"]]
             repo = repos[issue["repository_id"]]
@@ -235,16 +244,8 @@ class Extractor:
                 raise ConfigurationError("Native external identity conflict.")
             self.put("external", row["id"], {"provider": issue["provider"], "repository_id": repo["external_id"],
                                              "issue_id": issue["external_id"], "record": demand["record_id"]})
-            seen_issues.add(issue["id"])
-            seen_repos.add(repo["id"])
-            seen_demands.add(demand["id"])
-        # Do not silently drop unlinked identities or demand semantics.
-        if seen_issues != issues.keys() or seen_repos != repos.keys() or seen_demands != demands.keys():
-            raise ConfigurationError("Unlinked native demand identity requires mapping.")
-        if demands:
-            # The existing normalized contract retains linked external IDs,
-            # but not all native demand semantics. Reject rather than claim full coverage.
-            raise ConfigurationError("Native demand metadata requires explicit retained mapping.")
+        for row in self.select("demand_pullrequest", "id repository_id external_id number"):
+            self.put("pull", row["id"], {"repository": row["repository_id"], "external_id": row["external_id"], "number": row["number"]})
 
     def ocpp(self):
         mapping = {"station": "ocpp_stationmodel", "charger": "ocpp_charger", "connector": "ocpp_connector",

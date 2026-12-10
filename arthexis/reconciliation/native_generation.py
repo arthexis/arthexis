@@ -11,7 +11,7 @@ from .generation import KINDS, TABLES, _reference, _shape
 
 NATIVE_MAPPING = "native-fixture-2-to-2-v2"
 NATIVE_KINDS = KINDS + ("node", "extension", "group", "token", "settlement", "attribution",
-                        "execution_event", "release", "publication", "source")
+                        "execution_event", "release", "publication", "repository", "issue", "demand", "pull", "source")
 NATIVE_TABLES = {**TABLES, **{"migration_" + kind: ("id", "document") for kind in NATIVE_KINDS if kind not in KINDS}}
 TERMINAL = ("success", "failure", "cancelled")
 ACTION_TERMINAL = ("succeeded", "failed", "cancelled")
@@ -223,6 +223,41 @@ def validate_history(archive, rows):
         _reference(item["instance"], rows["workflow"])
         _reference(item["base"], rows["release"])
         _require(digest(item["snapshot"]) == item["digest"], "Original publication digest differs.")
+    repositories, issues = set(), set()
+    for row in rows["repository"].values():
+        _shape(row, "provider external_id name")
+        positive(row["external_id"])
+        key = (row["provider"], row["external_id"])
+        _require(row["provider"] == "github-fixture-v1" and key not in repositories and type(row["name"]) is str and 1 <= len(row["name"]) <= 200, "Invalid native repository identity.")
+        repositories.add(key)
+    for row in rows["issue"].values():
+        _shape(row, "provider external_id repository number title state")
+        repo = _reference(row["repository"], rows["repository"])
+        positive(row["external_id"])
+        positive(row["number"])
+        key = (row["provider"], row["external_id"])
+        _require(row["provider"] == repo["provider"] and key not in issues and row["state"] in ("open", "closed") and type(row["title"]) is str and len(row["title"]) <= 256, "Invalid native issue identity.")
+        issues.add(key)
+    demands = set()
+    for row in rows["demand"].values():
+        _shape(row, "record kind")
+        _reference(row["record"], rows["record"])
+        _require(row["record"] not in demands and row["kind"] in ("proposal", "request"), "Invalid native demand identity.")
+        demands.add(row["record"])
+    for row in rows["external"].values():
+        _require((row["provider"], row["repository_id"]) in repositories and (row["provider"], row["issue_id"]) in issues and row["record"] in demands, "External reference lacks native identity.")
+        issue = next(item for item in rows["issue"].values() if (item["provider"], item["external_id"]) == (row["provider"], row["issue_id"]))
+        _require(rows["repository"][issue["repository"]]["external_id"] == row["repository_id"], "External link repository differs.")
+    pulls, numbers = set(), set()
+    for row in rows["pull"].values():
+        _shape(row, "repository external_id number")
+        _reference(row["repository"], rows["repository"])
+        positive(row["external_id"])
+        positive(row["number"])
+        key = (row["repository"], row["number"])
+        _require(row["external_id"] not in pulls and key not in numbers, "Duplicate native pull identity.")
+        pulls.add(row["external_id"])
+        numbers.add(key)
     from .generation_ocpp import validate_ocpp
 
     ocpp = validate_ocpp(rows["ocpp"])
