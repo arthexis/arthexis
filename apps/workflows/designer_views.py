@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods
 from apps.configuration.codec import ConfigurationError, loads
 from apps.governance.services import GovernanceConflict, authorize, local_operation
 
-from . import definitions, designer
+from . import definitions, designer, services
 from .models import WorkflowDefinition
 
 
@@ -39,12 +39,15 @@ class DiffForm(forms.Form):
     revision_number = forms.IntegerField(min_value=1, max_value=2**53 - 1)
 
 
-class SimulationForm(forms.Form):
+class StartForm(forms.Form):
     revision_id = forms.IntegerField(min_value=1, max_value=2**53 - 1)
     subject_id = forms.IntegerField(min_value=1, max_value=2**53 - 1)
     expected_subject_version = forms.IntegerField(min_value=1, max_value=2**53 - 1)
-    choices = forms.CharField(max_length=128 * 1024)
     command_id = forms.UUIDField()
+
+
+class SimulationForm(StartForm):
+    choices = forms.CharField(max_length=128 * 1024)
 
 
 @never_cache
@@ -105,7 +108,7 @@ def edit(request, definition_id):
         operation = request.POST.get("operation")
         forms_by_operation = {
             "document": DocumentForm, "layout": LayoutForm, "review": VersionForm,
-            "publish": VersionForm, "diff": DiffForm, "simulate": SimulationForm,
+            "publish": VersionForm, "diff": DiffForm, "simulate": SimulationForm, "start": StartForm,
         }
         form_class = forms_by_operation.get(operation)
         if form_class is None:
@@ -126,6 +129,13 @@ def edit(request, definition_id):
             definitions.publish_draft(**base, **args)
         elif operation == "diff":
             return _render(request, definition_id, designer.semantic_diff(**base, **args))
+        elif operation == "start":
+            from .models import WorkflowRevision
+
+            if not WorkflowRevision.objects.filter(pk=args["revision_id"], definition_id=definition_id).exists():
+                raise ConfigurationError("Revision outside selected definition.")
+            receipt = services.start(actor=request.user, **args)
+            return redirect("workflow-monitor", instance_id=receipt.instance_id)
         elif operation == "simulate":
             args["choices"] = loads(args["choices"])
             receipt = designer.simulate(actor=request.user, **args)

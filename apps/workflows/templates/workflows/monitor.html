@@ -18,6 +18,11 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
 <main id="projection">
 <section><h2>Committed state</h2><p id="summary">Revision {{ snapshot.revision_id }} · sequence {{ snapshot.sequence }} · {{ snapshot.step }} · {{ snapshot.status }}</p>
 <p id="subject">Subject version {{ snapshot.subject_version }}</p></section>
+<section><h2>Explicit workflow command</h2>
+<form method="post" action="{% url 'workflow-command' snapshot.instance_id %}">{% csrf_token %}<input type="hidden" name="phase" value="preview">
+<label>Operation <select name="operation"><option value="route">Named route</option>{% if snapshot.advanced %}<option value="open">Open group</option><option value="settle">Settle group</option><option value="cancel">Cancel parent</option>{% endif %}</select></label>
+<label>Named outcome (route only) <input name="outcome" maxlength="80"></label><button>Preview exact command</button></form>
+<p>Commands require separate confirmation and reject stale state.</p></section>
 <section><h2>Workflow diagram</h2><div id="diagram" class="scroll" tabindex="0" aria-label="Scrollable workflow diagram"></div>
 <details open><summary>Text alternative: nodes and named routes</summary>
 <ul id="nodes">{% for node in snapshot.diagram.nodes %}<li>{{ node.id }} — {{ node.kind }}{% if node.result %} ({{ node.result }}){% endif %}</li>{% endfor %}</ul>
@@ -90,6 +95,9 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
       path.append(svgNode("title", {}, edge.outcome + (edge.guarded ? " (conditional)" : ""))); svg.append(path);
     });
     const visited = new Set(s.history.map(row => row.target_step));
+    (s.groups||[]).filter(g=>g.result).forEach(g=>{
+      const edge=s.diagram.edges.find(e=>e.source===g.node&&e.outcome==="joined");if(edge)visited.add(edge.target);
+    });
     nodes.forEach(node => {
       const p = positions.get(node.id);
       const cls = node.id === s.step ? "node current" : visited.has(node.id) ? "node visited" : "node";

@@ -159,6 +159,7 @@ def snapshot(*, actor, instance_id, expected_epoch=None):
         }
         if groups is not None:
             data["groups"] = groups
+            data["advanced"] = True
         encoded = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
         if len(encoded) > MAX_SNAPSHOT_BYTES:
             raise WorkflowConflict("Workflow snapshot exceeds transport budget.")

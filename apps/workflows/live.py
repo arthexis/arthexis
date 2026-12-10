@@ -33,7 +33,10 @@ def _parent(pk):
 
 
 def _groups(parent):
-    return list(parent.token_groups.order_by("opened__sequence").select_related("opened", "settlement"))
+    rows = list(parent.token_groups.order_by("opened__sequence").select_related("opened", "settlement")[:161])
+    if len(rows) > 160:
+        raise definitions.WorkflowConflict("Group evidence exceeds published budget.")
+    return rows
 
 
 def _pending(parent):
@@ -44,7 +47,7 @@ def _pending(parent):
 
 
 def _tokens(group):
-    return list(group.tokens.select_related("instance__revision", "instance__subject").order_by("name"))
+    return list(group.tokens.select_related("instance__revision", "instance__subject").order_by("name")[:5])
 
 
 def check_token(instance, *, allow_root=False):
@@ -299,7 +302,7 @@ def projection(parent):
         raise definitions.WorkflowConflict("Terminal parent has unresolved action evidence.")
     groups = _groups(parent)
     history = list(parent.transitions.values("sequence", "revision_id", "source_step", "target_step",
-                                             "outcome", "status", "subject_version"))
+                                             "outcome", "status", "subject_version")[:513])
     if len(history) != parent.version or not history or len(history) > 512:
         raise definitions.WorkflowConflict("Parent ledger incomplete.")
     if (history[0]["outcome"] != "start" or history[0]["source_step"] != ""

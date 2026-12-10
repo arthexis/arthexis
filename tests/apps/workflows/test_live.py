@@ -201,3 +201,28 @@ def test_root_wait_action_requires_reconciliation(setup):
     assert done.state == "succeeded"
     assert _command(owner, parent, "route", "continue").target_step == "fork"
     assert monitor.snapshot(actor=owner, instance_id=parent)["executions"][0]["token"] == "root"
+
+
+def test_manual_advanced_preview_and_context_staleness(setup):
+    from django.test import Client
+    from django.urls import reverse
+    from apps.integrations.context import check_context, export_context
+
+    owner, parent = _start(setup)
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(owner)
+    url = reverse("workflow-command", args=(parent,))
+    response = client.get(reverse("workflow-monitor", args=(parent,)))
+    assert response.status_code == 200 and b"Open group" in response.content
+    assert client.post(url, {"phase": "preview", "operation": "open"}).status_code == 403
+    csrf = client.cookies["csrftoken"].value
+    preview = client.post(url, {"phase": "preview", "operation": "open", "csrfmiddlewaretoken": csrf})
+    assert preview.status_code == 200
+    data = _command_args(owner, parent, "open")
+    data.pop("actor")
+    data.pop("instance_id")
+    response = client.post(url, {**data, "phase": "commit", "csrfmiddlewaretoken": csrf})
+    assert response.status_code == 302
+    envelope = export_context(actor=owner, kind="workflow", resource_id=parent)
+    _finish(owner, _children(parent)["alpha"])
+    assert check_context(actor=owner, envelope=envelope)["status"] == "stale"

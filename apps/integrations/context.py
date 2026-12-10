@@ -107,12 +107,23 @@ def _snapshot(ref, now):
         item = _get(Definition, pk)
         return {"version": item.version, "latest_revision": item.latest_revision}
     if kind == "workflow":
-        item = _get(WorkflowInstance, pk, "subject")
+        item = _get(WorkflowInstance, pk, "subject", "revision")
+        if item.revision.graph.get("schema_version") == 2:
+            from apps.workflows.live import projection
+
+            _, groups = projection(item)
+            # Include an exact digest even when the bounded list is truncated.
+            tokens = [{"id": token["instance"], "version": token["version"], "status": token["status"]}
+                      for group in groups for token in group["tokens"]]
+            advanced = {"token_digest": digest(groups), "tokens": tokens[:PAGE], "truncated": len(tokens) > PAGE}
+        else:
+            advanced = None
         executions = list(Execution.objects.filter(intent__instance=item).order_by("pk").values("pk", "version", "state")[:PAGE + 1])
         return {
             "version": item.version, "revision_id": item.revision_id,
             "subject_id": item.subject_id, "subject_version": item.subject.version,
             "status": item.status,
+            **({"advanced": advanced} if advanced is not None else {}),
             "executions": {"items": executions[:PAGE], "truncated": len(executions) > PAGE},
         }
     if kind == "repository":

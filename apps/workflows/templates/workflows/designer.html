@@ -34,6 +34,10 @@ svg path{stroke:#64748b;fill:none} .controls{display:flex;gap:.5rem;flex-wrap:wr
 <ul>{% for rev in revisions %}<li>Revision {{ rev.number }} · ID {{ rev.id }} · {{ rev.digest }}</li>{% endfor %}</ul>
 <form method="post">{% csrf_token %}<input type="hidden" name="operation" value="diff"><label>Compare draft with revision number <input type="number" min="1" name="revision_number" required></label><button>Show semantic diff</button></form>
 </section>
+<section><h2>Start pinned workflow</h2><form method="post">{% csrf_token %}<input type="hidden" name="operation" value="start"><input type="hidden" name="command_id" value="{{ command_id }}">
+<label>Published revision ID <input type="number" min="1" name="revision_id" required></label>
+<label>Subject record ID <input type="number" min="1" name="subject_id" required></label>
+<label>Exact subject version <input type="number" min="1" name="expected_subject_version" required></label><button>Start workflow (no dispatch)</button></form></section>
 <section><h2>Offline simulation</h2><form method="post">{% csrf_token %}<input type="hidden" name="operation" value="simulate"><input type="hidden" name="command_id" value="{{ command_id }}">
 <label>Published advanced revision ID <input type="number" min="1" name="revision_id" required></label>
 <label>Subject record ID <input type="number" min="1" name="subject_id" required></label>
