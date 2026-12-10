@@ -60,6 +60,9 @@ def _observe(repository, payload, source, generation=0):
     fingerprint = digest(payload)
     issue = Issue.objects.filter(provider=PROVIDER, external_id=payload["id"]).first()
     now = timezone.now()
+    # A repository-local issue number cannot identify two different issues.
+    if Issue.objects.filter(repository=repository, number=payload["number"]).exclude(external_id=payload["id"], provider=PROVIDER).exists():
+        raise DemandConflict("Repository issue number conflicts with another identity.")
     fields = dict(repository=repository, number=payload["number"], title=payload["title"],
                   state=payload["state"], remote_updated_at=stamp, payload_digest=fingerprint,
                   observed_at=now, conflict=False, poll_generation=generation)
@@ -75,10 +78,10 @@ def _observe(repository, payload, source, generation=0):
             result = "conflict"
         else:
             # A duplicate cannot clear an outstanding same-revision conflict.
-            issue.observed_at = now
             if generation:
+                issue.observed_at = now
                 issue.poll_generation = generation
-            issue.save(update_fields=("observed_at", "poll_generation"))
+                issue.save(update_fields=("observed_at", "poll_generation"))
             result = "conflict" if issue.conflict else "duplicate"
     else:
         for key, value in fields.items():
@@ -132,6 +135,7 @@ def poll(*, actor, external_id, expected_version, source, max_pages=MAX_PAGES):
         generation = repository.poll_generation + 1
         status, cursor, pages, observed = "incomplete", 0, 0, 0
         conflict = False
+        seen = set()
         while pages < max_pages:
             page = source.read(cursor)
             pages += 1
@@ -139,9 +143,13 @@ def poll(*, actor, external_id, expected_version, source, max_pages=MAX_PAGES):
                 status = page.status
                 break
             for payload in page.issues:
+                issue_payload(payload)
+                if payload["id"] in seen:
+                    conflict = True
+                seen.add(payload["id"])
                 observation = _observe(repository, payload, "poll", generation)
                 observed += 1
-                conflict = conflict or observation.result == "conflict"
+                conflict = conflict or observation.result in ("conflict", "older")
             cursor = page.next_cursor
             if cursor is None:
                 status = "complete"

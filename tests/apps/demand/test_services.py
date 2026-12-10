@@ -186,3 +186,31 @@ def test_freshness_expiry_and_transactional_event_failure(owner, monkeypatch):
     assert Issue.objects.get().state == "open"
     assert not WebhookDelivery.objects.exists()
     assert Observation.objects.count() == 1
+
+
+def test_poll_duplicates_and_older_snapshots_cannot_claim_completeness(owner):
+    one = payload()
+    receipt = poll(owner, Page((one,), next_cursor=1), Page((one,)))
+    assert receipt.status == "conflict"
+    webhook(owner, payload(stamp=NEWER, state="closed"))
+    receipt = poll(owner, Page((one,)))
+    assert receipt.status == "conflict"
+    assert Issue.objects.get().state == "closed"
+
+
+def test_duplicate_webhook_does_not_refresh_poll_observation(owner, monkeypatch):
+    poll(owner, Page((payload(),)))
+    original = Issue.objects.get().observed_at
+    now = timezone.now()
+    with monkeypatch.context() as patch:
+        patch.setattr(timezone, "now", lambda: now + timedelta(minutes=16))
+        webhook(owner, payload())
+        assert Issue.objects.get().observed_at == original
+        assert services.inspect_repository(actor=owner, external_id=11)["issues"][0]["stale"]
+
+
+def test_repository_number_collision_rejected_atomically(owner):
+    webhook(owner, payload())
+    with pytest.raises(services.DemandConflict):
+        webhook(owner, payload(101))
+    assert Issue.objects.count() == WebhookDelivery.objects.count() == 1
