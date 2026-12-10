@@ -5,6 +5,8 @@ target contract, not an actual new major release. Nothing in the archive is
 runnable or grants authority.
 """
 
+from datetime import datetime
+
 from apps.configuration.codec import ConfigurationError, digest, loads
 from apps.workflows.graph import status_for
 from .generation import KINDS, TABLES, _reference, _shape
@@ -137,6 +139,82 @@ def _validate_routes(graphs, rows, by_parent, child_ids):
                  and (pending is None or status in ("active", "cancelling")), "Historical workflow projection differs.")
 
 
+def _fingerprint(value, *, optional=False):
+    _require(type(value) is str and ((optional and value == "") or
+             (len(value) == 64 and all(char in "0123456789abcdef" for char in value))), "Invalid historical digest.")
+
+
+def _attribution(archive, rows):
+    from .generation import _uuid
+    from apps.workflows.action_registry import specification
+    from apps.workflows.definitions import positive
+
+    required = {(kind, pk) for kind in ("record", "transition", "execution", "execution_event", "release", "publication") for pk in rows[kind]}
+    required |= {(kind, item["id"]) for kind in ("configuration", "workflows") for item in archive["snapshot"][kind]}
+    shapes = {"configuration": "definition_id", "workflows": "definition_id subject_revision_id",
+              "record": "definition_id", "transition": "request_digest approval_digest event_id",
+              "execution": "subject_version action action_version effect provider approval_digest command_id intent_id input_digest",
+              "execution_event": "event_id evidence_digest", "release": "event_id", "publication": "event_id"}
+    seen, events, commands = {}, set(), set()
+    for item in rows["attribution"].values():
+        _shape(item, "kind id actors epoch time meta")
+        kind = item["kind"]
+        key = (kind, item["id"])
+        _require(key in required and key not in seen and type(item["actors"]) is list
+                 and len(item["actors"]) == (2 if kind in ("configuration", "workflows") else 1),
+                 "Invalid historical actor reference.")
+        for actor in item["actors"]:
+            positive(actor)
+        if kind in ("configuration", "record"):
+            _require(item["epoch"] is None, "Unexpected historical owner epoch.")
+        else:
+            positive(item["epoch"])
+        _require(type(item["time"]) is str, "Invalid historical timestamp.")
+        if kind in ("record", "publication"):
+            _require(item["time"] == "", "Unsupported historical timestamp.")
+        else:
+            stamp = datetime.fromisoformat(item["time"].replace("Z", "+00:00"))
+            _require(item["time"].endswith("Z") and stamp.tzinfo is not None and stamp.utcoffset().total_seconds() == 0, "Noncanonical historical time.")
+        meta = item["meta"]
+        _shape(meta, shapes[kind])
+        if "definition_id" in meta:
+            positive(meta["definition_id"])
+        if "subject_revision_id" in meta:
+            positive(meta["subject_revision_id"])
+        if "event_id" in meta:
+            positive(meta["event_id"])
+            _require(meta["event_id"] not in events, "Duplicate historical outbox reference.")
+            events.add(meta["event_id"])
+        if kind == "transition":
+            _fingerprint(meta["request_digest"])
+            _fingerprint(meta["approval_digest"], optional=True)
+        elif kind == "execution":
+            _uuid(meta["command_id"])
+            _require(meta["command_id"] not in commands, "Duplicate historical action command.")
+            commands.add(meta["command_id"])
+            positive(meta["intent_id"])
+            positive(meta["subject_version"])
+            spec = specification(meta["action"], meta["action_version"])
+            _require((spec.provider, spec.effect) == (meta["provider"], meta["effect"]), "Historical action contract differs.")
+            _fingerprint(meta["approval_digest"])
+            _fingerprint(meta["input_digest"])
+        elif kind == "execution_event":
+            _fingerprint(meta["evidence_digest"])
+        seen[key] = item
+    _require(seen.keys() == required, "Incomplete historical actor references.")
+    schema_refs = {(row["key"], row["number"]): row["id"] for row in archive["snapshot"]["configuration"]}
+    config_ids = {row["id"]: seen[("configuration", row["id"])]["meta"]["definition_id"] for row in archive["snapshot"]["configuration"]}
+    for pk, row in rows["record"].items():
+        _require(seen[("record", pk)]["meta"]["definition_id"] == config_ids[row["revision"]], "Record definition attribution differs.")
+    for row in archive["snapshot"]["workflows"]:
+        ref = loads(row["document"])["subject"]
+        _require(seen[("workflows", row["id"])]["meta"]["subject_revision_id"] == schema_refs[(ref["definition"], ref["revision"])], "Workflow subject attribution differs.")
+    for pk, row in rows["execution"].items():
+        subject = rows["workflow"][row["workflow"]]["record"]
+        _require(seen[("execution", pk)]["meta"]["subject_version"] <= rows["record"][subject]["version"], "Action subject version differs.")
+    return seen
+
+
 def validate_history(archive, rows):
     from .generation import _uuid
     from apps.workflows.definitions import positive
@@ -193,36 +271,39 @@ def validate_history(archive, rows):
     by_parent, child_ids = _validate_groups(graphs, rows)
     _validate_routes(graphs, rows, by_parent, child_ids)
     # Original actors remain namespace-scoped numeric references, never accounts.
-    required = {(kind, pk) for kind in ("record", "transition", "execution", "execution_event", "release", "publication") for pk in rows[kind]}
-    required |= {(kind, item["id"]) for kind in ("configuration", "workflows") for item in archive["snapshot"][kind]}
-    seen = set()
-    for item in rows["attribution"].values():
-        _shape(item, "kind id actors epoch time meta")
-        key = (item["kind"], item["id"])
-        _require(key in required and key not in seen and type(item["actors"]) is list and bool(item["actors"]), "Invalid historical attribution.")
-        for actor in item["actors"]:
-            positive(actor)
-        if item["epoch"] is not None:
-            positive(item["epoch"])
-        _require(type(item["time"]) is str and type(item["meta"]) is dict, "Invalid historical timestamp or metadata.")
-        seen.add(key)
-    _require(seen == required, "Incomplete historical actor references.")
+    attribution = _attribution(archive, rows)
     releases = sorted(rows["release"].items(), key=lambda pair: pair[1]["sequence"])
     previous = None
+    from apps.recovery.bundle import verify_snapshot
+
     for seq, (pk, item) in enumerate(releases, 1):
         _shape(item, "sequence previous origin workflow snapshot digest")
         _require(item["sequence"] == seq and item["previous"] == previous and digest(item["snapshot"]) == item["digest"], "Invalid original release chain.")
-        if item["workflow"] is not None:
-            _reference(item["workflow"], rows["workflow"])
+        verify_snapshot(item["snapshot"], installed=False)
+        _require(item["origin"] in (("bootstrap", "restore") if seq == 1 else ("publication", "rollback")), "Original release origin differs.")
+        if item["origin"] == "publication":
+            workflow = _reference(item["workflow"], rows["workflow"])
+            _require(workflow["status"] == "success" and rows["record"][workflow["record"]]["values"] == {"release_digest": item["digest"]}, "Original publication approval differs.")
+        else:
+            _require(item["workflow"] is None, "Unexpected original release workflow.")
         previous = pk
     _require(bool(releases) and releases[-1][1]["digest"] == archive["source"]["release_digest"]
              and releases[-1][1]["sequence"] == archive["source"]["release"], "Original accepted release differs.")
-    for item in rows["publication"].values():
+    proposals = set()
+    for pk, item in rows["publication"].items():
         _shape(item, "command_id instance base base_version snapshot digest request_digest")
         _uuid(item["command_id"])
-        _reference(item["instance"], rows["workflow"])
+        workflow = _reference(item["instance"], rows["workflow"])
         _reference(item["base"], rows["release"])
-        _require(digest(item["snapshot"]) == item["digest"], "Original publication digest differs.")
+        positive(item["base_version"])
+        verify_snapshot(item["snapshot"], installed=False)
+        actor = attribution[("publication", pk)]
+        _require(item["instance"] not in proposals and digest(item["snapshot"]) == item["digest"]
+                 and rows["record"][workflow["record"]]["values"] == {"release_digest": item["digest"]}
+                 and item["request_digest"] == digest({"version": item["base_version"], "digest": item["digest"],
+                                                       "actor": actor["actors"][0], "epoch": actor["epoch"]}), "Original publication evidence differs.")
+        proposals.add(item["instance"])
+    _require(all(row["origin"] != "publication" or row["workflow"] in proposals for row in rows["release"].values()), "Missing original publication proposal.")
     repositories, issues = set(), set()
     for row in rows["repository"].values():
         _shape(row, "provider external_id name")

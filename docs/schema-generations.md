@@ -101,3 +101,5 @@ cutover, live restore, provider activation and deployment are unavailable.
 Independent backup retention and ordinary within-generation upgrade
 verification remain required. Do not close #686 until all accepted
 retained-domain fixtures and verification gates are satisfied.
+
+Native export stages a protected archive, verifies it independently, then publishes it without overwriting an existing path. Historical attribution is strictly shape-checked; original action input and execution-event evidence digests are retained without copying their contents. Receipt retry verifies the entire accepted artifact set and required outbox evidence.

@@ -16,6 +16,7 @@ def test_native_generation_history(tmp_path):
         django.setup()
         import os
         import sqlite3
+        import shutil
         from pathlib import Path
         from contextlib import closing
         from decimal import Decimal
@@ -112,11 +113,13 @@ def test_native_generation_history(tmp_path):
         assert report["mapping"] == "native-fixture-2-to-2-v2"
         normalized.with_suffix(".sha").write_text(result["source_sha256"], encoding="ascii")
         # A populated unsupported domain must be rejected, not silently omitted.
-        with sqlite3.connect(native) as modified:
+        bad = native.with_name("bad-native.sqlite3")
+        shutil.copyfile(native, bad)
+        with sqlite3.connect(bad) as modified:
             modified.execute("CREATE TABLE unsupported_native(id INTEGER)")
             modified.execute("INSERT INTO unsupported_native VALUES (1)")
         try:
-            export_native(native, _hash(native), normalized.with_name("rejected.sqlite3"), confirm_disposable_fixture=True)
+            export_native(bad, _hash(bad), normalized.with_name("rejected.sqlite3"), confirm_disposable_fixture=True)
             raise AssertionError("unsupported native domain accepted")
         except ConfigurationError:
             pass

@@ -59,7 +59,13 @@ def _verify(row, report, rows):
     state = services._state()
     if state.mode != "restored" or state.active_id != row.release_id:
         raise ConfigurationError("Rehearsal target no longer matches its migration receipt.")
+    from apps.recovery import bundle
+
     snapshot = services._verified(row.release)
+    if (bundle.capture() != snapshot or row.release.origin != "restore"
+            or row.event.event_type != "recovery.generation.imported" or row.event.producer != "recovery"
+            or row.event.payload != {"source_sha256": report["source_sha256"], "plan_digest": row.plan_digest}):
+        raise ConfigurationError("Migration receipt or artifact set differs.")
     from apps.governance.models import OwnerState
 
     # The exact accepted artifact digest is independently pinned in the plan.

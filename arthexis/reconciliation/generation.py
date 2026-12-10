@@ -45,7 +45,7 @@ def _shape(value, keys):
 
 def _capture_bytes(path):
     # Open once, reject special files, hash exactly the bytes SQLite will see.
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
     with os.fdopen(fd, "rb") as stream:
         before = os.fstat(stream.fileno())
         if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_FILE:

@@ -6,9 +6,10 @@ provider invocation. Unsupported populated tables fail closed.
 
 import os
 import sqlite3
+import tempfile
 from contextlib import closing
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from apps.configuration.codec import ConfigurationError, canonical_json, digest, loads
@@ -198,7 +199,7 @@ class Extractor:
                                        "subject_version": row["subject_version"], "command_id": str(UUID(row["command_id"]))})
             self.attribute("transition", pk, [row["actor_id"]], row["owner_epoch"], row["created_at"],
                            {key: row[key] for key in ("request_digest", "approval_digest", "event_id")})
-        intents = {row["id"]: row for row in self.select("workflows_actionintent", "id instance_id workflow_version subject_version invocation_id command_id action action_version effect provider approval_digest actor_id owner_epoch created_at")}
+        intents = {row["id"]: row for row in self.select("workflows_actionintent", "id instance_id workflow_version subject_version invocation_id command_id action action_version effect provider approval_digest actor_id owner_epoch created_at inputs")}
         for row in self.select("workflows_execution", "id intent_id state version fence"):
             pk = row["id"]
             intent = intents.pop(row["intent_id"])
@@ -206,14 +207,14 @@ class Extractor:
                                       "invocation_id": str(UUID(intent["invocation_id"])), "state": row["state"],
                                       "version": row["version"], "fence": row["fence"]})
             meta = {key: intent[key] for key in ("subject_version", "action", "action_version", "effect", "provider", "approval_digest")}
-            meta.update(command_id=str(UUID(intent["command_id"])), intent_id=intent["id"])
+            meta.update(command_id=str(UUID(intent["command_id"])), intent_id=intent["id"], input_digest=digest(loads(intent["inputs"])))
             self.attribute("execution", pk, [intent["actor_id"]], intent["owner_epoch"], intent["created_at"], meta)
         if intents:
             raise ConfigurationError("Native action intent missing execution.")
-        for row in self.select("workflows_executionevent", "id execution_id sequence state fence reason actor_id owner_epoch event_id created_at"):
+        for row in self.select("workflows_executionevent", "id execution_id sequence state fence reason actor_id owner_epoch event_id created_at evidence"):
             pk = row["id"]
             self.put("execution_event", pk, {"execution": row["execution_id"], **{key: row[key] for key in ("sequence", "state", "fence", "reason")}})
-            self.attribute("execution_event", pk, [row["actor_id"]], row["owner_epoch"], row["created_at"], {"event_id": row["event_id"]})
+            self.attribute("execution_event", pk, [row["actor_id"]], row["owner_epoch"], row["created_at"], {"event_id": row["event_id"], "evidence_digest": digest(loads(row["evidence"]))})
         for row in self.select("workflows_tokengroup", "id parent_id node iteration opened_id"):
             self.put("group", row["id"], {"parent": row["parent_id"], "node": row["node"], "iteration": row["iteration"], "opened": row["opened_id"]})
         for row in self.select("workflows_childtoken", "id group_id name instance_id"):
@@ -295,21 +296,26 @@ def export_native(source, expected_sha256, destination, *, confirm_disposable_fi
     path = Path(destination)
     if path.exists() or path.is_symlink():
         raise ConfigurationError("New normalized capture path required.")
-    with frozen_source(source, expected_sha256) as connection:
-        if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
-            raise ConfigurationError("Native source foreign keys invalid.")
-        extractor = Extractor(connection)
-        archive = extractor.archive()
-        extractor.artifacts(archive)
-        extractor.operational()
-        extractor.external()
-        extractor.ocpp()
-        rows = extractor.finish(expected_sha256, archive)
-    # Exclusive, private target; never overwrite a backup or follow final symlink.
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    os.close(fd)
     try:
-        with closing(sqlite3.connect(path)) as connection:
+        with frozen_source(source, expected_sha256) as connection:
+            if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                raise ConfigurationError("Native source foreign keys invalid.")
+            extractor = Extractor(connection)
+            archive = extractor.archive()
+            extractor.artifacts(archive)
+            extractor.operational()
+            extractor.external()
+            extractor.ocpp()
+            rows = extractor.finish(expected_sha256, archive)
+    except (sqlite3.DatabaseError, KeyError, ValueError, TypeError, InvalidOperation) as exc:
+        raise ConfigurationError("Native source rejected by explicit mapping.") from exc
+    # Publish only after verification; private staging and exclusive link
+    # prevent a partly written archive from being treated as a valid backup.
+    with tempfile.TemporaryDirectory(prefix=".generation-", dir=path.parent) as directory:
+        staging = Path(directory) / "normalized.sqlite3"
+        fd = os.open(staging, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.close(fd)
+        with closing(sqlite3.connect(staging)) as connection:
             with connection:
                 for table, fields in NATIVE_TABLES.items():
                     connection.execute("CREATE TABLE " + table + " (" + ",".join(
@@ -320,11 +326,16 @@ def export_native(source, expected_sha256, destination, *, confirm_disposable_fi
                 for kind, items in rows.items():
                     connection.executemany("INSERT INTO migration_" + kind + " VALUES (?,?)",
                                            [(pk, canonical_json(data)) for pk, data in sorted(items.items())])
-        fingerprint = _hash(path)
+        fingerprint = _hash(staging)
         from .generation import inspect
 
-        report, _, _ = inspect(path, fingerprint)
+        report, _, _ = inspect(staging, fingerprint)
+        with staging.open("rb") as stream:
+            os.fsync(stream.fileno())
+        os.link(staging, path)
+        parent = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(parent)
+        finally:
+            os.close(parent)
         return {**report, "plan_digest": digest(report)}
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
