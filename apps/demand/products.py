@@ -4,6 +4,8 @@ import re
 from uuid import UUID
 
 from apps.configuration.codec import ConfigurationError, digest
+from apps.configuration.models import Revision
+from apps.configuration.schema import validate_values
 from apps.governance.services import GovernanceConflict, local_operation
 
 from .models import Product, ProductComponent, ProductRevision, Repository
@@ -52,21 +54,37 @@ def _describe(revision):
     return {
         "product_id": revision.product_id, "key": revision.product.key,
         "revision": revision.number, "name": revision.name,
-        "lifecycle": revision.lifecycle, "metadata": revision.metadata,
+        "lifecycle": revision.lifecycle, "metadata": revision.metadata, "metadata_schema_id": revision.metadata_schema_id,
         "components": list(revision.components.order_by("key").values("key", "repository_id")),
         "digest": revision.digest, "owner_epoch": revision.owner_epoch,
     }
 
 
-def revise(*, actor, key, expected_revision, command_id, name, lifecycle, components, metadata):
+def revise(*, actor, key, expected_revision, command_id, name, lifecycle, components, metadata, metadata_schema_id=None):
     """Create or append a catalog revision, using exact optimistic and replay checks."""
     key = _key(key)
     _int(expected_revision, minimum=0, maximum=2**31 - 2)
     if not isinstance(command_id, UUID):
         raise ConfigurationError("Command UUID required.")
     doc = _document(name, lifecycle, components, metadata)
-    request_digest = digest({"key": key, "expected_revision": expected_revision, **doc})
+    if metadata_schema_id is not None:
+        _int(metadata_schema_id)
     with local_operation(actor=actor, operation="product.revise", resource=f"product:{key}") as authority:
+        if metadata_schema_id is None:
+            # Minimal built-in metadata for simple products; custom fields need
+            # an explicitly pinned published scalar record schema.
+            if metadata.keys() - {"kind"} or ("kind" in metadata and (
+                    type(metadata["kind"]) is not str or not 1 <= len(metadata["kind"]) <= 80)):
+                raise ConfigurationError("Custom metadata requires a published schema.")
+        else:
+            schema = Revision.objects.filter(pk=metadata_schema_id).first()
+            if schema is None or schema.document["kind"] != "record":
+                raise ConfigurationError("Unknown product metadata record schema.")
+            if any(field["type"] == "relation" for field in schema.document["fields"]):
+                raise ConfigurationError("Product metadata supports scalar schemas only.")
+            doc["metadata"] = validate_values(schema.document, metadata, {})
+        request_digest = digest({"key": key, "expected_revision": expected_revision,
+                                 "metadata_schema_id": metadata_schema_id, **doc})
         receipt = ProductRevision.objects.filter(command_id=command_id).first()
         if receipt is not None:
             if (receipt.digest != request_digest or receipt.actor_id != authority.actor_id
@@ -84,7 +102,8 @@ def revise(*, actor, key, expected_revision, command_id, name, lifecycle, compon
             product = Product.objects.create(key=key)
         revision = ProductRevision.objects.create(
             product=product, number=expected_revision + 1, name=doc["name"],
-            lifecycle=doc["lifecycle"], metadata=doc["metadata"], command_id=command_id,
+            lifecycle=doc["lifecycle"], metadata=doc["metadata"], metadata_schema_id=metadata_schema_id,
+            command_id=command_id,
             digest=request_digest, actor_id=authority.actor_id, owner_epoch=authority.owner_epoch,
         )
         for component in doc["components"]:
