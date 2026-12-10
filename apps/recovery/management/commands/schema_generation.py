@@ -13,10 +13,11 @@ class Command(BaseCommand):
     help = "Inspect or rehearse an explicit schema-generation mapping."
 
     def add_arguments(self, parser):
-        parser.add_argument("operation", choices=("plan", "apply"))
+        parser.add_argument("operation", choices=("plan", "apply", "export-native"))
         parser.add_argument("--source", required=True)
         parser.add_argument("--source-sha256", required=True)
         parser.add_argument("--plan-digest")
+        parser.add_argument("--destination")
         parser.add_argument("--owner-id", type=int)
         parser.add_argument("--confirm-local-operator", action="store_true")
         parser.add_argument("--confirm-disposable-clone", action="store_true")
@@ -25,7 +26,14 @@ class Command(BaseCommand):
         if not options["confirm_local_operator"]:
             raise CommandError("Explicit local operator confirmation required.")
         try:
-            if options["operation"] == "plan":
+            if options["operation"] == "export-native":
+                from arthexis.reconciliation.native_export import export_native
+
+                if not options["destination"]:
+                    raise ConfigurationError("New normalized capture path required.")
+                result = export_native(options["source"], options["source_sha256"], options["destination"],
+                                       confirm_disposable_fixture=options["confirm_disposable_clone"])
+            elif options["operation"] == "plan":
                 report, _, _ = inspect(options["source"], options["source_sha256"])
                 result = {**report, "plan_digest": digest(report), "dry_run": True}
             else:

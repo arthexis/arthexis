@@ -197,14 +197,14 @@ def validate_history(archive, rows):
     required |= {(kind, item["id"]) for kind in ("configuration", "workflows") for item in archive["snapshot"][kind]}
     seen = set()
     for item in rows["attribution"].values():
-        _shape(item, "kind id actors epoch time")
+        _shape(item, "kind id actors epoch time meta")
         key = (item["kind"], item["id"])
         _require(key in required and key not in seen and type(item["actors"]) is list and bool(item["actors"]), "Invalid historical attribution.")
         for actor in item["actors"]:
             positive(actor)
         if item["epoch"] is not None:
             positive(item["epoch"])
-        _require(type(item["time"]) is str, "Invalid historical timestamp.")
+        _require(type(item["time"]) is str and type(item["meta"]) is dict, "Invalid historical timestamp or metadata.")
         seen.add(key)
     _require(seen == required, "Incomplete historical actor references.")
     releases = sorted(rows["release"].items(), key=lambda pair: pair[1]["sequence"])
@@ -225,4 +225,7 @@ def validate_history(archive, rows):
         _require(digest(item["snapshot"]) == item["digest"], "Original publication digest differs.")
     from .generation_ocpp import validate_ocpp
 
-    validate_ocpp(rows["ocpp"])
+    ocpp = validate_ocpp(rows["ocpp"])
+    for charger in ocpp["charger"].values():
+        if charger["node"] is not None:
+            _reference(charger["node"], rows["node"])
