@@ -55,15 +55,49 @@ authorize resume or cutover. Ordinary authenticated operations and shared
 read/planning services must reach #691 parity; local OS import is an
 explicit emergency/recovery exception, not an MCP action.
 
-## Remaining acceptance work
+## Native disposable fixture extension
 
-This is a fixture mapping foundation. Native v2 operational data export,
-advanced token/transition and release decision history, native node
-extension mapping, complete historical actor attribution, and integration
-with the existing OCPP importer and its count/identity/historical-gap
-verification are not yet implemented. A nonempty OCPP fixture fails closed
-rather than dropping records or claiming compatibility. Arbitrary actual
-legacy SQLite databases are unsupported by this new mapping. Existing
-legacy OCPP importer and runtime are untouched. No actual generation bump
-or cutover. Do not close #686 until the complete retained-domain mapping
-and backup/restore acceptance are verified.
+The explicit native-fixture-2-to-2-v2 mapping rehearses a finalized current
+generation capture into another independent current-generation database.
+It does not establish generation 3 or claim compatibility with arbitrary
+legacy or future graphs. Export from a finalized hashed disposable fixture:
+
+```sh
+python manage.py schema_generation export-native --source CAPTURE --source-sha256 HASH --destination NEW_NORMALIZED_CAPTURE --confirm-local-operator --confirm-disposable-clone
+```
+
+The source is read from a private copy of the exact verified bytes, without
+opening the original SQLite file. Native extraction maps only explicit
+columns; unsupported populated tables block with the table name. Provider
+ledgers, user credentials and live channels are excluded by explicit
+policy and reported as counts, not copied. Mutable draft content is not
+migrated; published definition heads, revision digests and dependency
+closure must match the accepted release. Source-scoped actor IDs and
+epochs, release and publication history, transition commands, advanced
+correlation groups, child tokens and terminal settlement evidence remain
+immutable non-runnable historical references. No source account or
+permission is recreated. Native node extension records retain their
+logical Node IDs; target nodes are inactive, without links or enrollment.
+External repository/issue/pull and demand identities are historical only.
+
+The OCPP retained subset integrates with the existing legacy asset
+importer; exact session and meter history is restored separately to avoid
+defaulted values and duplicate meter collapse. Imported chargers are
+disabled and sessions are historical. Original statuses and identities
+remain in immutable references. Credential associations, unsupported OCPP
+tables, and nonempty station integration notes fail closed. Counts, values
+and references are checked against the normalized mapping on import and
+retry. Existing legacy reconciliation and protocol behavior unchanged.
+
+Remaining limitations: a future major version still needs its own
+reviewed actual mapping and migration graph. Unsupported populated native
+domains (including workspace and package histories, node links, energy
+accounts, cards, additional OCPP records and prior generation-import
+history) block this rehearsal rather than being discarded. The current
+mapping is not a full database backup; source credentials and provider
+private receipts must never be imported. Historical actor IDs are
+namespace-scoped references, not impersonated local users. Actual
+cutover, live restore, provider activation and deployment are unavailable.
+Independent backup retention and ordinary within-generation upgrade
+verification remain required. Do not close #686 until all accepted
+retained-domain fixtures and verification gates are satisfied.
