@@ -178,7 +178,7 @@ def _blockers(item, workflow):
     elif workflow.status != "active":
         blockers.append("workflow-not-active")
     elif Execution.objects.filter(intent__instance=workflow, intent__workflow_version=workflow.version,
-                                  state__in=("dispatching", "uncertain")).exists():
+                                  state__in=("dispatching", "uncertain", "accepted", "running")).exists():
         blockers.append("possible-delivery-unresolved")
     dependencies = list(item.prerequisites.filter(active=True).select_related("prerequisite__record")[:MAX_PREREQUISITES + 1])
     if len(dependencies) > MAX_PREREQUISITES:

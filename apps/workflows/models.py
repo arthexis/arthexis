@@ -142,3 +142,42 @@ class FixtureReceipt(ImmutableModel):
     status = models.CharField(max_length=16)
     result = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class DispatchFixtureGate(models.Model):
+    """Fixture provider admission serialization, not a real fleet lock."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    serial = models.PositiveBigIntegerField(default=0)
+
+
+class DispatchFixtureJob(ImmutableModel):
+    invocation_id = models.UUIDField(unique=True)
+    identity_digest = models.CharField(max_length=64)
+    intent_digest = models.CharField(max_length=64)
+    provider = models.CharField(max_length=80)
+    destination = models.CharField(max_length=80)
+    mode = models.CharField(max_length=32)
+    fence = models.PositiveIntegerField()
+    admitted = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("identity_digest",), condition=models.Q(admitted=True),
+            name="workflows_fixture_dispatch_identity",
+        )]
+
+
+class DispatchFixtureReceipt(ImmutableModel):
+    job = models.ForeignKey(DispatchFixtureJob, on_delete=models.PROTECT, related_name="receipts")
+    sequence = models.PositiveIntegerField()
+    state = models.CharField(max_length=16)
+    reason = models.CharField(max_length=48)
+    heartbeat = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("job", "sequence"), name="workflows_fixture_dispatch_sequence",
+        )]

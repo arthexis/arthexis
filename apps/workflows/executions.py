@@ -15,7 +15,9 @@ from apps.configuration.codec import ConfigurationError, digest
 from apps.events.services import publish
 from apps.governance.services import local_operation
 
-from . import fixture_provider
+from . import dispatch as dispatch_plan
+from . import dispatch_provider, fixture_provider
+from .dispatch_contract import ACTIONS
 from .action_registry import catalog, expected_result, specification, validate_inputs
 from .definitions import WorkflowConflict, positive
 from .models import ActionIntent, Execution, ExecutionEvent, WorkflowInstance
@@ -46,6 +48,8 @@ def _preview(instance, action, inputs, auth):
         raise WorkflowConflict("Fixture actions require an active wait occurrence.")
     spec = specification(action)
     normalized = validate_inputs(spec, inputs)
+    if spec.provider in ACTIONS.values():
+        dispatch_plan.verify_inputs(instance, action, normalized, auth)
     data = {
         "instance": instance.pk, "workflow_version": instance.version,
         "workflow_revision": instance.revision_id, "graph_digest": instance.revision.digest,
@@ -204,13 +208,24 @@ def reconcile(*, actor, execution_id, expected_version):
         _version(execution, expected_version)
         if execution.state in TERMINAL:
             return execution
-        if execution.state not in ("dispatching", "uncertain"):
+        if execution.state not in ("dispatching", "uncertain", "accepted", "running"):
             raise WorkflowConflict("No possible delivery to reconcile.")
         try:
-            receipt = fixture_provider.observe(execution.intent.invocation_id)
+            controlled = execution.intent.provider in ACTIONS.values()
+            observer = dispatch_provider.observe if controlled else fixture_provider.observe
+            receipt = observer(execution.intent.invocation_id)
         except Exception:
             return _change(execution, auth, "uncertain", "observation-unavailable")
-        evidence = _receipt_evidence(execution, receipt)
+        evidence = (dispatch_provider.verified_evidence(execution, receipt) if controlled
+                    else _receipt_evidence(execution, receipt))
+        if controlled and evidence is not None:
+            previous = execution.history.filter(reason="receipt-verified").last()
+            if previous is not None:
+                old = previous.evidence.get("provider_sequence", 0)
+                if evidence["provider_sequence"] < old or (evidence["provider_sequence"] == old and evidence != previous.evidence):
+                    evidence = None
+                elif evidence == previous.evidence and execution.state == evidence["status"]:
+                    return execution
         if evidence is None:
             return _change(execution, auth, "uncertain", "receipt-missing-or-mismatch")
         return _change(execution, auth, evidence["status"], "receipt-verified", evidence=evidence)
@@ -238,7 +253,7 @@ def cancel(*, actor, execution_id, expected_version):
             return execution
         if execution.state in ("queued", "claimed"):
             return _change(execution, auth, "cancelled", "cancelled-before-delivery", lease_until=None)
-        if execution.state in ("dispatching", "uncertain"):
+        if execution.state in ("dispatching", "uncertain", "accepted", "running"):
             return _change(execution, auth, "uncertain", "cancellation-unconfirmed", lease_until=None)
         raise WorkflowConflict("Unknown execution state.")
 
