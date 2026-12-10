@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from django.db import transaction
+
 from apps.configuration.codec import ConfigurationError, canonical_json
 
 from . import products, releases
@@ -91,7 +93,8 @@ def _validate(value, schema):
     types = {"integer": int, "string": str, "object": dict, "array": list, "null": type(None)}
     if not any(type(value) is types[kind] for kind in kinds):
         raise ConfigurationError("Invalid product operation argument type.")
-    if "minimum" in schema and value < schema["minimum"] or "maximum" in schema and value > schema["maximum"]:
+    if (("minimum" in schema and value < schema["minimum"])
+            or ("maximum" in schema and value > schema["maximum"])):
         raise ConfigurationError("Product operation integer out of range.")
     if "maxLength" in schema and len(value) > schema["maxLength"]:
         raise ConfigurationError("Product operation string too long.")
@@ -125,6 +128,7 @@ def call(*, actor, operation, arguments):
         if str(command) != values["command_id"]:
             raise ConfigurationError("Canonical command UUID required.")
         values["command_id"] = command
-    result = op.handler(actor=actor, **values)
-    canonical_json(result)
-    return result
+    with transaction.atomic():
+        result = op.handler(actor=actor, **values)
+        canonical_json(result)
+        return result
