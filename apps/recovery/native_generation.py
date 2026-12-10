@@ -19,7 +19,7 @@ def restore_nodes(rows):
 def restore_ocpp(rows):
     from arthexis.reconciliation.ocpp import import_generation_history
 
-    mapped = validate_ocpp(rows["ocpp"])
+    mapped = validate_ocpp(rows["ocpp"], accounts=rows.get("account", {}))
     import_generation_history({kind: mapped[kind] for kind in NATIVE_OCPP})
 
 
@@ -76,12 +76,12 @@ def verify_native(rows):
             elif kind == "session":
                 expected.update(historical=True, charger=chargers[data["charger"]].pk,
                                 connector=connectors[data["connector"]].pk if data["connector"] else None)
-                if obj.id_tag or obj.account_id:
+                if obj.id_tag or obj.account_id != data.get("account"):
                     raise ConfigurationError("Imported session gained credential association.")
             elif kind == "meter":
                 expected["transaction"] = sessions[data["transaction"]].pk
-            references = {"station_model", "node", "charger", "connector", "transaction"}
-            actual = {field: _value(obj, field + "_id" if field in references else field) for field in SHAPES[kind].split()}
+            references = {"station_model", "node", "charger", "connector", "transaction", "account"}
+            actual = {field: _value(obj, field + "_id" if field in references else field) for field in (SHAPES[kind].split() + (["account"] if kind == "session" and "account" in data else []))}
             if actual != expected:
                 raise ConfigurationError("Imported OCPP values or references differ.")
     from django.apps import apps

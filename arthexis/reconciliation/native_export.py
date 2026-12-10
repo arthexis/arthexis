@@ -255,11 +255,11 @@ class Extractor:
                    "variable": "ocpp_chargervariable", "certificate": "ocpp_certificaterecord",
                    "notification": "ocpp_notificationrecord", "monitoring": "ocpp_monitoringrecord",
                    "status": "ocpp_operationalstatusrecord"}
-        refs = {"station_model", "node", "charger", "connector", "transaction"}
+        refs = {"station_model", "node", "charger", "connector", "transaction", "account"}
         for kind, table in mapping.items():
-            fields = SHAPES[kind].split()
+            fields = SHAPES[kind].split() + (["account"] if kind == "session" else [])
             columns = [field + "_id" if field in refs else field for field in fields]
-            extra = {"station": ["integration_notes"], "session": ["account_id", "id_tag"]}.get(kind, [])
+            extra = {"station": ["integration_notes"]}.get(kind, [])
             for row in self.select(table, " ".join(["id", *columns, *extra])):
                 if any(row[key] for key in extra):
                     raise ConfigurationError("Unsupported native OCPP credential association or notes.")
@@ -312,6 +312,9 @@ def export_native(source, expected_sha256, destination, *, confirm_disposable_fi
             from .native_domains import extract
 
             extract(extractor, _time)
+            from .generation_energy import extract as extract_energy
+
+            extract_energy(extractor, _time)
             extractor.ocpp()
             rows = extractor.finish(expected_sha256, archive)
     except (sqlite3.DatabaseError, KeyError, ValueError, TypeError, InvalidOperation) as exc:

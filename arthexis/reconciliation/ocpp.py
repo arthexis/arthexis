@@ -178,6 +178,7 @@ def import_generation_history(rows):
         values = dict(data)
         values.pop("charger")
         values.pop("connector")
+        values["account_id"] = values.pop("account", None)
         # Preserve source status in evidence; historical=True prevents a
         # pre-cutover session from becoming a live operational session.
         values["historical"] = True

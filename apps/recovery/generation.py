@@ -51,7 +51,7 @@ def _verify(row, report, rows):
             or any(model.objects.exists() for model in (ActionIntent, Execution, WorkflowInstance,
                                                         FixtureReceipt, DispatchFixtureJob, Delegation, ExternalAccount))):
         raise ConfigurationError("Migration receipt or authority boundary changed.")
-    for label in ("cards", "energy", "demand", "deployments"):
+    for label in ("demand", "deployments"):
         if any(model.objects.exists() for model in apps.get_app_config(label).get_models()):
             raise ConfigurationError("Target contains unexpected operational records.")
     if row.report != report or row.report_digest != digest(report) or row.plan_digest != digest(report):
@@ -81,6 +81,9 @@ def _verify(row, report, rows):
     from .native_generation import verify_native
 
     verify_native(rows)
+    from .generation_energy import verify_energy
+
+    verify_energy(rows)
     actual = {}
     for item in row.references.order_by("kind", "source_id"):
         if item.digest != digest(item.document):
@@ -132,6 +135,9 @@ def apply_locally(*, owner_id, source, expected_sha256, expected_plan_digest, co
         for pk, item in rows["record"].items():
             for field, target in item["relations"].items():
                 RecordLink.objects.create(record_id=pk, field_id=field, target_id=target)
+        from .generation_energy import restore_energy
+
+        restore_energy(rows)
         restore_ocpp(rows)
         event = publish(event_type="recovery.generation.imported", producer="recovery",
                         payload={"source_sha256": expected_sha256, "plan_digest": expected_plan_digest})

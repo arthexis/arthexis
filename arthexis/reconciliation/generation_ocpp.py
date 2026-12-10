@@ -64,7 +64,8 @@ def _decimal(value, *, optional=False):
         raise ConfigurationError("Invalid retained OCPP decimal.") from exc
 
 
-def validate_ocpp(rows):
+def validate_ocpp(rows, *, accounts=None):
+    accounts = accounts or {}
     by_kind = {kind: {} for kind in SHAPES}
     for row in rows.values():
         _shape(row, "kind id data")
@@ -72,7 +73,7 @@ def validate_ocpp(rows):
         _check(kind in SHAPES)
         positive(row["id"])
         _check(row["id"] not in by_kind[kind])
-        _shape(row["data"], SHAPES[kind])
+        _shape(row["data"], SHAPES[kind] + (" account" if kind == "session" and "account" in row["data"] else ""))
         by_kind[kind][row["id"]] = row["data"]
     for data in by_kind["station"].values():
         _text(data["vendor"], 120)
@@ -92,6 +93,9 @@ def validate_ocpp(rows):
         _text(data["status"], 30)
     _unique(by_kind["connector"], lambda d: (d["charger"], d["number"]))
     for data in by_kind["session"].values():
+        if data.get("account") is not None:
+            positive(data["account"])
+            _check(data["account"] in accounts)
         _check(data["charger"] in by_kind["charger"])
         connector = data["connector"]
         _check(connector is None or (connector in by_kind["connector"] and by_kind["connector"][connector]["charger"] == data["charger"]))

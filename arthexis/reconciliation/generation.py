@@ -216,7 +216,7 @@ def _validate(archive, rows, *, native=False):
         external.add(key)
     from .generation_ocpp import validate_ocpp
 
-    ocpp = validate_ocpp(rows["ocpp"])
+    ocpp = validate_ocpp(rows["ocpp"], accounts=rows.get("account", {}))
     if not native and any(row["node"] is not None for row in ocpp["charger"].values()):
         raise ConfigurationError("Generation-1 fixture has no native node identity mapping.")
 
