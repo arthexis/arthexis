@@ -208,3 +208,45 @@ class PackageDecision(ImmutableModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("package", "sequence"), name="demand_package_decision_unique")]
+
+
+class Product(ImmutableModel):
+    """Stable product identity, independent of repository and release identities."""
+
+    key = models.SlugField(max_length=80, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ProductRevision(ImmutableModel):
+    """Owner-authored catalog revision; never a release or deployment claim."""
+
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="revisions")
+    number = models.PositiveIntegerField()
+    name = models.CharField(max_length=160)
+    lifecycle = models.CharField(max_length=16)
+    metadata = models.JSONField(default=dict)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("product", "number"), name="demand_product_revision_unique"),
+            models.CheckConstraint(condition=models.Q(lifecycle__in=("planned", "active", "maintenance", "retired")),
+                                   name="demand_product_lifecycle"),
+        ]
+
+
+class ProductComponent(ImmutableModel):
+    """Revision-pinned mapping; a repository can serve multiple products."""
+
+    revision = models.ForeignKey(ProductRevision, on_delete=models.PROTECT, related_name="components")
+    key = models.SlugField(max_length=80)
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("revision", "key"), name="demand_product_component_unique",
+        )]
