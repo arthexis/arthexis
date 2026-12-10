@@ -53,3 +53,5 @@ The source-owned Channels communicator benchmark measures commit-to-message,
 including simulated browser cadence; it does not measure DOM painting or
 deployed network latency. Real browser timing remains an explicit acceptance
 gate; no deployment to measure it.
+
+Origin scheme must match the ASGI websocket scheme as well as Host; a future TLS proxy must convey the trusted scheme correctly. Execution history count must agree with its terminal sequence. Browser recovery rejects missing execution identities and clears the projection on epoch/identity mismatch; back-forward cache restoration reloads rather than showing an inactive socket as live.

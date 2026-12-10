@@ -108,6 +108,14 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
     table("executions", s.executions.map(r => [r.id,r.occurrence,r.sequence,r.state]));
     draw(s);
   }
+  function invalidate(ws) {
+    stopped = true; socket = null; outstanding = null;
+    el("projection").replaceChildren();
+    el("initial-monitor-state")?.remove();
+    state = null; cursor = null;
+    connection("Authorization or instance identity changed — reload after signing in.", true);
+    ws.close();
+  }
   function disconnect(ws) {
     if (socket !== ws) return;
     socket = null; outstanding = null;
@@ -133,12 +141,15 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
         if (m.type === "snapshot") {
           const next = m.snapshot;
           if (next.instance_id !== state.instance_id || next.owner_epoch !== state.owner_epoch ||
-              next.revision_id !== state.revision_id || next.cursor !== m.cursor ||
+              next.revision_id !== state.revision_id || next.revision_digest !== state.revision_digest) {
+            invalidate(ws); return;
+          }
+          if (next.cursor !== m.cursor ||
               next.sequence < state.sequence || next.subject_version < state.subject_version) {
             throw new Error("Snapshot mismatch");
           }
-          const old = new Map(state.executions.map(e => [e.id,e.sequence]));
-          if (next.executions.some(e => old.has(e.id) && e.sequence < old.get(e.id))) throw new Error("Execution sequence regressed");
+          const current = new Map(next.executions.map(e => [e.id,e.sequence]));
+          if (state.executions.some(e => !current.has(e.id) || current.get(e.id) < e.sequence)) throw new Error("Execution sequence regressed");
           render(next); state = next; cursor = next.cursor;
         } else if (m.type !== "unchanged" || m.cursor !== cursor) throw new Error("Invalid sync response");
         outstanding = null; retry = 1000;
@@ -148,9 +159,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
     ws.onclose = event => {
       if(socket!==ws) return;
       if(event.code===4403) {
-        stopped = true; socket = null; outstanding = null;
-        el("projection").hidden = true; el("initial-monitor-state").remove();
-        connection("Authorization changed — reload after signing in.", true);
+        invalidate(ws);
       } else disconnect(ws);
     };
     ws.onerror = () => disconnect(ws);
@@ -164,6 +173,10 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
     if (outstanding && Date.now()-outstanding.at > 3000) disconnect(socket);
     if (socket) sync(); else connect();
   }, 750);
-  window.addEventListener("pagehide", () => { stopped=true; if(socket) socket.close(); });
+  window.addEventListener("pagehide", () => {
+    stopped=true; connection("Stale — page inactive.", true);
+    if(socket) socket.close();
+  });
+  window.addEventListener("pageshow", event => { if(event.persisted) location.reload(); });
 })();
 </script></body></html>

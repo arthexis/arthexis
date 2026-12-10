@@ -5,7 +5,7 @@ import json
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import OuterRef, Subquery
+from django.db.models import Count, OuterRef, Subquery
 
 from apps.configuration.codec import digest
 from apps.governance.services import authorize
@@ -86,10 +86,11 @@ def _transitions(instance, graph):
 def _executions(instance):
     tail = ExecutionEvent.objects.filter(execution_id=OuterRef("pk")).order_by("-sequence")
     items = list(Execution.objects.filter(intent__instance=instance).annotate(
+        ledger_count=Count("history"),
         ledger_sequence=Subquery(tail.values("sequence")[:1]),
         ledger_state=Subquery(tail.values("state")[:1]),
     ).order_by("intent__workflow_version").values(
-        "id", "intent__workflow_version", "version", "state", "ledger_sequence", "ledger_state",
+        "id", "intent__workflow_version", "version", "state", "ledger_sequence", "ledger_state", "ledger_count",
     )[:MAX_STEPS + 1])
     if len(items) > MAX_STEPS:
         raise WorkflowConflict("Execution projection exceeds workflow budget.")
@@ -97,6 +98,7 @@ def _executions(instance):
     for item in items:
         if (
             item["ledger_sequence"] != item["version"] or item["ledger_state"] != item["state"]
+            or item["ledger_count"] != item["version"] or item["version"] < 1
             or not 1 <= item["intent__workflow_version"] <= instance.version
         ):
             raise WorkflowConflict("Execution state differs from its ledger.")

@@ -20,7 +20,7 @@ from apps.governance.models import GovernanceEvent
 from apps.governance.services import bootstrap_owner, recover_owner_locally
 from apps.workflows import definitions, executions, monitor, services
 from apps.workflows.definitions import WorkflowConflict
-from apps.workflows.models import WorkflowInstance
+from apps.workflows.models import ExecutionEvent, WorkflowInstance
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -218,6 +218,7 @@ def test_origin_owner_recovery_and_no_mutations(work, settings, django_user_mode
     async def exchange():
         for bad in (_socket(instance_id), _socket(instance_id, other_cookie),
                     _socket(instance_id, cookie, b"http://attacker.example"),
+                    _socket(instance_id, cookie, b"https://testserver"),
                     _socket(instance_id, cookie, None)):
             assert not (await bad.connect())[0]
             await bad.disconnect()
@@ -241,3 +242,21 @@ def test_origin_owner_recovery_and_no_mutations(work, settings, django_user_mode
 
     async_to_sync(exchange)()
     assert WorkflowInstance.objects.get(pk=instance_id).version == 1
+
+
+def test_missing_execution_event_prevents_projection(work):
+    owner, _, instance_id = work
+    preview = executions.preview(actor=owner, instance_id=instance_id,
+                                 action="fixture.inspect", inputs={"amount": 7})
+    queued = executions.queue(actor=owner, instance_id=instance_id,
+                              action="fixture.inspect", inputs={"amount": 7},
+                              approval_digest=preview["approval_digest"], command_id=uuid4())
+    executions.claim(actor=owner, execution_id=queued.pk, expected_version=1)
+    # Corrupt only a disposable fixture using raw SQL to bypass immutable ORM.
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute("DELETE FROM workflows_executionevent WHERE execution_id = %s AND sequence = 1", [queued.pk])
+    assert ExecutionEvent.objects.filter(execution=queued).count() == 1
+    with pytest.raises(WorkflowConflict):
+        monitor.snapshot(actor=owner, instance_id=instance_id)

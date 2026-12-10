@@ -34,7 +34,8 @@ def same_origin(scope):
         domain, _ = split_domain_port(host)
         return bool(
             domain and validate_host(domain, settings.ALLOWED_HOSTS)
-            and origin.scheme in ("http", "https") and origin.netloc.lower() == host
+            and origin.scheme == {"ws": "http", "wss": "https"}.get(scope.get("scheme", "ws"))
+            and origin.netloc.lower() == host
             and origin.username is None and not origin.path and not origin.query and not origin.fragment
         )
     except (ValueError, UnicodeError):
