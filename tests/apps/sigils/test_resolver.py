@@ -115,3 +115,14 @@ def test_selected_owner_restricts_legacy_sigil_access(owner, delegate, context, 
     assert resolve("[REQUEST.ID]", actor=owner, scope=context).value == 42
     assert preview("[REQUEST.ID]", actor=other, scope=context)["ok"] is False
     assert preview("[REQUEST.ID]", actor=delegate, scope=allowed)["ok"] is False
+
+
+def test_literal_only_inputs_obey_designated_owner(owner, delegate, context):
+    from apps.governance.services import bootstrap_owner
+
+    bootstrap_owner(actor=owner)
+    args = {"name": {"literal": "sample"}}
+    types = {"name": "string"}
+    assert resolve_inputs(args, parameter_types=types, actor=owner, scope=context)["name"].value == "sample"
+    with pytest.raises(SigilError):
+        resolve_inputs(args, parameter_types=types, actor=delegate, scope=context)

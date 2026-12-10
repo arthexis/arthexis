@@ -121,6 +121,12 @@ def recover_owner_locally(*, owner_id, expected_epoch):
         state.owner = candidate
         state.epoch += 1
         state.save(update_fields=("owner", "epoch"))
+        # Invalidate unpublished approvals from the previous owner epoch.
+        from apps.configuration.models import Definition
+
+        Definition.objects.filter(reviewed_by__isnull=False).update(
+            reviewed_by=None, reviewed_digest="", version=F("version") + 1,
+        )
         _event(
             Authority(candidate.pk, state.epoch),
             "owner.local_recovery", f"previous-owner:{previous}", local=True,

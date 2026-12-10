@@ -215,3 +215,26 @@ def test_local_recovery_has_distinct_attribution(identities):
     assert event.origin == "local_operator"
     assert event.actor_id == peer.pk
     assert event.resource == f"previous-owner:{owner.pk}"
+
+
+def test_recovery_invalidates_unpublished_reviews(identities):
+    owner, peer, _ = identities
+    doc = {"schema_version": 1, "kind": "record", "fields": []}
+    draft = create_definition(key="reviewed", document=doc, actor=owner)
+    reviewed = review_draft(definition_id=draft.pk, expected_version=1, actor=owner)
+    recover_owner_locally(owner_id=peer.pk, expected_epoch=1)
+    reviewed.refresh_from_db()
+    assert reviewed.reviewed_by_id is None
+    assert reviewed.reviewed_digest == ""
+    assert reviewed.version == 3
+    with pytest.raises(ConfigurationError):
+        publish_draft(
+            definition_id=reviewed.pk, expected_version=reviewed.version, actor=peer,
+        )
+    approved = review_draft(
+        definition_id=reviewed.pk, expected_version=reviewed.version, actor=peer,
+    )
+    revision = publish_draft(
+        definition_id=approved.pk, expected_version=approved.version, actor=peer,
+    )
+    assert revision.published_by_id == peer.pk

@@ -52,3 +52,5 @@ workflows, provider verification, authenticated principal binding, manual
 Workbench and MCP operation catalog/adapters remains under #669, #670, #673
 and #691. This is not a claim of whole-platform containment against a
 privileged host/database operator. No provider activation or deployment.
+
+Recovery also invalidates unpublished configuration reviews and increments their draft versions; published history is preserved.

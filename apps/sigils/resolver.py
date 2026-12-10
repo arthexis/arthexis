@@ -77,8 +77,7 @@ def _scalar(kind, value):
         raise SigilError("invalid_type") from exc
 
 
-def resolve(reference, *, actor, scope, expected_kind=None):
-    """Resolve a scalar through bounded aliases; authorize every hop."""
+def _check_actor(actor):
     if not actor.is_authenticated or not actor.is_active:
         raise SigilError("unavailable")
     from apps.governance.models import OwnerState
@@ -91,6 +90,12 @@ def resolve(reference, *, actor, scope, expected_kind=None):
         except PermissionDenied as exc:
             raise SigilError("unavailable") from exc
         owner = True
+    return owner
+
+
+def resolve(reference, *, actor, scope, expected_kind=None):
+    """Resolve a scalar through bounded aliases; authorize every hop."""
+    owner = _check_actor(actor)
     if not owner and (
         scope.allowed is None or not actor.has_perm("sigils.view_sigilroot")
     ):
@@ -167,8 +172,7 @@ def resolve_inputs(arguments, *, parameter_types, actor, scope):
     Parameter types and scope are supplied by the trusted action adapter. No
     action is dispatched here; the caller must still authorize the exact effect.
     """
-    if not actor.is_authenticated or not actor.is_active:
-        raise SigilError("unavailable")
+    _check_actor(actor)
     if type(arguments) is not dict or len(arguments) > 128:
         raise SigilError("invalid_arguments")
     if arguments.keys() != parameter_types.keys():
