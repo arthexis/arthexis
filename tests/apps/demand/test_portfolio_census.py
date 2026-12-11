@@ -132,3 +132,13 @@ def test_census_and_shared_work(django_user_model):
     assert {point["radius"] for point in response.context["points"]} == {17, 18}
     assert all(point["color"] == "#688c50" for point in response.context["points"])
     assert b"normalized owner factor" in response.content
+
+
+    region_policy = {**visual_policy, "regions": {"x_split": 25, "y_split": 85,
+        "labels": ["Explore", "Defer", "Accelerate", "Invest"]}}
+    regional = portfolio.revise_policy(actor=owner, expected_number=3, command_id=uuid4(), document=region_policy)
+    response = client.get(reverse("admin:demand_portfoliosnapshot_map"),
+        {**query, "snapshot_id": fifth["snapshot_id"], "alternate_policy_id": regional["policy_id"]})
+    assert response.status_code == 200
+    assert response.context["regions"]["cx"] == 175 and response.context["regions"]["cy"] == 85
+    assert {item["region"] for item in response.context["result"]["items"]} == {"Explore", "Accelerate"}
