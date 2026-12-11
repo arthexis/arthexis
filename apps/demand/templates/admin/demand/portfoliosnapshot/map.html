@@ -41,6 +41,27 @@ Shape: {{ axes.visual.shape|default:"equal" }}; squares identify {% if axes.visu
 </tbody></table>
 {% if result.next_cursor != None %}<p><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;offset={{ result.next_cursor }}">Next page</a></p>{% endif %}
 {% endif %}
+{% if scope %}
+<h2>Sealed strategic scope — item {{ scope.item_id }}</h2>
+<p>Snapshot {{ scope.snapshot_id }} · {{ scope.total }} retained references. Scope digest: <code>{{ scope.scope_digest }}</code></p>
+<table><thead><tr><th>Kind</th><th>Exact target ID</th><th>Strategic revision</th></tr></thead><tbody>
+{% for ref in scope.items %}<tr><td>{{ ref.kind }}</td><td>{{ ref.target_id }}</td><td>{{ ref.strategic_revision_id }}</td></tr>{% endfor %}
+</tbody></table>
+{% if scope.next_cursor != None %}<p><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ scope.item_id }}&amp;scope_offset={{ scope.next_cursor }}">Next scope page</a></p>{% endif %}
+{% endif %}
+{% if capacity and capacity.workspace_evidence %}
+<h2>Captured workstream capacity</h2>
+<p>Local slots: {{ capacity.workspace_evidence.active }} / {{ capacity.workspace_evidence.limit }} · Available: {{ capacity.workspace_evidence.available }} · Linked active contexts: {{ capacity.linked_active_count }} · Other active contexts: {{ capacity.other_active_count }}.</p>
+<p>Observed demand changes in the bounded reservation acquisition sample: {{ capacity.workspace_evidence.observed_context_changes|default_if_none:"Unknown" }}. Switching time remains unknown; no execution or provider capacity is inferred.</p>
+{% endif %}
+{% if comparison %}
+<h2>Snapshot comparison: {{ comparison.before_id }} → {{ comparison.after_id }}</h2>
+{% if comparison.policy_changed %}<p>Policy changed; score differences are not evidence of progress.</p>{% endif %}
+<table><thead><tr><th>Provider</th><th>Identity</th><th>Status</th><th>Before score / coverage</th><th>After score / coverage</th></tr></thead><tbody>
+{% for entry in comparison.items %}<tr><td>{{ entry.provider }}</td><td>{{ entry.identity }}</td><td>{{ entry.status }}</td><td>{{ entry.before_score_bp|default_if_none:entry.before_coverage }}</td><td>{{ entry.after_score_bp|default_if_none:entry.after_coverage }}</td></tr>{% endfor %}
+</tbody></table>
+{% if comparison.next_cursor != None %}<p><a href="?snapshot_id={{ result.snapshot_id }}&amp;compare_before_id={{ comparison.before_id }}&amp;compare_section={{ comparison.section }}&amp;compare_offset={{ comparison.next_cursor }}">Next comparison page</a></p>{% endif %}
+{% endif %}
 {% if history %}
 <h2>Historical trajectory — item {{ history.item_id }}</h2>
 <p>Historical scores use their original policies; a policy change is a discontinuity, not progress.</p>
