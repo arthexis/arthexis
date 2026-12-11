@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from apps.demand import product_operations
 from apps.governance.services import bootstrap_owner, recover_owner_locally
+from apps.integrations.context import export_context
 from tests.apps.integrations.test_context import _initialize, _provider, _rpc
 
 pytestmark = pytest.mark.django_db
@@ -40,7 +41,9 @@ def test_capability_contracts_and_read_results_match_fixture(owner, client):
         page = client.get(url, {"group": key})
         assert page.status_code == 200
         assert json.loads(page.context["manifest"]) == product_operations.catalog(group)
-    for name, args in (("arthexis_skill_list", {}),
+    envelope = export_context(actor=owner, kind="workspace", resource_id=1)
+    for name, args in (("arthexis_context_check", {"envelope": envelope}),
+                       ("arthexis_skill_list", {}),
                        ("arthexis_skill_get", {"key": "workspace-context", "version": 1}),
                        ("arthexis_operation_catalog", {})):
         expected = _rpc(provider, "tools/call", {
