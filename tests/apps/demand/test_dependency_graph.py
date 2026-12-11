@@ -108,3 +108,52 @@ def test_fail_closed_and_owner_scope(owner, django_user_model, monkeypatch):
     with pytest.raises(ConfigurationError):
         graph.capture(**{**args, "expected_number": 1, "command_id": uuid4()})
     assert DependencySnapshot.objects.count() == 1
+
+
+def test_static_extraction_and_incremental_freshness(owner):
+    from datetime import timedelta
+    from apps.demand import dependency_extract
+
+    a = Repository.objects.create(external_id=11, name="fixture/a")
+    b = Repository.objects.create(external_id=22, name="fixture/b")
+    c = Repository.objects.create(external_id=33, name="fixture/c")
+    old = (timezone.now() - timedelta(days=8)).isoformat().replace("+00:00", "Z")
+    now = stamp()
+    extracted = dependency_extract.extract(actor=owner, repository_id=a.pk, source_revision="a"*40,
+        observed_at=old, files=[
+            {"path": "requirements.txt", "content": "b @ git+https://github.com/fixture/b.git@v1\nexternal>=2\n"},
+            {"path": "package.json", "content": '{"dependencies":{"c":"git+https://github.com/fixture/c.git#main"}}'},
+            {"path": "unsupported.py", "content": "raise RuntimeError('must not execute')"},
+        ])
+    assert extracted["coverage"]["status"] == "partial"
+    assert extracted["unresolved_declarations"] == 1 and extracted["unsupported_files"] == 1
+    assert {e["supplier"] for e in extracted["edges"]} == {f"repository:{b.pk}", f"repository:{c.pk}"}
+    first = graph.capture(actor=owner, expected_number=0, command_id=uuid4(),
+        coverage=[extracted["coverage"], cover(b, now)], edges=extracted["edges"] + [edge(b,c,now)])
+    view = graph.confidence_impact(actor=owner, snapshot_id=first["snapshot_id"],
+                                   root=f"repository:{a.pk}", direction="upstream")
+    assert {item["confidence"] for item in view["items"]} == {"stale_or_unavailable"}
+    args = dict(actor=owner, base_snapshot_id=first["snapshot_id"], command_id=uuid4(),
+                coverage=[cover(b, now)], edges=[])
+    second = graph.incremental(**args)
+    assert graph.incremental(**args) == second
+    assert second["edge_count"] == 2
+    assert graph.inspect(actor=owner, snapshot_id=first["snapshot_id"], section="edges")["total"] == 3
+    view = graph.confidence_impact(actor=owner, snapshot_id=second["snapshot_id"],
+                                   root=f"repository:{a.pk}", direction="upstream")
+    assert {item["confidence"] for item in view["items"]} == {"stale_or_unavailable"}
+    with pytest.raises(GovernanceConflict):
+        graph.incremental(**{**args, "command_id": uuid4()})
+
+
+def test_strongest_path_not_shortest_weak_path(owner):
+    a,b,c = [Repository.objects.create(external_id=i, name=f"fixture/{i}") for i in range(1,4)]
+    time = stamp()
+    weak = edge(a,c,time)
+    weak["evidence"] = evidence(time, "fixture_inference")
+    result = graph.capture(actor=owner, expected_number=0, command_id=uuid4(),
+                           coverage=[cover(r,time) for r in (a,b,c)], edges=[weak,edge(a,b,time),edge(b,c,time)])
+    impact = graph.confidence_impact(actor=owner, snapshot_id=result["snapshot_id"],
+                                     root=f"repository:{a.pk}", direction="upstream")
+    target = next(item for item in impact["items"] if item["key"] == f"repository:{c.pk}")
+    assert target["confidence"] == "declared" and target["distance"] == 2
