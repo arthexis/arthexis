@@ -12,3 +12,10 @@ Pull request workflow state uses GitHub-native state rather than custom work-sta
 Branch updates do not claim PRs with a label. The branch-update workflow serializes updates at the repository level, rechecks the PR head, and uses GitHub's expected-head compare-and-swap when requesting an update.
 
 Version advancement is explicit and manually requested. Watchtower deployment acceptance does not create or authorize follow-up version PRs.
+
+
+## Branch Update event policy
+
+GitHub's default public-repository event policy began blocking `pull_request_target` on December 2, 2026. Branch Update uses this trusted base-branch event to reconcile PR metadata, including hold release, without checking out or executing PR code. A repository Actions event policy scoped exactly to `.github/workflows/branch-update.yml` permits only `push`, `pull_request_target` and `workflow_dispatch` (see #716). Do not replace this with a repository-wide allowlist or use a privileged `pull_request` workflow that executes untrusted code.
+
+Retain same-repository/default-base checks, hold-label checks, exact-head compare-and-swap, native required checks, and the dedicated branch-update credential. A successful Branch Update run records freshness; it does not authorize merge. Verify the policy's exact scope and enforcement through the repository Actions policies API before troubleshooting a pre-job startup failure. Other workflows are not approved by this exception.
