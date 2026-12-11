@@ -7,7 +7,8 @@ from django.db import transaction
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 
-from . import products, releases
+from . import products, releases, release_support
+from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
 CURSOR = {**ID, "minimum": 0}
@@ -39,6 +40,7 @@ class ProductOperation:
 
         return {"id": self.name, "permission": self.permission,
                 "input_schema": _object(deepcopy(self.properties)),
+                "result_schema": deepcopy(RESULTS[self.name]),
                 "effect": "local_write" if self.write else "read_with_local_audit",
                 "principal": "verified_current_owner",
                 "manual_path": "admin:demand_product_operations",
@@ -75,6 +77,16 @@ OPERATIONS = (
                      {"installation_id": ID}, releases.installation),
     ProductOperation("arthexis_artifact_lineage", "product.artifact.lineage",
                      {"artifact_id": ID, "after_issue_id": CURSOR, "limit": LIMIT}, releases.lineage),
+    ProductOperation("arthexis_artifact_history", "product.artifact.history",
+                     {"artifact_id": ID, "after_link_id": CURSOR, "limit": LIMIT}, releases.historical_lineage),
+    ProductOperation("arthexis_installation_history", "product.installation.history",
+                     {"installation_id": ID, "after_id": CURSOR, "limit": LIMIT}, releases.deployment_history),
+    ProductOperation("arthexis_support_inspect", "product.support.inspect",
+                     {"release_id": ID, "after_number": CURSOR, "limit": LIMIT}, release_support.inspect),
+    ProductOperation("arthexis_support_revise", "product.support.revise",
+                     {"release_id": ID, "expected_revision": {**CURSOR, "maximum": 2**31 - 2},
+                      "status": {"type": "string", "enum": list(release_support.STATUSES)},
+                      "reason": {"type": "string", "maxLength": 240}, "command_id": COMMAND}, release_support.revise, True),
 )
 _BY_NAME = {operation.name: operation for operation in OPERATIONS}
 
@@ -90,7 +102,7 @@ def _validate(value, schema):
         kinds = [kinds]
     if value is None and "null" in kinds:
         return
-    types = {"integer": int, "string": str, "object": dict, "array": list, "null": type(None)}
+    types = {"integer": int, "string": str, "object": dict, "array": list, "null": type(None), "boolean": bool}
     if not any(type(value) is types[kind] for kind in kinds):
         raise ConfigurationError("Invalid product operation argument type.")
     if (("minimum" in schema and value < schema["minimum"])
@@ -131,4 +143,5 @@ def call(*, actor, operation, arguments):
     with transaction.atomic():
         result = op.handler(actor=actor, **values)
         canonical_json(result)
+        _validate(result, RESULTS[op.name])
         return result
