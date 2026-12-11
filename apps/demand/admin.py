@@ -97,7 +97,7 @@ class ProductAdmin(admin.ModelAdmin):
                 status = 400
         request.current_app = self.admin_site.name
         response = render(request, "admin/demand/product/operations.html", {
-            **self.admin_site.each_context(request), "title": "Product operations",
+            **self.admin_site.each_context(request), "title": "Product and strategic operations",
             "form": form, "result": result, "catalog": canonical_json(product_operations.catalog()),
         }, status=status)
         return response
