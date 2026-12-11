@@ -11,11 +11,15 @@ from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 
 from . import product_approval, product_operations
-from .models import Product
+from .models import Product, StrategicItem
 
 
 class OperationForm(forms.Form):
-    operation = forms.ChoiceField(choices=[(op.name, op.name) for op in product_operations.OPERATIONS])
+    operation = forms.ChoiceField()
+
+    def __init__(self, *args, operations, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["operation"].choices = [(op.name, op.name) for op in operations]
     arguments = forms.CharField(max_length=128 * 1024, widget=forms.Textarea(attrs={"rows": 12}))
     confirm = forms.BooleanField(required=False)
     approval_digest = forms.CharField(required=False, max_length=64, widget=forms.HiddenInput)
@@ -34,6 +38,12 @@ class ProductAdmin(admin.ModelAdmin):
     search_fields = ("key",)
     actions = None
     change_list_template = "admin/demand/product/change_list.html"
+    catalog_operations = product_operations.OPERATIONS
+    operation_url_name = "demand_product_operations"
+    changelist_url_name = "admin:demand_product_changelist"
+    catalog_title = "Product operations"
+    catalog_label = "Products"
+    initial_operation = "arthexis_product_list"
 
     def has_module_permission(self, request):
         try:
@@ -57,25 +67,26 @@ class ProductAdmin(admin.ModelAdmin):
     def get_urls(self):
         return [
             path("operations/", self.admin_site.operational_view(require_http_methods(["GET", "POST"])(self.operations)),
-                 name="demand_product_operations"),
+                 name=self.operation_url_name),
         ] + super().get_urls()
 
     def operations(self, request):
         _owner(request)
         form = OperationForm(request.POST if request.method == "POST" else None,
-                             initial={"operation": "arthexis_product_list", "arguments": '{"after_id":0,"limit":50}'})
+                             operations=self.catalog_operations,
+                             initial={"operation": self.initial_operation, "arguments": '{"after_id":0,"limit":50}'})
         result = None
         status = 200
         if request.method == "POST":
             if form.is_valid():
                 data = form.cleaned_data
-                op = next(op for op in product_operations.OPERATIONS if op.name == data["operation"])
+                op = next(op for op in self.catalog_operations if op.name == data["operation"])
                 try:
                     arguments = loads(data["arguments"])
                     if op.write and not data["confirm"]:
                         preview = product_approval.preview(actor=request.user, operation=op.name, arguments=arguments)
                         result = canonical_json(preview)
-                        form = OperationForm(initial={**data, "approval_digest": preview["approval_digest"]})
+                        form = OperationForm(operations=self.catalog_operations, initial={**data, "approval_digest": preview["approval_digest"]})
                     elif op.write:
                         approval_id = product_approval.approve(
                             actor=request.user, operation=op.name, arguments=arguments,
@@ -97,7 +108,23 @@ class ProductAdmin(admin.ModelAdmin):
                 status = 400
         request.current_app = self.admin_site.name
         response = render(request, "admin/demand/product/operations.html", {
-            **self.admin_site.each_context(request), "title": "Product and strategic operations",
-            "form": form, "result": result, "catalog": canonical_json(product_operations.catalog()),
+            **self.admin_site.each_context(request), "title": self.catalog_title, "catalog_label": self.catalog_label,
+            "changelist_url_name": self.changelist_url_name,
+            "form": form, "result": result, "catalog": canonical_json(product_operations.catalog(self.catalog_operations)),
         }, status=status)
         return response
+
+
+@admin.register(StrategicItem)
+class StrategicItemAdmin(ProductAdmin):
+    """Read-only identity list plus approved strategic domain operations."""
+
+    list_display = ("key", "kind", "parent", "created_at")
+    list_filter = ("kind",)
+    change_list_template = "admin/demand/strategicitem/change_list.html"
+    catalog_operations = product_operations.STRATEGIC_OPERATIONS
+    operation_url_name = "demand_strategicitem_operations"
+    changelist_url_name = "admin:demand_strategicitem_changelist"
+    catalog_title = "Strategic operations"
+    catalog_label = "Strategic items"
+    initial_operation = "arthexis_strategy_list"
