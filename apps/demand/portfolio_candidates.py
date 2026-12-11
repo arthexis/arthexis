@@ -18,7 +18,7 @@ def _pull_evidence(entry, partition, graph_row):
     work = entry["observation"]
     if entry["kind"] != "pull":
         return {"status": "not_applicable", "observation_id": None, "digest": None,
-                "head": None, "base": None, "blocker_count": 0, "blockers": []}
+                "head": None, "base": None, "draft": None, "mergeability": "unknown", "blocker_count": 0, "blockers": []}
     result = {"status": "unknown", "observation_id": work["observation_id"], "digest": work["digest"],
               "head": None, "base": None, "blocker_count": 0, "blockers": []}
     if work["observation_id"] is None:
@@ -33,14 +33,21 @@ def _pull_evidence(entry, partition, graph_row):
             or digest(payload) != observation.digest or observation.digest != work["digest"]
             or validate(payload) != observation.source_time or observation.received_at > graph_row.created_at):
         raise GovernanceConflict("Sealed pull evidence integrity mismatch.")
-    result.update(head=payload["head"], base=payload["base"])
+    result.update(head=payload["head"], base=payload["base"],
+                  draft=payload.get("draft"), mergeability=payload.get("mergeability", "unknown"))
     if work["conflict"] or observation.result != "current" or not partition["enabled"]:
         result["status"] = "unavailable"
     elif not graph_row.created_at - timedelta(minutes=15) <= observation.source_time <= graph_row.created_at:
         result["status"] = "stale"
     else:
         reasons = blockers(payload)
-        result.update(status="blocked" if reasons else "checks_and_reviews_satisfied",
+        if payload.get("draft") is True:
+            reasons.append("native-draft")
+        if payload.get("mergeability") == "conflicting":
+            reasons.append("native-conflict")
+        status = ("blocked" if reasons else "merge_review_candidate" if payload.get("draft") is False
+                  and payload.get("mergeability") == "mergeable" else "checks_and_reviews_satisfied")
+        result.update(status=status,
                       blocker_count=len(reasons), blockers=reasons[:10])
     return result
 
@@ -118,6 +125,7 @@ def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
             evidence = _pull_evidence(entry, partition, graph_row)
             action = ("investigate" if uncertain or evidence["status"] in ("unknown", "stale", "unavailable")
                       else "unblock" if readiness == "blocked" or evidence["status"] == "blocked"
+                      else "review_merge" if evidence["status"] == "merge_review_candidate"
                       else "review_pull" if entry["kind"] == "pull"
                       else "implement_issue" if readiness == "ready"
                       else "investigate_or_implement_issue")
@@ -147,7 +155,7 @@ def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
                 "other_active_contexts": len(active - demand_ids) if workspace and demand_ids else None,
                 "switching_cost_minutes": None,
                 "reason": "Shared native identity scored once using highest linked investment score",
-                "counterargument": "No live readiness, draft status or mergeability proof; review before admission"})
+                "counterargument": "Historical fixture evidence only; refresh native readiness and obtain approval before admission"})
         values.sort(key=lambda item: (not item["mandatory"], item["score_bp"] is None,
                     -(item["score_bp"] or 0), -item["affected_repository_count"],
                     {"existing_context": 0, "new_context": 1, "unknown": 2, "capacity_exhausted": 3}[item["capacity_context"]],
