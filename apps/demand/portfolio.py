@@ -259,7 +259,8 @@ def trajectory(*, actor, item_id, offset=0, limit=20):
             entry = next(value for value in entries if value["revision_id"] == assessment.revision_id)
             points.append({"snapshot_id": row.pk, "number": row.number, "revision_id": entry["revision_id"],
                            "policy_id": row.policy_id, "policy_changed": previous is not None and previous != row.policy_id,
-                           "observed_at": row.created_at.isoformat(), **_score(entry, row.policy.document)})
+                           "observed_at": row.created_at.isoformat(), "x_axis": row.policy.document["x_axis"],
+                           "y_axis": row.policy.document["y_axis"], **_score(entry, row.policy.document)})
             previous = row.policy_id
         return {"item_id": item_id, "items": points, "total": len(rows),
                 "next_cursor": offset+limit if offset+limit < len(rows) else None}
