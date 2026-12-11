@@ -663,3 +663,76 @@ class PortfolioWorkEstimate(ImmutableModel):
         constraints = [models.UniqueConstraint(
             fields=("snapshot", "work", "number"), name="demand_portfolio_work_estimate_unique",
         )]
+
+
+class FeedbackQuota(models.Model):
+    """Private serialization row for bounded daily fixture intake."""
+
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    day = models.DateField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("product", "day"), name="demand_feedback_quota_day")]
+
+
+class FeedbackCohort(ImmutableModel):
+    """Structured diagnostic category; not proof that all reports share a cause."""
+
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    release = models.ForeignKey(ProductRelease, on_delete=models.PROTECT)
+    component = models.ForeignKey(ProductComponent, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=16)
+    code = models.CharField(max_length=32)
+    fingerprint = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class FeedbackReceipt(ImmutableModel):
+    cohort = models.ForeignKey(FeedbackCohort, on_delete=models.PROTECT, related_name="receipts")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    reporter_digest = models.CharField(max_length=64)
+    event_id = models.UUIDField()
+    receipt_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    severity = models.CharField(max_length=12)
+    observed_at = models.DateTimeField()
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("product", "reporter_digest", "event_id"),
+                                               name="demand_feedback_event_unique")]
+        indexes = [models.Index(fields=("product", "received_at"), name="demand_feedback_daily_idx"),
+                   models.Index(fields=("product", "reporter_digest", "received_at"), name="demand_feedback_reporter_idx")]
+
+
+class FeedbackText(models.Model):
+    """Private minimal text, independently erasable; never an Admin CRUD surface."""
+
+    receipt = models.OneToOneField(FeedbackReceipt, on_delete=models.PROTECT, related_name="text")
+    summary = models.CharField(max_length=240)
+    expires_at = models.DateTimeField()
+
+
+class FeedbackTriage(ImmutableModel):
+    cohort = models.ForeignKey(FeedbackCohort, on_delete=models.PROTECT, related_name="triage")
+    number = models.PositiveIntegerField()
+    status = models.CharField(max_length=16)
+    demand = models.ForeignKey(DemandItem, null=True, on_delete=models.PROTECT)
+    issue = models.ForeignKey(Issue, null=True, on_delete=models.PROTECT)
+    reason = models.CharField(max_length=240)
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("cohort", "number"), name="demand_feedback_triage_number")]
+
+
+class FeedbackErasure(ImmutableModel):
+    receipt = models.OneToOneField(FeedbackReceipt, on_delete=models.PROTECT)
+    command_id = models.UUIDField(unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
