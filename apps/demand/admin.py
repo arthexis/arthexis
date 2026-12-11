@@ -231,7 +231,11 @@ class PortfolioSnapshotAdmin(ProductAdmin):
                 axes = PortfolioPolicy.objects.get(pk=policy).document
                 for item in result["items"]:
                     if item["x"] is not None and item["y"] is not None:
-                        points.append({**item, "cx": 50+item["x"]*5, "cy": 340-item["y"]*3})
+                        style = portfolio.visual_style(item, axes)
+                        cx, cy = 50+item["x"]*5, 340-item["y"]*3
+                        points.append({**item, **style, "cx": cx, "cy": cy,
+                                       "left": cx-style["radius"], "top": cy-style["radius"],
+                                       "diameter": 2*style["radius"]})
                 if data["item_id"]:
                     history = portfolio.trajectory(actor=request.user, item_id=data["item_id"],
                                                    offset=data["history_offset"] or 0)
