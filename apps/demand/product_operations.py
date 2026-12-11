@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 
-from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates
+from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -45,7 +45,7 @@ class ProductOperation:
                 "principal": "verified_current_owner",
                 "manual_path": ("admin:demand_strategicitem_operations" if self.name.startswith("arthexis_strategy_")
                                 else "admin:demand_dependencysnapshot_operations" if self.name.startswith("arthexis_dependency_")
-                                else "admin:demand_portfoliocensuspage_operations" if self.name.startswith("arthexis_portfolio_census_") or self.name == "arthexis_portfolio_partition_detail"
+                                else "admin:demand_portfoliocensuspage_operations" if self.name.startswith("arthexis_portfolio_census_") or self.name.startswith("arthexis_portfolio_partition_")
                                 else "admin:demand_portfoliosnapshot_operations" if self.name.startswith("arthexis_portfolio_")
                                 else "admin:demand_product_operations"),
                 "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
@@ -214,9 +214,22 @@ CENSUS_OPERATIONS = (
     ProductOperation("arthexis_portfolio_census_verify", "portfolio.census.verify",
         {"census_id": CENSUS_ID, "manifest_digest": DIGEST,
          "page_digests": {"type": "array", "maxItems": 200, "items": DIGEST}}, portfolio_census.verify_pages),
+    ProductOperation("arthexis_portfolio_partition_verify", "portfolio.partition.verify",
+        {"census_id": CENSUS_ID, "repository_id": ID, "manifest_digest": DIGEST,
+         "page_digests": {"type": "array", "maxItems": 334, "items": DIGEST}}, portfolio_census.verify_detail),
 )
 PORTFOLIO_OPERATIONS += (ProductOperation("arthexis_portfolio_candidates", "portfolio.candidates",
-    {"snapshot_id": ID, "offset": CURSOR, "limit": {**LIMIT, "maximum": 20}}, portfolio_candidates.candidates),)
+    {"snapshot_id": ID, "offset": CURSOR, "limit": {**LIMIT, "maximum": 20}, "through_id": CURSOR}, portfolio_candidates.candidates),
+    ProductOperation("arthexis_portfolio_effort_revise", "portfolio.effort.revise", {
+        "snapshot_id": ID, "kind": {"type": "string", "enum": ["issue", "pull"]}, "native_id": ID,
+        "expected_number": CURSOR, "effort_minutes": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000000},
+        "readiness": {"type": "string", "enum": list(portfolio_effort.READINESS)},
+        "reason": {"type": "string", "maxLength": 240}, "command_id": COMMAND}, portfolio_effort.revise, True),
+    ProductOperation("arthexis_portfolio_effort_history", "portfolio.effort.history", {
+        "snapshot_id": ID, "kind": {"type": "string", "enum": ["issue", "pull"]}, "native_id": ID,
+        "offset": CURSOR, "limit": {**LIMIT, "maximum": 20}}, portfolio_effort.history),
+    ProductOperation("arthexis_portfolio_effort_watermark", "portfolio.effort.watermark", {"snapshot_id": ID}, portfolio_effort.watermark),
+)
 ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
 
