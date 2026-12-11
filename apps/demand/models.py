@@ -338,3 +338,54 @@ class ProductOperationApproval(ImmutableModel):
     namespace = models.UUIDField()
     expires_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class StrategicItem(ImmutableModel):
+    """Stable strategic identity; never a workflow or execution authority."""
+
+    key = models.SlugField(max_length=80, unique=True)
+    kind = models.CharField(max_length=16)
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="children")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=models.Q(kind__in=("initiative", "investment", "feature", "story")),
+            name="demand_strategic_item_kind",
+        )]
+
+
+class StrategicRevision(ImmutableModel):
+    """Versioned intended outcome; declared progress is not acceptance evidence."""
+
+    item = models.ForeignKey(StrategicItem, on_delete=models.PROTECT, related_name="revisions")
+    number = models.PositiveIntegerField()
+    title = models.CharField(max_length=160)
+    outcome = models.TextField()
+    criteria = models.JSONField(default=list)
+    constraints = models.JSONField(default=list)
+    lifecycle = models.CharField(max_length=16)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("item", "number"), name="demand_strategic_revision_unique"),
+            models.CheckConstraint(condition=models.Q(lifecycle__in=("planned", "in_progress", "archived")),
+                                   name="demand_strategic_revision_lifecycle"),
+        ]
+
+
+class StrategicProductLink(ImmutableModel):
+    """Many-to-many exact product revision references, not duplicated product state."""
+
+    revision = models.ForeignKey(StrategicRevision, on_delete=models.PROTECT, related_name="product_links")
+    product_revision = models.ForeignKey(ProductRevision, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("revision", "product_revision"), name="demand_strategic_product_link_unique",
+        )]
