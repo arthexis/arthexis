@@ -22,8 +22,9 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
     first_repo = Repository.objects.order_by("pk").first()
     Issue.objects.bulk_create([Issue(provider=first_repo.provider, external_id=1000+i,
         repository=first_repo, number=i+1, title="Fixture issue", state="open",
-        remote_updated_at=timezone.now(), observed_at=timezone.now(), payload_digest="a"*64) for i in range(31)])
-    pull = observe(owner, payload(repo=first_repo.external_id, external_id=9001, state="open"))
+        remote_updated_at=timezone.now(), observed_at=timezone.now(), payload_digest="a"*64) for i in range(310)])
+    pulls = [observe(owner, {**payload(repo=first_repo.external_id, external_id=9001+i, state="open"),
+                             "number": 311+i}) for i in range(36)]
     graph = dependency_graph.capture(actor=owner, expected_number=0, command_id=uuid4(), coverage=[], edges=[])
     document = {"weights": dict.fromkeys(portfolio.FACTORS, 0), "x_axis": "effort", "y_axis": "value"}
     document["weights"]["value"] = 100
@@ -47,8 +48,8 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
     name = "arthexis_portfolio_census_append"
     for offset in range(0, 510, 30):
         entries = [{"provider": r.provider, "external_id": r.external_id, "name": r.name,
-                    "status": "included", "reason": "Explicit fixture", "expected_issues": 31 if r.pk == first_repo.pk else 0,
-                    "expected_pulls": 1 if r.pk == first_repo.pk else 0} for r in repos[offset:offset+30]]
+                    "status": "included", "reason": "Explicit fixture", "expected_issues": 310 if r.pk == first_repo.pk else 0,
+                    "expected_pulls": 36 if r.pk == first_repo.pk else 0} for r in repos[offset:offset+30]]
         args = {"census_id": census_id, "snapshot_id": snapshot["snapshot_id"], "number": offset//30+1,
                 "expected_total": 510, "final": offset+30 == 510, "previous_digest": previous,
                 "entries": entries, "command_id": str(uuid4())}
@@ -75,13 +76,13 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
     offset, digests, work = 0, [], []
     while offset is not None:
         detail = rpc("arthexis_portfolio_partition_detail", {**detail_args, "offset": offset})
-        assert detail["total"] == 32
+        assert detail["total"] == 346
         digests.append(detail["page_digest"])
         work.extend(detail["items"])
         offset = detail["next_cursor"]
-    assert len({(item["kind"], item["native_id"]) for item in work}) == 32
-    assert sum(item["kind"] == "issue" for item in work) == 31
-    assert any(item["kind"] == "pull" and item["native_id"] == pull.pull_id for item in work)
+    assert len({(item["kind"], item["native_id"]) for item in work}) == 346
+    assert sum(item["kind"] == "issue" for item in work) == 310
+    assert {item["native_id"] for item in work if item["kind"] == "pull"} == {p.pull_id for p in pulls}
     proof_args = {"census_id": census_id, "repository_id": first_repo.pk,
         "manifest_digest": detail["manifest_digest"], "page_digests": digests}
     proof = rpc("arthexis_portfolio_partition_verify", proof_args)
