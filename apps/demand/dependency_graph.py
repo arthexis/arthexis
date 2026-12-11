@@ -153,7 +153,9 @@ def _collect(coverage, explicit):
         nodes[key] = _node(key, "strategy", row.pk, {"item_id": row.item_id, "name": row.item.key,
                     "strategic_kind": row.item.kind, "revision": row.number, "lifecycle": row.lifecycle,
                     "current": latest == row.pk, "links_reviewed": link_set is not None,
-                    "link_set_id": link_set.pk if link_set else None})
+                    "link_set_id": link_set.pk if link_set else None,
+                    "parent_item_id": row.item.parent_id,
+                    "product_revision_ids": list(row.product_links.order_by("product_revision_id").values_list("product_revision_id", flat=True))})
         if link_set:
             for link in _link_integrity(link_set):
                 kind = link["kind"]
@@ -190,12 +192,14 @@ def _work_rows():
     rows = []
     for item in _bounded(Issue.objects.order_by("pk"), MAX_EDGES):
         rows.append({"repository_id": item.repository_id, "kind": "issue", "native_id": item.pk,
-                     "observation": {"number": item.number, "state": item.state, "conflict": item.conflict,
+                     "observation": {"number": item.number, "external_id": item.external_id, "provider": item.provider,
+                                     "state": item.state, "conflict": item.conflict,
                                      "digest": item.payload_digest, "observed_at": item.observed_at.isoformat()}})
-    for item in _bounded(PullRequest.objects.select_related("latest").order_by("pk"), MAX_EDGES):
+    for item in _bounded(PullRequest.objects.select_related("latest", "repository").order_by("pk"), MAX_EDGES):
         observation = item.latest
         rows.append({"repository_id": item.repository_id, "kind": "pull", "native_id": item.pk,
-                     "observation": {"number": item.number, "state": observation.payload["state"] if observation else "unknown",
+                     "observation": {"number": item.number, "external_id": item.external_id, "provider": item.repository.provider,
+                                     "state": observation.payload["state"] if observation else "unknown",
                                      "conflict": item.conflict, "observation_id": item.latest_id,
                                      "digest": observation.digest if observation else None}})
     if len(rows) > MAX_EDGES:
