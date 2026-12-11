@@ -643,3 +643,22 @@ class PortfolioCensusPage(ImmutableModel):
         constraints = [models.UniqueConstraint(
             fields=("census_id", "number"), name="demand_portfolio_census_page_unique",
         )]
+
+
+class PortfolioWorkEstimate(ImmutableModel):
+    """Owner-reviewed effort and readiness for one sealed native work identity."""
+
+    snapshot = models.ForeignKey(PortfolioSnapshot, on_delete=models.PROTECT, related_name="work_estimates")
+    work = models.ForeignKey(DependencyWork, on_delete=models.PROTECT)
+    number = models.PositiveIntegerField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    command_id = models.UUIDField(unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("snapshot", "work", "number"), name="demand_portfolio_work_estimate_unique",
+        )]
