@@ -4,7 +4,7 @@ import re
 from uuid import UUID
 
 from apps.configuration.codec import ConfigurationError, digest
-from apps.deployments.models import DeploymentPlan
+from apps.deployments.models import DeploymentDecision, DeploymentPlan
 from apps.deployments.services import observe_state
 from apps.governance.services import GovernanceConflict, local_operation
 
@@ -230,3 +230,52 @@ def list_installations(*, actor, release_id, after_id=0, limit=50):
                     .order_by("pk").values("id", "artifact_id", "plan_id", "target")[:limit + 1])
         return {"installations": rows[:limit],
                 "next_cursor": rows[limit - 1]["id"] if len(rows) > limit else None}
+
+
+def historical_lineage(*, actor, artifact_id, after_link_id=0, limit=50):
+    """Show immutable acceptance-time link membership, not current issue contents."""
+    _int(artifact_id)
+    _int(after_link_id, minimum=0)
+    _int(limit, maximum=100)
+    with local_operation(actor=actor, operation="product.artifact.history", resource=f"artifact:{artifact_id}"):
+        row = ReleaseArtifact.objects.select_related("package_decision__package", "pull_observation", "component").filter(pk=artifact_id).first()
+        if row is None:
+            raise ConfigurationError("Unknown artifact.")
+        decision = row.package_decision
+        _lineage(row.component, {"package_decision_id": decision.pk,
+                                "pull_observation_id": row.pull_observation_id,
+                                "source_revision": row.source_revision})
+        links = list(IssueLink.objects.filter(demand_id=decision.package.demand_id,
+                     created_at__lte=decision.created_at, pk__gt=after_link_id).order_by("pk")
+                     .values("id", "issue_id")[:limit + 1])
+        return {"artifact_id": row.pk, "package_id": decision.package_id,
+                "package_decision_id": decision.pk, "package_evidence_digest": decision.evidence_digest,
+                "accepted_at": decision.created_at.isoformat(), "demand_id": decision.package.demand_id,
+                "pull_observation_id": row.pull_observation_id, "pull_digest": row.pull_observation.digest,
+                "issue_link_scope": "immutable_links_at_package_acceptance_not_issue_state",
+                "issue_links": links[:limit],
+                "next_cursor": links[limit - 1]["id"] if len(links) > limit else None}
+
+
+def deployment_history(*, actor, installation_id, after_id=0, limit=50):
+    """Read exact target decisions from existing immutable deployment evidence."""
+    _int(installation_id)
+    _int(after_id, minimum=0)
+    _int(limit, maximum=100)
+    with local_operation(actor=actor, operation="product.installation.history", resource=f"installation:{installation_id}"):
+        row = ReleaseInstallation.objects.select_related("artifact", "plan").filter(pk=installation_id).first()
+        if row is None:
+            raise ConfigurationError("Unknown installation.")
+        rows = list(DeploymentDecision.objects.filter(plan_id=row.plan_id,
+                    evidence__target=row.target, evidence__revision=row.artifact.source_revision,
+                    pk__gt=after_id).order_by("pk")[:limit + 1])
+        entries = []
+        for decision in rows[:limit]:
+            if digest(decision.evidence) != decision.digest:
+                raise GovernanceConflict("Deployment decision integrity mismatch.")
+            entries.append({"id": decision.pk, "execution_id": decision.execution_id,
+                            "kind": decision.kind, "digest": decision.digest,
+                            "created_at": decision.created_at.isoformat()})
+        return {"installation_id": row.pk, "plan_id": row.plan_id,
+                "plan_digest": row.plan.digest, "target": row.target,
+                "decisions": entries, "next_cursor": rows[limit - 1].pk if len(rows) > limit else None}
