@@ -88,7 +88,7 @@ _OPERATIONS = (
               {"definition_id": POSITIVE, "revision_number": POSITIVE},
               "designer.diff", "admin:workflow-designer", designer.semantic_diff),
     Operation("arthexis_operation_catalog", "Discover versioned fixture operation coverage and gaps.",
-              {}, "mcp.fixture.read", None, _catalog),
+              {}, "mcp.fixture.read", "admin:capability-inventory", _catalog),
 )
 _BY_NAME = {operation.name: operation for operation in _OPERATIONS}
 
