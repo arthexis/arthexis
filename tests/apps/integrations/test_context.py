@@ -158,7 +158,7 @@ def test_recovery_invalidates_fixture_binding_and_context(setup, django_user_mod
 
 def test_manual_context_matches_service_and_is_not_public(setup, client, django_user_model, monkeypatch):
     owner, record, _, _, _ = setup
-    url = reverse("context-export", args=("record", record.pk))
+    url = reverse("admin:context-export", args=("record", record.pk))
     assert client.get(url).status_code == 403
     delegate = django_user_model.objects.create_user(username="delegate")
     client.force_login(delegate)
@@ -172,7 +172,7 @@ def test_manual_context_matches_service_and_is_not_public(setup, client, django_
     assert "no-store" in response["Cache-Control"]
     assert "attachment" in response["Content-Disposition"]
     assert client.post(url).status_code == 405
-    assert b"Share workspace context" in client.get(reverse("demand-workspace")).content
+    assert b"Share workspace context" in client.get(reverse("admin:demand-workspace")).content
     assert workspace.dashboard(actor=owner)["limit"] == 3
 
 

@@ -4,7 +4,7 @@ Issue #674. Read-only owner workspace route and independent Channels browser
 route. No new migration, worker, provider, GWay scope, OCPP path, mutation
 or automatic execution. Existing OCPP websocket route and consumer unchanged.
 
-Open /workspace/workflow/<instance_id>/ from a selected workspace workflow.
+Open /admin/workspace/workflow/<instance_id>/ from a selected workspace workflow.
 The initial HTML includes committed state and keyboard-accessible text tables.
 The SVG diagram is a deterministic layered layout of the pinned sequential
 graph, with current/visited nodes and named route text alternative. No guard

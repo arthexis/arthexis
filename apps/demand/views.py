@@ -4,10 +4,12 @@ from uuid import uuid4
 
 from django import forms
 from django.http import HttpResponseBadRequest, HttpResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import redirect
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
+
+from arthexis.admin_site import render_operation
 
 from apps.configuration.codec import ConfigurationError
 from apps.governance.services import GovernanceConflict, authorize
@@ -81,7 +83,7 @@ def dashboard(request):
             service(actor=request.user, **form.cleaned_data)
         except (ConfigurationError, GovernanceConflict):
             return HttpResponse("Workspace operation rejected; refresh and review state.", status=409)
-        return redirect("demand-workspace")
+        return redirect("admin:demand-workspace")
     form = PageForm(request.GET)
     if not form.is_valid():
         return HttpResponseBadRequest("Invalid workspace page.")
@@ -93,7 +95,7 @@ def dashboard(request):
         )
     except (ConfigurationError, GovernanceConflict):
         return HttpResponse("Workspace unavailable; refresh.", status=409)
-    return render(request, "demand/workspace.html", {
+    return render_operation(request, "demand/workspace.html", {
         "snapshot": snapshot, "command_id": str(uuid4()),
         "repository_filter": form.cleaned_data["repository_id"] or "",
         "after_id": form.cleaned_data["after_id"] or 0,

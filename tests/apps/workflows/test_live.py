@@ -211,8 +211,8 @@ def test_manual_advanced_preview_and_context_staleness(setup):
     owner, parent = _start(setup)
     client = Client(enforce_csrf_checks=True)
     client.force_login(owner)
-    url = reverse("workflow-command", args=(parent,))
-    response = client.get(reverse("workflow-monitor", args=(parent,)))
+    url = reverse("admin:workflow-command", args=(parent,))
+    response = client.get(reverse("admin:workflow-monitor", args=(parent,)))
     assert response.status_code == 200 and b"Open group" in response.content
     assert client.post(url, {"phase": "preview", "operation": "open"}).status_code == 403
     csrf = client.cookies["csrftoken"].value

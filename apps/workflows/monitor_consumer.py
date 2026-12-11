@@ -59,7 +59,7 @@ class WorkflowMonitorConsumer(WebsocketConsumer):
         engine = import_module(settings.SESSION_ENGINE)
         request.session = engine.SessionStore(session_key=session.session_key)
         actor = get_user(request)
-        if not actor.is_authenticated or actor.pk != self.scope["user"].pk:
+        if not actor.is_authenticated or not actor.is_staff or actor.pk != self.scope["user"].pk:
             raise PermissionDenied("Session authority changed.")
         return actor
 

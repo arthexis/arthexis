@@ -1,25 +1,27 @@
-<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Arthexis — Workflow monitor</title>
-<style>
-body{font:15px system-ui,sans-serif;margin:2rem auto;max-width:1200px;padding:0 1rem;color:#222;background:#fafafa}
-section{border:1px solid #ddd;background:white;padding:1rem;margin:1rem 0}
-h1,h2{margin-bottom:.5rem} a{color:#1655a3} .scroll{overflow:auto;max-height:520px}
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}<style>
+
+
+section{border:1px solid #ddd;background:var(--body-bg);padding:1rem;margin:1rem 0}
+h1,h2{margin-bottom:.5rem}  .scroll{overflow:auto;max-height:520px}
 table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:.5rem;border-bottom:1px solid #ddd}
 #connection[data-stale="true"]{color:#923500} svg text{font-size:13px;fill:#222}
 svg .node{fill:#f5f6f8;stroke:#64748b} svg .visited{fill:#e4f3e8;stroke:#277a46}
 svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;stroke:#777;stroke-width:1.3}
-</style></head><body>
-<p><a href="{% url 'demand-workspace' %}">Development workspace</a> ·
-<a href="{% url 'context-export' 'workflow' snapshot.instance_id %}">Share workflow context</a></p>
+
+</style>{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'admin:demand-workspace' %}">Workspace</a></div>{% endblock %}
+{% block content %}
+
+<p><a href="{% url 'admin:demand-workspace' %}">Development workspace</a> ·
+<a href="{% url 'admin:context-export' 'workflow' snapshot.instance_id %}">Share workflow context</a></p>
 <h1>Workflow instance #{{ snapshot.instance_id }}</h1>
 <p id="connection" role="status" aria-live="polite" data-stale="true">Snapshot only — connecting. Refresh to update without JavaScript.</p>
-<main id="projection">
+<div id="projection">
 <section><h2>Committed state</h2><p id="summary">Revision {{ snapshot.revision_id }} · sequence {{ snapshot.sequence }} · {{ snapshot.step }} · {{ snapshot.status }}</p>
 <p id="subject">Subject version {{ snapshot.subject_version }}</p></section>
 <section><h2>Explicit workflow command</h2>
-<form method="post" action="{% url 'workflow-command' snapshot.instance_id %}">{% csrf_token %}<input type="hidden" name="phase" value="preview">
+<form method="post" action="{% url 'admin:workflow-command' snapshot.instance_id %}">{% csrf_token %}<input type="hidden" name="phase" value="preview">
 <label>Operation <select name="operation"><option value="route">Named route</option>{% if snapshot.advanced %}<option value="open">Open group</option><option value="settle">Settle group</option><option value="cancel">Cancel parent</option>{% endif %}</select></label>
 <label>Named outcome (route only) <input name="outcome" maxlength="80"></label><button>Preview exact command</button></form>
 <p>Commands require separate confirmation and reject stale state.</p></section>
@@ -31,11 +33,11 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
 <section><h2>Committed transitions</h2><table><thead><tr><th>Sequence</th><th>Target step</th><th>Outcome</th><th>State</th></tr></thead>
 <tbody id="history">{% for row in snapshot.history %}<tr><td>{{ row.sequence }}</td><td>{{ row.target_step }}</td><td>{{ row.outcome }}</td><td>{{ row.status }}</td></tr>{% endfor %}</tbody></table></section>
 <section id="group-section" {% if not snapshot.groups %}hidden{% endif %}><h2>Correlated tokens and iterations</h2>
-<div id="groups">{% for group in snapshot.groups %}<h3>{{ group.node }} · iteration {{ group.iteration }} · {{ group.result|default:"open" }}</h3><ul>{% for token in group.tokens %}<li><a href="{% url 'workflow-monitor' token.instance %}">{{ token.name }}</a> · {{ token.step }} · {{ token.status }} · sequence {{ token.version }}</li>{% endfor %}</ul>{% endfor %}</div></section>
+<div id="groups">{% for group in snapshot.groups %}<h3>{{ group.node }} · iteration {{ group.iteration }} · {{ group.result|default:"open" }}</h3><ul>{% for token in group.tokens %}<li><a href="{% url 'admin:workflow-monitor' token.instance %}">{{ token.name }}</a> · {{ token.step }} · {{ token.status }} · sequence {{ token.version }}</li>{% endfor %}</ul>{% endfor %}</div></section>
 <section><h2>Execution evidence</h2><p>Fixture execution states only; this monitor cannot dispatch or approve work.</p>
 <table><thead><tr><th>Execution</th><th>Occurrence</th><th>Sequence</th><th>State</th></tr></thead>
 <tbody id="executions">{% for row in snapshot.executions %}<tr><td>{{ row.id }}</td><td>{{ row.occurrence }}</td><td>{{ row.sequence }}</td><td>{{ row.state }}</td></tr>{% empty %}<tr><td colspan="4">No executions recorded.</td></tr>{% endfor %}</tbody></table></section>
-</main>
+</div>
 {{ snapshot|json_script:"initial-monitor-state" }}
 <script>
 (() => {
@@ -45,7 +47,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
   let cursor = state.cursor, socket = null, outstanding = null, serial = 0;
   let retry = 1000, retryAt = 0, connectingAt = 0, stopped = false;
   const SVG = "http://www.w3.org/2000/svg";
-  const wsPath = "/ws/workspace/workflow/" + state.instance_id + "/";
+  const wsPath = "/admin/ws/workspace/workflow/" + state.instance_id + "/";
   function connection(text, stale) {
     el("connection").textContent = text;
     el("connection").dataset.stale = String(stale);
@@ -123,7 +125,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
       heading.textContent=group.node+" · iteration "+group.iteration+" · "+(group.result||"open");
       group.tokens.forEach(token=>{
         const li=document.createElement("li"), a=document.createElement("a");
-        a.href="/workspace/workflow/"+token.instance+"/";a.textContent=token.name;
+        a.href="/admin/workspace/workflow/"+token.instance+"/";a.textContent=token.name;
         li.append(a,document.createTextNode(" · "+token.step+" · "+token.status+" · sequence "+token.version));ul.append(li);
       });div.append(heading,ul);return div;
     });el("groups").replaceChildren(...groupNodes);
@@ -202,4 +204,6 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
   });
   window.addEventListener("pageshow", event => { if(event.persisted) location.reload(); });
 })();
-</script></body></html>
+</script>
+
+{% endblock %}

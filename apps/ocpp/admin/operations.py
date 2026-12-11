@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from arthexis.admin_evidence import EvidenceAdmin
+
 from apps.ocpp.models import (
     CertificateRecord,
     ChargingProfile,
@@ -11,7 +13,7 @@ from apps.ocpp.models import (
 
 
 @admin.register(ProtocolOperation)
-class ProtocolOperationAdmin(admin.ModelAdmin):
+class ProtocolOperationAdmin(EvidenceAdmin):
     list_display = (
         "action",
         "charger",
@@ -44,27 +46,27 @@ class ProtocolOperationAdmin(admin.ModelAdmin):
 
 
 @admin.register(ChargingProfile)
-class ChargingProfileAdmin(admin.ModelAdmin):
+class ChargingProfileAdmin(EvidenceAdmin):
     list_display = ("remote_id", "charger", "purpose", "kind", "active")
     list_filter = ("purpose", "kind", "active")
     search_fields = ("remote_id",)
 
 
 @admin.register(NotificationRecord)
-class NotificationRecordAdmin(admin.ModelAdmin):
+class NotificationRecordAdmin(EvidenceAdmin):
     list_display = ("action", "charger", "received_at")
     list_filter = ("action",)
     search_fields = ("action", "charger__identity")
 
 
 @admin.register(MonitoringRecord)
-class MonitoringRecordAdmin(admin.ModelAdmin):
+class MonitoringRecordAdmin(EvidenceAdmin):
     list_display = ("event_type", "charger", "severity", "occurred_at")
     list_filter = ("event_type",)
 
 
 @admin.register(CertificateRecord)
-class CertificateRecordAdmin(admin.ModelAdmin):
+class CertificateRecordAdmin(EvidenceAdmin):
     list_display = (
         "fingerprint",
         "charger",
@@ -77,6 +79,6 @@ class CertificateRecordAdmin(admin.ModelAdmin):
 
 
 @admin.register(OperationalStatusRecord)
-class OperationalStatusRecordAdmin(admin.ModelAdmin):
+class OperationalStatusRecordAdmin(EvidenceAdmin):
     list_display = ("kind", "status", "charger", "occurred_at")
     list_filter = ("kind", "status")

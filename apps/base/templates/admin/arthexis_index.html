@@ -1,0 +1,11 @@
+{% extends "admin/index.html" %}
+{% block content %}
+<div class="module">
+  <h2>Development and operations</h2>
+  <ul>
+    <li><a href="{% url 'admin:demand-workspace' %}">Development workspace</a></li>
+    <li><a href="{% url 'admin:workflow-designer-index' %}">Workflow designer</a></li>
+  </ul>
+</div>
+{{ block.super }}
+{% endblock %}
