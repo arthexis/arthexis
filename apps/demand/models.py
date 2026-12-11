@@ -325,3 +325,16 @@ class ReleaseSupportRevision(ImmutableModel):
             models.CheckConstraint(condition=models.Q(status__in=("supported", "maintenance", "unsupported")),
                                    name="demand_release_support_status"),
         ]
+
+
+class ProductOperationApproval(ImmutableModel):
+    """Explicit local owner confirmation, never an external provider grant."""
+
+    command_id = models.UUIDField(unique=True)
+    operation = models.CharField(max_length=80)
+    arguments_digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    namespace = models.UUIDField()
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
