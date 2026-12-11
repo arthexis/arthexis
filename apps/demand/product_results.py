@@ -142,6 +142,7 @@ PORTFOLIO_SUMMARY = dict(snapshot_id=ID, number=ID, digest=HASH, graph_id=ID, po
     provider_census_verified=BOOLEAN, analysis_consumption_verified=BOOLEAN)
 RESULTS.update({
     "arthexis_portfolio_policy_revise": obj(policy_id=ID, number=ID, digest=HASH, document={"type": "object"}),
+    "arthexis_portfolio_policy_revise_visual": obj(policy_id=ID, number=ID, digest=HASH, document={"type": "object"}),
     "arthexis_portfolio_capture": obj(**PORTFOLIO_SUMMARY),
     "arthexis_portfolio_list": page("snapshots", obj(**PORTFOLIO_SUMMARY)),
     "arthexis_portfolio_inspect": obj(**PORTFOLIO_SUMMARY, section=STRING, **GRAPH_PAGE,
