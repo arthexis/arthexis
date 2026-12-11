@@ -164,3 +164,20 @@ def test_strongest_path_not_shortest_weak_path(owner):
                                      root=f"repository:{a.pk}", direction="upstream")
     target = next(item for item in impact["items"] if item["key"] == f"repository:{c.pk}")
     assert target["confidence"] == "declared" and target["distance"] == 2
+
+
+def test_static_lockfile_go_and_python_import_adapters(owner):
+    from apps.demand import dependency_extract
+    a = Repository.objects.create(external_id=1, name="fixture/a")
+    b = Repository.objects.create(external_id=2, name="fixture/b")
+    result = dependency_extract.extract(actor=owner, repository_id=a.pk, source_revision="a"*40,
+        observed_at=stamp(), module_map={"library": "https://github.com/fixture/b"}, files=[
+            {"path": "package-lock.json", "content": '{"packages":{"":{"name":"a"},"node_modules/b":{"resolved":"git+https://github.com/fixture/b.git#abc"}}}'},
+            {"path": "go.mod", "content": "module example.com/a\nrequire github.com/fixture/b v1.2.3\n"},
+            {"path": "source.py", "content": "import library\nimport unknown\nraise RuntimeError('must never execute')"},
+        ])
+    assert result["supported_files"] == 3 and result["unresolved_declarations"] == 1
+    assert {edge["kind"] for edge in result["edges"]} == {"manifest", "lockfile", "import"}
+    assert all(edge["supplier"] == f"repository:{b.pk}" for edge in result["edges"])
+    assert next(edge for edge in result["edges"] if edge["kind"] == "import")["evidence"]["confidence"] == "inferred"
+    assert result["gaps"] == [{"path": "source.py", "index": 2, "reason": "unresolved_or_ambiguous_identity"}]
