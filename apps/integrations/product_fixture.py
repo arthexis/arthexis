@@ -70,3 +70,24 @@ class DependencyFixtureProvider(ProductFixtureProvider):
 
     operations = product_operations.DEPENDENCY_OPERATIONS
     capability = "dependency"
+
+
+class PortfolioFixtureProvider(ProductFixtureProvider):
+    """Explicit advisory portfolio capability; never registered as a live provider."""
+
+    operations = product_operations.PORTFOLIO_OPERATIONS
+    capability = "portfolio"
+
+
+class PortfolioCensusFixtureProvider(ProductFixtureProvider):
+    """Explicit fixture census capability; no provider crawling."""
+
+    operations = product_operations.CENSUS_OPERATIONS
+    capability = "portfolio_census"
+
+
+class PortfolioScopeFixtureProvider(ProductFixtureProvider):
+    """Explicit read-only portfolio scope capability."""
+
+    operations = product_operations.SCOPE_OPERATIONS
+    capability = "portfolio_scope"

@@ -1,0 +1,80 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'admin:demand_portfoliosnapshot_changelist' %}">Portfolio snapshots</a> &rsaquo; Investment map</div>
+{% endblock %}
+{% block content %}
+<p>Sealed local investment assessments. Unknown factors are not estimated. Recommendations never authorize work.</p>
+<form method="get">{{ form.as_p }}<button type="submit">Explore snapshot</button></form>
+{% if result %}
+<h2>Snapshot {{ result.number }} · Policy {{ result.evaluated_policy_id }}</h2>
+{% if result.what_if %}<p>Alternate policy simulation; historical assessments are unchanged.</p>{% endif %}
+<svg viewBox="0 0 600 390" width="100%" style="max-width:800px" role="img" aria-label="Investment map">
+<rect x="50" y="40" width="500" height="300" fill="none" stroke="currentColor"/>
+<path d="M{{ regions.cx }} 40 V340 M50 {{ regions.cy }} H550" stroke="currentColor" stroke-dasharray="4 4" opacity=".4"/>
+<text x="300" y="375" text-anchor="middle" fill="currentColor">{{ axes.x_axis }} (0–100)</text>
+<text x="15" y="190" transform="rotate(-90 15 190)" text-anchor="middle" fill="currentColor">{{ axes.y_axis }} (0–100)</text>
+{% for line in trail_edges %}
+<line x1="{{ line.x1 }}" y1="{{ line.y1 }}" x2="{{ line.x2 }}" y2="{{ line.y2 }}" stroke="#688c50" stroke-width="2" stroke-dasharray="5 3"/>
+{% endfor %}
+{% for point in trail_points %}
+<circle cx="{{ point.cx }}" cy="{{ point.cy }}" r="4" fill="#688c50"><title>Historical snapshot {{ point.number }}, policy {{ point.policy_id }}</title></circle>
+{% endfor %}
+{% for point in points %}
+<a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ point.item_id }}&amp;offset={{ form.cleaned_data.offset|default:0 }}">
+{% if point.square %}
+<rect x="{{ point.left }}" y="{{ point.top }}" width="{{ point.diameter }}" height="{{ point.diameter }}" fill="{{ point.color }}" {% if point.size_unknown %}stroke="currentColor" stroke-dasharray="3 2"{% endif %}><title>{{ point.key }}: {{ point.x }}, {{ point.y }}</title></rect>
+{% else %}
+<circle cx="{{ point.cx }}" cy="{{ point.cy }}" r="{{ point.radius }}" fill="{{ point.color }}" {% if point.size_unknown %}stroke="currentColor" stroke-dasharray="3 2"{% endif %}><title>{{ point.key }}: {{ point.x }}, {{ point.y }}</title></circle>
+{% endif %}
+<text x="{{ point.cx }}" y="{{ point.cy }}" dy="-12" font-size="11" fill="currentColor" text-anchor="middle">{{ point.key }}</text></a>
+{% endfor %}
+</svg>
+<p>Priority regions (X split {{ regions.x_split }}, Y split {{ regions.y_split }}):</p>
+<table><tbody>
+<tr><td>{{ regions.labels.2 }}</td><td>{{ regions.labels.3 }}</td></tr>
+<tr><td>{{ regions.labels.0 }}</td><td>{{ regions.labels.1 }}</td></tr>
+</tbody></table>
+<p>Size: {{ axes.visual.size|default:"equal" }} (normalized owner factor, not verified effort); dashed border denotes unknown size. Color: {{ axes.visual.color|default:"mandatory" }}.
+{% if axes.visual.color == "score" %} Green: score ≥ 7000; gold: 4000–6999; blue: below 4000; gray: unscored.
+{% elif axes.visual.color == "lifecycle" %} Green: in progress; blue: planned; gray: archived.
+{% else %} Gold: mandatory; blue: other.{% endif %}
+Shape: {{ axes.visual.shape|default:"equal" }}; squares identify {% if axes.visual.shape == "assessment" %}unassessed items{% elif axes.visual.shape == "mandatory" %}mandatory obligations{% else %}no special category{% endif %}. This page shows at most 30 investments. Green dotted segments show comparable historical assessments; unknown coordinates, different axes and policy changes break a trajectory.</p>
+<table><thead><tr><th>Investment</th><th>Lifecycle</th><th>Score (basis points)</th><th>X</th><th>Y</th><th>Priority region</th><th>Missing factors</th></tr></thead><tbody>
+{% for item in result.items %}
+<tr><td><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ item.item_id }}&amp;offset={{ form.cleaned_data.offset|default:0 }}">{{ item.key }}</a></td><td>{{ item.lifecycle }}</td><td>{{ item.score_bp|default_if_none:"Unscored" }}</td><td>{{ item.x|default_if_none:"Unknown" }}</td><td>{{ item.y|default_if_none:"Unknown" }}</td><td>{{ item.region|default_if_none:"Unknown" }}</td><td>{{ item.missing_weighted_factors|join:", " }}</td></tr>
+{% empty %}<tr><td colspan="7">No investments in this scope.</td></tr>{% endfor %}
+</tbody></table>
+{% if result.next_cursor != None %}<p><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;offset={{ result.next_cursor }}">Next page</a></p>{% endif %}
+{% endif %}
+{% if scope %}
+<h2>Sealed strategic scope — item {{ scope.item_id }}</h2>
+<p>Snapshot {{ scope.snapshot_id }} · {{ scope.total }} retained references. Scope digest: <code>{{ scope.scope_digest }}</code></p>
+<table><thead><tr><th>Kind</th><th>Exact target ID</th><th>Strategic revision</th></tr></thead><tbody>
+{% for ref in scope.items %}<tr><td>{{ ref.kind }}</td><td>{{ ref.target_id }}</td><td>{{ ref.strategic_revision_id }}</td></tr>{% endfor %}
+</tbody></table>
+{% if scope.next_cursor != None %}<p><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ scope.item_id }}&amp;scope_offset={{ scope.next_cursor }}">Next scope page</a></p>{% endif %}
+{% endif %}
+{% if capacity and capacity.workspace_evidence %}
+<h2>Captured workstream capacity</h2>
+<p>Local slots: {{ capacity.workspace_evidence.active }} / {{ capacity.workspace_evidence.limit }} · Available: {{ capacity.workspace_evidence.available }} · Linked active contexts: {{ capacity.linked_active_count }} · Other active contexts: {{ capacity.other_active_count }}.</p>
+<p>Observed demand changes in the bounded reservation acquisition sample: {{ capacity.workspace_evidence.observed_context_changes|default_if_none:"Unknown" }}. Switching time remains unknown; no execution or provider capacity is inferred.</p>
+{% endif %}
+{% if comparison %}
+<h2>Snapshot comparison: {{ comparison.before_id }} → {{ comparison.after_id }}</h2>
+{% if comparison.policy_changed %}<p>Policy changed; score differences are not evidence of progress.</p>{% endif %}
+<table><thead><tr><th>Provider</th><th>Identity</th><th>Status</th><th>Before score / coverage</th><th>After score / coverage</th></tr></thead><tbody>
+{% for entry in comparison.items %}<tr><td>{{ entry.provider }}</td><td>{{ entry.identity }}</td><td>{{ entry.status }}</td><td>{{ entry.before_score_bp|default_if_none:entry.before_coverage }}</td><td>{{ entry.after_score_bp|default_if_none:entry.after_coverage }}</td></tr>{% endfor %}
+</tbody></table>
+{% if comparison.next_cursor != None %}<p><a href="?snapshot_id={{ result.snapshot_id }}&amp;compare_before_id={{ comparison.before_id }}&amp;compare_section={{ comparison.section }}&amp;compare_offset={{ comparison.next_cursor }}">Next comparison page</a></p>{% endif %}
+{% endif %}
+{% if history %}
+<h2>Historical trajectory — item {{ history.item_id }}</h2>
+<p>Historical scores use their original policies; a policy change is a discontinuity, not progress.</p>
+<table><thead><tr><th>Snapshot</th><th>Policy</th><th>Score (basis points)</th><th>X</th><th>Y</th></tr></thead><tbody>
+{% for point in history.items %}
+<tr><td>{{ point.number }}</td><td>{{ point.policy_id }}{% if point.policy_changed %} — policy changed{% endif %}</td><td>{{ point.score_bp|default_if_none:"Unscored" }}</td><td>{{ point.x|default_if_none:"Unknown" }}</td><td>{{ point.y|default_if_none:"Unknown" }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% if history.next_cursor != None %}<p><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ history.item_id }}&amp;offset={{ form.cleaned_data.offset|default:0 }}&amp;history_offset={{ history.next_cursor }}">Next history page</a></p>{% endif %}
+{% endif %}
+{% endblock %}
