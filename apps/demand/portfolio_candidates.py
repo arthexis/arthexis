@@ -1,7 +1,7 @@
 """Read-only next-work suggestions derived from sealed graph evidence."""
 
 from collections import defaultdict
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from apps.configuration.codec import digest
 from apps.governance.services import GovernanceConflict, local_operation
@@ -96,7 +96,12 @@ def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
             ids = sorted(associations[(entry["kind"], entry["native_id"])])
             scores = [portfolio._score(investment_by_item[pk], row.policy.document)["score_bp"] for pk in ids]
             known = [score for score in scores if score is not None]
-            uncertain = observation["conflict"] or observation["state"] == "unknown" or not partition["enabled"]
+            stale_issue = False
+            if entry["kind"] == "issue":
+                observed_at = datetime.fromisoformat(observation["observed_at"])
+                stale_issue = not graph_row.created_at - timedelta(minutes=15) <= observed_at <= graph_row.created_at
+            uncertain = (observation["conflict"] or observation["state"] == "unknown"
+                         or not partition["enabled"] or stale_issue)
             estimate = estimates.get((entry["kind"], entry["native_id"]))
             readiness = estimate["readiness"] if estimate else "unknown"
             evidence = _pull_evidence(entry, partition, graph_row)
@@ -113,7 +118,8 @@ def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
                 "mandatory": any(investment_by_item[pk]["mandatory"] for pk in ids),
                 "affected_repository_count": len(affected),
                 "affected_repository_keys": affected[:10], "affected_keys_truncated": len(affected) > 10,
-                "readiness": readiness, "pull_evidence": evidence, "estimate_id": estimate["estimate_id"] if estimate else None,
+                "readiness": readiness, "issue_evidence": ("stale" if stale_issue else "observed_at_capture")
+                if entry["kind"] == "issue" else "not_applicable", "pull_evidence": evidence, "estimate_id": estimate["estimate_id"] if estimate else None,
                 "estimate_digest": estimate["digest"] if estimate else None,
                 "dependency_coverage": partition["dependency_coverage"],
                 "effort": estimate["effort_minutes"] if estimate else None,
