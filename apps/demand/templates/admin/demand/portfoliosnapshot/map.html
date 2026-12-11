@@ -1,0 +1,40 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'admin:demand_portfoliosnapshot_changelist' %}">Portfolio snapshots</a> &rsaquo; Investment map</div>
+{% endblock %}
+{% block content %}
+<p>Sealed local investment assessments. Unknown factors are not estimated. Recommendations never authorize work.</p>
+<form method="get">{{ form.as_p }}<button type="submit">Explore snapshot</button></form>
+{% if result %}
+<h2>Snapshot {{ result.number }} · Policy {{ result.evaluated_policy_id }}</h2>
+{% if result.what_if %}<p>Alternate policy simulation; historical assessments are unchanged.</p>{% endif %}
+<svg viewBox="0 0 600 390" width="100%" style="max-width:800px" role="img" aria-label="Investment map">
+<rect x="50" y="40" width="500" height="300" fill="none" stroke="currentColor"/>
+<path d="M300 40 V340 M50 190 H550" stroke="currentColor" stroke-dasharray="4 4" opacity=".4"/>
+<text x="300" y="375" text-anchor="middle" fill="currentColor">{{ axes.x_axis }} (0–100)</text>
+<text x="15" y="190" transform="rotate(-90 15 190)" text-anchor="middle" fill="currentColor">{{ axes.y_axis }} (0–100)</text>
+{% for point in points %}
+<a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ point.item_id }}&amp;offset={{ form.cleaned_data.offset|default:0 }}">
+<circle cx="{{ point.cx }}" cy="{{ point.cy }}" r="8" fill="{% if point.mandatory %}#b47710{% else %}#417690{% endif %}"><title>{{ point.key }}: {{ point.x }}, {{ point.y }}</title></circle>
+<text x="{{ point.cx }}" y="{{ point.cy }}" dy="-12" font-size="11" fill="currentColor" text-anchor="middle">{{ point.key }}</text></a>
+{% endfor %}
+</svg>
+<p>Each marker has equal size; effort is not a verified quantity. Gold denotes a mandatory obligation. This page shows at most 30 investments.</p>
+<table><thead><tr><th>Investment</th><th>Lifecycle</th><th>Score (basis points)</th><th>X</th><th>Y</th><th>Missing factors</th></tr></thead><tbody>
+{% for item in result.items %}
+<tr><td><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ item.item_id }}&amp;offset={{ form.cleaned_data.offset|default:0 }}">{{ item.key }}</a></td><td>{{ item.lifecycle }}</td><td>{{ item.score_bp|default_if_none:"Unscored" }}</td><td>{{ item.x|default_if_none:"Unknown" }}</td><td>{{ item.y|default_if_none:"Unknown" }}</td><td>{{ item.missing_weighted_factors|join:", " }}</td></tr>
+{% empty %}<tr><td colspan="6">No investments in this scope.</td></tr>{% endfor %}
+</tbody></table>
+{% if result.next_cursor != None %}<p><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;offset={{ result.next_cursor }}">Next page</a></p>{% endif %}
+{% endif %}
+{% if history %}
+<h2>Historical trajectory — item {{ history.item_id }}</h2>
+<p>Historical scores use their original policies; a policy change is a discontinuity, not progress.</p>
+<table><thead><tr><th>Snapshot</th><th>Policy</th><th>Score (basis points)</th><th>X</th><th>Y</th></tr></thead><tbody>
+{% for point in history.items %}
+<tr><td>{{ point.number }}</td><td>{{ point.policy_id }}{% if point.policy_changed %} — policy changed{% endif %}</td><td>{{ point.score_bp|default_if_none:"Unscored" }}</td><td>{{ point.x|default_if_none:"Unknown" }}</td><td>{{ point.y|default_if_none:"Unknown" }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% if history.next_cursor != None %}<p>More history is available through the trajectory operation.</p>{% endif %}
+{% endif %}
+{% endblock %}
