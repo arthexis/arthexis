@@ -153,7 +153,9 @@ def _collect(coverage, explicit):
         nodes[key] = _node(key, "strategy", row.pk, {"item_id": row.item_id, "name": row.item.key,
                     "strategic_kind": row.item.kind, "revision": row.number, "lifecycle": row.lifecycle,
                     "current": latest == row.pk, "links_reviewed": link_set is not None,
-                    "link_set_id": link_set.pk if link_set else None})
+                    "link_set_id": link_set.pk if link_set else None,
+                    "parent_item_id": row.item.parent_id,
+                    "product_revision_ids": list(row.product_links.order_by("product_revision_id").values_list("product_revision_id", flat=True))})
         if link_set:
             for link in _link_integrity(link_set):
                 kind = link["kind"]
