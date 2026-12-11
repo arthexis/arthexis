@@ -135,3 +135,18 @@ RESULTS.update({
                                       unresolved_declarations=COUNT, gaps=array(obj(path=STRING, index=COUNT, reason=STRING), 52),
                                       edges=array(GRAPH_EDGE, 40)),
 })
+
+
+PORTFOLIO_SUMMARY = dict(snapshot_id=ID, number=ID, digest=HASH, graph_id=ID, policy_id=ID,
+    repository_count=COUNT, investment_count=COUNT, scope=STRING,
+    provider_census_verified=BOOLEAN, analysis_consumption_verified=BOOLEAN)
+RESULTS.update({
+    "arthexis_portfolio_policy_revise": obj(policy_id=ID, number=ID, digest=HASH, document={"type": "object"}),
+    "arthexis_portfolio_capture": obj(**PORTFOLIO_SUMMARY),
+    "arthexis_portfolio_list": page("snapshots", obj(**PORTFOLIO_SUMMARY)),
+    "arthexis_portfolio_inspect": obj(**PORTFOLIO_SUMMARY, section=STRING, **GRAPH_PAGE,
+        items=array({"type": "object"}, 30)),
+    "arthexis_portfolio_rank": obj(**PORTFOLIO_SUMMARY, evaluated_policy_id=ID, policy_digest=HASH,
+        what_if=BOOLEAN, interpretation=STRING, **GRAPH_PAGE, items=array({"type": "object"}, 30)),
+    "arthexis_portfolio_trajectory": obj(item_id=ID, **GRAPH_PAGE, items=array({"type": "object"}, 20)),
+})
