@@ -8,7 +8,7 @@ from django.urls import reverse
 from apps.demand.models import StrategicItem, StrategicRevision
 from apps.governance.models import OwnerState
 from apps.governance.services import bootstrap_owner
-from apps.integrations.product_fixture import ProductFixtureProvider
+from apps.integrations.product_fixture import ProductFixtureProvider, StrategicFixtureProvider
 from apps.integrations.provider import FixturePrincipal, FixtureProvider
 from tests.apps.integrations.test_context import _initialize, _rpc
 
@@ -20,7 +20,9 @@ def test_strategic_manual_confirmation_and_fixture_parity(django_user_model):
     bootstrap_owner(actor=owner)
     state = OwnerState.objects.get(pk=1)
     principal = FixturePrincipal(owner.pk, state.epoch, state.context_namespace)
-    fixture = ProductFixtureProvider(principal)
+    fixture = StrategicFixtureProvider(principal)
+    product = ProductFixtureProvider(principal)
+    _initialize(product)
     _initialize(fixture)
     default = FixtureProvider(principal)
     _initialize(default)
@@ -29,6 +31,8 @@ def test_strategic_manual_confirmation_and_fixture_parity(django_user_model):
     manifest = _rpc(fixture, "tools/call", {"name": "arthexis_operation_catalog", "arguments": {}})["result"]["structuredContent"]
     assert {op["id"]: op["input_schema"] for op in manifest["operations"]} == {tool["name"]: tool["inputSchema"] for tool in tools}
     assert name not in {tool["name"] for tool in _rpc(default, "tools/list")["result"]["tools"]}
+    assert name not in {tool["name"] for tool in _rpc(product, "tools/list")["result"]["tools"]}
+    assert "arthexis_product_revise" not in {tool["name"] for tool in tools}
     args = {"key": "strategic-root", "kind": "initiative", "parent_id": None, "expected_revision": 0,
             "title": "Initiative", "outcome": "Measurable outcome", "criteria": ["Review outcome"],
             "constraints": [], "lifecycle": "planned", "product_revision_ids": [], "command_id": str(uuid4())}
@@ -37,10 +41,11 @@ def test_strategic_manual_confirmation_and_fixture_parity(django_user_model):
         return _rpc(fixture, "tools/call", {"name": name, "arguments": values})
 
     assert call(args)["error"]["code"] == -32001
+    assert _rpc(product, "tools/call", {"name": name, "arguments": args})["error"]["code"] == -32602
     assert StrategicItem.objects.count() == 0
     client = Client()
     client.force_login(owner)
-    url = reverse("admin:demand_product_operations")
+    url = reverse("admin:demand_strategicitem_operations")
     data = {"operation": name, "arguments": json.dumps(args)}
     preview = client.post(url, data)
     assert preview.status_code == 200
@@ -56,3 +61,5 @@ def test_strategic_manual_confirmation_and_fixture_parity(django_user_model):
     manual = client.post(url, {"operation": "arthexis_strategy_describe",
                                "arguments": json.dumps({"key": args["key"], "revision": 1})})
     assert json.loads(manual.context["result"]) == result
+    assert client.post(reverse("admin:demand_strategicitem_add"), {"key": "bypass"}).status_code == 403
+    assert client.post(reverse("admin:demand_product_operations"), data).status_code == 400
