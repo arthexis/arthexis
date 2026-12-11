@@ -84,3 +84,10 @@ class PortfolioCensusFixtureProvider(ProductFixtureProvider):
 
     operations = product_operations.CENSUS_OPERATIONS
     capability = "portfolio_census"
+
+
+class PortfolioScopeFixtureProvider(ProductFixtureProvider):
+    """Explicit read-only portfolio scope capability."""
+
+    operations = product_operations.SCOPE_OPERATIONS
+    capability = "portfolio_scope"
