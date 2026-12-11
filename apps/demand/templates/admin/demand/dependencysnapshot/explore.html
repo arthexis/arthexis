@@ -1,0 +1,31 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+<a href="{% url 'admin:demand_dependencysnapshot_changelist' %}">Dependency snapshots</a> &rsaquo; Explorer</div>
+{% endblock %}
+{% block content %}
+<p>Inspect a sealed snapshot. Edges indicate potential impact, not work admission or live deployment state.</p>
+<form method="get">{{ form.as_p }}<button type="submit">Explore</button></form>
+{% if result %}
+<h2>Snapshot {{ result.number }} — {{ result.total }} results</h2>
+<p>Freshness policy: {{ result.freshness_days }} days. Global census is not verified.</p>
+{% if result.root %}
+<p>Root: {{ result.root }} · Coverage: {{ result.root_coverage }} · Repository coverage gaps: {{ result.coverage_gaps }}</p>
+{% endif %}
+<table>
+<thead><tr><th>Node (select to explore)</th><th>Coverage</th><th>Confidence</th><th>Distance</th><th>Predecessor</th></tr></thead>
+<tbody>
+{% for node in result.items %}
+<tr><td><a href="?snapshot_id={{ result.snapshot_id }}&amp;root={{ node.key|urlencode }}&amp;direction={{ form.cleaned_data.direction|urlencode }}&amp;offset=0">{{ node.key }}</a>
+{% if node.observation.name %} — {{ node.observation.name }}{% endif %}</td>
+<td>{{ node.coverage|default:node.observation.coverage|default:"Native reference" }}</td>
+<td>{{ node.confidence|default:"—" }}</td><td>{{ node.distance|default:"—" }}</td><td>{{ node.via|default:"—" }}</td></tr>
+{% empty %}<tr><td colspan="5">No paths in this snapshot; missing evidence is not proof of absence.</td></tr>{% endfor %}
+</tbody></table>
+<p>
+{% if form.cleaned_data.offset %}<a href="?snapshot_id={{ result.snapshot_id }}&amp;root={{ form.cleaned_data.root|urlencode }}&amp;direction={{ form.cleaned_data.direction|urlencode }}&amp;offset={{ previous_offset }}">Previous</a>{% endif %}
+{% if result.next_cursor != None %}<a href="?snapshot_id={{ result.snapshot_id }}&amp;root={{ form.cleaned_data.root|urlencode }}&amp;direction={{ form.cleaned_data.direction|urlencode }}&amp;offset={{ result.next_cursor }}">Next</a>{% endif %}
+<a href="?snapshot_id={{ result.snapshot_id }}&amp;direction=downstream&amp;offset=0">All nodes</a>
+</p>
+{% endif %}
+{% endblock %}
