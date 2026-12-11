@@ -3,6 +3,8 @@
 from uuid import UUID
 
 from apps.configuration.codec import ConfigurationError, digest
+from apps.configuration.models import Revision
+from apps.configuration.schema import validate_values
 from apps.governance.services import GovernanceConflict, local_operation
 
 from .models import ProductRevision, StrategicItem, StrategicProductLink, StrategicRevision
@@ -34,11 +36,12 @@ def _describe(row):
             "criteria": row.criteria, "constraints": row.constraints, "lifecycle": row.lifecycle,
             "product_revision_ids": list(row.product_links.order_by("product_revision_id").values_list("product_revision_id", flat=True)),
             "digest": row.digest, "actor_id": row.actor_id, "owner_epoch": row.owner_epoch,
+            "metadata": row.metadata, "metadata_schema_id": row.metadata_schema_id,
             "delivery_status": "not_evaluated"}
 
 
 def revise(*, actor, key, kind, parent_id, expected_revision, title, outcome, criteria,
-           constraints, lifecycle, product_revision_ids, command_id):
+           constraints, lifecycle, product_revision_ids, command_id, metadata=None, metadata_schema_id=None):
     """Create or append an exact revision. Hierarchy identity is stable."""
     _key(key)
     _int(expected_revision, minimum=0, maximum=2**31 - 2)
@@ -62,8 +65,27 @@ def revise(*, actor, key, kind, parent_id, expected_revision, title, outcome, cr
                 "product_revision_ids": ids}
     if kind == "story" and not document["criteria"]:
         raise ConfigurationError("A story requires explicit acceptance criteria.")
-    fingerprint = digest(document)
+    if metadata is None:
+        metadata = {}
+    if type(metadata) is not dict:
+        raise ConfigurationError("Strategic metadata must be an object.")
+    if metadata_schema_id is not None:
+        _int(metadata_schema_id)
     with local_operation(actor=actor, operation="strategy.revise", resource=f"strategy:{key}") as auth:
+        if metadata_schema_id is None:
+            if metadata:
+                raise ConfigurationError("Custom metadata requires a published schema.")
+        else:
+            schema = Revision.objects.filter(pk=metadata_schema_id).first()
+            if schema is None or schema.document["kind"] != "record":
+                raise ConfigurationError("Unknown strategic metadata schema.")
+            if any(field["type"] == "relation" for field in schema.document["fields"]):
+                raise ConfigurationError("Strategic metadata requires scalar fields.")
+            metadata = validate_values(schema.document, metadata, {})
+        # Empty legacy metadata retains the original command digest.
+        if metadata_schema_id is not None:
+            document.update(metadata=metadata, metadata_schema_id=metadata_schema_id)
+        fingerprint = digest(document)
         prior = StrategicRevision.objects.filter(command_id=command_id).first()
         if prior:
             if prior.digest != fingerprint or prior.actor_id != auth.actor_id or prior.owner_epoch != auth.owner_epoch:
@@ -89,6 +111,7 @@ def revise(*, actor, key, kind, parent_id, expected_revision, title, outcome, cr
         row = StrategicRevision.objects.create(
             item=item, number=expected_revision + 1, title=document["title"], outcome=document["outcome"],
             criteria=document["criteria"], constraints=document["constraints"], lifecycle=lifecycle,
+            metadata=metadata, metadata_schema_id=metadata_schema_id,
             command_id=command_id, digest=fingerprint, actor_id=auth.actor_id, owner_epoch=auth.owner_epoch,
         )
         for revision_id in ids:
