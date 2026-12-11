@@ -180,6 +180,14 @@ PORTFOLIO_OPERATIONS = (
         "document": _object({"weights": _object({key: {"type": "integer", "minimum": 0, "maximum": 100}
                                                   for key in portfolio.FACTORS}),
                              "x_axis": PORTFOLIO_AXIS, "y_axis": PORTFOLIO_AXIS})}, portfolio.revise_policy, True),
+    ProductOperation("arthexis_portfolio_policy_revise_visual", "portfolio.policy.revise", {
+        "expected_number": CURSOR, "command_id": COMMAND,
+        "document": _object({"weights": _object({key: {"type": "integer", "minimum": 0, "maximum": 100}
+                                                for key in portfolio.FACTORS}),
+            "x_axis": PORTFOLIO_AXIS, "y_axis": PORTFOLIO_AXIS,
+            "visual": _object({"size": {"type": "string", "enum": ["equal", *portfolio.FACTORS]},
+                "color": {"type": "string", "enum": ["mandatory", "lifecycle", "score"]},
+                "shape": {"type": "string", "enum": ["equal", "mandatory", "assessment"]}})})}, portfolio.revise_policy, True),
     ProductOperation("arthexis_portfolio_capture", "portfolio.capture", {
         "expected_number": CURSOR, "graph_id": ID, "policy_id": ID, "command_id": COMMAND,
         "assessments": {"type": "array", "maxItems": 100, "items": _object({
