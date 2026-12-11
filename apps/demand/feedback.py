@@ -116,11 +116,11 @@ def _submit(principal, envelope):
     fingerprint = digest({"domain": "feedback-cohort-v1", "product": product_id, "release": release_id,
                           "component": component_id, "kind": kind, "code": code})
     request_digest = digest({**envelope, "summary": summary, "observed_at": observed.isoformat()})
-    now = timezone.now()
-    day = now.astimezone(utc.utc).date()
     with _atomic():
         # A no-op write precedes domain reads, serializing quota and replay checks on SQLite.
-        FeedbackQuota.objects.filter(product_id=product_id, day=day).update(day=F("day"))
+        FeedbackQuota.objects.filter(product_id=product_id).update(day=F("day"))
+        now = timezone.now()
+        day = now.astimezone(utc.utc).date()
         release = ProductRelease.objects.filter(pk=release_id, product_id=product_id,
                                                revision__product_id=product_id).first()
         if release is None or not ProductComponent.objects.filter(pk=component_id, revision_id=release.revision_id).exists():
@@ -176,6 +176,7 @@ def submit_manual(*, actor, command_id, envelope):
 
 def _triage_view(row):
     return {"cohort_id": row.cohort_id, "number": row.number, "status": row.status,
+            "reviewed_through_id": row.reviewed_through_id,
             "demand_id": row.demand_id, "issue_id": row.issue_id, "reason": row.reason,
             "actor_id": row.actor_id, "owner_epoch": row.owner_epoch, "digest": row.request_digest}
 
@@ -201,7 +202,8 @@ def inbox(*, actor, product_id, after_id=0, limit=30):
             values.append({"cohort_id": row.pk, "product_id": row.product_id, "release_id": row.release_id,
                 "component_id": row.component_id, "kind": row.kind, "code": row.code,
                 "fingerprint": row.fingerprint, "count": row.receipts.count(),
-                "unreviewed_count": row.receipts.filter(received_at__gt=latest.created_at).count() if latest else row.receipts.count(),
+                "latest_receipt_id": row.receipts.order_by("-pk").values_list("pk", flat=True).first(),
+                "unreviewed_count": row.receipts.filter(pk__gt=latest.reviewed_through_id).count() if latest else row.receipts.count(),
                 "latest_received_at": row.receipts.order_by("-received_at").first().received_at.isoformat(),
                 "triage": _triage_view(latest) if latest else None})
         return {"cohorts": values, "next_cursor": rows[limit-1].pk if len(rows)>limit else None}
@@ -224,8 +226,9 @@ def receipts(*, actor, cohort_id, after_id=0, limit=30):
         return {"receipts": values, "next_cursor": rows[limit-1].pk if len(rows)>limit else None}
 
 
-def triage(*, actor, cohort_id, expected_number, status, demand_id, issue_id, record_id, demand_kind, reason, command_id):
+def triage(*, actor, cohort_id, expected_number, reviewed_through_id, status, demand_id, issue_id, record_id, demand_kind, reason, command_id):
     _int(expected_number, minimum=0, maximum=2**31-2)
+    _int(reviewed_through_id)
     if status not in STATUSES or type(command_id) is not UUID:
         raise ConfigurationError("Invalid triage command.")
     reason = _summary(reason, required=True)
@@ -239,7 +242,7 @@ def triage(*, actor, cohort_id, expected_number, status, demand_id, issue_id, re
         raise ConfigurationError("Linked or resolved requires retained work evidence.")
     if status in ("reviewed", "dismissed") and any(pk is not None for pk in (demand_id, issue_id, record_id)):
         raise ConfigurationError("Select linked or resolved to associate work.")
-    fingerprint = digest({"cohort": cohort_id, "expected": expected_number, "status": status,
+    fingerprint = digest({"cohort": cohort_id, "expected": expected_number, "reviewed_through_id": reviewed_through_id, "status": status,
                           "demand": demand_id, "issue": issue_id, "record": record_id,
                           "kind": demand_kind, "reason": reason})
     with local_operation(actor=actor, operation="feedback.triage", resource="feedback") as auth:
@@ -252,6 +255,8 @@ def triage(*, actor, cohort_id, expected_number, status, demand_id, issue_id, re
         latest = cohort.triage.order_by("-number").first()
         if expected_number != (latest.number if latest else 0):
             raise GovernanceConflict("Triage revision changed.")
+        if reviewed_through_id != cohort.receipts.order_by("-pk").values_list("pk", flat=True).first():
+            raise GovernanceConflict("Feedback membership changed; review new reports.")
         if issue_id is not None and not Issue.objects.filter(pk=issue_id,
                 repository_id=cohort.component.repository_id, repository__enabled=True).exists():
             raise ConfigurationError("Issue outside reviewed component repository.")
@@ -261,7 +266,7 @@ def triage(*, actor, cohort_id, expected_number, status, demand_id, issue_id, re
             demand_id = demand.create_demand(actor=actor, record_id=record_id, kind=demand_kind).pk
         if demand_id is not None and issue_id is not None:
             demand.link_issue(actor=actor, demand_id=demand_id, issue_id=issue_id)
-        row = FeedbackTriage.objects.create(cohort=cohort, number=expected_number+1, status=status,
+        row = FeedbackTriage.objects.create(cohort=cohort, number=expected_number+1, status=status, reviewed_through_id=reviewed_through_id,
             demand_id=demand_id, issue_id=issue_id, reason=reason, command_id=command_id,
             request_digest=fingerprint, actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
         return _triage_view(row)
@@ -288,8 +293,8 @@ def erase_text(*, actor, receipt_pk, command_id):
                 raise GovernanceConflict("Erasure identity conflicts.")
             return {"receipt_pk": receipt_pk, "erased": True}
         body = FeedbackText.objects.filter(receipt_id=receipt_pk).first()
-        if body is None or body.expires_at > timezone.now():
-            raise ConfigurationError("No expired retained text for erasure.")
+        if body is None:
+            raise ConfigurationError("No retained text for erasure.")
         body.delete()
         FeedbackErasure.objects.create(receipt_id=receipt_pk, command_id=command_id,
             actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
