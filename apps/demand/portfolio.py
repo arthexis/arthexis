@@ -122,6 +122,20 @@ def _score(document, policy):
             "x": factors[policy["x_axis"]], "y": factors[policy["y_axis"]]}
 
 
+def source_membership(rows, provider):
+    """Canonical provider identity set, independently reproducible from source fixture."""
+    identities = []
+    for row in rows:
+        observation = row["observation"]
+        if observation.get("provider") != provider or not observation.get("external_id"):
+            return None
+        identities.append({"kind": row["kind"], "external_id": observation["external_id"]})
+    identities.sort(key=lambda item: (item["kind"], item["external_id"]))
+    if len({(item["kind"], item["external_id"]) for item in identities}) != len(identities):
+        raise GovernanceConflict("Duplicate sealed provider work identity.")
+    return graph._seal("portfolio-source-work-v1", identities)
+
+
 def _partition(node, rows, graph_row):
     observation = node["observation"]
     counts = {}
@@ -136,6 +150,7 @@ def _partition(node, rows, graph_row):
             "enabled": observation["enabled"], "registry_status": observation["registry_status"],
             "dependency_coverage": graph._coverage_at(node, graph_row.created_at, graph_row.freshness_days),
             "work_counts": counts, "work_digest": graph._seal("portfolio-work-v1", rows),
+            "source_membership_digest": source_membership(rows, observation["provider"]),
             "scope": "local_retained_work_only", "provider_complete": False}
 
 
