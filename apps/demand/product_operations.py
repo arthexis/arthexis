@@ -198,6 +198,11 @@ CENSUS_ID = {"type": "string", "format": "uuid", "maxLength": 36}
 DIGEST = {"type": "string", "maxLength": 64}
 CENSUS_COUNT = {"type": ["integer", "null"], "minimum": 0, "maximum": 2**53-1}
 CENSUS_OPERATIONS = (
+    ProductOperation("arthexis_portfolio_census_verify_complete", "portfolio.census.verify_complete", {
+        "census_id": CENSUS_ID, "manifest_digest": DIGEST, "manifest_transcript_digest": DIGEST,
+        "detail_transcript_digest": DIGEST}, portfolio_census.verify_complete),
+    ProductOperation("arthexis_portfolio_partition_empty", "portfolio.partition.empty",
+        {"census_id": CENSUS_ID, **PORTFOLIO_PAGE}, portfolio_census.empty_partitions),
     ProductOperation("arthexis_portfolio_census_append", "portfolio.census.append", {
         "census_id": CENSUS_ID, "snapshot_id": ID, "number": ID, "expected_total": CURSOR,
         "final": {"type": "boolean"}, "previous_digest": DIGEST, "command_id": COMMAND,
