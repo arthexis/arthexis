@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 
-from . import product_operations
+from . import product_approval, product_operations
 from .models import Product
 
 
@@ -18,6 +18,8 @@ class OperationForm(forms.Form):
     operation = forms.ChoiceField(choices=[(op.name, op.name) for op in product_operations.OPERATIONS])
     arguments = forms.CharField(max_length=128 * 1024, widget=forms.Textarea(attrs={"rows": 12}))
     confirm = forms.BooleanField(required=False)
+    approval_digest = forms.CharField(required=False, max_length=64, widget=forms.HiddenInput)
+    approve_only = forms.BooleanField(required=False, label="Approve for later fixture execution only")
 
 
 def _owner(request):
@@ -68,20 +70,29 @@ class ProductAdmin(admin.ModelAdmin):
             if form.is_valid():
                 data = form.cleaned_data
                 op = next(op for op in product_operations.OPERATIONS if op.name == data["operation"])
-                if op.write and not data["confirm"]:
-                    form.add_error("confirm", "Confirm the exact local catalog operation.")
+                try:
+                    arguments = loads(data["arguments"])
+                    if op.write and not data["confirm"]:
+                        preview = product_approval.preview(actor=request.user, operation=op.name, arguments=arguments)
+                        result = canonical_json(preview)
+                        form = OperationForm(initial={**data, "approval_digest": preview["approval_digest"]})
+                    elif op.write:
+                        approval_id = product_approval.approve(
+                            actor=request.user, operation=op.name, arguments=arguments,
+                            expected_digest=data["approval_digest"],
+                        )
+                        result = canonical_json({"approval_id": approval_id} if data["approve_only"] else
+                            product_approval.execute(actor=request.user, operation=op.name,
+                                                     arguments=arguments, approval_id=approval_id))
+                    else:
+                        result = canonical_json(product_approval.execute(
+                            actor=request.user, operation=op.name, arguments=arguments))
+                except ConfigurationError:
+                    form.add_error("arguments", "Invalid or unavailable catalog evidence.")
                     status = 400
-                else:
-                    try:
-                        result = canonical_json(product_operations.call(
-                            actor=request.user, operation=op.name, arguments=loads(data["arguments"]),
-                        ))
-                    except ConfigurationError:
-                        form.add_error("arguments", "Invalid or unavailable catalog evidence.")
-                        status = 400
-                    except GovernanceConflict:
-                        form.add_error("arguments", "Conflicting catalog revision or receipt; refresh.")
-                        status = 409
+                except GovernanceConflict:
+                    form.add_error("arguments", "Conflicting catalog revision or receipt; refresh.")
+                    status = 409
             else:
                 status = 400
         request.current_app = self.admin_site.name
