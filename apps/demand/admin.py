@@ -11,7 +11,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 
 from . import dependency_graph, portfolio, portfolio_scope, product_approval, product_operations
-from .models import DependencySnapshot, PortfolioCensusPage, PortfolioPolicy, PortfolioSnapshot, Product, StrategicItem
+from .models import DependencySnapshot, FeedbackCohort, PortfolioCensusPage, PortfolioPolicy, PortfolioSnapshot, Product, StrategicItem
 
 
 class OperationForm(forms.Form):
@@ -311,3 +311,17 @@ class PortfolioPolicyAdmin(ProductAdmin):
     catalog_title = "Portfolio scope analysis"
     catalog_label = "Portfolio policies"
     initial_operation = "arthexis_portfolio_scope_drilldown"
+
+
+@admin.register(FeedbackCohort)
+class FeedbackCohortAdmin(ProductAdmin):
+    list_display = ("product", "release", "component", "kind", "code", "created_at")
+    list_filter = ("kind", "code", "product")
+    search_fields = ("fingerprint",)
+    change_list_template = "admin/demand/feedbackcohort/change_list.html"
+    catalog_operations = product_operations.FEEDBACK_OPERATIONS
+    operation_url_name = "demand_feedbackcohort_operations"
+    changelist_url_name = "admin:demand_feedbackcohort_changelist"
+    catalog_title = "Product feedback triage"
+    catalog_label = "Feedback cohorts"
+    initial_operation = "arthexis_feedback_inbox"
