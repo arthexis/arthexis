@@ -123,3 +123,12 @@ def test_census_and_shared_work(django_user_model):
     assert response.status_code == 200
     assert len(response.context["trail_points"]) == 4 and len(response.context["trail_edges"]) == 1
     assert fourth["snapshot_id"] != fifth["snapshot_id"]
+
+    visual_policy = {**policy, "visual": {"size": "value", "color": "score", "shape": "mandatory"}}
+    visual = portfolio.revise_policy(actor=owner, expected_number=2, command_id=uuid4(), document=visual_policy)
+    response = client.get(reverse("admin:demand_portfoliosnapshot_map"),
+        {**query, "snapshot_id": fifth["snapshot_id"], "alternate_policy_id": visual["policy_id"]})
+    assert response.status_code == 200
+    assert {point["radius"] for point in response.context["points"]} == {17, 18}
+    assert all(point["color"] == "#688c50" for point in response.context["points"])
+    assert b"normalized owner factor" in response.content
