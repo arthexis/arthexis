@@ -91,3 +91,10 @@ class PortfolioScopeFixtureProvider(ProductFixtureProvider):
 
     operations = product_operations.SCOPE_OPERATIONS
     capability = "portfolio_scope"
+
+
+class FeedbackFixtureProvider(ProductFixtureProvider):
+    """Owner-only feedback operations, explicitly constructed and never registered live."""
+
+    operations = product_operations.FEEDBACK_OPERATIONS
+    capability = "feedback"
