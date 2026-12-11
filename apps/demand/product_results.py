@@ -66,3 +66,33 @@ RESULTS = {
         latest=nullable(SUPPORT), history=array(SUPPORT, 100), next_cursor=NULL_ID),
     "arthexis_support_revise": SUPPORT,
 }
+
+
+STRATEGIC = obj(item_id=ID, key=STRING, kind=STRING, parent_id=NULL_ID, revision=ID,
+                title=STRING, outcome=STRING, criteria=array(STRING, 64), constraints=array(STRING, 64),
+                lifecycle=STRING, product_revision_ids=array(ID, 100), digest=HASH,
+                actor_id=ID, owner_epoch=ID, delivery_status=STRING)
+LINK = obj(kind=STRING, target_id=ID)
+LINK_SET = obj(link_set_id=ID, strategic_revision_id=ID, number=ID, reason=STRING,
+               digest=HASH, actor_id=ID, owner_epoch=ID, links=array(LINK, 100))
+CRITERION = {"type": "integer", "minimum": 0, "maximum": 63}
+VERIFICATION = obj(criterion=CRITERION, observation_id=ID, check=STRING, reason=STRING,
+                   observation_digest=HASH)
+ACCEPTANCE_EVIDENCE = obj(strategic_revision_id=ID, strategic_digest=HASH, link_set_id=ID,
+                          link_digest=HASH, criteria=array(VERIFICATION, 64),
+                          prerequisite_acceptance_ids=array(ID, 100))
+ACCEPTANCE = obj(acceptance_id=ID, link_set_id=ID, evidence_digest=HASH,
+                 evidence=ACCEPTANCE_EVIDENCE, actor_id=ID, owner_epoch=ID, created_at=STRING)
+RESULTS.update({
+    "arthexis_strategy_list": page("items", obj(item_id=ID, key=STRING, kind=STRING, parent_id=NULL_ID,
+                                               number=ID, title=STRING, lifecycle=STRING, digest=HASH)),
+    "arthexis_strategy_describe": STRATEGIC,
+    "arthexis_strategy_revise": STRATEGIC,
+    "arthexis_strategy_links_replace": LINK_SET,
+    "arthexis_strategy_links_inspect": obj(strategic_revision_id=ID, link_set=nullable(LINK_SET)),
+    "arthexis_strategy_acceptance_preview": obj(evidence=ACCEPTANCE_EVIDENCE, evidence_digest=HASH),
+    "arthexis_strategy_accept": ACCEPTANCE,
+    "arthexis_strategy_delivery": obj(strategic_revision_id=ID, link_set_id=NULL_ID, links_reviewed=BOOLEAN,
+        work=array(obj(kind=STRING, target_id=ID, status=STRING), 100), implementation=STRING,
+        acceptance=nullable(ACCEPTANCE), acceptance_current=BOOLEAN, release_status=STRING, publication_verified=BOOLEAN),
+})
