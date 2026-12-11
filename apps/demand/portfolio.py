@@ -248,16 +248,18 @@ def trajectory(*, actor, item_id, offset=0, limit=20):
     """Historical investment points with explicit discontinuities when policy changes."""
     _int(item_id)
     _int(limit, maximum=20)
+    _int(offset, minimum=0)
     with local_operation(actor=actor, operation="portfolio.trajectory", resource="portfolio"):
         rows = graph._bounded(PortfolioAssessment.objects.filter(revision__item_id=item_id)
                               .select_related("snapshot__policy").order_by("snapshot__number"), graph.MAX_NODES)
         points = []
-        previous = None
-        for assessment in rows:
+        previous = rows[offset-1].snapshot.policy_id if 0 < offset <= len(rows) else None
+        for assessment in rows[offset:offset+limit]:
             row, _, entries = _load(assessment.snapshot_id)
             entry = next(value for value in entries if value["revision_id"] == assessment.revision_id)
             points.append({"snapshot_id": row.pk, "number": row.number, "revision_id": entry["revision_id"],
                            "policy_id": row.policy_id, "policy_changed": previous is not None and previous != row.policy_id,
                            "observed_at": row.created_at.isoformat(), **_score(entry, row.policy.document)})
             previous = row.policy_id
-        return {"item_id": item_id, **graph._page(points, offset, limit)}
+        return {"item_id": item_id, "items": points, "total": len(rows),
+                "next_cursor": offset+limit if offset+limit < len(rows) else None}
