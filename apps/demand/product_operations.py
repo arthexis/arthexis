@@ -291,7 +291,7 @@ FEEDBACK_OPERATIONS = (
     ProductOperation("arthexis_feedback_receipts", "feedback.receipts",
         {"cohort_id": ID, **FEEDBACK_PAGE}, feedback.receipts),
     ProductOperation("arthexis_feedback_triage", "feedback.triage",
-        {"cohort_id": ID, "expected_number": CURSOR, "status": {"type": "string", "enum": list(feedback.STATUSES)},
+        {"cohort_id": ID, "expected_number": CURSOR, "reviewed_through_id": ID, "status": {"type": "string", "enum": list(feedback.STATUSES)},
          "demand_id": NULL_ID, "issue_id": NULL_ID, "record_id": NULL_ID,
          "demand_kind": {"type": ["string", "null"], "enum": ["proposal", "request"]},
          "reason": FEEDBACK_TEXT, "command_id": COMMAND}, feedback.triage, True),
