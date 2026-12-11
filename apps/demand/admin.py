@@ -11,7 +11,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 
 from . import dependency_graph, portfolio, product_approval, product_operations
-from .models import DependencySnapshot, PortfolioCensusPage, PortfolioSnapshot, Product, StrategicItem
+from .models import DependencySnapshot, PortfolioCensusPage, PortfolioPolicy, PortfolioSnapshot, Product, StrategicItem
 
 
 class OperationForm(forms.Form):
@@ -278,3 +278,16 @@ class PortfolioCensusPageAdmin(ProductAdmin):
     catalog_title = "Portfolio fixture census"
     catalog_label = "Census pages"
     initial_operation = "arthexis_portfolio_census_inspect"
+
+
+@admin.register(PortfolioPolicy)
+class PortfolioPolicyAdmin(ProductAdmin):
+    list_display = ("number", "digest", "created_at")
+    search_fields = ("digest",)
+    change_list_template = "admin/demand/portfoliopolicy/change_list.html"
+    catalog_operations = product_operations.SCOPE_OPERATIONS
+    operation_url_name = "demand_portfoliopolicy_operations"
+    changelist_url_name = "admin:demand_portfoliopolicy_changelist"
+    catalog_title = "Portfolio scope analysis"
+    catalog_label = "Portfolio policies"
+    initial_operation = "arthexis_portfolio_scope_drilldown"
