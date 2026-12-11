@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 
-from . import product_approval, product_operations
+from . import dependency_graph, product_approval, product_operations
 from .models import DependencySnapshot, Product, StrategicItem
 
 
@@ -141,3 +141,48 @@ class DependencySnapshotAdmin(ProductAdmin):
     catalog_title = "Dependency graph operations"
     catalog_label = "Dependency snapshots"
     initial_operation = "arthexis_dependency_list"
+
+
+    def get_urls(self):
+        return [
+            path("explore/", self.admin_site.operational_view(require_http_methods(["GET"])(self.explore)),
+                 name="demand_dependencysnapshot_explore"),
+        ] + super().get_urls()
+
+    def explore(self, request):
+        _owner(request)
+        class ExplorerForm(forms.Form):
+            snapshot_id = forms.IntegerField(min_value=1)
+            root = forms.CharField(max_length=100, required=False)
+            direction = forms.ChoiceField(choices=[("downstream", "Affected consumers"), ("upstream", "Dependencies")])
+            offset = forms.IntegerField(min_value=0, required=False)
+
+        latest = DependencySnapshot.objects.order_by("-number").values_list("pk", flat=True).first()
+        form = ExplorerForm(request.GET or None, initial={"snapshot_id": latest, "direction": "downstream", "offset": 0})
+        result = None
+        status = 200
+        if request.GET:
+            if form.is_valid():
+                data = form.cleaned_data
+                try:
+                    if data["root"]:
+                        result = dependency_graph.confidence_impact(
+                            actor=request.user, snapshot_id=data["snapshot_id"], root=data["root"],
+                            direction=data["direction"], offset=data["offset"] or 0, limit=30)
+                    else:
+                        result = dependency_graph.inspect(actor=request.user, snapshot_id=data["snapshot_id"],
+                                                         section="nodes", offset=data["offset"] or 0, limit=30)
+                except ConfigurationError:
+                    form.add_error(None, "Invalid snapshot or node.")
+                    status = 400
+                except GovernanceConflict:
+                    form.add_error(None, "Snapshot integrity conflict.")
+                    status = 409
+            else:
+                status = 400
+        request.current_app = self.admin_site.name
+        return render(request, "admin/demand/dependencysnapshot/explore.html", {
+            **self.admin_site.each_context(request), "title": "Dependency graph explorer",
+            "form": form, "result": result,
+            "previous_offset": max(0, (form.cleaned_data.get("offset") or 0)-30) if result else 0,
+        }, status=status)
