@@ -70,3 +70,10 @@ class DependencyFixtureProvider(ProductFixtureProvider):
 
     operations = product_operations.DEPENDENCY_OPERATIONS
     capability = "dependency"
+
+
+class PortfolioFixtureProvider(ProductFixtureProvider):
+    """Explicit advisory portfolio capability; never registered as a live provider."""
+
+    operations = product_operations.PORTFOLIO_OPERATIONS
+    capability = "portfolio"
