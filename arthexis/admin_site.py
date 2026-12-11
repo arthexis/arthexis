@@ -38,11 +38,13 @@ class ArthexisAdminSite(AdminSite):
         return wrapped
 
     def get_urls(self):
+        from arthexis.admin_capabilities import inventory
         from apps.demand.views import dashboard
         from apps.integrations.views import context_export
         from apps.workflows import designer_views, monitor_views
 
         operations = [
+            ("capabilities/", inventory, "capability-inventory"),
             ("workspace/", dashboard, "demand-workspace"),
             ("workspace/designer/", designer_views.index, "workflow-designer-index"),
             ("workspace/designer/<int:definition_id>/", designer_views.edit, "workflow-designer"),
