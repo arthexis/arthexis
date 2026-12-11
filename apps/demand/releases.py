@@ -267,14 +267,15 @@ def deployment_history(*, actor, installation_id, after_id=0, limit=50):
         if row is None:
             raise ConfigurationError("Unknown installation.")
         rows = list(DeploymentDecision.objects.filter(plan_id=row.plan_id,
-                    evidence__target=row.target, evidence__revision=row.artifact.source_revision,
-                    pk__gt=after_id).order_by("pk")[:limit + 1])
+                    evidence__target=row.target, pk__gt=after_id).order_by("pk")[:limit + 1])
         entries = []
         for decision in rows[:limit]:
             if digest(decision.evidence) != decision.digest:
                 raise GovernanceConflict("Deployment decision integrity mismatch.")
             entries.append({"id": decision.pk, "execution_id": decision.execution_id,
                             "kind": decision.kind, "digest": decision.digest,
+                            "revision": decision.evidence["revision"],
+                            "matches_artifact_source": decision.evidence["revision"] == row.artifact.source_revision,
                             "created_at": decision.created_at.isoformat()})
         return {"installation_id": row.pk, "plan_id": row.plan_id,
                 "plan_digest": row.plan.digest, "target": row.target,
