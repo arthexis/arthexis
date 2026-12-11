@@ -98,3 +98,13 @@ def test_portfolio_manual_approval_and_fixture_parity(django_user_model):
     visual = rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"]
     assert visual["document"] == args["document"]
     assert rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"] == visual
+
+    name = "arthexis_portfolio_policy_revise_regions"
+    args = {"expected_number": 2, "command_id": str(uuid4()),
+            "document": {**visual["document"], "regions": {"x_split": 35, "y_split": 70,
+                "labels": ["Explore", "Defer", "Accelerate", "Invest"]}}}
+    approval = approve(name, args)
+    changed = {**args, "document": {**args["document"], "regions": {**args["document"]["regions"], "x_split": 36}}}
+    assert rpc(name, {**changed, "approval_id": approval})["error"]["code"] == -32001
+    region = rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"]
+    assert region["document"] == args["document"]
