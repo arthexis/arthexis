@@ -178,7 +178,7 @@ RESULTS.update({
             score_bp=nullable(COUNT), mandatory=BOOLEAN, affected_repository_count=COUNT, dependency_coverage=STRING,
             affected_repository_keys=array(STRING, 10), affected_keys_truncated=BOOLEAN, readiness=STRING, issue_evidence=STRING,
             estimate_id=NULL_ID, estimate_digest=nullable(HASH),
-            pull_evidence=obj(status=STRING, observation_id=NULL_ID, digest=nullable(HASH), head=NULL_SHA, base=NULL_SHA,
+            pull_evidence=obj(status=STRING, observation_id=NULL_ID, digest=nullable(HASH), head=NULL_SHA, base=NULL_SHA, draft=nullable(BOOLEAN), mergeability=STRING,
                               blocker_count=COUNT, blockers=array(STRING, 10)),
             effort=nullable(COUNT), capacity_context=STRING, available_slots=nullable(COUNT),
             other_active_contexts=nullable(COUNT), switching_cost_minutes=nullable(COUNT), reason=STRING, counterargument=STRING), 20)),
