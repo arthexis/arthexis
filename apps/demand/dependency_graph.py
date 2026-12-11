@@ -248,7 +248,11 @@ def capture(*, actor, expected_number, command_id, coverage, edges, freshness_da
     with local_operation(actor=actor, operation="dependency.capture", resource="dependency:graph") as auth:
         prior = DependencySnapshot.objects.filter(command_id=command_id).first()
         if prior:
-            if prior.request_digest != fingerprint or prior.actor_id != auth.actor_id or prior.owner_epoch != auth.owner_epoch:
+            accepted_digest = fingerprint
+            if prior.seal_version == 1 and freshness_days == 7:
+                accepted_digest = _seal("dependency-request-v1", [{"expected_number": expected_number}]
+                                        + [observed[k] for k in sorted(observed)] + sorted(explicit, key=digest))
+            if prior.request_digest != accepted_digest or prior.actor_id != auth.actor_id or prior.owner_epoch != auth.owner_epoch:
                 raise GovernanceConflict("Graph command identity conflicts.")
             _load(prior.pk)
             return _summary(prior)
@@ -462,6 +466,19 @@ def _paths(nodes, edges, root, direction, now, freshness_days=7):
     return best, previous
 
 
+def _coverage_at(node, now, freshness_days):
+    observation = node["observation"]
+    if node["kind"] != "repository":
+        return "native_reference"
+    status = observation["coverage"]
+    extraction = observation.get("extraction")
+    if status in ("observed", "partial") and extraction:
+        stamp = datetime.fromisoformat(extraction["observed_at"][:-1] + "+00:00")
+        if now - stamp > timedelta(days=freshness_days):
+            return "stale"
+    return status
+
+
 def confidence_impact(*, actor, snapshot_id, root, direction, offset=0, limit=50):
     """Reproducible paths assessed at snapshot creation, not refreshed by reuse."""
     with local_operation(actor=actor, operation="dependency.confidence_impact", resource="dependency:graph"):
@@ -469,14 +486,14 @@ def confidence_impact(*, actor, snapshot_id, root, direction, offset=0, limit=50
         best, previous = _paths(nodes, edges, root, direction, row.created_at, row.freshness_days)
         by_key = {node["key"]: node for node in nodes}
         values = [{"key": key, "distance": best[key][1],
-                   "coverage": by_key[key]["observation"].get("coverage", "native_reference"),
+                   "coverage": _coverage_at(by_key[key], row.created_at, row.freshness_days),
                    "confidence": ("stale_or_unavailable", "inferred", "declared", "owner_or_native")[best[key][0]],
                    "via": previous[key][0], "edge_digest": previous[key][1]}
                   for key in sorted(previous, key=lambda k: (-best[k][0], best[k][1], k))]
         return {**_summary(row), "root": root, "direction": direction,
                 "as_of": row.created_at.isoformat(), "interpretation": "potential_impact_not_admission",
-                "root_coverage": by_key[root]["observation"].get("coverage", "native_reference"),
-                "coverage_gaps": sum(n["kind"] == "repository" and n["observation"]["coverage"] != "observed" for n in nodes),
+                "root_coverage": _coverage_at(by_key[root], row.created_at, row.freshness_days),
+                "coverage_gaps": sum(n["kind"] == "repository" and _coverage_at(n, row.created_at, row.freshness_days) != "observed" for n in nodes),
                 **_page(values, offset, limit)}
 
 
