@@ -1,13 +1,48 @@
 """Read-only next-work suggestions derived from sealed graph evidence."""
 
 from collections import defaultdict
+from datetime import timedelta
 
-from apps.governance.services import local_operation
+from apps.configuration.codec import digest
+from apps.governance.services import GovernanceConflict, local_operation
 
 from . import dependency_graph as graph, portfolio, portfolio_effort
-from .models import StrategicLinkSet, StrategicRevision
+from .change_fixtures import blockers, validate
+from .models import PullObservation, StrategicLinkSet, StrategicRevision
 from .products import _int
 from .strategic_links import _link_integrity
+
+
+def _pull_evidence(entry, partition, graph_row):
+    """Use the exact sealed observation, not the mutable PR latest pointer."""
+    work = entry["observation"]
+    if entry["kind"] != "pull":
+        return {"status": "not_applicable", "observation_id": None, "digest": None,
+                "head": None, "base": None, "blocker_count": 0, "blockers": []}
+    result = {"status": "unknown", "observation_id": work["observation_id"], "digest": work["digest"],
+              "head": None, "base": None, "blocker_count": 0, "blockers": []}
+    if work["observation_id"] is None:
+        return result
+    observation = PullObservation.objects.select_related("pull").filter(pk=work["observation_id"]).first()
+    if observation is None:
+        raise GovernanceConflict("Missing sealed pull observation.")
+    payload = observation.payload
+    if (observation.pull_id != entry["native_id"] or observation.pull.repository_id != entry["repository_id"]
+            or payload["repository_id"] != partition["external_id"] or payload["id"] != observation.pull.external_id
+            or payload["number"] != work["number"] or payload["state"] != work["state"]
+            or digest(payload) != observation.digest or observation.digest != work["digest"]
+            or validate(payload) != observation.source_time or observation.received_at > graph_row.created_at):
+        raise GovernanceConflict("Sealed pull evidence integrity mismatch.")
+    result.update(head=payload["head"], base=payload["base"])
+    if work["conflict"] or observation.result != "current" or not partition["enabled"]:
+        result["status"] = "unavailable"
+    elif not graph_row.created_at - timedelta(minutes=15) <= observation.source_time <= graph_row.created_at:
+        result["status"] = "stale"
+    else:
+        reasons = blockers(payload)
+        result.update(status="blocked" if reasons else "checks_and_reviews_satisfied",
+                      blocker_count=len(reasons), blockers=reasons[:10])
+    return result
 
 
 def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
@@ -64,7 +99,9 @@ def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
             uncertain = observation["conflict"] or observation["state"] == "unknown" or not partition["enabled"]
             estimate = estimates.get((entry["kind"], entry["native_id"]))
             readiness = estimate["readiness"] if estimate else "unknown"
-            action = ("investigate" if uncertain else "unblock" if readiness == "blocked"
+            evidence = _pull_evidence(entry, partition, graph_row)
+            action = ("investigate" if uncertain or evidence["status"] in ("unknown", "stale", "unavailable")
+                      else "unblock" if readiness == "blocked" or evidence["status"] == "blocked"
                       else "review_pull" if entry["kind"] == "pull"
                       else "implement_issue" if readiness == "ready"
                       else "investigate_or_implement_issue")
@@ -76,12 +113,12 @@ def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
                 "mandatory": any(investment_by_item[pk]["mandatory"] for pk in ids),
                 "affected_repository_count": len(affected),
                 "affected_repository_keys": affected[:10], "affected_keys_truncated": len(affected) > 10,
-                "readiness": readiness, "estimate_id": estimate["estimate_id"] if estimate else None,
+                "readiness": readiness, "pull_evidence": evidence, "estimate_id": estimate["estimate_id"] if estimate else None,
                 "estimate_digest": estimate["digest"] if estimate else None,
                 "dependency_coverage": partition["dependency_coverage"],
                 "effort": estimate["effort_minutes"] if estimate else None,
                 "reason": "Shared native identity scored once using highest linked investment score",
-                "counterargument": "No complete live coverage or execution readiness proof"})
+                "counterargument": "No live readiness, draft status or mergeability proof; review before admission"})
         values.sort(key=lambda item: (not item["mandatory"], item["score_bp"] is None,
                     -(item["score_bp"] or 0), -item["affected_repository_count"], item["kind"], item["native_id"]))
         known_effort = sum(v["effort"] for v in values if v["effort"] is not None)
