@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 
-from . import products, releases, release_support
+from . import products, releases, release_support, strategy, strategic_links
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -43,7 +43,8 @@ class ProductOperation:
                 "result_schema": deepcopy(RESULTS[self.name]),
                 "effect": "local_write" if self.write else "read_with_local_audit",
                 "principal": "verified_current_owner",
-                "manual_path": "admin:demand_product_operations",
+                "manual_path": ("admin:demand_strategicitem_operations" if self.name.startswith("arthexis_strategy_")
+                                else "admin:demand_product_operations"),
                 "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
                 "availability": "local_adapter_unregistered_mcp"}
 
@@ -88,12 +89,63 @@ OPERATIONS = (
                       "status": {"type": "string", "enum": list(release_support.STATUSES)},
                       "reason": {"type": "string", "maxLength": 240}, "command_id": COMMAND}, release_support.revise, True),
 )
-_BY_NAME = {operation.name: operation for operation in OPERATIONS}
+STRATEGIC_KINDS = {"type": "string", "enum": list(strategy.PARENT_KIND)}
+STRATEGIC_REF = {"key": KEY, "revision": ID}
+STRATEGIC_LINK = _object({"kind": {"type": "string", "enum": list(strategic_links.TARGETS)}, "target_id": ID})
+VERIFICATIONS = {"type": "array", "maxItems": 64, "items": _object({
+    "criterion": {"type": "integer", "minimum": 0, "maximum": 63},
+    "kind": {"type": "string", "enum": ["pull_observation", "simulation", "transition"]}, "evidence_id": ID,
+    "check": {"type": "string", "maxLength": 100}, "reason": {"type": "string", "maxLength": 240},
+})}
+STRATEGIC_OPERATIONS = (
+    ProductOperation("arthexis_strategy_list", "strategy.list",
+                     {"after_id": CURSOR, "limit": LIMIT}, strategy.list_items),
+    ProductOperation("arthexis_strategy_describe", "strategy.describe",
+                     {"key": KEY, "revision": NULL_ID}, strategy.describe),
+    ProductOperation("arthexis_strategy_revise", "strategy.revise", {
+        "key": KEY, "kind": STRATEGIC_KINDS, "parent_id": NULL_ID,
+        "expected_revision": {**CURSOR, "maximum": 2**31 - 2},
+        "title": {"type": "string", "maxLength": 160}, "outcome": {"type": "string", "maxLength": 4000},
+        "criteria": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 500}},
+        "constraints": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 500}},
+        "lifecycle": {"type": "string", "enum": list(strategy.LIFECYCLE)},
+        "product_revision_ids": {"type": "array", "maxItems": 100, "items": ID},
+        "metadata": {"type": "object"}, "metadata_schema_id": NULL_ID,
+        "command_id": COMMAND}, strategy.revise, True),
+    ProductOperation("arthexis_strategy_links_replace", "strategy.links.replace", {
+        **STRATEGIC_REF, "expected_link_revision": {**CURSOR, "maximum": 2**31 - 2},
+        "links": {"type": "array", "maxItems": 100, "items": STRATEGIC_LINK},
+        "reason": {"type": "string", "maxLength": 240}, "command_id": COMMAND}, strategic_links.replace, True),
+    ProductOperation("arthexis_strategy_links_inspect", "strategy.links.inspect",
+                     {**STRATEGIC_REF, "link_revision": NULL_ID}, strategic_links.inspect),
+    ProductOperation("arthexis_strategy_acceptance_preview", "strategy.acceptance.preview",
+                     {**STRATEGIC_REF, "link_revision": ID, "verifications": VERIFICATIONS},
+                     strategic_links.acceptance_preview),
+    ProductOperation("arthexis_strategy_accept", "strategy.acceptance.record",
+                     {**STRATEGIC_REF, "link_revision": ID, "verifications": VERIFICATIONS,
+                      "expected_digest": {"type": "string", "maxLength": 64}, "command_id": COMMAND},
+                     strategic_links.accept, True),
+    ProductOperation("arthexis_strategy_references", "strategy.references", {
+        "kind": {"type": "string", "enum": list(strategic_links.TARGETS)}, "target_id": ID,
+        "include_history": {"type": "boolean"}, "after_id": CURSOR, "limit": LIMIT}, strategic_links.references),
+    ProductOperation("arthexis_strategy_acceptance_detail", "strategy.acceptance.detail",
+                     {"acceptance_id": ID}, strategic_links.acceptance_detail),
+    ProductOperation("arthexis_strategy_acceptance_history", "strategy.acceptance.history",
+                     {**STRATEGIC_REF, "link_revision": ID, "after_id": CURSOR, "limit": {**LIMIT, "maximum": 20}}, strategic_links.acceptance_history),
+    ProductOperation("arthexis_strategy_aggregate", "strategy.aggregate", {
+        "kind": {"type": "string", "enum": list(strategic_links.TARGETS)},
+        "item_ids": {"type": "array", "minItems": 1, "maxItems": 100, "items": ID},
+        "after_id": CURSOR, "limit": LIMIT}, strategic_links.aggregate),
+    ProductOperation("arthexis_strategy_delivery", "strategy.delivery.inspect",
+                     {**STRATEGIC_REF, "link_revision": NULL_ID}, strategic_links.delivery),
+)
+ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS
+_BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
 
 
-def catalog():
+def catalog(operations=OPERATIONS):
     """Return detached versioned input contracts, not grants or live tool declarations."""
-    return {"version": 1, "operations": [op.declaration() for op in OPERATIONS]}
+    return {"version": 1, "operations": [op.declaration() for op in operations]}
 
 
 def _validate(value, schema):

@@ -10,18 +10,21 @@ from .provider import FixtureProvider
 class ProductFixtureProvider(FixtureProvider):
     """Reuse the existing trusted principal, epoch and namespace admission."""
 
+    operations = product_operations.OPERATIONS
+    capability = "product"
+
     def _admission_operation(self):
-        return "mcp.fixture.product"
+        return "mcp.fixture." + self.capability
 
     def _product_contracts(self):
         contracts = []
-        for op in product_operations.OPERATIONS:
+        for op in self.operations:
             contract = op.declaration()
             schema = contract["input_schema"]
             if op.write:
                 schema["properties"]["approval_id"] = product_operations.ID.copy()
                 schema["required"].append("approval_id")
-            contract["availability"] = "explicit_unregistered_product_fixture"
+            contract["availability"] = "explicit_unregistered_" + self.capability + "_fixture"
             contract["principal"] = "bound_fixture_owner"
             contract["coverage"] = "shared_service"
             contract["precondition"] = "current_owner_epoch_namespace_and_exact_approval" if op.write else "current_owner_epoch_and_namespace"
@@ -44,7 +47,7 @@ class ProductFixtureProvider(FixtureProvider):
             if type(args) is not dict or args:
                 raise ConfigurationError("Invalid catalog arguments.")
             return operation_catalog(extra=self._product_contracts())
-        if type(name) is str and name in product_operations._BY_NAME:
+        if type(name) is str and name in {op.name for op in self.operations}:
             if type(args) is not dict:
                 raise ConfigurationError("Invalid product tool arguments.")
             op = product_operations._BY_NAME[name]
@@ -53,3 +56,10 @@ class ProductFixtureProvider(FixtureProvider):
             return product_approval.execute(actor=actor, operation=name, arguments=values,
                                             approval_id=approval_id)
         return super()._dispatch(actor, name, args)
+
+
+class StrategicFixtureProvider(ProductFixtureProvider):
+    """Explicit strategy capability group, no live registration or product mutation."""
+
+    operations = product_operations.STRATEGIC_OPERATIONS
+    capability = "strategy"
