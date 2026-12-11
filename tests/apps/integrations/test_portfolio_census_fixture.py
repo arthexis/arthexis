@@ -72,6 +72,8 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
     proof = rpc("arthexis_portfolio_census_verify", {"census_id": census_id,
         "manifest_digest": page["manifest_digest"], "page_digests": digests})
     assert proof["manifest_transcript_verified"] and not proof["analysis_consumption_verified"]
+    manifest_digest = page["manifest_digest"]
+    manifest_transcript = dependency_graph._seal("portfolio-manifest-transcript-v1", digests)
     detail_args = {"census_id": census_id, "repository_id": first_repo.pk, "limit": 30}
     offset, digests, work = 0, [], []
     while offset is not None:
@@ -87,6 +89,8 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
         "manifest_digest": detail["manifest_digest"], "page_digests": digests}
     proof = rpc("arthexis_portfolio_partition_verify", proof_args)
     assert proof["detail_transcript_verified"] and not proof["analysis_consumption_verified"]
+    transcripts = {first_repo.pk: {"repository_id": first_repo.pk, "page_count": len(digests),
+        "transcript_digest": dependency_graph._seal("portfolio-detail-transcript-v1", digests)}}
     assert not rpc("arthexis_portfolio_partition_verify", {**proof_args,
         "page_digests": list(reversed(digests))})["detail_transcript_verified"]
     empty = rpc("arthexis_portfolio_partition_detail", {"census_id": census_id,
@@ -95,3 +99,27 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
     assert rpc("arthexis_portfolio_partition_verify", {"census_id": census_id,
         "repository_id": repos[-1].pk, "manifest_digest": empty["manifest_digest"],
         "page_digests": [empty["page_digest"]]})["detail_transcript_verified"]
+
+
+    offset = 0
+    while offset is not None:
+        batch = rpc("arthexis_portfolio_partition_empty", {"census_id": census_id, "offset": offset, "limit": 30})
+        assert batch["total"] == 509
+        for entry in batch["items"]:
+            pk = entry["repository_id"]
+            assert pk not in transcripts
+            transcripts[pk] = {"repository_id": pk, "page_count": 1,
+                "transcript_digest": dependency_graph._seal("portfolio-detail-transcript-v1", [entry["page_digest"]])}
+        offset = batch["next_cursor"]
+    assert set(transcripts) == seen
+    ordered = [transcripts[r.pk] for r in sorted(repos, key=lambda r: (r.provider, r.external_id))]
+    args = {"census_id": census_id, "manifest_digest": manifest_digest,
+            "manifest_transcript_digest": manifest_transcript,
+            "detail_transcript_digest": dependency_graph._seal("portfolio-all-detail-transcripts-v1", ordered)}
+    proof = rpc("arthexis_portfolio_census_verify_complete", args)
+    assert proof["complete_local_transcript_verified"] and proof["fixture_work_counts_reconciled"]
+    assert proof["local_partitions"] == 510 and proof["detail_pages"] == 521
+    assert not proof["analysis_consumption_verified"] and not proof["provider_census_verified"]
+    assert not rpc("arthexis_portfolio_census_verify_complete", {**args,
+        "detail_transcript_digest": dependency_graph._seal("portfolio-all-detail-transcripts-v1", ordered[:-1])
+    })["complete_local_transcript_verified"]
