@@ -45,11 +45,18 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
     assert {op["id"]: op["input_schema"] for op in manifest["operations"]} == {tool["name"]: tool["inputSchema"] for tool in names}
     repos = list(Repository.objects.order_by("pk"))
     census_id, previous = str(uuid4()), "0"*64
-    name = "arthexis_portfolio_census_append"
+    name = "arthexis_portfolio_census_append_identities"
+    source_rows = ([{"kind": "issue", "external_id": 1000+i} for i in range(310)]
+                   + [{"kind": "pull", "external_id": 9001+i} for i in range(36)])
+    source_digest = dependency_graph._seal("portfolio-source-work-v1", source_rows)
+    empty_digest = dependency_graph._seal("portfolio-source-work-v1", [])
+    observed = timezone.now().isoformat().replace("+00:00", "Z")
     for offset in range(0, 510, 30):
         entries = [{"provider": r.provider, "external_id": r.external_id, "name": r.name,
                     "status": "included", "reason": "Explicit fixture", "expected_issues": 310 if r.pk == first_repo.pk else 0,
-                    "expected_pulls": 36 if r.pk == first_repo.pk else 0} for r in repos[offset:offset+30]]
+                    "expected_pulls": 36 if r.pk == first_repo.pk else 0,
+                    "source_membership_digest": source_digest if r.pk == first_repo.pk else empty_digest,
+                    "source_observed_at": observed} for r in repos[offset:offset+30]]
         args = {"census_id": census_id, "snapshot_id": snapshot["snapshot_id"], "number": offset//30+1,
                 "expected_total": 510, "final": offset+30 == 510, "previous_digest": previous,
                 "entries": entries, "command_id": str(uuid4())}
@@ -61,6 +68,8 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
     while offset is not None:
         page = rpc("arthexis_portfolio_census_inspect", {"census_id": census_id, "offset": offset, "limit": 30})
         assert page["fixture_enumeration_complete"] and page["fixture_work_counts_reconciled"]
+        assert page["fixture_work_identities_reconciled"]
+        assert all(item["source_membership_status"] == "match" for item in page["items"])
         assert not page["provider_census_verified"] and page["union_total"] == 510
         assert all(item["status"] == "fixture_counts_match" for item in page["items"])
         ids = {item["repository_id"] for item in page["items"]}
@@ -118,6 +127,7 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
             "detail_transcript_digest": dependency_graph._seal("portfolio-all-detail-transcripts-v1", ordered)}
     proof = rpc("arthexis_portfolio_census_verify_complete", args)
     assert proof["complete_local_transcript_verified"] and proof["fixture_work_counts_reconciled"]
+    assert proof["fixture_work_identities_reconciled"]
     assert proof["local_partitions"] == 510 and proof["detail_pages"] == 521
     assert not proof["analysis_consumption_verified"] and not proof["provider_census_verified"]
     assert not rpc("arthexis_portfolio_census_verify_complete", {**args,
