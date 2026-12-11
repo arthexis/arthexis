@@ -34,8 +34,8 @@ def _entries(entries):
         raise ConfigurationError("Bounded census page required.")
     seen = set()
     for row in entries:
-        if type(row) is not dict or row.keys() != {"provider", "external_id", "name", "status",
-                "reason", "expected_issues", "expected_pulls"}:
+        fields = {"provider", "external_id", "name", "status", "reason", "expected_issues", "expected_pulls"}
+        if type(row) is not dict or row.keys() not in (fields, fields | {"source_membership_digest", "source_observed_at"}):
             raise ConfigurationError("Invalid fixture census entry.")
         graph._text(row["provider"], 40)
         _int(row["external_id"])
@@ -46,6 +46,11 @@ def _entries(entries):
         for key in ("expected_issues", "expected_pulls"):
             if row[key] is not None:
                 _int(row[key], minimum=0)
+        if "source_membership_digest" in row:
+            value = row["source_membership_digest"]
+            if value is not None and (type(value) is not str or len(value) != 64 or any(c not in "0123456789abcdef" for c in value)):
+                raise ConfigurationError("Invalid source work membership digest.")
+            graph._stamp(row["source_observed_at"])
         seen.add(_identity(row))
     return entries
 
@@ -138,6 +143,12 @@ def _reconcile(census_id):
                 status = "count_mismatch"
             else:
                 status = "fixture_counts_match"
+        identity_status = "not_applicable"
+        if status == "fixture_counts_match":
+            source = entry.get("source_membership_digest")
+            observed = partition.get("source_membership_digest")
+            identity_status = ("unknown" if source is None or observed is None
+                               else "match" if source == observed else "mismatch")
         reconciled.append({"provider": key[0], "external_id": key[1],
             "repository_id": partition["repository_id"] if partition else None,
             "name": entry["name"] if entry else partition["name"], "status": status,
@@ -147,7 +158,11 @@ def _reconcile(census_id):
             "observed_issues": partition["work_counts"]["issue"]["observed"] if partition else None,
             "observed_pulls": partition["work_counts"]["pull"]["observed"] if partition else None,
             "dependency_coverage": partition["dependency_coverage"] if partition else "unknown",
-            "work_digest": partition["work_digest"] if partition else None})
+            "work_digest": partition["work_digest"] if partition else None,
+            "source_membership_status": identity_status,
+            "source_membership_digest": entry.get("source_membership_digest") if entry else None,
+            "local_membership_digest": partition.get("source_membership_digest") if partition else None,
+            "source_observed_at": entry.get("source_observed_at") if entry else None})
     complete = pages[-1].final and len(seen) == pages[0].expected_total
     summary = {"census_id": census_id, "snapshot_id": row.pk,
                "expected_total": pages[0].expected_total, "enumerated_total": len(seen),
@@ -155,6 +170,9 @@ def _reconcile(census_id):
                "fixture_enumeration_complete": complete,
                "fixture_work_counts_reconciled": complete and all(
                    e["status"] in ("fixture_counts_match", "excluded", "archived") for e in reconciled),
+               "fixture_work_identities_reconciled": complete and all(
+                   e["status"] in ("excluded", "archived") or
+                   (e["status"] == "fixture_counts_match" and e["source_membership_status"] == "match") for e in reconciled),
                "provider_census_verified": False, "chain_digest": pages[-1].digest,
                "manifest_digest": graph._seal("portfolio-census-v1",
                    [{"snapshot_digest": row.digest, "chain_digest": pages[-1].digest}] + reconciled)}
@@ -268,6 +286,7 @@ def verify_complete(*, actor, census_id, manifest_digest, manifest_transcript_di
                 "complete_local_transcript_verified": manifest_ok and details_ok,
                 "fixture_enumeration_complete": summary["fixture_enumeration_complete"],
                 "fixture_work_counts_reconciled": summary["fixture_work_counts_reconciled"],
+                "fixture_work_identities_reconciled": summary["fixture_work_identities_reconciled"],
                 "analysis_consumption_verified": False, "provider_census_verified": False}
 
 
