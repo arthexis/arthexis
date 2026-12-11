@@ -123,6 +123,9 @@ STRATEGIC_OPERATIONS = (
                      {**STRATEGIC_REF, "link_revision": ID, "verifications": VERIFICATIONS,
                       "expected_digest": {"type": "string", "maxLength": 64}, "command_id": COMMAND},
                      strategic_links.accept, True),
+    ProductOperation("arthexis_strategy_references", "strategy.references", {
+        "kind": {"type": "string", "enum": list(strategic_links.TARGETS)}, "target_id": ID,
+        "include_history": {"type": "boolean"}, "after_id": CURSOR, "limit": LIMIT}, strategic_links.references),
     ProductOperation("arthexis_strategy_delivery", "strategy.delivery.inspect",
                      {**STRATEGIC_REF, "link_revision": NULL_ID}, strategic_links.delivery),
 )
