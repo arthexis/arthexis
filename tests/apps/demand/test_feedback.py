@@ -94,7 +94,7 @@ def test_manual_linked_demand_retention_and_recurrence(sample, monkeypatch):
     revision = config.publish_draft(actor=owner, definition_id=definition.pk, expected_version=definition.version)
     record = config.create_record(actor=owner, revision_id=revision.pk, values={}, relations={})
     reservations = Reservation.objects.count()
-    args = dict(actor=owner, cohort_id=cohort.pk, expected_number=0, status="linked", demand_id=None,
+    args = dict(actor=owner, cohort_id=cohort.pk, expected_number=0, reviewed_through_id=cohort.receipts.get().pk, status="linked", demand_id=None,
         issue_id=None, record_id=record.pk, demand_kind="proposal", reason="Reviewed suggestion", command_id=uuid4())
     result = feedback.triage(**args)
     assert feedback.triage(**args) == result
@@ -108,18 +108,22 @@ def test_manual_linked_demand_retention_and_recurrence(sample, monkeypatch):
     item = feedback.inbox(actor=owner, product_id=envelope["product_id"])["cohorts"][0]
     assert item["count"] == 2 and item["unreviewed_count"] == 1
     assert item["triage"]["demand_id"] == result["demand_id"]
+    with pytest.raises(GovernanceConflict):
+        feedback.triage(**{**args, "expected_number": 1, "record_id": None, "demand_kind": None,
+            "demand_id": result["demand_id"], "command_id": uuid4()})
+    assert feedback.triage(**args) == result
     rows = feedback.receipts(actor=owner, cohort_id=cohort.pk, limit=1)
     assert rows["receipts"][0]["summary"] == envelope["summary"] and rows["next_cursor"]
     receipt_pk = rows["receipts"][0]["id"]
     erase = dict(actor=owner, receipt_pk=receipt_pk, command_id=uuid4())
-    with pytest.raises(ConfigurationError):
-        feedback.erase_text(**erase)
+    other_pk = cohort.receipts.order_by("-pk").first().pk
+    assert feedback.erase_text(actor=owner, receipt_pk=other_pk, command_id=uuid4())["erased"]
     now = timezone.now()
     monkeypatch.setattr(timezone, "now", lambda: now+timedelta(days=31))
     assert feedback.receipts(actor=owner, cohort_id=cohort.pk)["receipts"][0]["summary"] is None
     assert feedback.erase_text(**erase) == feedback.erase_text(**erase)
-    assert FeedbackErasure.objects.count() == 1 and FeedbackReceipt.objects.count() == 2
-    assert FeedbackText.objects.count() == 1
+    assert FeedbackErasure.objects.count() == 2 and FeedbackReceipt.objects.count() == 2
+    assert FeedbackText.objects.count() == 0
     assert submit(reporter, envelope) == first
     assert feedback.history(actor=owner, cohort_id=cohort.pk)["revisions"] == [result]
 
@@ -151,7 +155,7 @@ def test_error_to_existing_workflow_and_portfolio(sample):
     workspace.select_workflow(actor=owner, demand_id=request.pk, workflow_id=started.instance_id,
         expected_version=workspace.dashboard(actor=owner)["version"])
     before = workflows.preview_transition(actor=owner, instance_id=started.instance_id, outcome="approve")
-    args = dict(actor=owner, cohort_id=cohort.pk, expected_number=0, status="linked", demand_id=request.pk,
+    args = dict(actor=owner, cohort_id=cohort.pk, expected_number=0, reviewed_through_id=cohort.receipts.get().pk, status="linked", demand_id=request.pk,
         issue_id=issue.pk, record_id=None, demand_kind=None, reason="Reviewed timeout", command_id=uuid4())
     with pytest.raises(ConfigurationError):
         feedback.triage(**{**args, "issue_id": other_issue.pk})
