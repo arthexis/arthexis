@@ -225,6 +225,7 @@ class PortfolioSnapshotAdmin(ProductAdmin):
         trail_points, trail_edges = [], []
         scope, capacity, comparison = None, None, None
         axes = None
+        regions = None
         status = 200
         if request.GET and form.is_valid():
             data = form.cleaned_data
@@ -234,6 +235,12 @@ class PortfolioSnapshotAdmin(ProductAdmin):
                 policy = result["evaluated_policy_id"]
                 from .models import PortfolioPolicy
                 axes = PortfolioPolicy.objects.get(pk=policy).document
+                region_policy = axes.get("regions", {"x_split": 50, "y_split": 50,
+                    "labels": ["Low X / low Y", "High X / low Y", "Low X / high Y", "High X / high Y"]})
+                regions = {**region_policy, "cx": 50+region_policy["x_split"]*5,
+                           "cy": 340-region_policy["y_split"]*3}
+                for item in result["items"]:
+                    item["region"] = portfolio.map_region(item, axes)
                 for item in result["items"]:
                     if item["x"] is not None and item["y"] is not None:
                         style = portfolio.visual_style(item, axes)
@@ -276,7 +283,7 @@ class PortfolioSnapshotAdmin(ProductAdmin):
             **self.admin_site.each_context(request), "title": "Strategic investment map",
             "form": form, "result": result, "points": points, "history": history,
             "axes": axes if result else None, "trail_points": trail_points, "trail_edges": trail_edges,
-            "scope": scope, "capacity": capacity, "comparison": comparison,
+            "scope": scope, "capacity": capacity, "comparison": comparison, "regions": regions,
         }, status=status)
 
 
