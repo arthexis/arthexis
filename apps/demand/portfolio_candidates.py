@@ -20,7 +20,7 @@ def _pull_evidence(entry, partition, graph_row):
         return {"status": "not_applicable", "observation_id": None, "digest": None,
                 "head": None, "base": None, "draft": None, "mergeability": "unknown", "blocker_count": 0, "blockers": []}
     result = {"status": "unknown", "observation_id": work["observation_id"], "digest": work["digest"],
-              "head": None, "base": None, "blocker_count": 0, "blockers": []}
+              "head": None, "base": None, "draft": None, "mergeability": "unknown", "blocker_count": 0, "blockers": []}
     if work["observation_id"] is None:
         return result
     observation = PullObservation.objects.select_related("pull").filter(pk=work["observation_id"]).first()
