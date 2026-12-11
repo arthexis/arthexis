@@ -4,17 +4,18 @@ from collections import defaultdict
 
 from apps.governance.services import local_operation
 
-from . import dependency_graph as graph, portfolio
+from . import dependency_graph as graph, portfolio, portfolio_effort
 from .models import StrategicLinkSet, StrategicRevision
 from .products import _int
 from .strategic_links import _link_integrity
 
 
-def candidates(*, actor, snapshot_id, offset=0, limit=20):
+def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
     _int(limit, maximum=20)
     with local_operation(actor=actor, operation="portfolio.candidates", resource="portfolio"):
         row, partitions, assessments = portfolio._load(snapshot_id)
         graph_row, nodes, edges = graph._load(row.graph_id)
+        estimates = portfolio_effort.selected(row, through_id)
         # Parent identities are immutable. Only current, nonarchived strategic revisions
         # contribute to an investment association; historical links remain in the graph.
         current = {n["native_id"]: n for n in nodes if n["kind"] == "strategy"
@@ -55,25 +56,39 @@ def candidates(*, actor, snapshot_id, offset=0, limit=20):
             if repository_id not in paths:
                 reachable, _ = graph._paths(nodes, edges, f"repository:{repository_id}", "downstream",
                                             graph_row.created_at, graph_row.freshness_days)
-                paths[repository_id] = sum(key != f"repository:{repository_id}" and key.startswith("repository:")
-                                          and strength > 0 for key, (strength, _) in reachable.items())
+                paths[repository_id] = [key for key, (strength, _) in sorted(reachable.items())
+                                        if key != f"repository:{repository_id}" and key.startswith("repository:") and strength > 0]
             ids = sorted(associations[(entry["kind"], entry["native_id"])])
             scores = [portfolio._score(investment_by_item[pk], row.policy.document)["score_bp"] for pk in ids]
             known = [score for score in scores if score is not None]
             uncertain = observation["conflict"] or observation["state"] == "unknown" or not partition["enabled"]
-            action = "investigate" if uncertain else "review_pull" if entry["kind"] == "pull" else "investigate_or_implement_issue"
+            estimate = estimates.get((entry["kind"], entry["native_id"]))
+            readiness = estimate["readiness"] if estimate else "unknown"
+            action = ("investigate" if uncertain else "unblock" if readiness == "blocked"
+                      else "review_pull" if entry["kind"] == "pull"
+                      else "implement_issue" if readiness == "ready"
+                      else "investigate_or_implement_issue")
+            affected = paths[repository_id]
             values.append({"kind": entry["kind"], "native_id": entry["native_id"], "repository_id": repository_id,
                 "number": observation["number"], "action": action, "investment_ids": ids[:30],
                 "investment_reference_count": len(ids), "investment_ids_truncated": len(ids) > 30,
                 "score_bp": max(known) if known else None,
                 "mandatory": any(investment_by_item[pk]["mandatory"] for pk in ids),
-                "affected_repository_count": paths[repository_id],
-                "dependency_coverage": partition["dependency_coverage"], "effort": None,
-                "reason": "Shared work scored once using highest linked investment score; readiness and effort unverified",
+                "affected_repository_count": len(affected),
+                "affected_repository_keys": affected[:10], "affected_keys_truncated": len(affected) > 10,
+                "readiness": readiness, "estimate_id": estimate["estimate_id"] if estimate else None,
+                "estimate_digest": estimate["digest"] if estimate else None,
+                "dependency_coverage": partition["dependency_coverage"],
+                "effort": estimate["effort_minutes"] if estimate else None,
+                "reason": "Shared native identity scored once using highest linked investment score",
                 "counterargument": "No complete live coverage or execution readiness proof"})
         values.sort(key=lambda item: (not item["mandatory"], item["score_bp"] is None,
                     -(item["score_bp"] or 0), -item["affected_repository_count"], item["kind"], item["native_id"]))
+        known_effort = sum(v["effort"] for v in values if v["effort"] is not None)
+        unknown_effort = sum(v["effort"] is None for v in values)
         return {**portfolio._summary(row), "unique_candidate_count": len(values),
                 "linked_investment_reference_count": sum(v["investment_reference_count"] for v in values),
-                "effort_total": None, "interpretation": "advisory_only_not_work_admission",
+                "effort_total": known_effort if not unknown_effort else None,
+                "known_effort_minutes": known_effort, "unknown_effort_count": unknown_effort,
+                "effort_unit": "minutes", "through_id": through_id, "interpretation": "advisory_only_not_work_admission",
                 **graph._page(values, offset, limit)}
