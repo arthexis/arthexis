@@ -1,9 +1,10 @@
 """Local fixture graph. No repository execution, network discovery or work admission."""
 
 import hashlib
+import heapq
 import re
 from collections import deque
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.utils import timezone
@@ -152,7 +153,8 @@ def _collect(coverage, explicit):
         link_set = row.link_sets.order_by("-number").first()
         nodes[key] = _node(key, "strategy", row.pk, {"item_id": row.item_id, "name": row.item.key,
                     "strategic_kind": row.item.kind, "revision": row.number, "lifecycle": row.lifecycle,
-                    "current": latest == row.pk, "links_reviewed": link_set is not None})
+                    "current": latest == row.pk, "links_reviewed": link_set is not None,
+                    "link_set_id": link_set.pk if link_set else None})
         if link_set:
             for link in _link_integrity(link_set):
                 kind = link["kind"]
@@ -344,3 +346,114 @@ def list_snapshots(*, actor, after_id=0, limit=50):
         rows = list(DependencySnapshot.objects.filter(pk__gt=after_id).order_by("pk")[:limit+1])
         return {"snapshots": [_summary(row) for row in rows[:limit]],
                 "next_cursor": rows[limit-1].pk if len(rows) > limit else None}
+
+
+def incremental(*, actor, base_snapshot_id, command_id, coverage, edges):
+    """Replace explicit consumer partitions; reuse unchanged evidence with original timestamps."""
+    observed = _coverage(coverage)
+    explicit = _external_edges(edges)
+    changed = {f"repository:{pk}" for pk in observed}
+    if not changed or any(e["consumer"] not in changed for e in explicit):
+        raise ConfigurationError("Incremental updates require explicit changed repository partitions.")
+    with local_operation(actor=actor, operation="dependency.incremental", resource="dependency:graph"):
+        base, nodes, old_edges = _load(base_snapshot_id)
+        retained = [n["observation"]["extraction"] for n in nodes if n["kind"] == "repository"
+                    and n["key"] not in changed and n["observation"]["extraction"] is not None]
+        inherited = [e for e in old_edges if e["kind"] not in KINDS[-3:] and e["consumer"] not in changed]
+        # Native links are regenerated, not carried over from old snapshots.
+        return capture(actor=actor, expected_number=base.number, command_id=command_id,
+                       coverage=retained + list(observed.values()), edges=inherited + explicit)
+
+
+def _strength(edge, nodes, now):
+    evidence = edge["evidence"]
+    if evidence["source"] in ("native_component", "native_reviewed_link"):
+        return 3
+    score = {"owner_confirmed": 3, "declared": 2, "inferred": 1}[evidence["confidence"]]
+    stamp = datetime.fromisoformat(evidence["observed_at"][:-1] + "+00:00")
+    observation = nodes[edge["consumer"]]["observation"]
+    extraction = observation.get("extraction")
+    if (now - stamp > timedelta(days=7) or (extraction and
+            (extraction["status"] not in ("observed", "partial") or
+             now - datetime.fromisoformat(extraction["observed_at"][:-1] + "+00:00") > timedelta(days=7)))
+            or observation.get("enabled") is False):
+        return 0
+    return score
+
+
+def _paths(nodes, edges, root, direction, now):
+    if direction not in ("upstream", "downstream"):
+        raise ConfigurationError("Unknown impact direction.")
+    by_key = {n["key"]: n for n in nodes}
+    if type(root) is not str or root not in by_key:
+        raise ConfigurationError("Unknown graph node.")
+    adjacency = {key: [] for key in by_key}
+    for edge in edges:
+        a, b = edge["consumer"], edge["supplier"]
+        if direction == "downstream":
+            a, b = b, a
+        adjacency[a].append((b, _strength(edge, by_key, now), digest(edge)))
+    # Widest bottleneck first; shortest path among equally strong alternatives.
+    best = {root: (3, 0)}
+    previous = {}
+    queue = [(-3, 0, root)]
+    while queue:
+        neg, distance, key = heapq.heappop(queue)
+        if best[key] != (-neg, distance):
+            continue
+        for next_key, strength, edge_digest in sorted(adjacency[key]):
+            candidate = (min(-neg, strength), distance + 1)
+            old = best.get(next_key)
+            if old is None or (-candidate[0], candidate[1]) < (-old[0], old[1]):
+                best[next_key] = candidate
+                previous[next_key] = (key, edge_digest)
+                heapq.heappush(queue, (-candidate[0], candidate[1], next_key))
+    return best, previous
+
+
+def confidence_impact(*, actor, snapshot_id, root, direction, offset=0, limit=50):
+    """Reproducible paths assessed at snapshot creation, not refreshed by reuse."""
+    with local_operation(actor=actor, operation="dependency.confidence_impact", resource="dependency:graph"):
+        row, nodes, edges = _load(snapshot_id)
+        best, previous = _paths(nodes, edges, root, direction, row.created_at)
+        values = [{"key": key, "distance": best[key][1],
+                   "confidence": ("stale_or_unavailable", "inferred", "declared", "owner_or_native")[best[key][0]],
+                   "via": previous[key][0], "edge_digest": previous[key][1]}
+                  for key in sorted(previous, key=lambda k: (-best[k][0], best[k][1], k))]
+        return {**_summary(row), "root": root, "direction": direction,
+                "as_of": row.created_at.isoformat(), "interpretation": "potential_impact_not_admission",
+                **_page(values, offset, limit)}
+
+
+def affected(*, actor, snapshot_id, root, offset=0, limit=50):
+    """Potential associated retained work, not claims of current state or publication."""
+    from .models import ReleaseArtifact, StrategicLinkSet
+    with local_operation(actor=actor, operation="dependency.affected", resource="dependency:graph"):
+        row, nodes, edges = _load(snapshot_id)
+        best, _ = _paths(nodes, edges, root, "downstream", row.created_at)
+        references = set()
+        components = []
+        for node in nodes:
+            if node["key"] not in best:
+                continue
+            if node["kind"] == "component":
+                components.append(node["native_id"])
+            elif node["kind"] == "strategy":
+                set_id = node["observation"].get("link_set_id")
+                if set_id is None:
+                    continue
+                link_set = StrategicLinkSet.objects.get(pk=set_id)
+                if link_set.revision_id != node["native_id"]:
+                    raise GovernanceConflict("Graph strategic link identity mismatch.")
+                for link in _link_integrity(link_set):
+                    references.add((link["kind"], link["target_id"]))
+        # Releases and artifacts are immutable declarations; select only those existing at capture.
+        artifacts = _bounded(ReleaseArtifact.objects.filter(component_id__in=components,
+                     release__created_at__lte=row.created_at).order_by("pk"), MAX_EDGES)
+        for artifact in artifacts:
+            references.add(("artifact", artifact.pk))
+            references.add(("release", artifact.release_id))
+        if len(references) > MAX_EDGES:
+            raise ConfigurationError("Affected reference budget exceeded; nothing omitted.")
+        return {**_summary(row), "root": root, "association_scope": "sealed_strategic_links_and_retained_release_declarations",
+                **_page([{"kind": kind, "target_id": pk} for kind, pk in sorted(references)], offset, limit)}
