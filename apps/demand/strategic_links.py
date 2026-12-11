@@ -243,11 +243,13 @@ def _criteria(row, link_set, verifications):
     return [result[index] for index in sorted(result)]
 
 
-def _evidence(row, link_set, verifications, visited):
-    if len(visited) >= MAX_GRAPH or row.pk in visited:
+def _evidence(row, link_set, verifications, visited, budget):
+    budget[0] -= 1
+    if budget[0] < 0 or row.pk in visited:
         raise ConfigurationError("Prerequisite verification exceeds graph budget.")
     visited.add(row.pk)
-    if not _current(row) or row.lifecycle == "archived" or _latest_links(row).pk != link_set.pk:
+    latest = _latest_links(row)
+    if not _current(row) or row.lifecycle == "archived" or latest is None or latest.pk != link_set.pk:
         raise ConfigurationError("Current active strategic revision and link set required.")
     verified = _criteria(row, link_set, verifications)
     prerequisites = []
@@ -255,7 +257,7 @@ def _evidence(row, link_set, verifications, visited):
         other = target.prerequisite
         current_set = _latest_links(other)
         decision = current_set.acceptances.order_by("-pk").first() if current_set else None
-        if decision is None or not _acceptance_current(decision, visited):
+        if decision is None or not _acceptance_current(decision, visited, budget):
             raise ConfigurationError("Prerequisite has no current verified acceptance.")
         prerequisites.append(decision.pk)
     visited.remove(row.pk)
@@ -264,12 +266,12 @@ def _evidence(row, link_set, verifications, visited):
             "criteria": verified, "prerequisite_acceptance_ids": sorted(prerequisites)}
 
 
-def _acceptance_current(decision, visited=None):
+def _acceptance_current(decision, visited=None, budget=None):
     if digest(decision.evidence) != decision.evidence_digest:
         raise GovernanceConflict("Strategic acceptance integrity mismatch.")
     raw = [{k: v for k, v in item.items() if k != "observation_digest"} for item in decision.evidence["criteria"]]
     try:
-        expected = _evidence(decision.link_set.revision, decision.link_set, raw, set(visited or ()))
+        expected = _evidence(decision.link_set.revision, decision.link_set, raw, set(visited or ()), budget if budget is not None else [MAX_GRAPH])
     except ConfigurationError:
         return False
     return digest(expected) == decision.evidence_digest
@@ -289,7 +291,7 @@ def acceptance_preview(*, actor, key, revision, link_revision, verifications):
     _int(link_revision)
     with local_operation(actor=actor, operation="strategy.acceptance.preview", resource=f"strategy:{key}"):
         row, link_set = _exact_set(key, revision, link_revision)
-        evidence = _evidence(row, link_set, verifications, set())
+        evidence = _evidence(row, link_set, verifications, set(), [MAX_GRAPH])
         return {"evidence": evidence, "evidence_digest": digest(evidence)}
 
 
@@ -308,7 +310,7 @@ def accept(*, actor, key, revision, link_revision, verifications, expected_diges
                 raise GovernanceConflict("Strategic acceptance command conflicts.")
             return _decision_view(prior)
         row, link_set = _exact_set(key, revision, link_revision)
-        evidence = _evidence(row, link_set, verifications, set())
+        evidence = _evidence(row, link_set, verifications, set(), [MAX_GRAPH])
         if expected_digest != digest(evidence):
             raise GovernanceConflict("Acceptance evidence changed; refresh.")
         return _decision_view(models.StrategicAcceptance.objects.create(
