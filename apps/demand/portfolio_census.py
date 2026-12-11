@@ -1,6 +1,7 @@
 """Fixture-only census reconciliation; never assert live provider coverage."""
 
 from uuid import UUID
+from datetime import datetime, timedelta
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
@@ -10,7 +11,7 @@ from .models import PortfolioCensusPage
 from .products import _int
 
 ZERO = "0" * 64
-STATUSES = ("included", "excluded", "inaccessible", "failed", "archived")
+STATUSES = ("included", "excluded", "inaccessible", "failed", "archived", "stale", "unknown")
 MAX_PAGES = 300
 PAGE_SIZE = 30
 
@@ -147,8 +148,11 @@ def _reconcile(census_id):
         if status == "fixture_counts_match":
             source = entry.get("source_membership_digest")
             observed = partition.get("source_membership_digest")
+            stamp = entry.get("source_observed_at")
+            stale = (stamp is not None and datetime.fromisoformat(stamp[:-1] + "+00:00")
+                     < row.graph.created_at - timedelta(days=row.graph.freshness_days))
             identity_status = ("unknown" if source is None or observed is None
-                               else "match" if source == observed else "mismatch")
+                               else "stale" if stale else "match" if source == observed else "mismatch")
         reconciled.append({"provider": key[0], "external_id": key[1],
             "repository_id": partition["repository_id"] if partition else None,
             "name": entry["name"] if entry else partition["name"], "status": status,
@@ -174,7 +178,7 @@ def _reconcile(census_id):
                    e["status"] in ("excluded", "archived") or
                    (e["status"] == "fixture_counts_match" and e["source_membership_status"] == "match") for e in reconciled),
                "provider_census_verified": False, "chain_digest": pages[-1].digest,
-               "manifest_digest": graph._seal("portfolio-census-v1",
+               "manifest_digest": graph._seal("portfolio-census-v2",
                    [{"snapshot_digest": row.digest, "chain_digest": pages[-1].digest}] + reconciled)}
     return row, summary, reconciled
 
