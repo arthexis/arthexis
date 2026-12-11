@@ -1,0 +1,62 @@
+"""Unified owner control plane; never a substitute for domain admission."""
+
+from functools import wraps
+
+from django.contrib.admin import AdminSite
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import render
+from django.urls import path
+
+from apps.governance.services import authorize
+
+
+class ArthexisAdminSite(AdminSite):
+    site_header = "Arthexis Administration"
+    site_title = "Arthexis"
+    index_title = "Control plane"
+    index_template = "admin/arthexis_index.html"
+
+    def has_permission(self, request):
+        if not super().has_permission(request):
+            return False
+        try:
+            authorize(actor=request.user, operation="admin.access", resource="admin")
+        except PermissionDenied:
+            return False
+        return True
+
+    def operational_view(self, view):
+        """Apply Admin CSRF/cache policy and fail closed before domain handlers."""
+        guarded = self.admin_view(view)
+
+        @wraps(view)
+        def wrapped(request, *args, **kwargs):
+            if not self.has_permission(request):
+                raise PermissionDenied("Owner administration required.")
+            return guarded(request, *args, **kwargs)
+
+        return wrapped
+
+    def get_urls(self):
+        from apps.demand.views import dashboard
+        from apps.integrations.views import context_export
+        from apps.workflows import designer_views, monitor_views
+
+        operations = [
+            ("workspace/", dashboard, "demand-workspace"),
+            ("workspace/designer/", designer_views.index, "workflow-designer-index"),
+            ("workspace/designer/<int:definition_id>/", designer_views.edit, "workflow-designer"),
+            ("workspace/workflow/<int:instance_id>/", monitor_views.workflow_monitor, "workflow-monitor"),
+            ("workspace/workflow/<int:instance_id>/command/", monitor_views.workflow_command, "workflow-command"),
+            ("workspace/context/<str:kind>/<int:resource_id>/", context_export, "context-export"),
+        ]
+        return [path(route, self.operational_view(view), name=name)
+                for route, view, name in operations] + super().get_urls()
+
+
+def render_operation(request, template, context):
+    """Render all specialized owner views in the same Admin shell."""
+    from django.contrib import admin
+
+    request.current_app = admin.site.name
+    return render(request, template, {**admin.site.each_context(request), **context})

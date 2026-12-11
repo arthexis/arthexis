@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from arthexis.admin_evidence import EvidenceAdmin
+
 from apps.ocpp.models import (
     Charger,
     ChargerConnection,
@@ -10,13 +12,13 @@ from apps.ocpp.models import (
 
 
 @admin.register(StationModel)
-class StationModelAdmin(admin.ModelAdmin):
+class StationModelAdmin(EvidenceAdmin):
     list_display = ("vendor", "model", "preferred_protocol")
     search_fields = ("vendor", "family", "model")
 
 
 @admin.register(Charger)
-class ChargerAdmin(admin.ModelAdmin):
+class ChargerAdmin(EvidenceAdmin):
     list_display = (
         "identity",
         "station_model",
@@ -32,19 +34,19 @@ class ChargerAdmin(admin.ModelAdmin):
 
 
 @admin.register(ChargerConnection)
-class ChargerConnectionAdmin(admin.ModelAdmin):
+class ChargerConnectionAdmin(EvidenceAdmin):
     list_display = ("charger", "protocol", "connected_at")
     search_fields = ("charger__identity",)
 
 
 @admin.register(Connector)
-class ConnectorAdmin(admin.ModelAdmin):
+class ConnectorAdmin(EvidenceAdmin):
     list_display = ("charger", "number", "status")
     list_filter = ("status",)
 
 
 @admin.register(ChargerVariable)
-class ChargerVariableAdmin(admin.ModelAdmin):
+class ChargerVariableAdmin(EvidenceAdmin):
     list_display = ("charger", "component", "variable", "attribute_type", "mutable")
     list_filter = ("attribute_type", "mutable")
     search_fields = ("component", "variable")

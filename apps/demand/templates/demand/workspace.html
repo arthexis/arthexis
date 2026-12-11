@@ -1,18 +1,19 @@
-<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Arthexis — Development workspace</title>
-<style>
-body{font:15px system-ui,sans-serif;margin:2rem auto;padding:0 1rem;max-width:1100px;color:#222;background:#fafafa}
-h1,h2{margin-bottom:.5rem} section{background:white;border:1px solid #ddd;padding:1rem;margin:1rem 0}
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}<style>
+
+
+h1,h2{margin-bottom:.5rem} section{background:var(--body-bg);border:1px solid #ddd;padding:1rem;margin:1rem 0}
 table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:.5rem;border-bottom:1px solid #ddd;vertical-align:top}
 label{display:inline-block;margin:.25rem} input,select,button{font:inherit;padding:.3rem;max-width:100%;box-sizing:border-box}
-small{color:#555} .scroll{overflow-x:auto} .warn{color:#923500} a{color:#1655a3}
-</style></head>
-<body>
+small{color:#555} .scroll{overflow-x:auto} .warn{color:#923500}
+
+</style>{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'admin:demand-workspace' %}">Workspace</a></div>{% endblock %}
+{% block content %}
+
 <h1>Development workspace</h1>
-<p><a href="{% url 'workflow-designer-index' %}">Workflow designer</a></p>
-<p><a href="{% url 'context-export' 'workspace' 1 %}">Share workspace context with agent (JSON)</a></p>
+<p><a href="{% url 'admin:workflow-designer-index' %}">Workflow designer</a></p>
+<p><a href="{% url 'admin:context-export' 'workspace' 1 %}">Share workspace context with agent (JSON)</a></p>
 <p>Local procedural coordination · fixture issue evidence only · no provider admission</p>
 <section><h2>Capacity: {{ snapshot.reserved }} / {{ snapshot.limit }}</h2>
 <p>{{ snapshot.available }} available; {{ snapshot.over_capacity }} above limit. Workspace version {{ snapshot.version }}.</p>
@@ -22,16 +23,16 @@ small{color:#555} .scroll{overflow-x:auto} .warn{color:#923500} a{color:#1655a3}
 <label>Override reason <input name="reason" maxlength="240"></label><button>Set limit</button></form>
 </section>
 <section><h2>Demand</h2>
-<form method="get"><label>Repository catalog ID <input type="number" min="1" name="repository_id" value="{{ repository_filter }}"></label><button>Filter</button> <a href="{% url 'demand-workspace' %}">Clear</a></form>
+<form method="get"><label>Repository catalog ID <input type="number" min="1" name="repository_id" value="{{ repository_filter }}"></label><button>Filter</button> <a href="{% url 'admin:demand-workspace' %}">Clear</a></form>
 <div class="scroll"><table><thead><tr><th>Demand</th><th>Workflow / milestones</th><th>Dependencies / blockers</th><th>Issue observations</th><th>Reservation</th></tr></thead><tbody>
 {% for item in snapshot.demands %}
-<tr><td>#{{ item.id }} · {{ item.kind }}<br><small>Record {{ item.record_id }}</small><br><a href="{% url 'context-export' 'demand' item.id %}">Share demand context</a><br><a href="{% url 'context-export' 'record' item.record_id %}">Share record context</a></td>
-<td>{{ item.workflow_status }}{% if item.workflow_id %}<br><a href="{% url 'context-export' 'workflow' item.workflow_id %}">Share workflow context</a><br><a href="{% url 'workflow-monitor' item.workflow_id %}">Live workflow monitor</a>{% endif %}{% if item.step %} · {{ item.step }}{% endif %}{% if item.complete %}<br>Verified complete{% endif %}
+<tr><td>#{{ item.id }} · {{ item.kind }}<br><small>Record {{ item.record_id }}</small><br><a href="{% url 'admin:context-export' 'demand' item.id %}">Share demand context</a><br><a href="{% url 'admin:context-export' 'record' item.record_id %}">Share record context</a></td>
+<td>{{ item.workflow_status }}{% if item.workflow_id %}<br><a href="{% url 'admin:context-export' 'workflow' item.workflow_id %}">Share workflow context</a><br><a href="{% url 'admin:workflow-monitor' item.workflow_id %}">Live workflow monitor</a>{% endif %}{% if item.step %} · {{ item.step }}{% endif %}{% if item.complete %}<br>Verified complete{% endif %}
 {% for milestone in item.milestones %}<br><small>{{ milestone.sequence }}. {{ milestone.target_step }} ({{ milestone.outcome }})</small>{% endfor %}
 {% if item.workflow_candidates %}<br><small>Selectable instances: {{ item.workflow_candidates|join:", " }}</small>{% endif %}</td>
 <td>{% if item.prerequisite_ids %}Requires {{ item.prerequisite_ids|join:", " }}<br>{% endif %}
 {% for blocker in item.blockers %}<span class="warn">{{ blocker }}</span><br>{% endfor %}{% if item.ready %}Ready for reservation{% endif %}</td>
-<td>{% for issue in item.issues %}{{ issue.repository }} #{{ issue.number }}: {{ issue.title }} <a href="{% url 'context-export' 'issue' issue.id %}">Share issue context</a>{% if issue.stale %} <span class="warn">(stale)</span>{% endif %}<br>{% empty %}None linked{% endfor %}{% if item.more_issues %}<small>More linked issues</small>{% endif %}</td>
+<td>{% for issue in item.issues %}{{ issue.repository }} #{{ issue.number }}: {{ issue.title }} <a href="{% url 'admin:context-export' 'issue' issue.id %}">Share issue context</a>{% if issue.stale %} <span class="warn">(stale)</span>{% endif %}<br>{% empty %}None linked{% endfor %}{% if item.more_issues %}<small>More linked issues</small>{% endif %}</td>
 <td>{% if item.reservation_id %}#{{ item.reservation_id }}{% else %}Not reserved{% endif %}</td></tr>
 {% empty %}<tr><td colspan="5">No demand on this page.</td></tr>{% endfor %}
 </tbody></table></div>
@@ -50,6 +51,8 @@ small{color:#555} .scroll{overflow-x:auto} .warn{color:#923500} a{color:#1655a3}
 <p><small>Reservations and releases do not admit, cancel or attest any provider execution.</small></p>
 </section>
 <section><h2>Repository catalog</h2><table><thead><tr><th>ID</th><th>Repository</th><th>Observation</th></tr></thead><tbody>
-{% for repository in snapshot.repositories %}<tr><td>{{ repository.id }}</td><td><a href="?repository_id={{ repository.id }}">{{ repository.name }}</a><br><a href="{% url 'context-export' 'repository' repository.id %}">Share repository context</a></td><td>{{ repository.status }}{% if repository.stale %} · stale{% endif %}</td></tr>{% empty %}<tr><td colspan="3">No repositories on this page.</td></tr>{% endfor %}
+{% for repository in snapshot.repositories %}<tr><td>{{ repository.id }}</td><td><a href="?repository_id={{ repository.id }}">{{ repository.name }}</a><br><a href="{% url 'admin:context-export' 'repository' repository.id %}">Share repository context</a></td><td>{{ repository.status }}{% if repository.stale %} · stale{% endif %}</td></tr>{% empty %}<tr><td colspan="3">No repositories on this page.</td></tr>{% endfor %}
 </tbody></table>{% if snapshot.repository_next_cursor %}<a href="?repository_after_id={{ snapshot.repository_next_cursor }}&amp;after_id={{ after_id }}&amp;repository_id={{ repository_filter }}">Next repository page</a>{% endif %}</section>
-</body></html>
+
+
+{% endblock %}

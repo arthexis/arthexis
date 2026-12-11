@@ -208,3 +208,133 @@ class PackageDecision(ImmutableModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("package", "sequence"), name="demand_package_decision_unique")]
+
+
+class Product(ImmutableModel):
+    """Stable product identity, independent of repository and release identities."""
+
+    key = models.SlugField(max_length=80, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ProductRevision(ImmutableModel):
+    """Owner-authored catalog revision; never a release or deployment claim."""
+
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="revisions")
+    number = models.PositiveIntegerField()
+    name = models.CharField(max_length=160)
+    lifecycle = models.CharField(max_length=16)
+    metadata = models.JSONField(default=dict)
+    metadata_schema = models.ForeignKey("configuration.Revision", null=True, blank=True, on_delete=models.PROTECT)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("product", "number"), name="demand_product_revision_unique"),
+            models.CheckConstraint(condition=models.Q(lifecycle__in=("planned", "active", "maintenance", "retired")),
+                                   name="demand_product_lifecycle"),
+        ]
+
+
+class ProductComponent(ImmutableModel):
+    """Revision-pinned mapping; a repository can serve multiple products."""
+
+    revision = models.ForeignKey(ProductRevision, on_delete=models.PROTECT, related_name="components")
+    key = models.SlugField(max_length=80)
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("revision", "key"), name="demand_product_component_unique",
+        )]
+
+
+class ProductRelease(ImmutableModel):
+    """Declared release identity pinned to a catalog revision, not deployment."""
+
+    revision = models.ForeignKey(ProductRevision, on_delete=models.PROTECT)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    version = models.CharField(max_length=80)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("product", "version"), name="demand_product_release_unique",
+        )]
+
+
+class ReleaseArtifact(ImmutableModel):
+    """Content-addressed artifact declaration and exact accepted source lineage."""
+
+    release = models.ForeignKey(ProductRelease, on_delete=models.PROTECT, related_name="artifacts")
+    component = models.ForeignKey(ProductComponent, on_delete=models.PROTECT)
+    key = models.SlugField(max_length=80)
+    sha256 = models.CharField(max_length=64)
+    source_revision = models.CharField(max_length=40)
+    package_decision = models.ForeignKey(PackageDecision, on_delete=models.PROTECT)
+    pull_observation = models.ForeignKey(PullObservation, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("release", "component", "key"), name="demand_release_artifact_unique",
+        )]
+
+
+class ReleaseInstallation(ImmutableModel):
+    """Intended installation from an existing plan; observations remain provider-owned."""
+
+    artifact = models.ForeignKey(ReleaseArtifact, on_delete=models.PROTECT, related_name="installations")
+    plan = models.ForeignKey("deployments.DeploymentPlan", on_delete=models.PROTECT)
+    target = models.CharField(max_length=80)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("artifact", "plan", "target"), name="demand_release_installation_unique",
+        )]
+
+
+class ReleaseSupportRevision(ImmutableModel):
+    """Owner-declared support policy history, independent of deployment state."""
+
+    release = models.ForeignKey(ProductRelease, on_delete=models.PROTECT, related_name="support_revisions")
+    number = models.PositiveIntegerField()
+    status = models.CharField(max_length=16)
+    reason = models.CharField(max_length=240)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("release", "number"), name="demand_release_support_unique"),
+            models.CheckConstraint(condition=models.Q(status__in=("supported", "maintenance", "unsupported")),
+                                   name="demand_release_support_status"),
+        ]
+
+
+class ProductOperationApproval(ImmutableModel):
+    """Explicit local owner confirmation, never an external provider grant."""
+
+    command_id = models.UUIDField(unique=True)
+    operation = models.CharField(max_length=80)
+    arguments_digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    namespace = models.UUIDField()
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)

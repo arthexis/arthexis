@@ -10,8 +10,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json
 from apps.governance.models import OwnerState
 from apps.governance.services import GovernanceConflict, local_operation
 
-from .context import KINDS, check_context, export_context
-from .skills import get_skill, skill_catalog
+from .operations import call, declarations
 
 PROTOCOL_VERSION = "2025-06-18"
 
@@ -23,47 +22,6 @@ class FixturePrincipal:
     actor_id: int
     owner_epoch: int
     namespace: UUID
-
-
-def _schema(properties, required):
-    return {"type": "object", "properties": properties, "required": required,
-            "additionalProperties": False}
-
-
-def declarations():
-    """Fixed MCP tool declarations; explicit read-only annotations."""
-    specs = (
-        ("arthexis_context_export", "Export redacted local context.", _schema({
-            "kind": {"type": "string", "enum": list(KINDS)},
-            "resource_id": {"type": "integer", "minimum": 1, "maximum": 2**53 - 1},
-        }, ["kind", "resource_id"])),
-        ("arthexis_context_check", "Compare a context envelope with current local evidence.", _schema({
-            "envelope": {"type": "object"},
-        }, ["envelope"])),
-        ("arthexis_skill_list", "List reviewed versioned skill manifests.", _schema({}, [])),
-        ("arthexis_skill_get", "Get an exact reviewed skill manifest.", _schema({
-            "key": {"type": "string", "maxLength": 80},
-            "version": {"type": "integer", "minimum": 1},
-        }, ["key", "version"])),
-    )
-    return [{"name": name, "description": description, "inputSchema": schema,
-             "annotations": {"readOnlyHint": True, "destructiveHint": False,
-                             "idempotentHint": True, "openWorldHint": False}}
-            for name, description, schema in specs]
-
-
-def _call(actor, name, args):
-    if type(args) is not dict:
-        raise ConfigurationError("Invalid tool arguments.")
-    if name == "arthexis_context_export" and args.keys() == {"kind", "resource_id"}:
-        return export_context(actor=actor, **args)
-    if name == "arthexis_context_check" and args.keys() == {"envelope"}:
-        return check_context(actor=actor, **args)
-    if name == "arthexis_skill_list" and not args:
-        return {"skills": skill_catalog()}
-    if name == "arthexis_skill_get" and args.keys() == {"key", "version"}:
-        return get_skill(**args)
-    raise ConfigurationError("Unknown or invalid read operation.")
 
 
 def _error(request_id, code, message):
@@ -97,6 +55,15 @@ class FixtureProvider:
             raise PermissionDenied("Fixture principal unavailable.")
         return actor
 
+    def _declarations(self):
+        return declarations()
+
+    def _dispatch(self, actor, name, args):
+        return call(actor, name, args)
+
+    def _admission_operation(self):
+        return "mcp.fixture.read"
+
     def handle(self, request):
         """Process bounded JSON-RPC initialize, ping, tools/list and tools/call."""
         request_id = None
@@ -118,7 +85,7 @@ class FixtureProvider:
             if notification and (method != "notifications/initialized" or params):
                 return None  # notifications never perform domain operations
             actor = self._actor()
-            with local_operation(actor=actor, operation="mcp.fixture.read", resource="integration") as auth:
+            with local_operation(actor=actor, operation=self._admission_operation(), resource="integration") as auth:
                 state = OwnerState.objects.get(pk=1)
                 if auth.owner_epoch != self._principal.owner_epoch or state.context_namespace != self._principal.namespace:
                     raise PermissionDenied("Fixture binding expired.")
@@ -142,9 +109,9 @@ class FixtureProvider:
                 elif not self._initialized:
                     raise ConfigurationError("Initialize the fixture first.")
                 elif method == "tools/list" and not params:
-                    result = {"tools": declarations()}
+                    result = {"tools": self._declarations()}
                 elif method == "tools/call" and params.keys() == {"name", "arguments"}:
-                    data = _call(actor, params["name"], params["arguments"])
+                    data = self._dispatch(actor, params["name"], params["arguments"])
                     result = {"content": [{"type": "text", "text": canonical_json(data)}],
                               "structuredContent": data, "isError": False}
                 else:
