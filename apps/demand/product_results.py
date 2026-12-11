@@ -109,3 +109,27 @@ RESULTS.update({
         work=array(obj(kind=STRING, target_id=ID, status=STRING), 100), implementation=STRING,
         acceptance=nullable(ACCEPTANCE), acceptance_current=BOOLEAN, release_status=STRING, publication_verified=BOOLEAN),
 })
+
+
+COUNT = {"type": "integer", "minimum": 0, "maximum": 2**53 - 1}
+GRAPH_SUMMARY = dict(snapshot_id=ID, number=ID, digest=HASH, node_count=COUNT,
+                     edge_count=COUNT, scope=STRING, global_census_verified=BOOLEAN)
+GRAPH_COVERAGE = obj(repository_id=ID, status=STRING, source_revision=NULL_SHA, observed_at=STRING, reason=STRING)
+GRAPH_EDGE = obj(consumer=STRING, supplier=STRING, kind=STRING, evidence={"type": "object"})
+GRAPH_PAGE = dict(total=COUNT, next_cursor=NULL_ID)
+RESULTS.update({
+    "arthexis_dependency_capture": obj(**GRAPH_SUMMARY),
+    "arthexis_dependency_incremental": obj(**GRAPH_SUMMARY),
+    "arthexis_dependency_list": page("snapshots", obj(**GRAPH_SUMMARY)),
+    "arthexis_dependency_inspect": obj(**GRAPH_SUMMARY, section=STRING, **GRAPH_PAGE,
+                                     items=array({"type": "object"}, 30)),
+    "arthexis_dependency_impact": obj(**GRAPH_SUMMARY, root=STRING, direction=STRING, as_of=STRING,
+        interpretation=STRING, **GRAPH_PAGE,
+        items=array(obj(key=STRING, distance=ID, confidence=STRING, via=STRING, edge_digest=HASH), 100)),
+    "arthexis_dependency_cycles": obj(**GRAPH_SUMMARY, cyclic_component_count=COUNT, **GRAPH_PAGE,
+                                     items=array(obj(component=STRING, key=STRING, size=ID), 100)),
+    "arthexis_dependency_affected": obj(**GRAPH_SUMMARY, root=STRING, association_scope=STRING, **GRAPH_PAGE,
+                                       items=array(obj(kind=STRING, target_id=ID), 100)),
+    "arthexis_dependency_extract": obj(coverage=GRAPH_COVERAGE, supported_files=COUNT, unsupported_files=COUNT,
+                                      unresolved_declarations=COUNT, edges=array(GRAPH_EDGE, 40)),
+})
