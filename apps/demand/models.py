@@ -499,6 +499,9 @@ class DependencySnapshot(ImmutableModel):
     digest = models.CharField(max_length=64)
     node_count = models.PositiveIntegerField()
     edge_count = models.PositiveIntegerField()
+    work_count = models.PositiveIntegerField(default=0)
+    seal_version = models.PositiveSmallIntegerField(default=1)
+    freshness_days = models.PositiveSmallIntegerField(default=7)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     owner_epoch = models.PositiveBigIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
@@ -539,3 +542,25 @@ class DependencyEdge(ImmutableModel):
         constraints = [models.UniqueConstraint(
             fields=("snapshot", "consumer", "supplier", "kind", "digest"), name="demand_graph_edge_unique",
         )]
+
+
+class DependencyWork(ImmutableModel):
+    """Sealed membership of native work, including items with no strategic links."""
+
+    snapshot = models.ForeignKey(DependencySnapshot, on_delete=models.PROTECT, related_name="work")
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=8)
+    issue = models.ForeignKey(Issue, null=True, on_delete=models.PROTECT)
+    pull = models.ForeignKey(PullRequest, null=True, on_delete=models.PROTECT)
+    native_id = models.PositiveBigIntegerField()
+    observation = models.JSONField()
+    digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("snapshot", "kind", "native_id"), name="demand_graph_work_unique"),
+            models.CheckConstraint(condition=(
+                models.Q(kind="issue", issue__isnull=False, pull__isnull=True, native_id=models.F("issue_id"))
+                | models.Q(kind="pull", issue__isnull=True, pull__isnull=False, native_id=models.F("pull_id"))
+            ), name="demand_graph_work_identity"),
+        ]
