@@ -93,7 +93,8 @@ STRATEGIC_KINDS = {"type": "string", "enum": list(strategy.PARENT_KIND)}
 STRATEGIC_REF = {"key": KEY, "revision": ID}
 STRATEGIC_LINK = _object({"kind": {"type": "string", "enum": list(strategic_links.TARGETS)}, "target_id": ID})
 VERIFICATIONS = {"type": "array", "maxItems": 64, "items": _object({
-    "criterion": {"type": "integer", "minimum": 0, "maximum": 63}, "observation_id": ID,
+    "criterion": {"type": "integer", "minimum": 0, "maximum": 63},
+    "kind": {"type": "string", "enum": ["pull_observation", "simulation", "transition"]}, "evidence_id": ID,
     "check": {"type": "string", "maxLength": 100}, "reason": {"type": "string", "maxLength": 240},
 })}
 STRATEGIC_OPERATIONS = (
@@ -109,6 +110,7 @@ STRATEGIC_OPERATIONS = (
         "constraints": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 500}},
         "lifecycle": {"type": "string", "enum": list(strategy.LIFECYCLE)},
         "product_revision_ids": {"type": "array", "maxItems": 100, "items": ID},
+        "metadata": {"type": "object"}, "metadata_schema_id": NULL_ID,
         "command_id": COMMAND}, strategy.revise, True),
     ProductOperation("arthexis_strategy_links_replace", "strategy.links.replace", {
         **STRATEGIC_REF, "expected_link_revision": {**CURSOR, "maximum": 2**31 - 2},
@@ -126,6 +128,12 @@ STRATEGIC_OPERATIONS = (
     ProductOperation("arthexis_strategy_references", "strategy.references", {
         "kind": {"type": "string", "enum": list(strategic_links.TARGETS)}, "target_id": ID,
         "include_history": {"type": "boolean"}, "after_id": CURSOR, "limit": LIMIT}, strategic_links.references),
+    ProductOperation("arthexis_strategy_acceptance_history", "strategy.acceptance.history",
+                     {**STRATEGIC_REF, "link_revision": ID, "after_id": CURSOR, "limit": {**LIMIT, "maximum": 20}}, strategic_links.acceptance_history),
+    ProductOperation("arthexis_strategy_aggregate", "strategy.aggregate", {
+        "kind": {"type": "string", "enum": list(strategic_links.TARGETS)},
+        "item_ids": {"type": "array", "minItems": 1, "maxItems": 100, "items": ID},
+        "after_id": CURSOR, "limit": LIMIT}, strategic_links.aggregate),
     ProductOperation("arthexis_strategy_delivery", "strategy.delivery.inspect",
                      {**STRATEGIC_REF, "link_revision": NULL_ID}, strategic_links.delivery),
 )
