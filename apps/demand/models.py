@@ -488,3 +488,54 @@ class StrategicAcceptance(ImmutableModel):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     owner_epoch = models.PositiveBigIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class DependencySnapshot(ImmutableModel):
+    """Sealed local observation, never a claim of global repository coverage."""
+
+    number = models.PositiveIntegerField(unique=True)
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    digest = models.CharField(max_length=64)
+    node_count = models.PositiveIntegerField()
+    edge_count = models.PositiveIntegerField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class DependencyNode(ImmutableModel):
+    snapshot = models.ForeignKey(DependencySnapshot, on_delete=models.PROTECT, related_name="nodes")
+    key = models.CharField(max_length=100)
+    kind = models.CharField(max_length=16)
+    repository = models.ForeignKey(Repository, null=True, on_delete=models.PROTECT)
+    component = models.ForeignKey(ProductComponent, null=True, on_delete=models.PROTECT)
+    strategic_revision = models.ForeignKey(StrategicRevision, null=True, on_delete=models.PROTECT)
+    observation = models.JSONField()
+    digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("snapshot", "key"), name="demand_graph_node_unique"),
+            models.CheckConstraint(condition=(
+                models.Q(kind="repository", repository__isnull=False, component__isnull=True, strategic_revision__isnull=True)
+                | models.Q(kind="component", repository__isnull=True, component__isnull=False, strategic_revision__isnull=True)
+                | models.Q(kind="strategy", repository__isnull=True, component__isnull=True, strategic_revision__isnull=False)
+            ), name="demand_graph_node_identity"),
+        ]
+
+
+class DependencyEdge(ImmutableModel):
+    """Consumer depends on supplier; evidence is a declaration, not admission."""
+
+    snapshot = models.ForeignKey(DependencySnapshot, on_delete=models.PROTECT, related_name="edges")
+    consumer = models.ForeignKey(DependencyNode, on_delete=models.PROTECT, related_name="dependencies")
+    supplier = models.ForeignKey(DependencyNode, on_delete=models.PROTECT, related_name="dependents")
+    kind = models.CharField(max_length=24)
+    evidence = models.JSONField()
+    digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("snapshot", "consumer", "supplier", "kind", "digest"), name="demand_graph_edge_unique",
+        )]
