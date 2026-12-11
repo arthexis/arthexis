@@ -71,6 +71,8 @@ def history(*, actor, snapshot_id, kind, native_id, offset=0, limit=20):
 def selected(row, through_id):
     """Explicit watermark yields repeatable historical recommendations and totals."""
     _int(through_id, minimum=0)
+    if through_id and not row.work_estimates.filter(pk=through_id).exists():
+        raise ConfigurationError("Unknown snapshot estimate watermark.")
     estimates = graph._bounded(row.work_estimates.filter(pk__lte=through_id)
         .select_related("work").order_by("pk"), graph.MAX_EDGES)
     result = {}
