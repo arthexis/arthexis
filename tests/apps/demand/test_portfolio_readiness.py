@@ -75,3 +75,26 @@ def test_stale_issue_owner_estimate_does_not_imply_readiness(setup):
     assert candidate["readiness"] == "ready"
     assert candidate["issue_evidence"] == "stale"
     assert candidate["action"] == "investigate"
+
+
+def test_merge_review_requires_explicit_sealed_native_evidence(setup):
+    owner, _, _ = setup
+    ready = observe(owner, {**payload(state="open"), "draft": False, "mergeability": "mergeable"})
+    draft = observe(owner, {**payload(repo=22, external_id=102, state="open"),
+                           "draft": True, "mergeability": "mergeable"})
+    conflict = observe(owner, {**payload(repo=22, external_id=103, state="open"),
+                              "number": 104, "draft": False, "mergeability": "conflicting"})
+    graph = dependency_graph.capture(actor=owner, expected_number=0, command_id=uuid4(), coverage=[], edges=[])
+    policy = {"weights": dict.fromkeys(portfolio.FACTORS, 0), "x_axis": "effort", "y_axis": "value"}
+    policy["weights"]["value"] = 100
+    p = portfolio.revise_policy(actor=owner, expected_number=0, command_id=uuid4(), document=policy)
+    snap = portfolio.capture(actor=owner, expected_number=0, graph_id=graph["snapshot_id"],
+        policy_id=p["policy_id"], command_id=uuid4(), assessments=[])
+    rows = {row["native_id"]: row for row in portfolio_candidates.candidates(actor=owner,
+        snapshot_id=snap["snapshot_id"])["items"]}
+    assert rows[ready.pull_id]["action"] == "review_merge"
+    assert rows[ready.pull_id]["pull_evidence"]["status"] == "merge_review_candidate"
+    assert rows[draft.pull_id]["action"] == "unblock"
+    assert "native-draft" in rows[draft.pull_id]["pull_evidence"]["blockers"]
+    assert "native-conflict" in rows[conflict.pull_id]["pull_evidence"]["blockers"]
+    assert all(row["action"] != "merge" for row in rows.values())
