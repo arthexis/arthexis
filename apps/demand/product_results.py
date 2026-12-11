@@ -113,7 +113,8 @@ RESULTS.update({
 
 COUNT = {"type": "integer", "minimum": 0, "maximum": 2**53 - 1}
 GRAPH_SUMMARY = dict(snapshot_id=ID, number=ID, digest=HASH, node_count=COUNT,
-                     edge_count=COUNT, scope=STRING, global_census_verified=BOOLEAN)
+                     edge_count=COUNT, scope=STRING, global_census_verified=BOOLEAN,
+                     work_count=COUNT, work_membership_sealed=BOOLEAN, freshness_days=ID)
 GRAPH_COVERAGE = obj(repository_id=ID, status=STRING, source_revision=NULL_SHA, observed_at=STRING, reason=STRING)
 GRAPH_EDGE = obj(consumer=STRING, supplier=STRING, kind=STRING, evidence={"type": "object"})
 GRAPH_PAGE = dict(total=COUNT, next_cursor=NULL_ID)
@@ -124,12 +125,13 @@ RESULTS.update({
     "arthexis_dependency_inspect": obj(**GRAPH_SUMMARY, section=STRING, **GRAPH_PAGE,
                                      items=array({"type": "object"}, 30)),
     "arthexis_dependency_impact": obj(**GRAPH_SUMMARY, root=STRING, direction=STRING, as_of=STRING,
-        interpretation=STRING, **GRAPH_PAGE,
-        items=array(obj(key=STRING, distance=ID, confidence=STRING, via=STRING, edge_digest=HASH), 100)),
+        interpretation=STRING, root_coverage=STRING, coverage_gaps=COUNT, **GRAPH_PAGE,
+        items=array(obj(key=STRING, distance=ID, coverage=STRING, confidence=STRING, via=STRING, edge_digest=HASH), 100)),
     "arthexis_dependency_cycles": obj(**GRAPH_SUMMARY, cyclic_component_count=COUNT, **GRAPH_PAGE,
                                      items=array(obj(component=STRING, key=STRING, size=ID), 100)),
     "arthexis_dependency_affected": obj(**GRAPH_SUMMARY, root=STRING, association_scope=STRING, **GRAPH_PAGE,
                                        items=array(obj(kind=STRING, target_id=ID), 100)),
     "arthexis_dependency_extract": obj(coverage=GRAPH_COVERAGE, supported_files=COUNT, unsupported_files=COUNT,
-                                      unresolved_declarations=COUNT, edges=array(GRAPH_EDGE, 40)),
+                                      unresolved_declarations=COUNT, gaps=array(obj(path=STRING, index=COUNT, reason=STRING), 52),
+                                      edges=array(GRAPH_EDGE, 40)),
 })
