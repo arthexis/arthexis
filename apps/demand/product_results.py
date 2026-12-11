@@ -174,6 +174,8 @@ RESULTS.update({
             score_bp=nullable(COUNT), mandatory=BOOLEAN, affected_repository_count=COUNT, dependency_coverage=STRING,
             affected_repository_keys=array(STRING, 10), affected_keys_truncated=BOOLEAN, readiness=STRING,
             estimate_id=NULL_ID, estimate_digest=nullable(HASH),
+            pull_evidence=obj(status=STRING, observation_id=NULL_ID, digest=nullable(HASH), head=NULL_SHA, base=NULL_SHA,
+                              blocker_count=COUNT, blockers=array(STRING, 10)),
             effort=nullable(COUNT), reason=STRING, counterargument=STRING), 20)),
 })
 
