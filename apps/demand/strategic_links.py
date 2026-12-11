@@ -2,6 +2,7 @@
 
 from uuid import UUID
 
+from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError, digest
@@ -340,3 +341,38 @@ def delivery(*, actor, key, revision, link_revision=None):
                 "acceptance_current": bool(decision and _acceptance_current(decision)),
                 "release_status": "declared_only" if any(link.kind == "release" for link in links) else "unknown",
                 "publication_verified": False}
+
+
+def references(*, actor, kind, target_id, include_history, after_id=0, limit=50):
+    """Reverse trace of a single native identity, including explicit unlinked work."""
+    if type(kind) is not str or kind not in TARGETS:
+        raise ConfigurationError("Unknown strategic link kind.")
+    _int(target_id)
+    _int(after_id, minimum=0)
+    _int(limit, maximum=100)
+    if type(include_history) is not bool:
+        raise ConfigurationError("Explicit history selection required.")
+    with local_operation(actor=actor, operation="strategy.references", resource=f"strategy:{kind}:{target_id}"):
+        if not TARGETS[kind].objects.filter(pk=target_id).exists():
+            raise ConfigurationError("Unknown native target.")
+        all_links = models.StrategicLink.objects.filter(kind=kind, target_id=target_id)
+        latest_revision = models.StrategicRevision.objects.filter(
+            item_id=OuterRef("link_set__revision__item_id")).order_by("-number").values("pk")[:1]
+        latest_set = models.StrategicLinkSet.objects.filter(
+            revision_id=OuterRef("link_set__revision_id")).order_by("-number").values("pk")[:1]
+        current = all_links.filter(link_set__revision_id=Subquery(latest_revision),
+                                   link_set_id=Subquery(latest_set))
+        count = current.count()
+        rows = list((all_links if include_history else current).filter(pk__gt=after_id)
+                    .select_related("link_set__revision__item").order_by("pk")[:limit + 1])
+        result = []
+        for link in rows[:limit]:
+            link_set = link.link_set
+            revision = link_set.revision
+            result.append({"link_id": link.pk, "item_id": revision.item_id, "key": revision.item.key,
+                           "revision": revision.number, "link_revision": link_set.number,
+                           "current": _current(revision) and _latest_links(revision).pk == link_set.pk,
+                           "archived": revision.lifecycle == "archived"})
+        return {"kind": kind, "target_id": target_id, "native_identity_count": 1,
+                "current_reference_count": count, "unlinked_current": count == 0,
+                "references": result, "next_cursor": rows[limit - 1].pk if len(rows) > limit else None}
