@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 
-from . import products, releases, release_support
+from . import products, releases, release_support, strategy, strategic_links
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -88,6 +88,44 @@ OPERATIONS = (
                       "status": {"type": "string", "enum": list(release_support.STATUSES)},
                       "reason": {"type": "string", "maxLength": 240}, "command_id": COMMAND}, release_support.revise, True),
 )
+STRATEGIC_KINDS = {"type": "string", "enum": list(strategy.PARENT_KIND)}
+STRATEGIC_REF = {"key": KEY, "revision": ID}
+STRATEGIC_LINK = _object({"kind": {"type": "string", "enum": list(strategic_links.TARGETS)}, "target_id": ID})
+VERIFICATIONS = {"type": "array", "maxItems": 64, "items": _object({
+    "criterion": {"type": "integer", "minimum": 0, "maximum": 63}, "observation_id": ID,
+    "check": {"type": "string", "maxLength": 100}, "reason": {"type": "string", "maxLength": 240},
+})}
+STRATEGIC_OPERATIONS = (
+    ProductOperation("arthexis_strategy_list", "strategy.list",
+                     {"after_id": CURSOR, "limit": LIMIT}, strategy.list_items),
+    ProductOperation("arthexis_strategy_describe", "strategy.describe",
+                     {"key": KEY, "revision": NULL_ID}, strategy.describe),
+    ProductOperation("arthexis_strategy_revise", "strategy.revise", {
+        "key": KEY, "kind": STRATEGIC_KINDS, "parent_id": NULL_ID,
+        "expected_revision": {**CURSOR, "maximum": 2**31 - 2},
+        "title": {"type": "string", "maxLength": 160}, "outcome": {"type": "string", "maxLength": 4000},
+        "criteria": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 500}},
+        "constraints": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 500}},
+        "lifecycle": {"type": "string", "enum": list(strategy.LIFECYCLE)},
+        "product_revision_ids": {"type": "array", "maxItems": 100, "items": ID},
+        "command_id": COMMAND}, strategy.revise, True),
+    ProductOperation("arthexis_strategy_links_replace", "strategy.links.replace", {
+        **STRATEGIC_REF, "expected_link_revision": {**CURSOR, "maximum": 2**31 - 2},
+        "links": {"type": "array", "maxItems": 100, "items": STRATEGIC_LINK},
+        "reason": {"type": "string", "maxLength": 240}, "command_id": COMMAND}, strategic_links.replace, True),
+    ProductOperation("arthexis_strategy_links_inspect", "strategy.links.inspect",
+                     {**STRATEGIC_REF, "link_revision": NULL_ID}, strategic_links.inspect),
+    ProductOperation("arthexis_strategy_acceptance_preview", "strategy.acceptance.preview",
+                     {**STRATEGIC_REF, "link_revision": ID, "verifications": VERIFICATIONS},
+                     strategic_links.acceptance_preview),
+    ProductOperation("arthexis_strategy_accept", "strategy.acceptance.record",
+                     {**STRATEGIC_REF, "link_revision": ID, "verifications": VERIFICATIONS,
+                      "expected_digest": {"type": "string", "maxLength": 64}, "command_id": COMMAND},
+                     strategic_links.accept, True),
+    ProductOperation("arthexis_strategy_delivery", "strategy.delivery.inspect",
+                     {**STRATEGIC_REF, "link_revision": NULL_ID}, strategic_links.delivery),
+)
+OPERATIONS += STRATEGIC_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in OPERATIONS}
 
 
