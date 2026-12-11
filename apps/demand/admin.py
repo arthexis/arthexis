@@ -11,7 +11,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 
 from . import dependency_graph, product_approval, product_operations
-from .models import DependencySnapshot, Product, StrategicItem
+from .models import DependencySnapshot, PortfolioSnapshot, Product, StrategicItem
 
 
 class OperationForm(forms.Form):
@@ -186,3 +186,16 @@ class DependencySnapshotAdmin(ProductAdmin):
             "form": form, "result": result,
             "previous_offset": max(0, (form.cleaned_data.get("offset") or 0)-30) if result else 0,
         }, status=status)
+
+
+@admin.register(PortfolioSnapshot)
+class PortfolioSnapshotAdmin(ProductAdmin):
+    list_display = ("number", "repository_count", "investment_count", "created_at")
+    search_fields = ("digest",)
+    change_list_template = "admin/demand/portfoliosnapshot/change_list.html"
+    catalog_operations = product_operations.PORTFOLIO_OPERATIONS
+    operation_url_name = "demand_portfoliosnapshot_operations"
+    changelist_url_name = "admin:demand_portfoliosnapshot_changelist"
+    catalog_title = "Strategic portfolio operations"
+    catalog_label = "Portfolio snapshots"
+    initial_operation = "arthexis_portfolio_list"
