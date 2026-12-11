@@ -14,6 +14,8 @@ from apps.integrations import owner_approval
 from apps.integrations.owner_fixture import OwnerFixtureProvider
 from apps.integrations.provider import FixturePrincipal
 from tests.apps.integrations.test_context import _initialize, _rpc
+from tests.apps.demand.test_changes import setup as package_setup, _line, _link, observe, payload
+from tests.apps.deployments.test_plans import setup as deployment_setup, _prepare
 
 pytestmark = pytest.mark.django_db
 
@@ -113,3 +115,35 @@ def test_manual_confirm_fixture_parity_and_epoch(owner, client, django_user_mode
     assert _call(_provider(new), "local_receipt", {"command_id": args["command_id"]})["result"]["structuredContent"]["status"] == "not_recorded"
     with pytest.raises(PermissionDenied):
         owner_approval.execute(actor=new, operation="arthexis_account_link", arguments=args, approval_id=approval_id)
+
+
+def test_package_review_and_accept(package_setup):
+    owner, _, package = package_setup
+    _link(package_setup, _line(package_setup), observe(owner, payload()).pull)
+    p = _provider(owner)
+    view = _call(p, "package_preview", {"package_id": package.pk})["result"]["structuredContent"]
+    assert not view["blockers"]
+    rejected = _approve(owner, "package_review", {"package_id": package.pk, "expected_version": view["version"], "approval_digest": "0" * 64})
+    assert "error" in _call(p, "package_review", rejected)
+    assert not LocalOperationReceipt.objects.exists()
+    reviewed, _ = _write(owner, p, "package_review", {"package_id": package.pk, "expected_version": view["version"], "approval_digest": view["approval_digest"]})
+    accepted, params = _write(owner, p, "package_accept", {"package_id": package.pk, "expected_version": reviewed["sequence"]})
+    assert accepted["kind"] == "accepted"
+    assert _call(p, "package_accept", params)["result"]["structuredContent"] == accepted
+    assert package.decisions.count() == 2
+
+
+def test_deployment_plan_and_approval_fixture_only(deployment_setup):
+    args = _prepare(deployment_setup)
+    owner = args.pop("actor")
+    args["canary_acceptance"] = None
+    p = _provider(owner)
+    view = _call(p, "deployment_preview", args)["result"]["structuredContent"]
+    assert not view["document"]["blockers"] and not view["apply_available"]
+    plan, _ = _write(owner, p, "deployment_freeze", {**args, "expected_digest": view["digest"]})
+    approved, params = _write(owner, p, "deployment_approve", {"plan_id": plan["id"], "expected_digest": plan["digest"]})
+    assert not approved["apply_available"]
+    assert _call(p, "deployment_approve", params)["result"]["structuredContent"] == approved
+    result = _call(p, "deployment_inspect", {"plan_id": plan["id"]})["result"]["structuredContent"]
+    assert result["approval_current"] and not result["apply_available"]
+    assert "error" in _call(p, "deployment_apply", {"plan_id": plan["id"]})
