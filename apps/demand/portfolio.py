@@ -263,3 +263,12 @@ def trajectory(*, actor, item_id, offset=0, limit=20):
             previous = row.policy_id
         return {"item_id": item_id, "items": points, "total": len(rows),
                 "next_cursor": offset+limit if offset+limit < len(rows) else None}
+
+
+def list_snapshots(*, actor, after_id=0, limit=30):
+    _int(after_id, minimum=0)
+    _int(limit, maximum=30)
+    with local_operation(actor=actor, operation="portfolio.list", resource="portfolio"):
+        rows = list(PortfolioSnapshot.objects.filter(pk__gt=after_id).order_by("pk")[:limit+1])
+        return {"snapshots": [_summary(row) for row in rows[:limit]],
+                "next_cursor": rows[limit-1].pk if len(rows) > limit else None}
