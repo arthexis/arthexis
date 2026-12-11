@@ -7,9 +7,11 @@ from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 from apps.configuration import services as config
-from apps.demand import feedback, releases
+from apps.demand import dependency_graph, feedback, portfolio, portfolio_candidates, releases, strategy, strategic_links, workspace
 from apps.demand.models import (DemandItem, FeedbackCohort, FeedbackErasure, FeedbackReceipt,
-                               FeedbackText, ProductRelease, Reservation)
+                               FeedbackText, Issue, ProductComponent, ProductRelease, Repository, Reservation)
+from apps.workflows import definitions, services as workflows
+from tests.apps.demand.test_strategy import _args
 from apps.governance.services import GovernanceConflict
 from tests.apps.demand.test_releases import _release
 from tests.apps.deployments.test_plans import setup
@@ -120,3 +122,58 @@ def test_manual_linked_demand_retention_and_recurrence(sample, monkeypatch):
     assert FeedbackText.objects.count() == 1
     assert submit(reporter, envelope) == first
     assert feedback.history(actor=owner, cohort_id=cohort.pk)["revisions"] == [result]
+
+
+def test_error_to_existing_workflow_and_portfolio(sample):
+    owner, envelope = sample
+    reporter = feedback.FixtureReporter(envelope["product_id"], uuid4(), "telemetry")
+    submit(reporter, envelope)
+    cohort = FeedbackCohort.objects.get()
+    component = ProductComponent.objects.get(pk=envelope["component_id"])
+    repo = component.repository
+    issue = Issue.objects.create(provider=repo.provider, repository=repo, external_id=501,
+        number=501, title="Investigate timeout", state="open", remote_updated_at=timezone.now(),
+        observed_at=timezone.now(), payload_digest="a"*64)
+    foreign = Repository.objects.create(external_id=702, name="fixture/foreign")
+    other_issue = Issue.objects.create(provider=foreign.provider, repository=foreign, external_id=502,
+        number=502, title="Unrelated work", state="open", remote_updated_at=timezone.now(),
+        observed_at=timezone.now(), payload_digest="b"*64)
+    request = DemandItem.objects.get(kind="request")
+    draft = definitions.create_definition(actor=owner, key="feedback-flow",
+        graph={"schema_version": 1, "subject": {"definition": "deployment-work", "revision": 1},
+               "start": "review", "steps": {
+                    "review": {"kind": "decision", "edges": {"approve": {"target": "done"}}},
+                    "done": {"kind": "terminal", "result": "success"}}})
+    draft = definitions.review_draft(actor=owner, definition_id=draft.pk, expected_version=1)
+    revision = definitions.publish_draft(actor=owner, definition_id=draft.pk, expected_version=draft.version)
+    started = workflows.start(actor=owner, revision_id=revision.pk, subject_id=request.record_id,
+        expected_subject_version=request.record.version, command_id=uuid4())
+    workspace.select_workflow(actor=owner, demand_id=request.pk, workflow_id=started.instance_id,
+        expected_version=workspace.dashboard(actor=owner)["version"])
+    before = workflows.preview_transition(actor=owner, instance_id=started.instance_id, outcome="approve")
+    args = dict(actor=owner, cohort_id=cohort.pk, expected_number=0, status="linked", demand_id=request.pk,
+        issue_id=issue.pk, record_id=None, demand_kind=None, reason="Reviewed timeout", command_id=uuid4())
+    with pytest.raises(ConfigurationError):
+        feedback.triage(**{**args, "issue_id": other_issue.pk})
+    result = feedback.triage(**args)
+    assert result["demand_id"] == request.pk and result["issue_id"] == issue.pk
+    assert request.issue_links.get().issue_id == issue.pk
+    assert workflows.preview_transition(actor=owner, instance_id=started.instance_id, outcome="approve") == before
+    assert Reservation.objects.count() == 0
+    root = strategy.revise(**_args(owner, "feedback-initiative", "initiative"))
+    investment = strategy.revise(**_args(owner, "feedback-investment", "investment", root["item_id"]))
+    strategy.revise(**_args(owner, "feedback-feature", "feature", investment["item_id"],
+                           product_revision_ids=[component.revision_id]))
+    strategic_links.replace(actor=owner, key="feedback-feature", revision=1, expected_link_revision=0,
+        links=[{"kind": "demand", "target_id": request.pk}], reason="Reviewed feedback demand", command_id=uuid4())
+    graph = dependency_graph.capture(actor=owner, expected_number=0, command_id=uuid4(), coverage=[], edges=[])
+    policy = {"weights": dict.fromkeys(portfolio.FACTORS, 0), "x_axis": "effort", "y_axis": "value"}
+    policy["weights"]["value"] = 100
+    revision = portfolio.revise_policy(actor=owner, expected_number=0, command_id=uuid4(), document=policy)
+    snapshot = portfolio.capture(actor=owner, expected_number=0, graph_id=graph["snapshot_id"],
+        policy_id=revision["policy_id"], command_id=uuid4(), assessments=[])
+    candidates = portfolio_candidates.candidates(actor=owner, snapshot_id=snapshot["snapshot_id"])["items"]
+    linked = next(row for row in candidates if row["kind"] == "issue" and row["native_id"] == issue.pk)
+    assert linked["investment_ids"] == [investment["item_id"]]
+    assert linked["action"] == "investigate_or_implement_issue"
+    assert Reservation.objects.count() == 0
