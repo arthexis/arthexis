@@ -76,19 +76,19 @@ _OPERATIONS = (
               {"kind": {"type": "string", "enum": list(KINDS)}, "resource_id": POSITIVE},
               "context.export", "admin:context-export", export_context),
     Operation("arthexis_context_check", "Compare context with current local evidence.",
-              {"envelope": {"type": "object"}}, "context.check", None, check_context),
+              {"envelope": {"type": "object"}}, "context.check", "admin:capability-inventory", check_context),
     Operation("arthexis_skill_list", "List reviewed versioned skill manifests.",
-              {}, "mcp.fixture.read", None, _skills),
+              {}, "mcp.fixture.read", "admin:capability-inventory", _skills),
     Operation("arthexis_skill_get", "Get an exact reviewed skill manifest.",
               {"key": {"type": "string", "maxLength": 80}, "version": POSITIVE},
-              "mcp.fixture.read", None, _skill),
+              "mcp.fixture.read", "admin:capability-inventory", _skill),
     Operation("arthexis_workflow_describe", "Read the current workflow designer draft and layout.",
               {"definition_id": POSITIVE}, "designer.describe", "admin:workflow-designer", designer.describe),
     Operation("arthexis_workflow_diff", "Compare the current draft with an exact published revision.",
               {"definition_id": POSITIVE, "revision_number": POSITIVE},
               "designer.diff", "admin:workflow-designer", designer.semantic_diff),
     Operation("arthexis_operation_catalog", "Discover versioned fixture operation coverage and gaps.",
-              {}, "mcp.fixture.read", None, _catalog),
+              {}, "mcp.fixture.read", "admin:capability-inventory", _catalog),
 )
 _BY_NAME = {operation.name: operation for operation in _OPERATIONS}
 
