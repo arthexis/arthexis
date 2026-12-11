@@ -24,9 +24,10 @@ complete operation census and does not imply live MCP availability.
 ## Remaining acceptance
 
 Configuration definition/record operations, governance delegations/accounts,
-package review, deployment plan and receipt operations, recovery diagnostics,
-incident/fleet evidence and scoped public projections still need reviewed,
-bounded adapters and corresponding parity tests. Enumerate service operations
+package review, fixture deployment plan approval and recovery diagnostics now
+have bounded owner adapters (see below). Complete domain/CLI parity, uncertain
+provider receipt reconciliation, incident/fleet evidence and scoped public
+projections still need reviewed adapters and acceptance. Enumerate service operations
 with stable typed contracts before exposing them; do not add generic ORM
 mutations or treat a catalog entry as approval. The default fixture remains
 incomplete; provider activation remains a separate authorization boundary.
