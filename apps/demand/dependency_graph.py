@@ -2,7 +2,7 @@
 
 import hashlib
 import re
-from collections import defaultdict, deque
+from collections import deque
 from datetime import datetime
 from uuid import UUID
 
@@ -76,7 +76,7 @@ def _coverage(values):
         if type(value) is not dict or value.keys() != {"repository_id", "status", "source_revision", "observed_at", "reason"}:
             raise ConfigurationError("Invalid coverage shape.")
         pk = _int(value["repository_id"])
-        if pk in result or value["status"] not in COVERAGE:
+        if pk in result or type(value["status"]) is not str or value["status"] not in COVERAGE:
             raise ConfigurationError("Duplicate or invalid repository coverage.")
         if value["status"] in ("observed", "partial") or value["source_revision"] is not None:
             _sha(value["source_revision"])
@@ -96,12 +96,12 @@ def _external_edges(values):
             raise ConfigurationError("Invalid edge shape.")
         if any(type(value[k]) is not str or not KEY.fullmatch(value[k]) for k in ("consumer", "supplier")):
             raise ConfigurationError("Invalid native graph key.")
-        if value["kind"] not in KINDS[:-3]:
+        if type(value["kind"]) is not str or value["kind"] not in KINDS[:-3]:
             raise ConfigurationError("Reserved or unknown dependency kind.")
         e = value["evidence"]
         if type(e) is not dict or e.keys() != {"source", "source_revision", "version_constraint", "scope", "observed_at", "locator", "confidence"}:
             raise ConfigurationError("Invalid dependency evidence shape.")
-        if e["source"] not in ("fixture_declaration", "fixture_inference", "owner_assertion"):
+        if type(e["source"]) is not str or e["source"] not in ("fixture_declaration", "fixture_inference", "owner_assertion"):
             raise ConfigurationError("Only explicit fixture or owner assertions supported.")
         if e["confidence"] not in ("declared", "inferred", "owner_confirmed"):
             raise ConfigurationError("Unknown confidence.")
@@ -171,7 +171,8 @@ def _collect(coverage, explicit):
         if e["source"] != "owner_assertion":
             node = nodes[edge["consumer"]]
             extraction = node["observation"].get("extraction")
-            if not extraction or extraction["source_revision"] != e["source_revision"]:
+            if (not extraction or extraction["status"] not in ("observed", "partial", "stale")
+                    or extraction["source_revision"] != e["source_revision"]):
                 raise ConfigurationError("Fixture dependency lacks exact consumer extraction revision.")
         edges.append(edge)
     if len(edges) > MAX_EDGES:
@@ -333,3 +334,13 @@ def cycles(*, actor, snapshot_id, offset=0, limit=20):
         groups = _scc(*_adjacency(nodes, edges))
         values = [{"component": group[0], "key": key, "size": len(group)} for group in groups for key in group]
         return {**_summary(row), "cyclic_component_count": len(groups), **_page(values, offset, limit)}
+
+
+def list_snapshots(*, actor, after_id=0, limit=50):
+    """List sealed snapshots, newest information is never implied by a historical ID."""
+    _int(after_id, minimum=0)
+    _int(limit, maximum=100)
+    with local_operation(actor=actor, operation="dependency.list", resource="dependency:graph"):
+        rows = list(DependencySnapshot.objects.filter(pk__gt=after_id).order_by("pk")[:limit+1])
+        return {"snapshots": [_summary(row) for row in rows[:limit]],
+                "next_cursor": rows[limit-1].pk if len(rows) > limit else None}
