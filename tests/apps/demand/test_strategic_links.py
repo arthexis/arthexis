@@ -9,7 +9,7 @@ from apps.configuration.codec import ConfigurationError
 from apps.demand import product_operations, strategic_links as links, strategy
 from apps.demand.models import Issue, Repository, StrategicAcceptance, StrategicRevision
 from apps.governance.services import GovernanceConflict
-from tests.apps.demand.test_changes import observe, payload, setup
+from tests.apps.demand.test_changes import _line, _link, observe, payload, setup
 from tests.apps.demand.test_strategy import _args
 
 pytestmark = pytest.mark.django_db
@@ -51,7 +51,9 @@ def test_shared_work_partial_delivery_and_exact_acceptance(setup, monkeypatch):
     issue = Issue.objects.create(provider=repository.provider, external_id=902, repository=repository,
         number=902, title="Closed work", state="closed", remote_updated_at=timezone.now(),
         payload_digest="e"*64, observed_at=timezone.now())
-    common = [_entry("pull", merged.pull_id), _entry("pull_observation", merged.pk),
+    line = _line(setup)
+    _link(setup, line, merged.pull)
+    common = [_entry("slice", line.pk), _entry("pull", merged.pull_id), _entry("pull_observation", merged.pk),
               _entry("issue", issue.pk), _entry("demand", package.demand_id), _entry("package", package.pk)]
     one = _replace(owner, "first", common + [_entry("pull", pending.pull_id)])
     second_links = _replace(owner, "second", common)
@@ -95,6 +97,12 @@ def test_shared_work_partial_delivery_and_exact_acceptance(setup, monkeypatch):
         "key": "second", "revision": 1, "link_revision": 1, "after_id": 0, "limit": 20})
     assert history["acceptances"][0]["acceptance_id"] == accepted["acceptance_id"]
     assert not history["acceptances"][0]["current"]
+    detail = product_operations.call(actor=owner, operation="arthexis_strategy_acceptance_detail",
+                                     arguments={"acceptance_id": accepted["acceptance_id"]})
+    assert detail == {"acceptance": accepted, "current": False}
+    restored = _replace(owner, "second", common, expected=2)
+    assert restored["number"] == 3 and restored["links"] == second_links["links"]
+    assert links.delivery(actor=owner, key="second", revision=1)["acceptance"] is None
     assert links.delivery(actor=owner, key="second", revision=1)["acceptance"] is None
 
 
