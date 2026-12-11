@@ -133,3 +133,24 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
     assert not rpc("arthexis_portfolio_census_verify_complete", {**args,
         "detail_transcript_digest": dependency_graph._seal("portfolio-all-detail-transcripts-v1", ordered[:-1])
     })["complete_local_transcript_verified"]
+
+
+    # Separate mixed-failure scope: preserve partial and inaccessible partitions
+    # rather than mistake complete transcript coverage for source completeness.
+    mixed_id = str(uuid4())
+    mixed = [{"provider": r.provider, "external_id": r.external_id, "name": r.name,
+              "status": status, "reason": "Mixed source fixture",
+              "expected_issues": 0, "expected_pulls": 0,
+              "source_membership_digest": empty_digest, "source_observed_at": observed}
+             for r, status in zip(repos[1:6], ("archived", "inaccessible", "failed", "stale", "unknown"))]
+    args = {"census_id": mixed_id, "snapshot_id": snapshot["snapshot_id"], "number": 1,
+            "expected_total": 6, "final": False, "previous_digest": "0"*64,
+            "entries": mixed, "command_id": str(uuid4())}
+    preview = product_approval.preview(actor=owner, operation=name, arguments=args)
+    approval = product_approval.approve(actor=owner, operation=name, arguments=args,
+                                        expected_digest=preview["approval_digest"])
+    accepted = rpc(name, {**args, "approval_id": approval})
+    assert rpc(name, {**args, "approval_id": approval}) == accepted
+    page = rpc("arthexis_portfolio_census_inspect", {"census_id": mixed_id, "offset": 0, "limit": 30})
+    assert not page["fixture_enumeration_complete"] and not page["fixture_work_identities_reconciled"]
+    assert {"archived", "inaccessible", "failed", "stale", "unknown", "missing_from_fixture"} <= {entry["status"] for entry in page["items"]}
