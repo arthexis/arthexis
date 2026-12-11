@@ -190,3 +190,14 @@ RESULTS.update({
     "arthexis_portfolio_effort_history": obj(snapshot_id=ID, **GRAPH_PAGE, items=array(WORK_ESTIMATE, 20)),
     "arthexis_portfolio_effort_watermark": obj(snapshot_id=ID, through_id=COUNT),
 })
+
+
+RESULTS.update({
+    "arthexis_portfolio_census_verify_complete": obj(census_id=STRING, manifest_digest=HASH,
+        manifest_pages=COUNT, local_partitions=COUNT, detail_pages=COUNT,
+        manifest_transcript_verified=BOOLEAN, detail_transcript_verified=BOOLEAN,
+        complete_local_transcript_verified=BOOLEAN, fixture_enumeration_complete=BOOLEAN,
+        fixture_work_counts_reconciled=BOOLEAN, analysis_consumption_verified=BOOLEAN, provider_census_verified=BOOLEAN),
+    "arthexis_portfolio_partition_empty": obj(census_id=STRING, manifest_digest=HASH, **GRAPH_PAGE,
+        items=array(obj(repository_id=ID, work_digest=HASH, page_digest=HASH), 30)),
+})
