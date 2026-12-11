@@ -714,6 +714,7 @@ class FeedbackText(models.Model):
 
 
 class FeedbackTriage(ImmutableModel):
+    reviewed_through = models.ForeignKey(FeedbackReceipt, on_delete=models.PROTECT)
     cohort = models.ForeignKey(FeedbackCohort, on_delete=models.PROTECT, related_name="triage")
     number = models.PositiveIntegerField()
     status = models.CharField(max_length=16)
