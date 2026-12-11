@@ -1,0 +1,98 @@
+"""Offline shell fixture: no GitHub credentials, network or real dispatch."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+pytestmark = pytest.mark.workflow
+WORKFLOWS = Path(".github/workflows")
+HEAD = "a" * 40
+BASE = "b" * 40
+
+
+def _run(tmp_path, scenario):
+    document = yaml.safe_load((WORKFLOWS / "ci-label-dispatch.yml").read_text())
+    script = document["jobs"]["dispatch"]["steps"][0]["run"]
+    stub = tmp_path / "gh"
+    stub.write_text(
+        "#!" + sys.executable + "\n" + '''
+import json, os, sys
+from pathlib import Path
+
+scenario = os.environ["SCENARIO"]
+args = sys.argv[1:]
+trace = Path(os.environ["TRACE"])
+with trace.open("a") as f:
+    f.write(json.dumps(args) + "\\n")
+if args[:2] == ["workflow", "run"]:
+    sys.exit(0)
+endpoint = args[1]
+if "/collaborators/" in endpoint:
+    print("read" if scenario == "actor" else "write")
+elif "/git/ref/" in endpoint:
+    print("d" * 40 if scenario == "base" else "b" * 40)
+elif "/contents/" in endpoint:
+    print("d" * 40 if scenario == "changed" and endpoint.endswith("a" * 40) else "c" * 40)
+elif "/pulls/" in endpoint:
+    previous = sum(1 for line in trace.read_text().splitlines() if "/pulls/" in line)
+    repo = "fork/project" if scenario == "fork" else "arthexis/arthexis"
+    print(json.dumps({
+        "state": "closed" if scenario == "closed" else "open",
+        "head": {"repo": {"full_name": repo}, "ref": "feature/test",
+                 "sha": ("e" if scenario == "stale" and previous > 1 else "a") * 40},
+        "base": {"repo": {"full_name": "arthexis/arthexis"}, "ref": "main", "sha": "b" * 40},
+        "labels": [{"name": "on-hold"}] if scenario == "hold" else [{"name": "workflow"}],
+    }))
+else:
+    sys.exit(9)
+'''
+    )
+    stub.chmod(0o700)
+    trace = tmp_path / "trace"
+    env = {
+        **os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+        "TRACE": str(trace), "SCENARIO": scenario, "REPOSITORY": "arthexis/arthexis",
+        "PR_NUMBER": "42", "ACTION": "labeled", "DEFAULT_BRANCH": "main",
+        "LABEL_ACTOR": "maintainer", "CHANGED_LABEL": "unrelated" if scenario == "irrelevant" else "workflow",
+    }
+    result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=10)
+    calls = [json.loads(line) for line in trace.read_text().splitlines()] if trace.exists() else []
+    return result, [call for call in calls if call[:2] == ["workflow", "run"]]
+
+
+@pytest.mark.parametrize("scenario", ["actor", "fork", "closed", "changed", "stale", "base", "hold", "irrelevant"])
+def test_refuses_untrusted_or_stale_dispatch(tmp_path, scenario):
+    result, dispatches = _run(tmp_path, scenario)
+    assert dispatches == []
+    if scenario in {"changed", "stale", "base", "hold"}:
+        assert result.returncode != 0
+
+
+def test_exact_reviewed_workflow_dispatch(tmp_path):
+    result, dispatches = _run(tmp_path, "valid")
+    assert result.returncode == 0, result.stderr
+    assert len(dispatches) == 1
+    command = dispatches[0]
+    assert command[2] == "python-compatibility.yml"
+    assert command[command.index("--ref") + 1] == "feature/test"
+    assert "head_sha=" + HEAD in command
+    assert "base_sha=" + BASE in command
+
+
+@pytest.mark.parametrize("name", ["python-compatibility.yml", "python-package.yml",
+                                 "python-quality.yml", "secret-scan.yml"])
+def test_checkout_jobs_fence_dispatched_head(name):
+    document = yaml.safe_load((WORKFLOWS / name).read_text())
+    for job in document["jobs"].values():
+        steps = job["steps"]
+        for index, step in enumerate(steps):
+            if step.get("uses", "").startswith("actions/checkout@"):
+                gate = steps[index - 1]
+                assert gate["name"] == "Fence label-driven CI to its requested commit"
+                assert '[[ "$GITHUB_SHA" == "$EXPECTED_HEAD" ]]' in gate["run"]
+                assert step["with"]["persist-credentials"] is False
