@@ -154,14 +154,16 @@ RESULTS.update({
 
 
 CENSUS_SUMMARY = dict(census_id=STRING, snapshot_id=ID, expected_total=COUNT, enumerated_total=COUNT,
-    union_total=COUNT, final=BOOLEAN, fixture_enumeration_complete=BOOLEAN, fixture_work_counts_reconciled=BOOLEAN,
+    union_total=COUNT, final=BOOLEAN, fixture_enumeration_complete=BOOLEAN, fixture_work_counts_reconciled=BOOLEAN, fixture_work_identities_reconciled=BOOLEAN,
     provider_census_verified=BOOLEAN, chain_digest=HASH, manifest_digest=HASH)
 CENSUS_ROW = obj(provider=STRING, external_id=ID, repository_id=NULL_ID, name=STRING, status=STRING,
     reason=STRING, expected_issues=nullable(COUNT), expected_pulls=nullable(COUNT),
     observed_issues=nullable(COUNT), observed_pulls=nullable(COUNT), dependency_coverage=STRING,
-    work_digest=nullable(HASH))
+    work_digest=nullable(HASH), source_membership_status=STRING,
+    source_membership_digest=nullable(HASH), local_membership_digest=nullable(HASH), source_observed_at=nullable(STRING))
 RESULTS.update({
     "arthexis_portfolio_census_append": obj(census_id=STRING, number=ID, digest=HASH, final=BOOLEAN),
+    "arthexis_portfolio_census_append_identities": obj(census_id=STRING, number=ID, digest=HASH, final=BOOLEAN),
     "arthexis_portfolio_census_inspect": obj(**CENSUS_SUMMARY, **GRAPH_PAGE, page_digest=HASH, items=array(CENSUS_ROW, 30)),
     "arthexis_portfolio_partition_detail": obj(manifest_digest=HASH, repository_id=ID, work_digest=HASH,
         **GRAPH_PAGE, page_digest=HASH, items=array({"type": "object"}, 30)),
@@ -198,7 +200,21 @@ RESULTS.update({
         manifest_pages=COUNT, local_partitions=COUNT, detail_pages=COUNT,
         manifest_transcript_verified=BOOLEAN, detail_transcript_verified=BOOLEAN,
         complete_local_transcript_verified=BOOLEAN, fixture_enumeration_complete=BOOLEAN,
-        fixture_work_counts_reconciled=BOOLEAN, analysis_consumption_verified=BOOLEAN, provider_census_verified=BOOLEAN),
+        fixture_work_counts_reconciled=BOOLEAN, fixture_work_identities_reconciled=BOOLEAN, analysis_consumption_verified=BOOLEAN, provider_census_verified=BOOLEAN),
     "arthexis_portfolio_partition_empty": obj(census_id=STRING, manifest_digest=HASH, **GRAPH_PAGE,
         items=array(obj(repository_id=ID, work_digest=HASH, page_digest=HASH), 30)),
+})
+
+RESULTS.update({
+    "arthexis_portfolio_scope_drilldown": obj(snapshot_id=ID, snapshot_digest=HASH, item_id=ID, scope_digest=HASH,
+        **GRAPH_PAGE, items=array(obj(kind=STRING, target_id=ID, strategic_revision_id=ID), 30)),
+    "arthexis_portfolio_scope_capacity": obj(snapshot_id=ID, snapshot_digest=HASH, item_id=ID,
+        workspace_evidence={"type": "object"}, workspace_digest=nullable(HASH),
+        linked_active_count=nullable(COUNT), other_active_count=nullable(COUNT),
+        switching_cost_minutes=nullable(COUNT), interpretation=STRING),
+    "arthexis_portfolio_scope_compare": obj(before_id=ID, after_id=ID, before_digest=HASH, after_digest=HASH,
+        policy_changed=BOOLEAN, section=STRING, **GRAPH_PAGE, items=array(obj(provider=STRING, identity=ID,
+        status=STRING, before_digest=nullable(HASH), after_digest=nullable(HASH),
+        before_score_bp=nullable(COUNT), after_score_bp=nullable(COUNT),
+        before_coverage=nullable(STRING), after_coverage=nullable(STRING)), 30)),
 })
