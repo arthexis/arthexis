@@ -40,7 +40,7 @@ class Migration(migrations.Migration):
             ("receipt", models.OneToOneField(to="demand.feedbackreceipt", related_name="text", on_delete=django.db.models.deletion.PROTECT)),
             ("summary", models.CharField(max_length=240)), ("expires_at", models.DateTimeField())]),
         migrations.CreateModel(name="FeedbackTriage", fields=[("id", pk()),
-            ("cohort", fk("demand.feedbackcohort", related_name="triage")), ("number", models.PositiveIntegerField()),
+            ("cohort", fk("demand.feedbackcohort", related_name="triage")), ("reviewed_through", fk("demand.feedbackreceipt")), ("number", models.PositiveIntegerField()),
             ("status", models.CharField(max_length=16)), ("demand", fk("demand.demanditem", null=True)),
             ("issue", fk("demand.issue", null=True)), ("reason", models.CharField(max_length=240)),
             ("request_digest", models.CharField(max_length=64)), *authority()],
