@@ -6,6 +6,11 @@ import sys
 import textwrap
 from pathlib import Path
 
+import pytest
+
+
+pytestmark = pytest.mark.migration
+
 
 def test_recovery_minor_upgrade_preserves_release(tmp_path):
     script = textwrap.dedent("""

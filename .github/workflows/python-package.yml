@@ -46,6 +46,17 @@ jobs:
       BASE_SHA: ${{ inputs.base_sha || github.event.pull_request.base.sha || '' }}
       HEAD_SHA: ${{ inputs.head_sha || github.event.pull_request.head.sha || github.sha }}
     steps:
+      - name: Fence label-driven CI to its requested commit
+        if: github.event_name == 'workflow_dispatch' && inputs.pr_number != 0
+        env:
+          EXPECTED_HEAD: ${{ inputs.head_sha }}
+          EXPECTED_BASE: ${{ inputs.base_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ && "$EXPECTED_BASE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_SHA" == "$EXPECTED_HEAD" ]]
+          [[ "$GITHUB_REF" == refs/heads/* ]]
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0
@@ -86,6 +97,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Fence label-driven CI to its requested commit
+        if: github.event_name == 'workflow_dispatch' && inputs.pr_number != 0
+        env:
+          EXPECTED_HEAD: ${{ inputs.head_sha }}
+          EXPECTED_BASE: ${{ inputs.base_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ && "$EXPECTED_BASE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_SHA" == "$EXPECTED_HEAD" ]]
+          [[ "$GITHUB_REF" == refs/heads/* ]]
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
