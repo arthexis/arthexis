@@ -222,12 +222,12 @@ RESULTS.update({
 })
 
 
-FEEDBACK_TRIAGE = obj(cohort_id=ID, number=ID, status=STRING, demand_id=NULL_ID, issue_id=NULL_ID,
+FEEDBACK_TRIAGE = obj(cohort_id=ID, number=ID, reviewed_through_id=ID, status=STRING, demand_id=NULL_ID, issue_id=NULL_ID,
     reason=STRING, actor_id=ID, owner_epoch=ID, digest=HASH)
 RESULTS.update({
     "arthexis_feedback_submit_manual": obj(receipt_id=STRING, status=STRING),
     "arthexis_feedback_inbox": page("cohorts", obj(cohort_id=ID, product_id=ID, release_id=ID, component_id=ID,
-        kind=STRING, code=STRING, fingerprint=HASH, count=COUNT, unreviewed_count=COUNT,
+        kind=STRING, code=STRING, fingerprint=HASH, count=COUNT, unreviewed_count=COUNT, latest_receipt_id=ID,
         latest_received_at=STRING, triage=nullable(FEEDBACK_TRIAGE))),
     "arthexis_feedback_receipts": page("receipts", obj(id=ID, receipt_id=STRING, severity=STRING,
         observed_at=STRING, received_at=STRING, summary=nullable(STRING), text_state=STRING)),
