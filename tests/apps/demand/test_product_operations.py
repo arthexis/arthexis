@@ -63,7 +63,7 @@ def test_owner_and_strict_argument_boundary(owner):
         product_operations.call(actor=owner, operation="arthexis_product_list", arguments={"after_id": 0, "limit": 5, "actor": owner.pk})
     contracts = product_operations.catalog()
     assert len(contracts["operations"]) == 14
-    assert len(product_operations.catalog(product_operations.STRATEGIC_OPERATIONS)["operations"]) == 8
+    assert len(product_operations.catalog(product_operations.STRATEGIC_OPERATIONS)["operations"]) == 9
     contracts["operations"][0]["input_schema"]["properties"]["limit"]["maximum"] = 999
     assert product_operations.catalog()["operations"][0]["input_schema"]["properties"]["limit"]["maximum"] == 100
     client.force_login(owner)
