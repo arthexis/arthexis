@@ -43,7 +43,7 @@ def test_designer_manual_and_mcp_use_same_evidence(setup, client):
     _initialize(provider)
     client.force_login(owner)
     args = {"definition_id": revision.definition_id}
-    url = reverse("workflow-designer", args=(revision.definition_id,))
+    url = reverse("admin:workflow-designer", args=(revision.definition_id,))
     read = _call(provider, "arthexis_workflow_describe", args)["result"]["structuredContent"]
     assert read == designer.describe(actor=owner, **args)
     response = client.get(url)

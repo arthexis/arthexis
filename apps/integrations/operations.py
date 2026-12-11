@@ -69,7 +69,7 @@ def _catalog(*, actor):
 _OPERATIONS = (
     Operation("arthexis_context_export", "Export redacted local context.",
               {"kind": {"type": "string", "enum": list(KINDS)}, "resource_id": POSITIVE},
-              "context.export", "context-export", export_context),
+              "context.export", "admin:context-export", export_context),
     Operation("arthexis_context_check", "Compare context with current local evidence.",
               {"envelope": {"type": "object"}}, "context.check", None, check_context),
     Operation("arthexis_skill_list", "List reviewed versioned skill manifests.",
@@ -78,10 +78,10 @@ _OPERATIONS = (
               {"key": {"type": "string", "maxLength": 80}, "version": POSITIVE},
               "mcp.fixture.read", None, _skill),
     Operation("arthexis_workflow_describe", "Read the current workflow designer draft and layout.",
-              {"definition_id": POSITIVE}, "designer.describe", "workflow-designer", designer.describe),
+              {"definition_id": POSITIVE}, "designer.describe", "admin:workflow-designer", designer.describe),
     Operation("arthexis_workflow_diff", "Compare the current draft with an exact published revision.",
               {"definition_id": POSITIVE, "revision_number": POSITIVE},
-              "designer.diff", "workflow-designer", designer.semantic_diff),
+              "designer.diff", "admin:workflow-designer", designer.semantic_diff),
     Operation("arthexis_operation_catalog", "Discover versioned fixture operation coverage and gaps.",
               {}, "mcp.fixture.read", None, _catalog),
 )
