@@ -220,3 +220,18 @@ RESULTS.update({
         before_score_bp=nullable(COUNT), after_score_bp=nullable(COUNT),
         before_coverage=nullable(STRING), after_coverage=nullable(STRING)), 30)),
 })
+
+
+FEEDBACK_TRIAGE = obj(cohort_id=ID, number=ID, status=STRING, demand_id=NULL_ID, issue_id=NULL_ID,
+    reason=STRING, actor_id=ID, owner_epoch=ID, digest=HASH)
+RESULTS.update({
+    "arthexis_feedback_submit_manual": obj(receipt_id=STRING, status=STRING),
+    "arthexis_feedback_inbox": page("cohorts", obj(cohort_id=ID, product_id=ID, release_id=ID, component_id=ID,
+        kind=STRING, code=STRING, fingerprint=HASH, count=COUNT, unreviewed_count=COUNT,
+        latest_received_at=STRING, triage=nullable(FEEDBACK_TRIAGE))),
+    "arthexis_feedback_receipts": page("receipts", obj(id=ID, receipt_id=STRING, severity=STRING,
+        observed_at=STRING, received_at=STRING, summary=nullable(STRING), text_state=STRING)),
+    "arthexis_feedback_triage": FEEDBACK_TRIAGE,
+    "arthexis_feedback_history": page("revisions", FEEDBACK_TRIAGE),
+    "arthexis_feedback_erase_text": obj(receipt_pk=ID, erased=BOOLEAN),
+})
