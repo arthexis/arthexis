@@ -3,6 +3,7 @@
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
+from django.db.models import Count, Max
 from django.shortcuts import render
 from django.urls import path
 from django.views.decorators.http import require_http_methods
@@ -315,7 +316,7 @@ class PortfolioPolicyAdmin(ProductAdmin):
 
 @admin.register(FeedbackCohort)
 class FeedbackCohortAdmin(ProductAdmin):
-    list_display = ("product", "release", "component", "kind", "code", "created_at")
+    list_display = ("product", "release", "component", "kind", "code", "occurrences", "last_received")
     list_filter = ("kind", "code", "product")
     search_fields = ("fingerprint",)
     change_list_template = "admin/demand/feedbackcohort/change_list.html"
@@ -325,3 +326,16 @@ class FeedbackCohortAdmin(ProductAdmin):
     catalog_title = "Product feedback triage"
     catalog_label = "Feedback cohorts"
     initial_operation = "arthexis_feedback_inbox"
+
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            receipt_count=Count("receipts"), latest_receipt=Max("receipts__received_at"))
+
+    @admin.display(description="Reports", ordering="receipt_count")
+    def occurrences(self, obj):
+        return obj.receipt_count
+
+    @admin.display(description="Last received", ordering="latest_receipt")
+    def last_received(self, obj):
+        return obj.latest_receipt
