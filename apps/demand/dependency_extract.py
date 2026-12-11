@@ -1,5 +1,6 @@
 """Static fixture extraction; unresolved dependencies are coverage gaps."""
 
+import ast
 import configparser
 import hashlib
 import re
@@ -31,6 +32,56 @@ def _parse(path, content):
                 raise ConfigurationError("Invalid package dependencies.")
             result.extend((group, value, "manifest") for value in values.values())
         return result
+    if path == "package-lock.json":
+        doc = loads(content)
+        if type(doc) is not dict or type(doc.get("packages")) is not dict:
+            raise ConfigurationError("Only package-lock v2/v3 package maps supported.")
+        result = []
+        for name, package in doc["packages"].items():
+            if not name:
+                continue
+            if type(package) is not dict:
+                raise ConfigurationError("Invalid lockfile package.")
+            ref = package.get("resolved", package.get("version", name))
+            if type(ref) is not str:
+                raise ConfigurationError("Invalid lockfile source.")
+            result.append(("npm_lock", ref, "lockfile"))
+        return result
+    if path == "go.mod":
+        result = []
+        group = False
+        for line in content.splitlines():
+            line = line.split("//", 1)[0].strip()
+            if line == "require (":
+                group = True
+                continue
+            if line == ")":
+                group = False
+                continue
+            if line.startswith("replace ") or line.startswith("exclude "):
+                result.append(("go_override", line, "manifest"))
+                continue
+            if group or line.startswith("require "):
+                parts = line.removeprefix("require ").split()
+                if len(parts) != 2:
+                    raise ConfigurationError("Invalid Go module requirement.")
+                module, version = parts
+                match = re.fullmatch(r"github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/v[0-9]+)?", module)
+                ref = "https://github.com/" + match.group(1) + "@" + version if match else module
+                result.append(("go_module", ref, "manifest"))
+        return result
+    if path.endswith(".py"):
+        try:
+            tree = ast.parse(content, filename="<fixture>", mode="exec")
+        except (SyntaxError, RecursionError, ValueError) as exc:
+            raise ConfigurationError("Invalid Python source fixture.") from exc
+        result = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                result.extend(("python_import", alias.name.split(".")[0], "import") for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                result.append(("python_import", node.module.split(".")[0], "import"))
+        return result
     if path == "requirements.txt":
         result = []
         for line in content.splitlines():
@@ -51,13 +102,19 @@ def _parse(path, content):
     return None
 
 
-def extract(*, actor, repository_id, source_revision, observed_at, files):
+def extract(*, actor, repository_id, source_revision, observed_at, files, module_map=None):
     """Return candidate edges and coverage for owner review; no snapshot mutation."""
     _int(repository_id)
     graph._sha(source_revision)
     graph._stamp(observed_at)
     if type(files) is not list or not 1 <= len(files) <= MAX_FILES:
         raise ConfigurationError("Bounded fixture manifest set required.")
+    if module_map is None:
+        module_map = {}
+    if (type(module_map) is not dict or len(module_map) > MAX_DECLARATIONS
+            or any(type(k) is not str or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,79}", k)
+                   or type(v) is not str or not GITHUB.fullmatch(v) for k, v in module_map.items())):
+        raise ConfigurationError("Invalid explicit Python import mapping.")
     with local_operation(actor=actor, operation="dependency.extract", resource=f"repository:{repository_id}"):
         consumer = Repository.objects.filter(pk=repository_id, enabled=True).first()
         if consumer is None:
@@ -65,7 +122,7 @@ def extract(*, actor, repository_id, source_revision, observed_at, files):
         names = {}
         for row in graph._bounded(Repository.objects.filter(provider=consumer.provider).order_by("pk"), graph.MAX_NODES):
             names.setdefault(row.name.casefold(), []).append(row.pk)
-        seen, unsupported, unresolved, edges = set(), 0, 0, []
+        seen, unsupported, unresolved, edges, gaps = set(), 0, 0, [], []
         size, count, supported = 0, 0, 0
         for file in files:
             if type(file) is not dict or file.keys() != {"path", "content"}:
@@ -85,6 +142,7 @@ def extract(*, actor, repository_id, source_revision, observed_at, files):
             declarations = _parse(path, content)
             if declarations is None:
                 unsupported += 1
+                gaps.append({"path": path, "index": 0, "reason": "unsupported_format"})
                 continue
             supported += 1
             fingerprint = hashlib.sha256(raw).hexdigest()
@@ -92,23 +150,25 @@ def extract(*, actor, repository_id, source_revision, observed_at, files):
                 count += 1
                 if count > MAX_DECLARATIONS:
                     raise ConfigurationError("Extraction declaration budget exceeded; nothing omitted.")
-                match = GITHUB.fullmatch(value)
+                ref = module_map.get(value, "") if kind == "import" else value
+                match = GITHUB.fullmatch(ref)
                 suppliers = names.get(match.group(1).casefold(), []) if match else []
                 if len(suppliers) != 1:
                     unresolved += 1
+                    gaps.append({"path": path, "index": index+1, "reason": "unresolved_or_ambiguous_identity"})
                     continue
                 constraint = match.group(2) or "unpinned"
                 # Never echo arbitrary URL credentials or unbounded data.
                 graph._text(constraint, 240)
                 edges.append({"consumer": f"repository:{repository_id}", "supplier": f"repository:{suppliers[0]}",
                               "kind": kind, "evidence": {
-                                  "source": "fixture_declaration", "source_revision": source_revision,
+                                  "source": "fixture_inference" if kind == "import" else "fixture_declaration", "source_revision": source_revision,
                                   "version_constraint": constraint, "scope": scope, "observed_at": observed_at,
-                                  "locator": f"{path}:{index+1}:sha256:{fingerprint}", "confidence": "declared",
+                                  "locator": f"{path}:{index+1}:sha256:{fingerprint}", "confidence": "inferred" if kind == "import" else "declared",
                               }})
         status = "partial" if supported else "unsupported"
         # Even recognized files are only an explicitly supplied subset of the tree.
         return {"coverage": {"repository_id": repository_id, "status": status, "source_revision": source_revision,
                              "observed_at": observed_at, "reason": "Explicit fixture files only; no complete tree census"},
                 "supported_files": supported, "unsupported_files": unsupported,
-                "unresolved_declarations": unresolved, "edges": sorted(edges, key=graph.digest)}
+                "unresolved_declarations": unresolved, "gaps": gaps, "edges": sorted(edges, key=graph.digest)}
