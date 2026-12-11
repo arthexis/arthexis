@@ -88,3 +88,13 @@ def test_portfolio_manual_approval_and_fixture_parity(django_user_model):
     assert json.loads(manual.context["result"]) == candidates
     assert candidates["effort_total"] == 90
     assert candidates["items"][0]["action"] == "implement_issue"
+
+    name = "arthexis_portfolio_policy_revise_visual"
+    args = {"expected_number": 1, "command_id": str(uuid4()),
+            "document": {**policy, "visual": {"size": "effort", "color": "lifecycle", "shape": "assessment"}}}
+    approval = approve(name, args)
+    tampered = {**args, "document": {**args["document"], "visual": {**args["document"]["visual"], "size": "value"}}}
+    assert rpc(name, {**tampered, "approval_id": approval})["error"]["code"] == -32001
+    visual = rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"]
+    assert visual["document"] == args["document"]
+    assert rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"] == visual
