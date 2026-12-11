@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
+from apps.workflows import models as workflows
 
 from . import changes, models
 from .change_fixtures import blockers, validate
@@ -20,6 +21,9 @@ TARGETS = {
     "package": models.Package, "package_decision": models.PackageDecision,
     "release": models.ProductRelease, "artifact": models.ReleaseArtifact,
     "pull_observation": models.PullObservation, "prerequisite": models.StrategicRevision,
+    "slice": models.PackageLine, "workflow": workflows.WorkflowInstance,
+    "workflow_revision": workflows.WorkflowRevision, "transition": workflows.Transition,
+    "simulation": workflows.SimulationReceipt,
 }
 MAX_LINKS = 100
 MAX_GRAPH = 200
@@ -203,6 +207,14 @@ def _work_status(link):
             return "blocked_or_stale"
         return "accepted" if merged and latest and latest.kind == "accepted" and latest.evidence_digest == digest(evidence) else (
             "merged" if merged else "pending")
+    if link.kind == "workflow":
+        return link.workflow.status
+    if link.kind == "transition":
+        return "historical_" + link.transition.status
+    if link.kind == "simulation":
+        return "simulation_" + link.simulation.result["status"]
+    if link.kind == "slice":
+        return "linked_slice_not_accepted"
     if link.kind in ("release", "artifact"):
         return "declared_not_publication"
     return "linked_not_evaluated"
@@ -215,32 +227,69 @@ def _decision_view(decision):
             "created_at": decision.created_at.isoformat()}
 
 
-def _criteria(row, link_set, verifications):
-    """Explicit owner mapping of each criterion to a passing exact observed check."""
-    if row.item.kind not in ("feature", "story") or not row.criteria:
-        raise ConfigurationError("Feature or story requires explicit acceptance criteria.")
-    if type(verifications) is not list or len(verifications) != len(row.criteria):
-        raise ConfigurationError("Every criterion requires explicit verification.")
-    linked = set(link_set.links.filter(kind="pull_observation").values_list("target_id", flat=True))
-    pulls = set(link_set.links.filter(kind="pull").values_list("target_id", flat=True))
-    result = {}
-    for value in verifications:
-        if type(value) is not dict or value.keys() != {"criterion", "observation_id", "check", "reason"}:
-            raise ConfigurationError("Invalid criterion verification.")
-        index = _int(value["criterion"], minimum=0, maximum=len(row.criteria)-1)
-        observation_id = _int(value["observation_id"])
-        check = _text(value["check"], 100)
-        reason = _text(value["reason"], 240)
-        if index in result or observation_id not in linked:
-            raise ConfigurationError("Duplicate or unlinked criterion evidence.")
-        observation = models.PullObservation.objects.get(pk=observation_id)
-        if observation.pull_id not in pulls or _pull_state(observation) != "merged":
+def _verification(link_set, value):
+    kind, pk = value["kind"], value["evidence_id"]
+    check = value["check"]
+    if not link_set.links.filter(kind=kind, target_id=pk).exists():
+        raise ConfigurationError("Unlinked criterion evidence.")
+    if kind == "pull_observation":
+        observation = models.PullObservation.objects.get(pk=pk)
+        if (not link_set.links.filter(kind="pull", target_id=observation.pull_id).exists()
+                or _pull_state(observation) != "merged"):
             raise ConfigurationError("Current merged PR and exact linked observation required.")
         if not any(entry["name"] == check and entry["conclusion"] == "success"
                    for entry in observation.payload["checks"]):
             raise ConfigurationError("Passing named check required.")
-        result[index] = {"criterion": index, "observation_id": observation_id, "check": check, "reason": reason,
-                         "observation_digest": observation.digest}
+        return observation.digest, "source_check"
+    if kind == "simulation":
+        receipt = workflows.SimulationReceipt.objects.select_related("revision", "subject").get(pk=pk)
+        if (digest(receipt.result) != receipt.result_digest
+                or digest(receipt.revision.graph) != receipt.revision.digest
+                or receipt.result["graph_digest"] != receipt.revision.digest
+                or receipt.result["effects"] is not False):
+            raise GovernanceConflict("Simulation evidence integrity mismatch.")
+        if (check != "simulation_success" or receipt.result["status"] != "success"
+                or receipt.subject.version != receipt.subject_version
+                or not link_set.links.filter(kind="workflow_revision", target_id=receipt.revision_id).exists()):
+            raise ConfigurationError("Exact successful simulation with current subject required.")
+        return receipt.result_digest, "simulation_only"
+    if kind == "transition":
+        receipt = workflows.Transition.objects.select_related("instance__subject", "revision").get(pk=pk)
+        instance = receipt.instance
+        if digest(receipt.revision.graph) != receipt.revision.digest:
+            raise GovernanceConflict("Workflow revision integrity mismatch.")
+        if (check != "workflow_success" or receipt.status != "success" or instance.status != "success"
+                or instance.revision_id != receipt.revision_id or instance.subject.version != receipt.subject_version
+                or instance.transitions.order_by("-sequence").values_list("pk", flat=True).first() != receipt.pk
+                or not link_set.links.filter(kind="workflow", target_id=instance.pk).exists()):
+            raise ConfigurationError("Exact current successful workflow transition required.")
+        return digest({"id": receipt.pk, "request_digest": receipt.request_digest,
+                       "revision_digest": receipt.revision.digest, "sequence": receipt.sequence,
+                       "subject_version": receipt.subject_version, "status": receipt.status}), "workflow_receipt"
+    raise ConfigurationError("Unsupported criterion evidence kind.")
+
+
+def _criteria(row, link_set, verifications):
+    """Owner maps each criterion to exact typed evidence, without inferring effects."""
+    if row.item.kind not in ("feature", "story") or not row.criteria:
+        raise ConfigurationError("Feature or story requires explicit acceptance criteria.")
+    if type(verifications) is not list or len(verifications) != len(row.criteria):
+        raise ConfigurationError("Every criterion requires explicit verification.")
+    result = {}
+    for value in verifications:
+        if type(value) is not dict or value.keys() != {"criterion", "kind", "evidence_id", "check", "reason"}:
+            raise ConfigurationError("Invalid criterion verification.")
+        index = _int(value["criterion"], minimum=0, maximum=len(row.criteria)-1)
+        _int(value["evidence_id"])
+        if type(value["kind"]) is not str or value["kind"] not in ("pull_observation", "simulation", "transition"):
+            raise ConfigurationError("Unsupported criterion evidence kind.")
+        check = _text(value["check"], 100)
+        reason = _text(value["reason"], 240)
+        if index in result:
+            raise ConfigurationError("Duplicate criterion evidence.")
+        normalized = {**value, "check": check, "reason": reason}
+        fingerprint, scope = _verification(link_set, normalized)
+        result[index] = {**normalized, "evidence_digest": fingerprint, "scope": scope}
     return [result[index] for index in sorted(result)]
 
 
@@ -270,7 +319,7 @@ def _evidence(row, link_set, verifications, visited, budget):
 def _acceptance_current(decision, visited=None, budget=None):
     if digest(decision.evidence) != decision.evidence_digest:
         raise GovernanceConflict("Strategic acceptance integrity mismatch.")
-    raw = [{k: v for k, v in item.items() if k != "observation_digest"} for item in decision.evidence["criteria"]]
+    raw = [{k: v for k, v in item.items() if k not in ("evidence_digest", "scope")} for item in decision.evidence["criteria"]]
     try:
         expected = _evidence(decision.link_set.revision, decision.link_set, raw, set(visited or ()), budget if budget is not None else [MAX_GRAPH])
     except ConfigurationError:
@@ -376,3 +425,58 @@ def references(*, actor, kind, target_id, include_history, after_id=0, limit=50)
         return {"kind": kind, "target_id": target_id, "native_identity_count": 1,
                 "current_reference_count": count, "unlinked_current": count == 0,
                 "references": result, "next_cursor": rows[limit - 1].pk if len(rows) > limit else None}
+
+
+def acceptance_history(*, actor, key, revision, link_revision, after_id=0, limit=20):
+    """Historical acceptance survives revised links, stale evidence and archival."""
+    _key(key)
+    _int(revision)
+    _int(link_revision)
+    _int(after_id, minimum=0)
+    _int(limit, maximum=20)
+    with local_operation(actor=actor, operation="strategy.acceptance.history", resource=f"strategy:{key}"):
+        _, link_set = _exact_set(key, revision, link_revision)
+        rows = list(link_set.acceptances.filter(pk__gt=after_id).order_by("pk")[:limit + 1])
+        entries = []
+        for row in rows[:limit]:
+            if digest(row.evidence) != row.evidence_digest:
+                raise GovernanceConflict("Historical acceptance integrity mismatch.")
+            entries.append({"acceptance_id": row.pk, "evidence_digest": row.evidence_digest,
+                            "actor_id": row.actor_id, "owner_epoch": row.owner_epoch,
+                            "created_at": row.created_at.isoformat(), "current": _acceptance_current(row)})
+        return {"link_set_id": link_set.pk, "acceptances": entries,
+                "next_cursor": rows[limit - 1].pk if len(rows) > limit else None}
+
+
+def aggregate(*, actor, kind, item_ids, after_id=0, limit=50):
+    """Deduplicate native work for an explicit bounded set, never claim global coverage."""
+    if type(kind) is not str or kind not in TARGETS:
+        raise ConfigurationError("Unknown aggregate kind.")
+    if type(item_ids) is not list or not 1 <= len(item_ids) <= 100:
+        raise ConfigurationError("Explicit bounded strategic identities required.")
+    ids = sorted(_int(pk) for pk in item_ids)
+    if len(set(ids)) != len(ids):
+        raise ConfigurationError("Duplicate strategic identity.")
+    _int(after_id, minimum=0)
+    _int(limit, maximum=100)
+    with local_operation(actor=actor, operation="strategy.aggregate", resource="strategy"):
+        if models.StrategicItem.objects.filter(pk__in=ids).count() != len(ids):
+            raise ConfigurationError("Unknown strategic identity.")
+        latest = models.StrategicRevision.objects.filter(item_id=OuterRef("pk")).order_by("-number").values("pk")[:1]
+        items = models.StrategicItem.objects.filter(pk__in=ids).annotate(current_revision=Subquery(latest))
+        revision_ids = list(items.values_list("current_revision", flat=True))
+        if None in revision_ids:
+            raise GovernanceConflict("Missing strategic revision.")
+        revisions = models.StrategicRevision.objects.filter(pk__in=revision_ids)
+        current_set = models.StrategicLinkSet.objects.filter(revision_id=OuterRef("pk")).order_by("-number").values("pk")[:1]
+        selected = list(revisions.annotate(current_set=Subquery(current_set)).values("item_id", "lifecycle", "current_set"))
+        active = [row for row in selected if row["lifecycle"] != "archived"]
+        set_ids = [row["current_set"] for row in active if row["current_set"] is not None]
+        links = models.StrategicLink.objects.filter(link_set_id__in=set_ids, kind=kind)
+        unique = links.values_list("target_id", flat=True).distinct().order_by("target_id")
+        page = list(unique.filter(target_id__gt=after_id)[:limit + 1])
+        return {"kind": kind, "scope": "explicit_current_nonarchived_items",
+                "item_ids": ids, "archived_item_ids": sorted(row["item_id"] for row in selected if row["lifecycle"] == "archived"),
+                "unreviewed_item_ids": sorted(row["item_id"] for row in active if row["current_set"] is None),
+                "reference_count": links.count(), "unique_count": unique.count(), "target_ids": page[:limit],
+                "next_cursor": page[limit - 1] if len(page) > limit else None}
