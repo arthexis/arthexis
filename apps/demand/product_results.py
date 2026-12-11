@@ -1,0 +1,68 @@
+"""Closed result shapes shared by all product presentation adapters."""
+
+ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
+NULL_ID = {**ID, "type": ["integer", "null"]}
+STRING = {"type": "string"}
+BOOLEAN = {"type": "boolean"}
+HASH = {"type": "string", "maxLength": 64}
+SHA = {"type": "string", "maxLength": 40}
+NULL_SHA = {**SHA, "type": ["string", "null"]}
+
+
+def obj(**properties):
+    return {"type": "object", "properties": properties,
+            "required": list(properties), "additionalProperties": False}
+
+
+def array(items, maximum=200):
+    return {"type": "array", "items": items, "maxItems": maximum}
+
+
+def nullable(schema):
+    return {**schema, "type": [schema["type"], "null"]}
+
+
+def page(name, item):
+    return obj(**{name: array(item, 100), "next_cursor": NULL_ID})
+
+
+PRODUCT = obj(product_id=ID, key=STRING, revision=ID, name=STRING, lifecycle=STRING,
+              metadata={"type": "object"}, metadata_schema_id=NULL_ID,
+              components=array(obj(key=STRING, repository_id=ID)), digest=HASH, owner_epoch=ID)
+ARTIFACT = obj(id=ID, component_id=ID, **{"component__key": STRING}, key=STRING,
+               sha256=HASH, source_revision=SHA, package_decision_id=ID, pull_observation_id=ID)
+RELEASE = obj(release_id=ID, product_id=ID, product_revision_id=ID, version=STRING,
+              digest=HASH, owner_epoch=ID, artifact_evidence=STRING, artifacts=array(ARTIFACT))
+SUPPORT = obj(number=ID, status=STRING, reason=STRING, digest=HASH, actor_id=ID,
+              owner_epoch=ID, created_at=STRING)
+STATE = obj(source_revision=NULL_SHA, staged_revision=NULL_SHA, activated_revision=NULL_SHA,
+            installation_state=STRING, runtime_state=STRING)
+OBSERVATION = obj(id=NULL_ID, digest=nullable(HASH), status=STRING)
+
+RESULTS = {
+    "arthexis_product_list": page("products", obj(product_id=ID, key=STRING, number=ID, name=STRING,
+                                                   lifecycle=STRING, digest=HASH)),
+    "arthexis_product_describe": PRODUCT,
+    "arthexis_product_revise": PRODUCT,
+    "arthexis_release_list": page("releases", obj(id=ID, version=STRING, revision_id=ID, digest=HASH)),
+    "arthexis_release_describe": RELEASE,
+    "arthexis_release_declare": RELEASE,
+    "arthexis_installation_list": page("installations", obj(id=ID, artifact_id=ID, plan_id=ID, target=STRING)),
+    "arthexis_installation_link": obj(installation_id=ID),
+    "arthexis_installation_describe": obj(installation_id=ID, artifact_id=ID, plan_id=ID, target=STRING,
+        artifact_digest_verified=BOOLEAN, provider=STRING, desired_revision=SHA, observation=OBSERVATION,
+        current=STATE, historical=nullable(STATE), desired_activated=BOOLEAN, runtime_healthy=BOOLEAN),
+    "arthexis_artifact_lineage": obj(artifact_id=ID, package_id=ID, package_decision_id=ID, demand_id=ID,
+        pull_id=ID, pull_observation_id=ID, issue_link_scope=STRING, issue_ids=array(ID, 100), next_cursor=NULL_ID),
+    "arthexis_artifact_history": obj(artifact_id=ID, package_id=ID, package_decision_id=ID,
+        package_evidence_digest=HASH, accepted_at=STRING, demand_id=ID, pull_observation_id=ID,
+        pull_digest=HASH, issue_link_scope=STRING, issue_links=array(obj(id=ID, issue_id=ID), 100),
+        next_cursor=NULL_ID),
+    "arthexis_installation_history": obj(installation_id=ID, plan_id=ID, plan_digest=HASH, target=STRING,
+        decisions=array(obj(id=ID, execution_id=ID, kind=STRING, digest=HASH, revision=SHA,
+                            matches_artifact_source=BOOLEAN, created_at=STRING), 100),
+        next_cursor=NULL_ID),
+    "arthexis_support_inspect": obj(release_id=ID, effective_status=STRING, retired_product=BOOLEAN,
+        latest=nullable(SUPPORT), history=array(SUPPORT, 100), next_cursor=NULL_ID),
+    "arthexis_support_revise": SUPPORT,
+}

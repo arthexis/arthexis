@@ -23,7 +23,7 @@ immutable committed results and verifies the result digest and pinned graph;
 does not run the simulation again or require current subject values.
 No raw record values are copied into receipts.
 
-The /workspace/designer/ index and per-definition editor provide graphical
+The /admin/workspace/designer/ index and per-definition editor provide graphical
 node selection, add/replace/remove node, set start, JSON round-trip, safe
 canonical JSON/YAML import, independently versioned coordinates, zoom and
 scroll/pan, keyboard buttons, text alternative, semantic revision diff,

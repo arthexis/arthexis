@@ -79,7 +79,7 @@ def _socket(instance_id, cookie=None, origin=b"http://testserver"):
         headers.append((b"origin", origin))
     if cookie is not None:
         headers.append((b"cookie", cookie))
-    return WebsocketCommunicator(application, f"/ws/workspace/workflow/{instance_id}/", headers=headers)
+    return WebsocketCommunicator(application, f"/admin/ws/workspace/workflow/{instance_id}/", headers=headers)
 
 
 async def _sync(socket, cursor, request=1):
@@ -114,7 +114,7 @@ def test_snapshot_is_ledger_bound_redacted_and_read_only(work, django_user_model
 
 def test_manual_monitor_access_and_text_alternative(work, settings, django_user_model):
     owner, _, instance_id = work
-    url = reverse("workflow-monitor", args=(instance_id,))
+    url = reverse("admin:workflow-monitor", args=(instance_id,))
     client = Client()
     assert client.get(url).status_code == 403
     other = django_user_model.objects.create_superuser(username="other")
@@ -127,7 +127,7 @@ def test_manual_monitor_access_and_text_alternative(work, settings, django_user_
     assert b"never-render-this" not in response.content
     assert "no-store" in response["Cache-Control"]
     assert client.post(url).status_code == 405
-    assert b"Live workflow monitor" in client.get(reverse("demand-workspace")).content
+    assert b"Live workflow monitor" in client.get(reverse("admin:demand-workspace")).content
 
 
 def test_two_clients_catchup_and_commit_to_message_latency(work, settings, record_property):

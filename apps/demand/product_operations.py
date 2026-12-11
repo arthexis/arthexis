@@ -1,0 +1,147 @@
+"""Transport-neutral product contracts; integration must bind a verified principal."""
+
+from dataclasses import dataclass
+from uuid import UUID
+
+from django.db import transaction
+
+from apps.configuration.codec import ConfigurationError, canonical_json
+
+from . import products, releases, release_support
+from .product_results import RESULTS
+
+ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
+CURSOR = {**ID, "minimum": 0}
+LIMIT = {**ID, "maximum": 100}
+KEY = {"type": "string", "maxLength": 80}
+COMMAND = {"type": "string", "format": "uuid", "maxLength": 36}
+NULL_ID = {"type": ["integer", "null"], "minimum": 1, "maximum": 2**53 - 1}
+
+
+def _object(properties):
+    return {"type": "object", "properties": properties,
+            "required": list(properties), "additionalProperties": False}
+
+
+def _installation_link(**kwargs):
+    return {"installation_id": releases.link_installation(**kwargs)}
+
+
+@dataclass(frozen=True)
+class ProductOperation:
+    name: str
+    permission: str
+    properties: dict
+    handler: object
+    write: bool = False
+
+    def declaration(self):
+        from copy import deepcopy
+
+        return {"id": self.name, "permission": self.permission,
+                "input_schema": _object(deepcopy(self.properties)),
+                "result_schema": deepcopy(RESULTS[self.name]),
+                "effect": "local_write" if self.write else "read_with_local_audit",
+                "principal": "verified_current_owner",
+                "manual_path": "admin:demand_product_operations",
+                "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
+                "availability": "local_adapter_unregistered_mcp"}
+
+
+OPERATIONS = (
+    ProductOperation("arthexis_product_list", "product.list",
+                     {"after_id": CURSOR, "limit": LIMIT}, products.list_products),
+    ProductOperation("arthexis_product_describe", "product.describe",
+                     {"key": KEY, "revision": NULL_ID}, products.describe),
+    ProductOperation("arthexis_product_revise", "product.revise",
+                     {"key": KEY, "expected_revision": {**CURSOR, "maximum": 2**31 - 2},
+                      "command_id": COMMAND, "name": {"type": "string", "maxLength": 160},
+                      "lifecycle": {"type": "string", "enum": ["planned", "active", "maintenance", "retired"]},
+                      "components": {"type": "array", "maxItems": 200, "items": _object({"key": KEY, "repository_id": ID})},
+                      "metadata": {"type": "object"}, "metadata_schema_id": NULL_ID}, products.revise, True),
+    ProductOperation("arthexis_release_list", "product.release.list",
+                     {"key": KEY, "after_id": CURSOR, "limit": LIMIT}, releases.list_releases),
+    ProductOperation("arthexis_release_describe", "product.release.describe",
+                     {"release_id": ID}, releases.describe),
+    ProductOperation("arthexis_release_declare", "product.release.declare",
+                     {"key": KEY, "expected_revision": ID, "version": KEY, "command_id": COMMAND,
+                      "artifacts": {"type": "array", "minItems": 1, "maxItems": 200, "items": _object({
+                          "component": KEY, "key": KEY, "sha256": {"type": "string", "maxLength": 64},
+                          "source_revision": {"type": "string", "maxLength": 40},
+                          "package_decision_id": ID, "pull_observation_id": ID})}}, releases.declare, True),
+    ProductOperation("arthexis_installation_list", "product.installation.list",
+                     {"release_id": ID, "after_id": CURSOR, "limit": LIMIT}, releases.list_installations),
+    ProductOperation("arthexis_installation_link", "product.installation.link",
+                     {"artifact_id": ID, "plan_id": ID, "target": KEY, "command_id": COMMAND}, _installation_link, True),
+    ProductOperation("arthexis_installation_describe", "product.installation.describe",
+                     {"installation_id": ID}, releases.installation),
+    ProductOperation("arthexis_artifact_lineage", "product.artifact.lineage",
+                     {"artifact_id": ID, "after_issue_id": CURSOR, "limit": LIMIT}, releases.lineage),
+    ProductOperation("arthexis_artifact_history", "product.artifact.history",
+                     {"artifact_id": ID, "after_link_id": CURSOR, "limit": LIMIT}, releases.historical_lineage),
+    ProductOperation("arthexis_installation_history", "product.installation.history",
+                     {"installation_id": ID, "after_id": CURSOR, "limit": LIMIT}, releases.deployment_history),
+    ProductOperation("arthexis_support_inspect", "product.support.inspect",
+                     {"release_id": ID, "after_number": CURSOR, "limit": LIMIT}, release_support.inspect),
+    ProductOperation("arthexis_support_revise", "product.support.revise",
+                     {"release_id": ID, "expected_revision": {**CURSOR, "maximum": 2**31 - 2},
+                      "status": {"type": "string", "enum": list(release_support.STATUSES)},
+                      "reason": {"type": "string", "maxLength": 240}, "command_id": COMMAND}, release_support.revise, True),
+)
+_BY_NAME = {operation.name: operation for operation in OPERATIONS}
+
+
+def catalog():
+    """Return detached versioned input contracts, not grants or live tool declarations."""
+    return {"version": 1, "operations": [op.declaration() for op in OPERATIONS]}
+
+
+def _validate(value, schema):
+    kinds = schema["type"]
+    if isinstance(kinds, str):
+        kinds = [kinds]
+    if value is None and "null" in kinds:
+        return
+    types = {"integer": int, "string": str, "object": dict, "array": list, "null": type(None), "boolean": bool}
+    if not any(type(value) is types[kind] for kind in kinds):
+        raise ConfigurationError("Invalid product operation argument type.")
+    if (("minimum" in schema and value < schema["minimum"])
+            or ("maximum" in schema and value > schema["maximum"])):
+        raise ConfigurationError("Product operation integer out of range.")
+    if "maxLength" in schema and len(value) > schema["maxLength"]:
+        raise ConfigurationError("Product operation string too long.")
+    if "enum" in schema and value not in schema["enum"]:
+        raise ConfigurationError("Unsupported product operation value.")
+    if "properties" in schema:
+        if value.keys() != schema["properties"].keys():
+            raise ConfigurationError("Invalid product operation object fields.")
+        for key, child in schema["properties"].items():
+            _validate(value[key], child)
+    if "items" in schema:
+        if not schema.get("minItems", 0) <= len(value) <= schema["maxItems"]:
+            raise ConfigurationError("Invalid product operation array size.")
+        for item in value:
+            _validate(item, schema["items"])
+
+
+def call(*, actor, operation, arguments):
+    """Call only a listed domain operation; caller must supply verified actor."""
+    if type(operation) is not str or operation not in _BY_NAME:
+        raise ConfigurationError("Unknown product operation.")
+    op = _BY_NAME[operation]
+    canonical_json(arguments)
+    _validate(arguments, _object(op.properties))
+    values = dict(arguments)
+    if "command_id" in values:
+        try:
+            command = UUID(values["command_id"])
+        except ValueError as exc:
+            raise ConfigurationError("Invalid command UUID.") from exc
+        if str(command) != values["command_id"]:
+            raise ConfigurationError("Canonical command UUID required.")
+        values["command_id"] = command
+    with transaction.atomic():
+        result = op.handler(actor=actor, **values)
+        canonical_json(result)
+        _validate(result, RESULTS[op.name])
+        return result

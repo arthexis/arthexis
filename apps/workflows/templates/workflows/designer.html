@@ -1,13 +1,17 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Workflow designer</title>
-<style>
-body{font:15px system-ui,sans-serif;max-width:1200px;margin:2rem auto;padding:0 1rem;background:#fafafa;color:#222}
-section{background:white;border:1px solid #ddd;margin:1rem 0;padding:1rem} label{display:block;margin:.5rem 0} textarea{width:100%;box-sizing:border-box;font:14px monospace}
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}<style>
+
+
+section{background:var(--body-bg);border:1px solid #ddd;margin:1rem 0;padding:1rem} label{display:block;margin:.5rem 0} textarea{width:100%;box-sizing:border-box;font:14px monospace}
 button,input,select{font:inherit;padding:.3rem} .scroll{overflow:auto;max-height:500px;border:1px solid #ddd}
 svg rect{fill:#f1f5f9;stroke:#64748b} svg .selected{stroke:#1759a0;stroke-width:3} svg text{font-size:12px;fill:#222;pointer-events:none}
 svg path{stroke:#64748b;fill:none} .controls{display:flex;gap:.5rem;flex-wrap:wrap} pre{white-space:pre-wrap;overflow-wrap:anywhere}
-</style></head><body><main>
-<p><a href="{% url 'workflow-designer-index' %}">Workflow definitions</a> · <a href="{% url 'demand-workspace' %}">Workspace</a></p>
+
+</style>{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'admin:demand-workspace' %}">Workspace</a></div>{% endblock %}
+{% block content %}
+<div>
+<p><a href="{% url 'admin:workflow-designer-index' %}">Workflow definitions</a> · <a href="{% url 'admin:demand-workspace' %}">Workspace</a></p>
 <h1>{{ data.key }} — designer</h1><p>Draft version {{ data.version }} · {% if data.reviewed %}Reviewed{% else %}Review required{% endif %} · latest revision {{ data.latest_revision }}</p>
 <p>Schema v2 supports structured token workflows and offline simulation. Only local fixture actions are admitted within managed child tokens.</p>
 <section><h2>Graphical editor</h2><p id="editor-status" role="status" aria-live="polite">Edit a node or canonical document, then save the validated draft.</p>
@@ -44,7 +48,7 @@ svg path{stroke:#64748b;fill:none} .controls{display:flex;gap:.5rem;flex-wrap:wr
 <label>Exact subject version <input type="number" min="1" name="expected_subject_version" required></label>
 <label>Explicit occurrence choices (JSON mapping) <textarea name="choices" rows="6" required>{}</textarea></label><button>Simulate without effects</button></form>
 {% if result %}<h3>Result</h3><pre>{{ result }}</pre>{% endif %}</section>
-</main>{{ data|json_script:"designer-data" }}
+</div>{{ data|json_script:"designer-data" }}
 <script>
 (() => {
   "use strict";
@@ -135,4 +139,6 @@ svg path{stroke:#64748b;fill:none} .controls{display:flex;gap:.5rem;flex-wrap:wr
   el("zoom-out").addEventListener("click",()=>{zoom=Math.max(.25,zoom-.25);render();});
   render();
 })();
-</script></body></html>
+</script>
+
+{% endblock %}
