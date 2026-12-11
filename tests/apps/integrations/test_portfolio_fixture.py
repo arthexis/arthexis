@@ -4,9 +4,10 @@ from uuid import uuid4
 import pytest
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.demand import dependency_graph, portfolio
-from apps.demand.models import PortfolioSnapshot, Repository
+from apps.demand.models import Issue, PortfolioSnapshot, PortfolioWorkEstimate, Repository
 from apps.governance.models import OwnerState
 from apps.governance.services import bootstrap_owner
 from apps.integrations.product_fixture import PortfolioFixtureProvider, DependencyFixtureProvider
@@ -19,7 +20,9 @@ pytestmark = pytest.mark.django_db
 def test_portfolio_manual_approval_and_fixture_parity(django_user_model):
     owner = django_user_model.objects.create_superuser(username="portfolio-owner")
     bootstrap_owner(actor=owner)
-    Repository.objects.create(external_id=1, name="fixture/a")
+    repo = Repository.objects.create(external_id=1, name="fixture/a")
+    issue = Issue.objects.create(provider=repo.provider, external_id=10, repository=repo, number=1,
+        title="Estimate", state="open", remote_updated_at=timezone.now(), observed_at=timezone.now(), payload_digest="a"*64)
     graph = dependency_graph.capture(actor=owner, expected_number=0, command_id=uuid4(), coverage=[], edges=[])
     state = OwnerState.objects.get(pk=1)
     principal = FixturePrincipal(owner.pk, state.epoch, state.context_namespace)
@@ -67,3 +70,21 @@ def test_portfolio_manual_approval_and_fixture_parity(django_user_model):
     assert json.loads(manual.context["result"]) == rpc("arthexis_portfolio_inspect", query)["result"]["structuredContent"]
     assert not result["analysis_consumption_verified"]
     assert client.post(reverse("admin:demand_portfoliosnapshot_add"), {"number": 2}).status_code == 403
+
+    name = "arthexis_portfolio_effort_revise"
+    args = {"snapshot_id": result["snapshot_id"], "kind": "issue", "native_id": issue.pk,
+            "expected_number": 0, "effort_minutes": 90, "readiness": "ready",
+            "reason": "Owner-reviewed estimate", "command_id": str(uuid4())}
+    assert rpc(name, args)["error"]["code"] == -32001
+    approval = approve(name, args)
+    assert PortfolioWorkEstimate.objects.count() == 0
+    assert rpc(name, {**args, "effort_minutes": 91, "approval_id": approval})["error"]["code"] == -32001
+    estimate = rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"]
+    assert rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"] == estimate
+    assert PortfolioWorkEstimate.objects.count() == 1
+    query = {"snapshot_id": result["snapshot_id"], "offset": 0, "limit": 20, "through_id": estimate["estimate_id"]}
+    manual = client.post(url, {"operation": "arthexis_portfolio_candidates", "arguments": json.dumps(query)})
+    candidates = rpc("arthexis_portfolio_candidates", query)["result"]["structuredContent"]
+    assert json.loads(manual.context["result"]) == candidates
+    assert candidates["effort_total"] == 90
+    assert candidates["items"][0]["action"] == "implement_issue"
