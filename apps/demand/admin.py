@@ -10,8 +10,8 @@ from django.views.decorators.http import require_http_methods
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 
-from . import dependency_graph, product_approval, product_operations
-from .models import DependencySnapshot, PortfolioSnapshot, Product, StrategicItem
+from . import dependency_graph, portfolio, product_approval, product_operations
+from .models import DependencySnapshot, PortfolioCensusPage, PortfolioSnapshot, Product, StrategicItem
 
 
 class OperationForm(forms.Form):
@@ -199,3 +199,62 @@ class PortfolioSnapshotAdmin(ProductAdmin):
     catalog_title = "Strategic portfolio operations"
     catalog_label = "Portfolio snapshots"
     initial_operation = "arthexis_portfolio_list"
+
+
+    def get_urls(self):
+        return [path("map/", self.admin_site.operational_view(require_http_methods(["GET"])(self.investment_map)),
+                     name="demand_portfoliosnapshot_map")] + super().get_urls()
+
+    def investment_map(self, request):
+        _owner(request)
+
+        class MapForm(forms.Form):
+            snapshot_id = forms.IntegerField(min_value=1)
+            alternate_policy_id = forms.IntegerField(min_value=1, required=False)
+            item_id = forms.IntegerField(min_value=1, required=False)
+            offset = forms.IntegerField(min_value=0, required=False)
+
+        latest = PortfolioSnapshot.objects.order_by("-number").values_list("pk", flat=True).first()
+        form = MapForm(request.GET or None, initial={"snapshot_id": latest})
+        result, history, points = None, None, []
+        status = 200
+        if request.GET and form.is_valid():
+            data = form.cleaned_data
+            try:
+                result = portfolio.rank(actor=request.user, snapshot_id=data["snapshot_id"],
+                    alternate_policy_id=data["alternate_policy_id"], offset=data["offset"] or 0)
+                policy = result["evaluated_policy_id"]
+                from .models import PortfolioPolicy
+                axes = PortfolioPolicy.objects.get(pk=policy).document
+                for item in result["items"]:
+                    if item["x"] is not None and item["y"] is not None:
+                        points.append({**item, "cx": 50+item["x"]*5, "cy": 340-item["y"]*3})
+                if data["item_id"]:
+                    history = portfolio.trajectory(actor=request.user, item_id=data["item_id"])
+            except ConfigurationError:
+                form.add_error(None, "Unknown snapshot or policy.")
+                status = 400
+            except GovernanceConflict:
+                form.add_error(None, "Portfolio integrity conflict.")
+                status = 409
+        elif request.GET:
+            status = 400
+        request.current_app = self.admin_site.name
+        return render(request, "admin/demand/portfoliosnapshot/map.html", {
+            **self.admin_site.each_context(request), "title": "Strategic investment map",
+            "form": form, "result": result, "points": points, "history": history,
+            "axes": axes if result else None,
+        }, status=status)
+
+
+@admin.register(PortfolioCensusPage)
+class PortfolioCensusPageAdmin(ProductAdmin):
+    list_display = ("census_id", "number", "expected_total", "final", "created_at")
+    search_fields = ("digest",)
+    change_list_template = "admin/demand/portfoliocensuspage/change_list.html"
+    catalog_operations = product_operations.CENSUS_OPERATIONS
+    operation_url_name = "demand_portfoliocensuspage_operations"
+    changelist_url_name = "admin:demand_portfoliocensuspage_changelist"
+    catalog_title = "Portfolio fixture census"
+    catalog_label = "Census pages"
+    initial_operation = "arthexis_portfolio_census_inspect"
