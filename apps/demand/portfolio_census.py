@@ -269,3 +269,22 @@ def verify_complete(*, actor, census_id, manifest_digest, manifest_transcript_di
                 "fixture_enumeration_complete": summary["fixture_enumeration_complete"],
                 "fixture_work_counts_reconciled": summary["fixture_work_counts_reconciled"],
                 "analysis_consumption_verified": False, "provider_census_verified": False}
+
+
+def empty_partitions(*, actor, census_id, offset=0, limit=30):
+    """Read explicit empty detail pages in bounded batches; nonlocal rows are excluded."""
+    _int(limit, maximum=PAGE_SIZE)
+    with local_operation(actor=actor, operation="portfolio.partition.empty", resource="portfolio"):
+        row, summary, entries = _reconcile(census_id)
+        nonempty = {work["repository_id"] for work in graph._work_load(row.graph)}
+        manifest = summary["manifest_digest"]
+        values = []
+        for entry in entries:
+            pk = entry["repository_id"]
+            if pk is None or pk in nonempty:
+                continue
+            if graph._seal("portfolio-work-v1", []) != entry["work_digest"]:
+                raise GovernanceConflict("Empty partition integrity mismatch.")
+            values.append({"repository_id": pk, "work_digest": entry["work_digest"],
+                           "page_digest": _detail_digests(manifest, pk, [])[0]})
+        return {"census_id": census_id, "manifest_digest": manifest, **graph._page(values, offset, limit)}
