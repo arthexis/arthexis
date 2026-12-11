@@ -81,7 +81,7 @@ _OPERATIONS = (
               {}, "mcp.fixture.read", "admin:capability-inventory", _skills),
     Operation("arthexis_skill_get", "Get an exact reviewed skill manifest.",
               {"key": {"type": "string", "maxLength": 80}, "version": POSITIVE},
-              "mcp.fixture.read", None, _skill),
+              "mcp.fixture.read", "admin:capability-inventory", _skill),
     Operation("arthexis_workflow_describe", "Read the current workflow designer draft and layout.",
               {"definition_id": POSITIVE}, "designer.describe", "admin:workflow-designer", designer.describe),
     Operation("arthexis_workflow_diff", "Compare the current draft with an exact published revision.",
