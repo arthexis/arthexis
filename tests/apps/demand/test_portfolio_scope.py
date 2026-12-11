@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from apps.demand import dependency_graph as graph, portfolio, portfolio_census, portfolio_scope, products
 from apps.demand import strategic_links, strategy, workspace
-from apps.demand.models import Issue, IssueLink, Repository
+from apps.demand.models import Issue, IssueLink, ProductRevision, Repository
 from tests.apps.demand.test_strategy import _args
 from tests.apps.demand.test_workspace import make_request, reserve, setup, version
 
@@ -25,12 +25,12 @@ def test_historical_scope_and_capacity(setup):
         number=1, title="Fixture work", state="open", remote_updated_at=timezone.now(),
         observed_at=timezone.now(), payload_digest="a"*64)
     IssueLink.objects.create(demand=request, issue=issue)
-    product = products.revise(actor=owner, key="service", expected_revision=0, name="Service",
+    products.revise(actor=owner, key="service", expected_revision=0, name="Service",
         lifecycle="active", components=[{"key": "core", "repository_id": repo.pk}], metadata={}, command_id=uuid4())
     initiative = strategy.revise(**_args(owner, "initiative", "initiative"))
     investment = strategy.revise(**_args(owner, "investment", "investment", initiative["item_id"]))
-    feature = strategy.revise(**{**_args(owner, "feature", "feature", investment["item_id"]),
-        "product_revision_ids": [product["revision"] if False else 1]})
+    strategy.revise(**{**_args(owner, "feature", "feature", investment["item_id"]),
+        "product_revision_ids": [ProductRevision.objects.get(product__key="service").pk]})
     strategic_links.replace(actor=owner, key="feature", revision=1, expected_link_revision=0,
         links=[{"kind": "demand", "target_id": request.pk}], reason="Request", command_id=uuid4())
     base = graph.capture(actor=owner, expected_number=0, command_id=uuid4(), coverage=[], edges=[])
