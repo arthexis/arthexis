@@ -80,6 +80,9 @@ def test_historical_scope_and_capacity(setup):
     assert changed["items"][0]["status"] == "changed"
     client = Client()
     client.force_login(owner)
+    page = client.get(reverse("admin:demand_portfoliosnapshot_map"), {"snapshot_id": after["snapshot_id"],
+        "item_id": investment["item_id"], "compare_before_id": before["snapshot_id"], "compare_section": "repositories"})
+    assert page.status_code == 200 and b"Snapshot comparison" in page.content and b"Captured workstream capacity" in page.content
     response = client.get(reverse("admin:demand_portfoliopolicy_operations"))
     assert response.status_code == 200
     state = OwnerState.objects.get(pk=1)
