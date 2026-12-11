@@ -9,13 +9,13 @@ from django.db import IntegrityError, transaction
 from django.utils.dateparse import parse_datetime
 
 from apps.configuration import services as config
-from apps.configuration.codec import ConfigurationError, canonical_json
+from apps.configuration.codec import ConfigurationError, canonical_json, digest
 from apps.configuration.models import Definition, Revision
 from apps.demand import changes
 from apps.demand.product_operations import ID, CURSOR, LIMIT, KEY, COMMAND, NULL_ID, _object, _validate
 from apps.deployments import services as deployment
 from apps.governance import services as governance
-from apps.governance.models import Delegation, ExternalAccount
+from apps.governance.models import Delegation, ExternalAccount, LocalOperationReceipt, OwnerState
 from apps.recovery import services as recovery
 
 TEXT = {"type": "string", "maxLength": 160}
@@ -90,6 +90,27 @@ def _grant(*, actor, expires_at, **arguments):
 def _account(*, actor, provider, subject):
     # Credential references are deliberately not accepted through this adapter.
     return _version(governance.link_account(actor=actor, provider=provider, subject=subject))
+
+
+def _receipt(*, actor, command_id):
+    try:
+        command = UUID(command_id)
+        if str(command) != command_id:
+            raise ValueError
+    except ValueError as exc:
+        raise ConfigurationError("Canonical command UUID required.") from exc
+    with governance.local_operation(actor=actor, operation="local.adapter.receipt", resource="admin") as auth:
+        namespace = OwnerState.objects.get(pk=1).context_namespace
+        row = LocalOperationReceipt.objects.select_related("approval").filter(
+            approval__command_id=command, approval__actor_id=auth.actor_id,
+            approval__owner_epoch=auth.owner_epoch, approval__namespace=namespace,
+        ).first()
+        if row is None:
+            return {"status": "not_recorded", "command_id": command_id}
+        if digest(row.result) != row.result_digest:
+            raise governance.GovernanceConflict("Receipt integrity conflict.")
+        return {"status": "completed", "command_id": command_id, "operation": row.approval.operation,
+                "result": row.result, "result_digest": row.result_digest}
 
 
 def _wrap(handler, projection):
@@ -177,6 +198,7 @@ OPERATIONS = (
     _op("deployment_inspect", "deployment.plan.inspect", {"plan_id": ID}, deployment.inspect),
     _op("deployment_observe", "deployment.state.inspect", {"catalog_id": KEY, "target": KEY, "desired_revision": {"type": "string", "maxLength": 40}}, deployment.observe_state),
     _op("recovery_diagnostics", "recovery.diagnostics", {}, recovery.diagnostics),
+    _op("local_receipt", "local.adapter.receipt", {"command_id": COMMAND}, _receipt),
 )
 BY_NAME = {op.name: op for op in OPERATIONS}
 
