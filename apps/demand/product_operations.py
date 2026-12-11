@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 
-from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope
+from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope, feedback
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -48,6 +48,7 @@ class ProductOperation:
                                 else "admin:demand_portfoliocensuspage_operations" if self.name.startswith("arthexis_portfolio_census_") or self.name.startswith("arthexis_portfolio_partition_")
                                 else "admin:demand_portfoliopolicy_operations" if self.name.startswith("arthexis_portfolio_scope_")
                                 else "admin:demand_portfoliosnapshot_operations" if self.name.startswith("arthexis_portfolio_")
+                                else "admin:demand_feedbackcohort_operations" if self.name.startswith("arthexis_feedback_")
                                 else "admin:demand_product_operations"),
                 "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
                 "availability": "local_adapter_unregistered_mcp"}
@@ -274,7 +275,32 @@ SCOPE_OPERATIONS = (
         {"before_id": ID, "after_id": ID, "section": {"type": "string", "enum": ["repositories", "investments"]},
          **PORTFOLIO_PAGE}, portfolio_scope.compare),
 )
-ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS
+FEEDBACK_PAGE = {"after_id": CURSOR, "limit": {**LIMIT, "maximum": 30}}
+FEEDBACK_TEXT = {"type": "string", "maxLength": 240}
+FEEDBACK_OPERATIONS = (
+    ProductOperation("arthexis_feedback_submit_manual", "feedback.manual", {"command_id": COMMAND,
+        "envelope": _object({"schema_version": {"type": "integer", "enum": [1]},
+            "product_id": ID, "release_id": ID, "component_id": ID, "event_id": COMMAND,
+            "kind": {"type": "string", "enum": ["incident", "suggestion"]},
+            "code": {"type": "string", "maxLength": 32},
+            "severity": {"type": "string", "enum": list(feedback.SEVERITIES)},
+            "observed_at": {"type": "string", "maxLength": 40}, "summary": FEEDBACK_TEXT})},
+        feedback.submit_manual, True),
+    ProductOperation("arthexis_feedback_inbox", "feedback.inbox",
+        {"product_id": ID, **FEEDBACK_PAGE}, feedback.inbox),
+    ProductOperation("arthexis_feedback_receipts", "feedback.receipts",
+        {"cohort_id": ID, **FEEDBACK_PAGE}, feedback.receipts),
+    ProductOperation("arthexis_feedback_triage", "feedback.triage",
+        {"cohort_id": ID, "expected_number": CURSOR, "reviewed_through_id": ID, "status": {"type": "string", "enum": list(feedback.STATUSES)},
+         "demand_id": NULL_ID, "issue_id": NULL_ID, "record_id": NULL_ID,
+         "demand_kind": {"type": ["string", "null"], "enum": ["proposal", "request"]},
+         "reason": FEEDBACK_TEXT, "command_id": COMMAND}, feedback.triage, True),
+    ProductOperation("arthexis_feedback_history", "feedback.history",
+        {"cohort_id": ID, **FEEDBACK_PAGE}, feedback.history),
+    ProductOperation("arthexis_feedback_erase_text", "feedback.erase",
+        {"receipt_pk": ID, "command_id": COMMAND}, feedback.erase_text, True),
+)
+ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS + FEEDBACK_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
 
 

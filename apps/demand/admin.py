@@ -3,6 +3,7 @@
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
+from django.db.models import Count, Max
 from django.shortcuts import render
 from django.urls import path
 from django.views.decorators.http import require_http_methods
@@ -11,7 +12,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 
 from . import dependency_graph, portfolio, portfolio_scope, product_approval, product_operations
-from .models import DependencySnapshot, PortfolioCensusPage, PortfolioPolicy, PortfolioSnapshot, Product, StrategicItem
+from .models import DependencySnapshot, FeedbackCohort, PortfolioCensusPage, PortfolioPolicy, PortfolioSnapshot, Product, StrategicItem
 
 
 class OperationForm(forms.Form):
@@ -311,3 +312,30 @@ class PortfolioPolicyAdmin(ProductAdmin):
     catalog_title = "Portfolio scope analysis"
     catalog_label = "Portfolio policies"
     initial_operation = "arthexis_portfolio_scope_drilldown"
+
+
+@admin.register(FeedbackCohort)
+class FeedbackCohortAdmin(ProductAdmin):
+    list_display = ("product", "release", "component", "kind", "code", "occurrences", "last_received")
+    list_filter = ("kind", "code", "product")
+    search_fields = ("fingerprint",)
+    change_list_template = "admin/demand/feedbackcohort/change_list.html"
+    catalog_operations = product_operations.FEEDBACK_OPERATIONS
+    operation_url_name = "demand_feedbackcohort_operations"
+    changelist_url_name = "admin:demand_feedbackcohort_changelist"
+    catalog_title = "Product feedback triage"
+    catalog_label = "Feedback cohorts"
+    initial_operation = "arthexis_feedback_inbox"
+
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            receipt_count=Count("receipts"), latest_receipt=Max("receipts__received_at"))
+
+    @admin.display(description="Reports", ordering="receipt_count")
+    def occurrences(self, obj):
+        return obj.receipt_count
+
+    @admin.display(description="Last received", ordering="latest_receipt")
+    def last_received(self, obj):
+        return obj.latest_receipt
