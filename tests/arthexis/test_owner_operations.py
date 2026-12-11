@@ -147,3 +147,40 @@ def test_deployment_plan_and_approval_fixture_only(deployment_setup):
     result = _call(p, "deployment_inspect", {"plan_id": plan["id"]})["result"]["structuredContent"]
     assert result["approval_current"] and not result["apply_available"]
     assert "error" in _call(p, "deployment_apply", {"plan_id": plan["id"]})
+
+
+def test_failed_receipt_rolls_back_domain_and_can_reconcile(owner, monkeypatch):
+    args = _approve(owner, "account_link", {"provider": "fixture", "subject": "atomic"})
+    approval_id = args.pop("approval_id")
+    from apps.governance.models import ExternalAccount
+    from apps.configuration.codec import ConfigurationError
+
+    def fail(**kwargs):
+        raise ConfigurationError("Injected receipt failure.")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(LocalOperationReceipt.objects, "create", fail)
+        with pytest.raises(ConfigurationError):
+            owner_approval.execute(actor=owner, operation="arthexis_account_link", arguments=args, approval_id=approval_id)
+    assert not ExternalAccount.objects.exists()
+    assert not LocalOperationReceipt.objects.exists()
+    result = owner_approval.execute(actor=owner, operation="arthexis_account_link", arguments=args, approval_id=approval_id)
+    assert result["id"] and ExternalAccount.objects.count() == LocalOperationReceipt.objects.count() == 1
+
+
+def test_configuration_update_cas_and_read_parity(owner):
+    p = _provider(owner)
+    doc = {"schema_version": 1, "kind": "record", "fields": [{"id": "note", "type": "string"}]}
+    created, _ = _write(owner, p, "configuration_create", {"key": "editable", "document": doc})
+    saved, _ = _write(owner, p, "configuration_save", {"definition_id": created["id"], "expected_version": created["version"], "document": doc})
+    assert saved["version"] == created["version"] + 1
+    stale = _approve(owner, "configuration_review", {"definition_id": created["id"], "expected_version": created["version"]})
+    assert "error" in _call(p, "configuration_review", stale)
+    reviewed, _ = _write(owner, p, "configuration_review", {"definition_id": created["id"], "expected_version": saved["version"]})
+    revision, _ = _write(owner, p, "configuration_publish", {"definition_id": created["id"], "expected_version": reviewed["version"]})
+    record, _ = _write(owner, p, "record_create", {"revision_id": revision["id"], "values": {"note": "before"}, "relations": {}, "native_node_id": None})
+    updated, params = _write(owner, p, "record_update", {"record_id": record["id"], "expected_version": record["version"], "values": {"note": "after"}, "relations": {}})
+    assert _call(p, "record_update", params)["result"]["structuredContent"] == updated
+    assert _call(p, "record_read", {"record_id": record["id"]})["result"]["structuredContent"]["values"] == {"note": "after"}
+    assert _call(p, "configuration_list", {"after_id": 0, "limit": 1})["result"]["structuredContent"]["items"][0]["id"] == created["id"]
+    assert _call(p, "configuration_revision", {"revision_id": revision["id"]})["result"]["structuredContent"]["document"] == doc
