@@ -114,7 +114,7 @@ def test_fixture_mcp_typed_read_only_and_identity_injection(setup, django_user_m
     assert "error" in _rpc(provider, "tools/list")
     assert _initialize(provider)["result"]["capabilities"] == {"tools": {}}
     tools = _rpc(provider, "tools/list")["result"]["tools"]
-    assert len(tools) == 4
+    assert len(tools) == 7
     assert all(tool["annotations"]["readOnlyHint"] for tool in tools)
     result = _rpc(provider, "tools/call", {
         "name": "arthexis_context_export", "arguments": {"kind": "record", "resource_id": record.pk},
