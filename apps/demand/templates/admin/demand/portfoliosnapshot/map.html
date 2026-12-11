@@ -21,11 +21,19 @@
 {% endfor %}
 {% for point in points %}
 <a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ point.item_id }}&amp;offset={{ form.cleaned_data.offset|default:0 }}">
-<circle cx="{{ point.cx }}" cy="{{ point.cy }}" r="8" fill="{% if point.mandatory %}#b47710{% else %}#417690{% endif %}"><title>{{ point.key }}: {{ point.x }}, {{ point.y }}</title></circle>
+{% if point.square %}
+<rect x="{{ point.left }}" y="{{ point.top }}" width="{{ point.diameter }}" height="{{ point.diameter }}" fill="{{ point.color }}" {% if point.size_unknown %}stroke="currentColor" stroke-dasharray="3 2"{% endif %}><title>{{ point.key }}: {{ point.x }}, {{ point.y }}</title></rect>
+{% else %}
+<circle cx="{{ point.cx }}" cy="{{ point.cy }}" r="{{ point.radius }}" fill="{{ point.color }}" {% if point.size_unknown %}stroke="currentColor" stroke-dasharray="3 2"{% endif %}><title>{{ point.key }}: {{ point.x }}, {{ point.y }}</title></circle>
+{% endif %}
 <text x="{{ point.cx }}" y="{{ point.cy }}" dy="-12" font-size="11" fill="currentColor" text-anchor="middle">{{ point.key }}</text></a>
 {% endfor %}
 </svg>
-<p>Each marker has equal size; effort is not a verified quantity. Gold denotes a mandatory obligation. This page shows at most 30 investments. Green dotted segments show comparable historical assessments; unknown coordinates, different axes and policy changes break a trajectory.</p>
+<p>Size: {{ axes.visual.size|default:"equal" }} (normalized owner factor, not verified effort); dashed border denotes unknown size. Color: {{ axes.visual.color|default:"mandatory" }}.
+{% if axes.visual.color == "score" %} Green: score ≥ 7000; gold: 4000–6999; blue: below 4000; gray: unscored.
+{% elif axes.visual.color == "lifecycle" %} Green: in progress; blue: planned; gray: archived.
+{% else %} Gold: mandatory; blue: other.{% endif %}
+Shape: {{ axes.visual.shape|default:"equal" }}; squares identify {% if axes.visual.shape == "assessment" %}unassessed items{% elif axes.visual.shape == "mandatory" %}mandatory obligations{% else %}no special category{% endif %}. This page shows at most 30 investments. Green dotted segments show comparable historical assessments; unknown coordinates, different axes and policy changes break a trajectory.</p>
 <table><thead><tr><th>Investment</th><th>Lifecycle</th><th>Score (basis points)</th><th>X</th><th>Y</th><th>Missing factors</th></tr></thead><tbody>
 {% for item in result.items %}
 <tr><td><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ item.item_id }}&amp;offset={{ form.cleaned_data.offset|default:0 }}">{{ item.key }}</a></td><td>{{ item.lifecycle }}</td><td>{{ item.score_bp|default_if_none:"Unscored" }}</td><td>{{ item.x|default_if_none:"Unknown" }}</td><td>{{ item.y|default_if_none:"Unknown" }}</td><td>{{ item.missing_weighted_factors|join:", " }}</td></tr>
