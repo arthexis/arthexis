@@ -97,6 +97,15 @@ class FixtureProvider:
             raise PermissionDenied("Fixture principal unavailable.")
         return actor
 
+    def _declarations(self):
+        return declarations()
+
+    def _dispatch(self, actor, name, args):
+        return _call(actor, name, args)
+
+    def _admission_operation(self):
+        return "mcp.fixture.read"
+
     def handle(self, request):
         """Process bounded JSON-RPC initialize, ping, tools/list and tools/call."""
         request_id = None
@@ -118,7 +127,7 @@ class FixtureProvider:
             if notification and (method != "notifications/initialized" or params):
                 return None  # notifications never perform domain operations
             actor = self._actor()
-            with local_operation(actor=actor, operation="mcp.fixture.read", resource="integration") as auth:
+            with local_operation(actor=actor, operation=self._admission_operation(), resource="integration") as auth:
                 state = OwnerState.objects.get(pk=1)
                 if auth.owner_epoch != self._principal.owner_epoch or state.context_namespace != self._principal.namespace:
                     raise PermissionDenied("Fixture binding expired.")
@@ -142,9 +151,9 @@ class FixtureProvider:
                 elif not self._initialized:
                     raise ConfigurationError("Initialize the fixture first.")
                 elif method == "tools/list" and not params:
-                    result = {"tools": declarations()}
+                    result = {"tools": self._declarations()}
                 elif method == "tools/call" and params.keys() == {"name", "arguments"}:
-                    data = _call(actor, params["name"], params["arguments"])
+                    data = self._dispatch(actor, params["name"], params["arguments"])
                     result = {"content": [{"type": "text", "text": canonical_json(data)}],
                               "structuredContent": data, "isError": False}
                 else:
