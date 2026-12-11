@@ -21,7 +21,8 @@ def _command(value):
 
 
 def _policy(document):
-    if type(document) is not dict or document.keys() != {"weights", "x_axis", "y_axis"}:
+    if type(document) is not dict or document.keys() not in ({"weights", "x_axis", "y_axis"},
+            {"weights", "x_axis", "y_axis", "visual"}):
         raise ConfigurationError("Explicit scoring policy required.")
     weights = document["weights"]
     if type(weights) is not dict or weights.keys() != set(FACTORS):
@@ -33,7 +34,32 @@ def _policy(document):
     if (document["x_axis"] not in FACTORS or document["y_axis"] not in FACTORS
             or document["x_axis"] == document["y_axis"]):
         raise ConfigurationError("Distinct known map axes required.")
+    if "visual" in document:
+        visual = document["visual"]
+        if (type(visual) is not dict or visual.keys() != {"size", "color", "shape"}
+                or visual["size"] not in ("equal", *FACTORS)
+                or visual["color"] not in ("mandatory", "lifecycle", "score")
+                or visual["shape"] not in ("equal", "mandatory", "assessment")):
+            raise ConfigurationError("Invalid map visual policy.")
     return document
+
+
+def visual_style(entry, policy):
+    visual = policy.get("visual", {"size": "equal", "color": "mandatory", "shape": "equal"})
+    size = entry["factors"].get(visual["size"]) if visual["size"] != "equal" else None
+    radius = 8 if size is None else 5 + size * 15 // 100
+    color = "#417690"
+    if visual["color"] == "mandatory":
+        color = "#b47710" if entry["mandatory"] else color
+    elif visual["color"] == "lifecycle":
+        color = {"planned": "#417690", "in_progress": "#688c50", "archived": "#777777"}[entry["lifecycle"]]
+    elif visual["color"] == "score":
+        score = entry["score_bp"]
+        color = "#777777" if score is None else "#688c50" if score >= 7000 else "#b47710" if score >= 4000 else "#417690"
+    square = (visual["shape"] == "mandatory" and entry["mandatory"]
+              or visual["shape"] == "assessment" and not entry["assessed"])
+    return {"radius": radius, "color": color, "square": square,
+            "size_unknown": visual["size"] != "equal" and size is None}
 
 
 def _policy_view(row):
