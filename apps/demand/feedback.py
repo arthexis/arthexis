@@ -99,7 +99,8 @@ def _submit(principal, envelope):
         raise PermissionDenied("Product scope mismatch.")
     release_id, component_id = _int(envelope["release_id"]), _int(envelope["component_id"])
     kind, code, severity = envelope["kind"], envelope["code"], envelope["severity"]
-    if type(kind) is not str or kind not in CODES or code not in CODES[kind] or severity not in SEVERITIES:
+    if (type(kind) is not str or kind not in CODES or type(code) is not str or code not in CODES[kind]
+            or type(severity) is not str or severity not in SEVERITIES):
         raise ConfigurationError("Unsupported diagnostic classification.")
     if (principal.mode == "telemetry") != (kind == "error"):
         raise PermissionDenied("Reporter capability mismatch.")
@@ -193,6 +194,7 @@ def inbox(*, actor, product_id, after_id=0, limit=30):
             values.append({"cohort_id": row.pk, "product_id": row.product_id, "release_id": row.release_id,
                 "component_id": row.component_id, "kind": row.kind, "code": row.code,
                 "fingerprint": row.fingerprint, "count": row.receipts.count(),
+                "unreviewed_count": row.receipts.filter(received_at__gt=latest.created_at).count() if latest else row.receipts.count(),
                 "latest_received_at": row.receipts.order_by("-received_at").first().received_at.isoformat(),
                 "triage": _triage_view(latest) if latest else None})
         return {"cohorts": values, "next_cursor": rows[limit-1].pk if len(rows)>limit else None}
@@ -223,8 +225,8 @@ def triage(*, actor, cohort_id, expected_number, status, demand_id, issue_id, re
     for pk in (demand_id, issue_id, record_id):
         if pk is not None:
             _int(pk)
-    if (record_id is not None and (demand_id is not None or demand_kind not in ("proposal", "request")))
-            or (record_id is None and demand_kind is not None):
+    if ((record_id is not None and (demand_id is not None or demand_kind not in ("proposal", "request")))
+            or (record_id is None and demand_kind is not None)):
         raise ConfigurationError("Select existing demand or explicit typed record creation.")
     if status in ("linked", "resolved") and all(pk is None for pk in (demand_id, issue_id, record_id)):
         raise ConfigurationError("Linked or resolved requires retained work evidence.")
