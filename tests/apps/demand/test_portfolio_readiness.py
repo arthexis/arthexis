@@ -4,7 +4,8 @@ from uuid import uuid4
 import pytest
 from django.utils import timezone
 
-from apps.demand import dependency_graph, portfolio, portfolio_candidates
+from apps.demand import dependency_graph, portfolio, portfolio_candidates, portfolio_effort
+from apps.demand.models import Issue, Repository
 from tests.apps.demand.test_changes import observe, payload, setup
 
 pytestmark = pytest.mark.django_db
@@ -52,3 +53,25 @@ def test_stale_and_incomplete_pull_evidence(setup):
     assert rows[stale.pull_id]["pull_evidence"]["status"] == "stale"
     assert rows[other.pull_id]["action"] == "unblock"
     assert "incomplete" in rows[other.pull_id]["pull_evidence"]["blockers"]
+
+
+def test_stale_issue_owner_estimate_does_not_imply_readiness(setup):
+    owner, _, _ = setup
+    repo = Repository.objects.get(external_id=11)
+    issue = Issue.objects.create(provider=repo.provider, external_id=808, repository=repo,
+        number=808, title="Stale issue", state="open", remote_updated_at=timezone.now(),
+        observed_at=timezone.now()-timedelta(minutes=20), payload_digest="a"*64)
+    graph = dependency_graph.capture(actor=owner, expected_number=0, command_id=uuid4(), coverage=[], edges=[])
+    policy = {"weights": dict.fromkeys(portfolio.FACTORS, 0), "x_axis": "effort", "y_axis": "value"}
+    policy["weights"]["value"] = 100
+    p = portfolio.revise_policy(actor=owner, expected_number=0, command_id=uuid4(), document=policy)
+    snap = portfolio.capture(actor=owner, expected_number=0, graph_id=graph["snapshot_id"],
+        policy_id=p["policy_id"], command_id=uuid4(), assessments=[])
+    estimate = portfolio_effort.revise(actor=owner, snapshot_id=snap["snapshot_id"], kind="issue",
+        native_id=issue.pk, expected_number=0, effort_minutes=60, readiness="ready",
+        reason="Planning only", command_id=uuid4())
+    candidate = portfolio_candidates.candidates(actor=owner, snapshot_id=snap["snapshot_id"],
+        through_id=estimate["estimate_id"])["items"][0]
+    assert candidate["readiness"] == "ready"
+    assert candidate["issue_evidence"] == "stale"
+    assert candidate["action"] == "investigate"
