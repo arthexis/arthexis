@@ -56,9 +56,9 @@ class ArthexisAdminSite(AdminSite):
                 for route, view, name in operations] + super().get_urls()
 
 
-def render_operation(request, template, context):
+def render_operation(request, template, context, *, status=200):
     """Render all specialized owner views in the same Admin shell."""
     from django.contrib import admin
 
     request.current_app = admin.site.name
-    return render(request, template, {**admin.site.each_context(request), **context})
+    return render(request, template, {**admin.site.each_context(request), **context}, status=status)
