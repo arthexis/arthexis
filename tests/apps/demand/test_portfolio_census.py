@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError
-from apps.demand import dependency_graph as graph, portfolio, portfolio_candidates, portfolio_census as census
+from apps.demand import dependency_graph as graph, portfolio, portfolio_candidates, portfolio_effort, portfolio_census as census
 from apps.demand import strategic_links, strategy
 from apps.demand.models import Issue, Repository, StrategicRevision
 from apps.governance.services import bootstrap_owner
@@ -46,6 +46,24 @@ def test_census_and_shared_work(django_user_model):
     assert result["unique_candidate_count"] == 1 and result["linked_investment_reference_count"] == 2
     assert result["items"][0]["score_bp"] == 9000 and result["items"][0]["affected_repository_count"] == 1
     assert result["effort_total"] is None
+    estimate_args = dict(actor=owner, snapshot_id=snap["snapshot_id"], kind="issue", native_id=issue.pk,
+                         expected_number=0, effort_minutes=90, readiness="ready", reason="Owner estimated",
+                         command_id=uuid4())
+    estimate = portfolio_effort.revise(**estimate_args)
+    assert portfolio_effort.revise(**estimate_args) == estimate
+    ranked = portfolio_candidates.candidates(actor=owner, snapshot_id=snap["snapshot_id"],
+                                             through_id=estimate["estimate_id"])
+    assert ranked["effort_total"] == 90 and ranked["linked_investment_reference_count"] == 2
+    assert ranked["items"][0]["action"] == "implement_issue"
+    second = portfolio_effort.revise(**{**estimate_args, "expected_number": 1,
+        "effort_minutes": 120, "readiness": "blocked", "command_id": uuid4()})
+    assert portfolio_candidates.candidates(actor=owner, snapshot_id=snap["snapshot_id"],
+        through_id=estimate["estimate_id"]) == ranked
+    assert portfolio_candidates.candidates(actor=owner, snapshot_id=snap["snapshot_id"],
+        through_id=second["estimate_id"])["items"][0]["action"] == "unblock"
+    assert portfolio_effort.watermark(actor=owner, snapshot_id=snap["snapshot_id"])["through_id"] == second["estimate_id"]
+    assert portfolio_effort.history(actor=owner, snapshot_id=snap["snapshot_id"], kind="issue",
+        native_id=issue.pk)["total"] == 2
     def entry(repo, status="included", issues=0):
         return {"provider": repo.provider, "external_id": repo.external_id, "name": repo.name, "status": status,
                 "reason": "Fixture census", "expected_issues": issues, "expected_pulls": 0}
@@ -73,10 +91,18 @@ def test_census_and_shared_work(django_user_model):
                                   page_digests=[page["page_digest"]])["manifest_transcript_verified"]
     detail = census.partition_detail(actor=owner, census_id=census_id, repository_id=a.pk)
     assert detail["total"] == 1 and detail["items"][0]["native_id"] == issue.pk
+    verified = census.verify_detail(actor=owner, census_id=census_id, repository_id=a.pk,
+        manifest_digest=detail["manifest_digest"], page_digests=[detail["page_digest"]])
+    assert verified["detail_transcript_verified"] and not verified["analysis_consumption_verified"]
+    assert not census.verify_detail(actor=owner, census_id=census_id, repository_id=a.pk,
+        manifest_digest=detail["manifest_digest"], page_digests=[])["detail_transcript_verified"]
     with pytest.raises(ConfigurationError):
         census.partition_detail(actor=owner, census_id=census_id, repository_id=999999)
+    later = portfolio.capture(actor=owner, expected_number=1, graph_id=graph_view["snapshot_id"],
+                             policy_id=p["policy_id"], command_id=uuid4(), assessments=assessments)
     client = Client()
     client.force_login(owner)
     response = client.get(reverse("admin:demand_portfoliosnapshot_map"),
-                         {"snapshot_id": snap["snapshot_id"], "item_id": result["items"][0]["investment_ids"][0]})
+                         {"snapshot_id": later["snapshot_id"], "item_id": result["items"][0]["investment_ids"][0]})
     assert response.status_code == 200 and b"Historical trajectory" in response.content
+    assert len(response.context["trail_points"]) == 2 and len(response.context["trail_edges"]) == 1
