@@ -169,6 +169,10 @@ def _workspace():
     reservations = graph._bounded(Reservation.objects.filter(released_at__isnull=True)
                                   .order_by("pk"), 100)
     latest = WorkspaceEvent.objects.order_by("-sequence").first()
+    recent = list(WorkspaceEvent.objects.filter(operation="reservation.acquire").order_by("-sequence")[:20])
+    recent.reverse()
+    acquisitions = [{"event_id": event.pk, "sequence": event.sequence,
+                     "demand_id": event.evidence["demand_id"], "digest": digest(event.evidence)} for event in recent]
     return {"observed_at": timezone.now().isoformat(), "limit": policy.limit if policy else 3,
             "policy_version": policy.version if policy else None,
             "active": len(reservations), "available": max(0, (policy.limit if policy else 3)-len(reservations)),
@@ -176,6 +180,8 @@ def _workspace():
             "active_reservation_ids": [r.pk for r in reservations],
             "latest_event_id": latest.pk if latest else None,
             "latest_event_digest": digest(latest.evidence) if latest else None,
+            "recent_acquisitions": acquisitions,
+            "observed_context_changes": sum(a["demand_id"] != b["demand_id"] for a, b in zip(acquisitions, acquisitions[1:])),
             "scope": "local_procedural_slots_not_provider_capacity"}
 
 
