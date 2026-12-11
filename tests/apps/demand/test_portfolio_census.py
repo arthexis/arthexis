@@ -106,3 +106,20 @@ def test_census_and_shared_work(django_user_model):
                          {"snapshot_id": later["snapshot_id"], "item_id": result["items"][0]["investment_ids"][0]})
     assert response.status_code == 200 and b"Historical trajectory" in response.content
     assert len(response.context["trail_points"]) == 2 and len(response.context["trail_edges"]) == 1
+
+    changed_policy = portfolio.revise_policy(actor=owner, expected_number=1, command_id=uuid4(), document=policy)
+    changed = portfolio.capture(actor=owner, expected_number=2, graph_id=graph_view["snapshot_id"],
+        policy_id=changed_policy["policy_id"], command_id=uuid4(), assessments=assessments)
+    query = {"snapshot_id": changed["snapshot_id"], "item_id": result["items"][0]["investment_ids"][0]}
+    response = client.get(reverse("admin:demand_portfoliosnapshot_map"), query)
+    assert response.status_code == 200
+    assert len(response.context["trail_points"]) == 3 and len(response.context["trail_edges"]) == 1
+    unknown = [{**entry, "factors": {**entry["factors"], "effort": None}} for entry in assessments]
+    fourth = portfolio.capture(actor=owner, expected_number=3, graph_id=graph_view["snapshot_id"],
+        policy_id=changed_policy["policy_id"], command_id=uuid4(), assessments=unknown)
+    fifth = portfolio.capture(actor=owner, expected_number=4, graph_id=graph_view["snapshot_id"],
+        policy_id=changed_policy["policy_id"], command_id=uuid4(), assessments=assessments)
+    response = client.get(reverse("admin:demand_portfoliosnapshot_map"), {**query, "snapshot_id": fifth["snapshot_id"]})
+    assert response.status_code == 200
+    assert len(response.context["trail_points"]) == 4 and len(response.context["trail_edges"]) == 1
+    assert fourth["snapshot_id"] != fifth["snapshot_id"]
