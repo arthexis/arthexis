@@ -150,3 +150,26 @@ RESULTS.update({
         what_if=BOOLEAN, interpretation=STRING, **GRAPH_PAGE, items=array({"type": "object"}, 30)),
     "arthexis_portfolio_trajectory": obj(item_id=ID, **GRAPH_PAGE, items=array({"type": "object"}, 20)),
 })
+
+
+CENSUS_SUMMARY = dict(census_id=STRING, snapshot_id=ID, expected_total=COUNT, enumerated_total=COUNT,
+    union_total=COUNT, final=BOOLEAN, fixture_enumeration_complete=BOOLEAN, fixture_work_counts_reconciled=BOOLEAN,
+    provider_census_verified=BOOLEAN, chain_digest=HASH, manifest_digest=HASH)
+CENSUS_ROW = obj(provider=STRING, external_id=ID, repository_id=NULL_ID, name=STRING, status=STRING,
+    reason=STRING, expected_issues=nullable(COUNT), expected_pulls=nullable(COUNT),
+    observed_issues=nullable(COUNT), observed_pulls=nullable(COUNT), dependency_coverage=STRING,
+    work_digest=nullable(HASH))
+RESULTS.update({
+    "arthexis_portfolio_census_append": obj(census_id=STRING, number=ID, digest=HASH, final=BOOLEAN),
+    "arthexis_portfolio_census_inspect": obj(**CENSUS_SUMMARY, **GRAPH_PAGE, page_digest=HASH, items=array(CENSUS_ROW, 30)),
+    "arthexis_portfolio_partition_detail": obj(manifest_digest=HASH, repository_id=ID, work_digest=HASH,
+        **GRAPH_PAGE, page_digest=HASH, items=array({"type": "object"}, 30)),
+    "arthexis_portfolio_census_verify": obj(census_id=STRING, manifest_digest=HASH, expected_pages=COUNT,
+        submitted_pages=COUNT, manifest_transcript_verified=BOOLEAN, analysis_consumption_verified=BOOLEAN),
+    "arthexis_portfolio_candidates": obj(**PORTFOLIO_SUMMARY, unique_candidate_count=COUNT,
+        linked_investment_reference_count=COUNT, effort_total=nullable(COUNT), interpretation=STRING,
+        **GRAPH_PAGE, items=array(obj(kind=STRING, native_id=ID, repository_id=ID, number=ID, action=STRING,
+            investment_ids=array(ID, 30), investment_reference_count=COUNT, investment_ids_truncated=BOOLEAN,
+            score_bp=nullable(COUNT), mandatory=BOOLEAN, affected_repository_count=COUNT, dependency_coverage=STRING,
+            effort=nullable(COUNT), reason=STRING, counterargument=STRING), 20)),
+})
