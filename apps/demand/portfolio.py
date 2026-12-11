@@ -3,11 +3,13 @@
 from collections import defaultdict
 from uuid import UUID
 
+from django.utils import timezone
+
 from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
 
 from . import dependency_graph as graph
-from .models import PortfolioAssessment, PortfolioPartition, PortfolioPolicy, PortfolioSnapshot
+from .models import PortfolioAssessment, PortfolioPartition, PortfolioPolicy, PortfolioSnapshot, Reservation, WorkspacePolicy, WorkspaceEvent
 from .products import _int
 
 FACTORS = ("value", "urgency", "risk_reduction", "dependency_leverage", "effort",
@@ -162,7 +164,26 @@ def _summary(row):
             "analysis_consumption_verified": False}
 
 
-def _seal(graph_row, policy, partitions, assessments):
+def _workspace():
+    policy = WorkspacePolicy.objects.filter(pk=1).first()
+    reservations = graph._bounded(Reservation.objects.filter(released_at__isnull=True)
+                                  .order_by("pk"), 100)
+    latest = WorkspaceEvent.objects.order_by("-sequence").first()
+    return {"observed_at": timezone.now().isoformat(), "limit": policy.limit if policy else 3,
+            "policy_version": policy.version if policy else None,
+            "active": len(reservations), "available": max(0, (policy.limit if policy else 3)-len(reservations)),
+            "active_demand_ids": sorted(r.demand_id for r in reservations),
+            "active_reservation_ids": [r.pk for r in reservations],
+            "latest_event_id": latest.pk if latest else None,
+            "latest_event_digest": digest(latest.evidence) if latest else None,
+            "scope": "local_procedural_slots_not_provider_capacity"}
+
+
+def _seal(graph_row, policy, partitions, assessments, workspace=None):
+    if workspace:
+        return graph._seal("portfolio-snapshot-v2",
+                           [{"graph_digest": graph_row.digest, "policy_digest": policy.digest,
+                             "workspace": workspace}] + partitions + assessments)
     return graph._seal("portfolio-snapshot-v1",
                        [{"graph_digest": graph_row.digest, "policy_digest": policy.digest}]
                        + partitions + assessments)
@@ -187,7 +208,7 @@ def _load(snapshot_id):
             raise GovernanceConflict("Portfolio assessment integrity mismatch.")
         assessments.append(assessment.document)
     if (len(partitions) != row.repository_count or len(assessments) != row.investment_count
-            or _seal(graph_row, row.policy, partitions, assessments) != row.digest):
+            or _seal(graph_row, row.policy, partitions, assessments, row.workspace_evidence) != row.digest):
         raise GovernanceConflict("Portfolio snapshot seal mismatch.")
     return row, partitions, assessments
 
@@ -239,8 +260,10 @@ def capture(*, actor, expected_number, graph_id, policy_id, command_id, assessme
                                      "mandatory": False, "reason": "Not assessed"})
             documents.append({**entry, "item_id": observation["item_id"], "key": observation["name"],
                               "lifecycle": observation["lifecycle"], "assessed": pk in supplied})
+        workspace = _workspace()
         row = PortfolioSnapshot.objects.create(number=expected_number+1, graph=graph_row, policy=policy,
-            digest=_seal(graph_row, policy, partitions, documents), command_id=command_id,
+            workspace_evidence=workspace,
+            digest=_seal(graph_row, policy, partitions, documents, workspace), command_id=command_id,
             request_digest=fingerprint, repository_count=len(partitions), investment_count=len(documents),
             actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
         for entry in partitions:
