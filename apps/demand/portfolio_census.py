@@ -223,3 +223,49 @@ def verify_detail(*, actor, census_id, repository_id, manifest_digest, page_dige
                 "expected_pages": len(expected), "submitted_pages": len(page_digests),
                 "detail_transcript_verified": manifest_digest == summary["manifest_digest"] and expected == page_digests,
                 "analysis_consumption_verified": False}
+
+
+def _detail_digests(manifest, repository_id, work):
+    return [digest({"manifest": manifest, "repository_id": repository_id,
+                    "offset": offset, "items": work[offset:offset+PAGE_SIZE]})
+            for offset in range(0, max(1, len(work)), PAGE_SIZE)]
+
+
+def verify_complete(*, actor, census_id, manifest_digest, manifest_transcript_digest, detail_transcript_digest):
+    """Compare client-computed transcripts for the entire sealed local scope.
+
+    This verifies deterministic transcript coverage, not cognition, identity-level
+    remote enumeration or live provider completeness. Clients can stream hashes.
+    """
+    with local_operation(actor=actor, operation="portfolio.census.verify_complete", resource="portfolio"):
+        row, summary, entries = _reconcile(census_id)
+        manifest = summary["manifest_digest"]
+        expected_manifest = [digest({"manifest": manifest, "offset": offset,
+                            "items": entries[offset:offset+PAGE_SIZE]})
+                            for offset in range(0, max(1, len(entries)), PAGE_SIZE)]
+        grouped = {}
+        for work in graph._work_load(row.graph):
+            grouped.setdefault(work["repository_id"], []).append(work)
+        details = []
+        for entry in entries:
+            repository_id = entry["repository_id"]
+            if repository_id is None:
+                continue
+            work = grouped.get(repository_id, [])
+            if graph._seal("portfolio-work-v1", work) != entry["work_digest"]:
+                raise GovernanceConflict("Partition detail integrity mismatch.")
+            pages = _detail_digests(manifest, repository_id, work)
+            details.append({"repository_id": repository_id, "page_count": len(pages),
+                            "transcript_digest": graph._seal("portfolio-detail-transcript-v1", pages)})
+        manifest_ok = (manifest_digest == manifest and
+                       manifest_transcript_digest == graph._seal("portfolio-manifest-transcript-v1", expected_manifest))
+        details_ok = (manifest_digest == manifest and
+                      detail_transcript_digest == graph._seal("portfolio-all-detail-transcripts-v1", details))
+        return {"census_id": census_id, "manifest_digest": manifest,
+                "manifest_pages": len(expected_manifest), "local_partitions": len(details),
+                "detail_pages": sum(entry["page_count"] for entry in details),
+                "manifest_transcript_verified": manifest_ok, "detail_transcript_verified": details_ok,
+                "complete_local_transcript_verified": manifest_ok and details_ok,
+                "fixture_enumeration_complete": summary["fixture_enumeration_complete"],
+                "fixture_work_counts_reconciled": summary["fixture_work_counts_reconciled"],
+                "analysis_consumption_verified": False, "provider_census_verified": False}
