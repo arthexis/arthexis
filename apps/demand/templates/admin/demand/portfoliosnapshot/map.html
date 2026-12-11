@@ -13,13 +13,19 @@
 <path d="M300 40 V340 M50 190 H550" stroke="currentColor" stroke-dasharray="4 4" opacity=".4"/>
 <text x="300" y="375" text-anchor="middle" fill="currentColor">{{ axes.x_axis }} (0–100)</text>
 <text x="15" y="190" transform="rotate(-90 15 190)" text-anchor="middle" fill="currentColor">{{ axes.y_axis }} (0–100)</text>
+{% for line in trail_edges %}
+<line x1="{{ line.x1 }}" y1="{{ line.y1 }}" x2="{{ line.x2 }}" y2="{{ line.y2 }}" stroke="#688c50" stroke-width="2" stroke-dasharray="5 3"/>
+{% endfor %}
+{% for point in trail_points %}
+<circle cx="{{ point.cx }}" cy="{{ point.cy }}" r="4" fill="#688c50"><title>Historical snapshot {{ point.number }}, policy {{ point.policy_id }}</title></circle>
+{% endfor %}
 {% for point in points %}
 <a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ point.item_id }}&amp;offset={{ form.cleaned_data.offset|default:0 }}">
 <circle cx="{{ point.cx }}" cy="{{ point.cy }}" r="8" fill="{% if point.mandatory %}#b47710{% else %}#417690{% endif %}"><title>{{ point.key }}: {{ point.x }}, {{ point.y }}</title></circle>
 <text x="{{ point.cx }}" y="{{ point.cy }}" dy="-12" font-size="11" fill="currentColor" text-anchor="middle">{{ point.key }}</text></a>
 {% endfor %}
 </svg>
-<p>Each marker has equal size; effort is not a verified quantity. Gold denotes a mandatory obligation. This page shows at most 30 investments.</p>
+<p>Each marker has equal size; effort is not a verified quantity. Gold denotes a mandatory obligation. This page shows at most 30 investments. Green dotted segments show comparable historical assessments; unknown coordinates, different axes and policy changes break a trajectory.</p>
 <table><thead><tr><th>Investment</th><th>Lifecycle</th><th>Score (basis points)</th><th>X</th><th>Y</th><th>Missing factors</th></tr></thead><tbody>
 {% for item in result.items %}
 <tr><td><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ item.item_id }}&amp;offset={{ form.cleaned_data.offset|default:0 }}">{{ item.key }}</a></td><td>{{ item.lifecycle }}</td><td>{{ item.score_bp|default_if_none:"Unscored" }}</td><td>{{ item.x|default_if_none:"Unknown" }}</td><td>{{ item.y|default_if_none:"Unknown" }}</td><td>{{ item.missing_weighted_factors|join:", " }}</td></tr>
@@ -35,6 +41,6 @@
 <tr><td>{{ point.number }}</td><td>{{ point.policy_id }}{% if point.policy_changed %} — policy changed{% endif %}</td><td>{{ point.score_bp|default_if_none:"Unscored" }}</td><td>{{ point.x|default_if_none:"Unknown" }}</td><td>{{ point.y|default_if_none:"Unknown" }}</td></tr>
 {% endfor %}
 </tbody></table>
-{% if history.next_cursor != None %}<p>More history is available through the trajectory operation.</p>{% endif %}
+{% if history.next_cursor != None %}<p><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ history.item_id }}&amp;offset={{ form.cleaned_data.offset|default:0 }}&amp;history_offset={{ history.next_cursor }}">Next history page</a></p>{% endif %}
 {% endif %}
 {% endblock %}
