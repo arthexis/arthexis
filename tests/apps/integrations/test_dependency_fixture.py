@@ -29,7 +29,7 @@ def test_exact_owner_approval_and_capability_isolation(django_user_model):
     manifest = _rpc(fixture, "tools/call", {"name": "arthexis_operation_catalog", "arguments": {}})["result"]["structuredContent"]
     assert {op["id"]: op["input_schema"] for op in manifest["operations"]} == {tool["name"]: tool["inputSchema"] for tool in tools}
     name = "arthexis_dependency_capture"
-    args = {"expected_number": 0, "command_id": str(uuid4()), "coverage": [], "edges": []}
+    args = {"expected_number": 0, "command_id": str(uuid4()), "coverage": [], "edges": [], "freshness_days": 7}
 
     def rpc(provider, operation, arguments):
         return _rpc(provider, "tools/call", {"name": operation, "arguments": arguments})
