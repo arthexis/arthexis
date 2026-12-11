@@ -1,7 +1,7 @@
 """Bounded advisory drilldowns over exact retained snapshot identities."""
 
 from apps.configuration.codec import ConfigurationError, digest
-from apps.governance.services import GovernanceConflict, local_operation
+from apps.governance.services import local_operation
 
 from . import dependency_graph as graph, portfolio
 from .models import IssueLink, StrategicLinkSet
@@ -10,7 +10,7 @@ from .strategic_links import _link_integrity
 
 
 def _scope(row, item_id):
-    graph_row, nodes, _ = graph._load(row.graph_id)
+    graph_row, nodes, edges = graph._load(row.graph_id)
     strategies = {n["observation"]["item_id"]: n for n in nodes
                   if n["kind"] == "strategy" and n["observation"]["current"]}
     root = strategies.get(item_id)
@@ -52,7 +52,6 @@ def _scope(row, item_id):
             raise ConfigurationError("Drilldown budget exceeded; no partial result.")
     work = {(w["kind"], w["native_id"]): w["repository_id"] for w in graph._work_load(graph_row)}
     components = {n["native_id"]: n for n in nodes if n["kind"] == "component"}
-    _, _, edges = graph._load(row.graph_id)
     for kind, pk, revision in list(refs):
         if (kind, pk) in work:
             refs.add(("repository", work[(kind, pk)], revision))
