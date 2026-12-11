@@ -31,7 +31,8 @@ def test_catalog_matches_discovery_and_is_not_complete(setup):
         tool["name"]: tool["inputSchema"] for tool in tools
     }
     assert all(op["effect"] == "read_with_local_audit" for op in manifest["operations"])
-    assert any(op["coverage"] == "manual_gap" for op in manifest["operations"])
+    assert all(op["manual_path"] for op in manifest["operations"])
+    assert manifest["complete"] is False
     tools = declarations()
     tools[0]["inputSchema"]["properties"]["kind"]["enum"].append("injected")
     assert "injected" not in declarations()[0]["inputSchema"]["properties"]["kind"]["enum"]

@@ -38,11 +38,13 @@ class ArthexisAdminSite(AdminSite):
         return wrapped
 
     def get_urls(self):
+        from arthexis.admin_capabilities import inventory
         from apps.demand.views import dashboard
         from apps.integrations.views import context_export
         from apps.workflows import designer_views, monitor_views
 
         operations = [
+            ("capabilities/", inventory, "capability-inventory"),
             ("workspace/", dashboard, "demand-workspace"),
             ("workspace/designer/", designer_views.index, "workflow-designer-index"),
             ("workspace/designer/<int:definition_id>/", designer_views.edit, "workflow-designer"),
@@ -54,9 +56,9 @@ class ArthexisAdminSite(AdminSite):
                 for route, view, name in operations] + super().get_urls()
 
 
-def render_operation(request, template, context):
+def render_operation(request, template, context, *, status=200):
     """Render all specialized owner views in the same Admin shell."""
     from django.contrib import admin
 
     request.current_app = admin.site.name
-    return render(request, template, {**admin.site.each_context(request), **context})
+    return render(request, template, {**admin.site.each_context(request), **context}, status=status)

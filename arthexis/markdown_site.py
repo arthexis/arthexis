@@ -9,6 +9,7 @@ import markdown
 from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
+from django.views.decorators.http import require_safe
 
 README_NAME = "README.md"
 MARKDOWN_EXTENSIONS = ("extra", "toc")
@@ -116,6 +117,7 @@ def _render_document(request: HttpRequest, document: Path) -> HttpResponse:
     )
 
 
+@require_safe
 def markdown_home(request: HttpRequest) -> HttpResponse:
     """Render the repository README as the public site root."""
 
@@ -125,6 +127,7 @@ def markdown_home(request: HttpRequest) -> HttpResponse:
     return _render_document(request, readme)
 
 
+@require_safe
 def markdown_document(request: HttpRequest, document: str) -> HttpResponse:
     """Render one README-reachable Markdown document."""
 

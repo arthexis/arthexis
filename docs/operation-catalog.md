@@ -16,10 +16,11 @@ Covered shared-service paths:
 - Workflow draft/layout inspection: existing manual designer.
 - Workflow semantic diff: existing manual designer against a published revision.
 
-Existing context checking and skill listing/retrieval remain callable through the
-fixture but have no equivalent complete manual path yet; catalog discovery also
-has no manual counterpart. These are recorded as gaps, not approved exceptions.
-The catalog's complete flag is false. Read operations may create local governance
+Context checking, exact skill listing/retrieval and catalog discovery are now
+available through the owner-only Admin capability inventory (#708), using the
+same closed read dispatch. The core fixture has a manual path for every
+registered operation; this is not complete domain coverage. The catalog's
+complete flag remains false. See [the acceptance inventory](admin-control-plane.md). Read operations may create local governance
 audit events; they never dispatch work or change business records.
 
 Remaining #691 work includes precise per-operation result schemas and revision/
