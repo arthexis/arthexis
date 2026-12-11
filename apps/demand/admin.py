@@ -11,7 +11,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 
 from . import product_approval, product_operations
-from .models import Product, StrategicItem
+from .models import DependencySnapshot, Product, StrategicItem
 
 
 class OperationForm(forms.Form):
@@ -128,3 +128,16 @@ class StrategicItemAdmin(ProductAdmin):
     catalog_title = "Strategic operations"
     catalog_label = "Strategic items"
     initial_operation = "arthexis_strategy_list"
+
+
+@admin.register(DependencySnapshot)
+class DependencySnapshotAdmin(ProductAdmin):
+    list_display = ("number", "node_count", "edge_count", "created_at")
+    search_fields = ("digest",)
+    change_list_template = "admin/demand/dependencysnapshot/change_list.html"
+    catalog_operations = product_operations.DEPENDENCY_OPERATIONS
+    operation_url_name = "demand_dependencysnapshot_operations"
+    changelist_url_name = "admin:demand_dependencysnapshot_changelist"
+    catalog_title = "Dependency graph operations"
+    catalog_label = "Dependency snapshots"
+    initial_operation = "arthexis_dependency_list"
