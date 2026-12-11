@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 
-from . import dependency_graph, portfolio, product_approval, product_operations
+from . import dependency_graph, portfolio, portfolio_scope, product_approval, product_operations
 from .models import DependencySnapshot, PortfolioCensusPage, PortfolioPolicy, PortfolioSnapshot, Product, StrategicItem
 
 
@@ -213,12 +213,17 @@ class PortfolioSnapshotAdmin(ProductAdmin):
             alternate_policy_id = forms.IntegerField(min_value=1, required=False)
             item_id = forms.IntegerField(min_value=1, required=False)
             history_offset = forms.IntegerField(min_value=0, required=False)
+            scope_offset = forms.IntegerField(min_value=0, required=False)
+            compare_before_id = forms.IntegerField(min_value=1, required=False)
+            compare_section = forms.ChoiceField(choices=[("investments", "Investments"), ("repositories", "Repositories")], required=False)
+            compare_offset = forms.IntegerField(min_value=0, required=False)
             offset = forms.IntegerField(min_value=0, required=False)
 
         latest = PortfolioSnapshot.objects.order_by("-number").values_list("pk", flat=True).first()
         form = MapForm(request.GET or None, initial={"snapshot_id": latest})
         result, history, points = None, None, []
         trail_points, trail_edges = [], []
+        scope, capacity, comparison = None, None, None
         axes = None
         status = 200
         if request.GET and form.is_valid():
@@ -236,7 +241,14 @@ class PortfolioSnapshotAdmin(ProductAdmin):
                         points.append({**item, **style, "cx": cx, "cy": cy,
                                        "left": cx-style["radius"], "top": cy-style["radius"],
                                        "diameter": 2*style["radius"]})
+                if data["compare_before_id"]:
+                    comparison = portfolio_scope.compare(actor=request.user, before_id=data["compare_before_id"],
+                        after_id=data["snapshot_id"], section=data["compare_section"] or "investments",
+                        offset=data["compare_offset"] or 0)
                 if data["item_id"]:
+                    scope = portfolio_scope.drilldown(actor=request.user, snapshot_id=data["snapshot_id"],
+                        item_id=data["item_id"], offset=data["scope_offset"] or 0)
+                    capacity = portfolio_scope.capacity(actor=request.user, snapshot_id=data["snapshot_id"], item_id=data["item_id"])
                     history = portfolio.trajectory(actor=request.user, item_id=data["item_id"],
                                                    offset=data["history_offset"] or 0)
                     previous = None
@@ -264,6 +276,7 @@ class PortfolioSnapshotAdmin(ProductAdmin):
             **self.admin_site.each_context(request), "title": "Strategic investment map",
             "form": form, "result": result, "points": points, "history": history,
             "axes": axes if result else None, "trail_points": trail_points, "trail_edges": trail_edges,
+            "scope": scope, "capacity": capacity, "comparison": comparison,
         }, status=status)
 
 
