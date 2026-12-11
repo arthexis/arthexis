@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 
-from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract
+from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -45,6 +45,7 @@ class ProductOperation:
                 "principal": "verified_current_owner",
                 "manual_path": ("admin:demand_strategicitem_operations" if self.name.startswith("arthexis_strategy_")
                                 else "admin:demand_dependencysnapshot_operations" if self.name.startswith("arthexis_dependency_")
+                                else "admin:demand_portfoliosnapshot_operations" if self.name.startswith("arthexis_portfolio_")
                                 else "admin:demand_product_operations"),
                 "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
                 "availability": "local_adapter_unregistered_mcp"}
@@ -169,7 +170,30 @@ DEPENDENCY_OPERATIONS = (
         "source_revision": {"type": "string", "maxLength": 40}, "observed_at": {"type": "string", "maxLength": 40},
         "module_map": {"type": "object"}, "files": {"type": "array", "maxItems": 12, "items": _object({"path": GRAPH_KEY, "content": {"type": "string", "maxLength": 16384}})}}, dependency_extract.extract),
 )
-ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS
+PORTFOLIO_FACTOR = {"type": ["integer", "null"], "minimum": 0, "maximum": 100}
+PORTFOLIO_AXIS = {"type": "string", "enum": list(portfolio.FACTORS)}
+PORTFOLIO_PAGE = {"offset": CURSOR, "limit": {**LIMIT, "maximum": 30}}
+PORTFOLIO_OPERATIONS = (
+    ProductOperation("arthexis_portfolio_policy_revise", "portfolio.policy.revise", {
+        "expected_number": CURSOR, "command_id": COMMAND,
+        "document": _object({"weights": _object({key: {"type": "integer", "minimum": 0, "maximum": 100}
+                                                  for key in portfolio.FACTORS}),
+                             "x_axis": PORTFOLIO_AXIS, "y_axis": PORTFOLIO_AXIS})}, portfolio.revise_policy, True),
+    ProductOperation("arthexis_portfolio_capture", "portfolio.capture", {
+        "expected_number": CURSOR, "graph_id": ID, "policy_id": ID, "command_id": COMMAND,
+        "assessments": {"type": "array", "maxItems": 100, "items": _object({
+            "revision_id": ID, "factors": _object({key: PORTFOLIO_FACTOR for key in portfolio.FACTORS}),
+            "mandatory": {"type": "boolean"}, "reason": {"type": "string", "maxLength": 240}})}}, portfolio.capture, True),
+    ProductOperation("arthexis_portfolio_list", "portfolio.list",
+        {"after_id": CURSOR, "limit": {**LIMIT, "maximum": 30}}, portfolio.list_snapshots),
+    ProductOperation("arthexis_portfolio_inspect", "portfolio.inspect", {"snapshot_id": ID, **PORTFOLIO_PAGE,
+        "section": {"type": "string", "enum": ["repositories", "investments"]}}, portfolio.inspect),
+    ProductOperation("arthexis_portfolio_rank", "portfolio.rank", {"snapshot_id": ID, **PORTFOLIO_PAGE,
+        "alternate_policy_id": NULL_ID}, portfolio.rank),
+    ProductOperation("arthexis_portfolio_trajectory", "portfolio.trajectory", {"item_id": ID, "offset": CURSOR,
+        "limit": {**LIMIT, "maximum": 20}}, portfolio.trajectory),
+)
+ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
 
 
