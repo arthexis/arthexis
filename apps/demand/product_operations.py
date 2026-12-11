@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 
-from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort
+from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -46,6 +46,7 @@ class ProductOperation:
                 "manual_path": ("admin:demand_strategicitem_operations" if self.name.startswith("arthexis_strategy_")
                                 else "admin:demand_dependencysnapshot_operations" if self.name.startswith("arthexis_dependency_")
                                 else "admin:demand_portfoliocensuspage_operations" if self.name.startswith("arthexis_portfolio_census_") or self.name.startswith("arthexis_portfolio_partition_")
+                                else "admin:demand_portfoliopolicy_operations" if self.name.startswith("arthexis_portfolio_scope_")
                                 else "admin:demand_portfoliosnapshot_operations" if self.name.startswith("arthexis_portfolio_")
                                 else "admin:demand_product_operations"),
                 "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
@@ -220,6 +221,16 @@ CENSUS_OPERATIONS = (
             "status": {"type": "string", "enum": list(portfolio_census.STATUSES)},
             "reason": {"type": "string", "maxLength": 240}, "expected_issues": CENSUS_COUNT,
             "expected_pulls": CENSUS_COUNT})}}, portfolio_census.append, True),
+    ProductOperation("arthexis_portfolio_census_append_identities", "portfolio.census.append", {
+        "census_id": CENSUS_ID, "snapshot_id": ID, "number": ID, "expected_total": CURSOR,
+        "final": {"type": "boolean"}, "previous_digest": DIGEST, "command_id": COMMAND,
+        "entries": {"type": "array", "maxItems": 30, "items": _object({
+            "provider": {"type": "string", "maxLength": 40}, "external_id": ID,
+            "name": {"type": "string", "maxLength": 240},
+            "status": {"type": "string", "enum": list(portfolio_census.STATUSES)},
+            "reason": {"type": "string", "maxLength": 240}, "expected_issues": CENSUS_COUNT,
+            "expected_pulls": CENSUS_COUNT, "source_membership_digest": {"type": ["string", "null"], "maxLength": 64},
+            "source_observed_at": {"type": "string", "maxLength": 40}})}}, portfolio_census.append, True),
     ProductOperation("arthexis_portfolio_census_inspect", "portfolio.census.inspect",
         {"census_id": CENSUS_ID, **PORTFOLIO_PAGE}, portfolio_census.inspect),
     ProductOperation("arthexis_portfolio_partition_detail", "portfolio.partition.detail",
@@ -243,7 +254,16 @@ PORTFOLIO_OPERATIONS += (ProductOperation("arthexis_portfolio_candidates", "port
         "offset": CURSOR, "limit": {**LIMIT, "maximum": 20}}, portfolio_effort.history),
     ProductOperation("arthexis_portfolio_effort_watermark", "portfolio.effort.watermark", {"snapshot_id": ID}, portfolio_effort.watermark),
 )
-ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS
+SCOPE_OPERATIONS = (
+    ProductOperation("arthexis_portfolio_scope_drilldown", "portfolio.scope.drilldown",
+        {"snapshot_id": ID, "item_id": ID, **PORTFOLIO_PAGE}, portfolio_scope.drilldown),
+    ProductOperation("arthexis_portfolio_scope_capacity", "portfolio.scope.capacity",
+        {"snapshot_id": ID, "item_id": ID}, portfolio_scope.capacity),
+    ProductOperation("arthexis_portfolio_scope_compare", "portfolio.scope.compare",
+        {"before_id": ID, "after_id": ID, "section": {"type": "string", "enum": ["repositories", "investments"]},
+         **PORTFOLIO_PAGE}, portfolio_scope.compare),
+)
+ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
 
 
