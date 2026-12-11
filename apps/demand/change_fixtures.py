@@ -46,7 +46,13 @@ def _names(values):
 
 def validate(payload):
     canonical_json(payload)
-    _shape(payload, "repository_id id number head base state merge_commit observed_at complete protection required_checks required_reviews checks reviews")
+    fields = "repository_id id number head base state merge_commit observed_at complete protection required_checks required_reviews checks reviews"
+    if type(payload) is dict and ("draft" in payload or "mergeability" in payload):
+        _shape(payload, fields + " draft mergeability")
+        if type(payload["draft"]) is not bool or payload["mergeability"] not in ("mergeable", "conflicting", "unknown"):
+            raise ConfigurationError("Invalid native mergeability evidence.")
+    else:
+        _shape(payload, fields)
     for key in ("repository_id", "id", "number"):
         positive(payload[key])
     for key in ("head", "base"):

@@ -1,0 +1,6 @@
+{% extends "admin/change_list.html" %}
+{% block object-tools-items %}
+<li><a href="{% url 'admin:demand_portfoliosnapshot_operations' %}">Strategic portfolio operations</a></li>
+<li><a href="{% url 'admin:demand_portfoliosnapshot_map' %}">Investment map</a></li>
+{{ block.super }}
+{% endblock %}

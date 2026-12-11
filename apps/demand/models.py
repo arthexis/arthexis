@@ -564,3 +564,102 @@ class DependencyWork(ImmutableModel):
                 | models.Q(kind="pull", issue__isnull=True, pull__isnull=False, native_id=models.F("pull_id"))
             ), name="demand_graph_work_identity"),
         ]
+
+
+class PortfolioPolicy(ImmutableModel):
+    """Owner-selected scoring weights and axes, retained by version."""
+
+    number = models.PositiveIntegerField(unique=True)
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PortfolioSnapshot(ImmutableModel):
+    """Sealed local analysis scope; not an assertion of external crawl completeness."""
+
+    number = models.PositiveIntegerField(unique=True)
+    graph = models.ForeignKey(DependencySnapshot, on_delete=models.PROTECT)
+    policy = models.ForeignKey(PortfolioPolicy, on_delete=models.PROTECT)
+    digest = models.CharField(max_length=64)
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    repository_count = models.PositiveIntegerField()
+    investment_count = models.PositiveIntegerField()
+    workspace_evidence = models.JSONField(default=dict)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PortfolioPartition(ImmutableModel):
+    """One repository per local census, including zero-work and unavailable rows."""
+
+    snapshot = models.ForeignKey(PortfolioSnapshot, on_delete=models.PROTECT, related_name="partitions")
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("snapshot", "repository"), name="demand_portfolio_partition_unique",
+        )]
+
+
+class PortfolioAssessment(ImmutableModel):
+    """Explicit owner assessment of a pinned investment revision; unknown stays null."""
+
+    snapshot = models.ForeignKey(PortfolioSnapshot, on_delete=models.PROTECT, related_name="assessments")
+    revision = models.ForeignKey(StrategicRevision, on_delete=models.PROTECT)
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("snapshot", "revision"), name="demand_portfolio_assessment_unique",
+        )]
+
+
+class PortfolioCensusPage(ImmutableModel):
+    """Owner-reviewed immutable pages of a supplied provider census fixture."""
+
+    census_id = models.UUIDField()
+    snapshot = models.ForeignKey(PortfolioSnapshot, on_delete=models.PROTECT)
+    number = models.PositiveIntegerField()
+    expected_total = models.PositiveIntegerField()
+    final = models.BooleanField()
+    previous_digest = models.CharField(max_length=64)
+    entries = models.JSONField()
+    digest = models.CharField(max_length=64)
+    command_id = models.UUIDField(unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("census_id", "number"), name="demand_portfolio_census_page_unique",
+        )]
+
+
+class PortfolioWorkEstimate(ImmutableModel):
+    """Owner-reviewed effort and readiness for one sealed native work identity."""
+
+    snapshot = models.ForeignKey(PortfolioSnapshot, on_delete=models.PROTECT, related_name="work_estimates")
+    work = models.ForeignKey(DependencyWork, on_delete=models.PROTECT)
+    number = models.PositiveIntegerField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    command_id = models.UUIDField(unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("snapshot", "work", "number"), name="demand_portfolio_work_estimate_unique",
+        )]
