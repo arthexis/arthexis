@@ -96,6 +96,7 @@ RESULTS.update({
         current_reference_count={"type": "integer", "minimum": 0, "maximum": 2**53 - 1},
         unlinked_current=BOOLEAN, references=array(obj(link_id=ID, item_id=ID, key=STRING,
             revision=ID, link_revision=ID, current=BOOLEAN, archived=BOOLEAN), 100), next_cursor=NULL_ID),
+    "arthexis_strategy_acceptance_detail": obj(acceptance=ACCEPTANCE, current=BOOLEAN),
     "arthexis_strategy_acceptance_history": obj(link_set_id=ID, acceptances=array(obj(
         acceptance_id=ID, evidence_digest=HASH, actor_id=ID, owner_epoch=ID, created_at=STRING, current=BOOLEAN), 20),
         next_cursor=NULL_ID),
