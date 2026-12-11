@@ -69,11 +69,20 @@ def _link_document(links):
     return [{"kind": kind, "target_id": pk} for kind, pk in sorted(result)]
 
 
+def _link_integrity(row):
+    links = list(row.links.order_by("kind", "target_id").values("kind", "target_id"))
+    expected = digest({"key": row.revision.item.key, "revision": row.revision.number,
+                       "expected_link_revision": row.number - 1, "links": _link_document(links), "reason": row.reason})
+    if expected != row.digest:
+        raise GovernanceConflict("Strategic link set integrity mismatch.")
+    return links
+
+
 def _describe_links(row):
     return {"link_set_id": row.pk, "strategic_revision_id": row.revision_id,
             "number": row.number, "reason": row.reason, "digest": row.digest,
             "actor_id": row.actor_id, "owner_epoch": row.owner_epoch,
-            "links": list(row.links.order_by("kind", "target_id").values("kind", "target_id"))}
+            "links": _link_integrity(row)}
 
 
 def _check_cycles(row, targets):
@@ -221,6 +230,8 @@ def _work_status(link):
 
 
 def _decision_view(decision):
+    if digest(decision.evidence) != decision.evidence_digest:
+        raise GovernanceConflict("Strategic acceptance integrity mismatch.")
     return {"acceptance_id": decision.pk, "link_set_id": decision.link_set_id,
             "evidence_digest": decision.evidence_digest, "evidence": decision.evidence,
             "actor_id": decision.actor_id, "owner_epoch": decision.owner_epoch,
@@ -301,6 +312,7 @@ def _evidence(row, link_set, verifications, visited, budget):
     latest = _latest_links(row)
     if not _current(row) or row.lifecycle == "archived" or latest is None or latest.pk != link_set.pk:
         raise ConfigurationError("Current active strategic revision and link set required.")
+    _link_integrity(link_set)
     verified = _criteria(row, link_set, verifications)
     prerequisites = []
     for target in link_set.links.filter(kind="prerequisite").select_related("prerequisite"):
@@ -378,6 +390,8 @@ def delivery(*, actor, key, revision, link_revision=None):
     with local_operation(actor=actor, operation="strategy.delivery.inspect", resource=f"strategy:{key}"):
         row = _revision(key, revision)
         link_set = _latest_links(row) if link_revision is None else _exact_set(key, revision, link_revision)[1]
+        if link_set:
+            _link_integrity(link_set)
         links = list(link_set.links.order_by("kind", "target_id")) if link_set else []
         work = [{"kind": link.kind, "target_id": link.target_id, "status": _work_status(link)} for link in links]
         decision = link_set.acceptances.order_by("-pk").first() if link_set else None
@@ -480,3 +494,14 @@ def aggregate(*, actor, kind, item_ids, after_id=0, limit=50):
                 "unreviewed_item_ids": sorted(row["item_id"] for row in active if row["current_set"] is None),
                 "reference_count": links.count(), "unique_count": unique.count(), "target_ids": page[:limit],
                 "next_cursor": page[limit - 1] if len(page) > limit else None}
+
+
+def acceptance_detail(*, actor, acceptance_id):
+    """Retrieve exact historical verification evidence, not merely the latest decision."""
+    _int(acceptance_id)
+    with local_operation(actor=actor, operation="strategy.acceptance.detail", resource=f"strategy:acceptance:{acceptance_id}"):
+        row = models.StrategicAcceptance.objects.filter(pk=acceptance_id).first()
+        if row is None:
+            raise ConfigurationError("Unknown strategic acceptance.")
+        _link_integrity(row.link_set)
+        return {"acceptance": _decision_view(row), "current": _acceptance_current(row)}
