@@ -123,7 +123,7 @@ def test_static_extraction_and_incremental_freshness(owner):
         observed_at=old, files=[
             {"path": "requirements.txt", "content": "b @ git+https://github.com/fixture/b.git@v1\nexternal>=2\n"},
             {"path": "package.json", "content": '{"dependencies":{"c":"git+https://github.com/fixture/c.git#main"}}'},
-            {"path": "unsupported.py", "content": "raise RuntimeError('must not execute')"},
+            {"path": "unsupported.sh", "content": "exit 99"},
         ])
     assert extracted["coverage"]["status"] == "partial"
     assert extracted["unresolved_declarations"] == 1 and extracted["unsupported_files"] == 1
@@ -138,12 +138,19 @@ def test_static_extraction_and_incremental_freshness(owner):
     second = graph.incremental(**args)
     assert graph.incremental(**args) == second
     assert second["edge_count"] == 2
+    assert second["freshness_days"] == 7
     assert graph.inspect(actor=owner, snapshot_id=first["snapshot_id"], section="edges")["total"] == 3
     view = graph.confidence_impact(actor=owner, snapshot_id=second["snapshot_id"],
                                    root=f"repository:{a.pk}", direction="upstream")
     assert {item["confidence"] for item in view["items"]} == {"stale_or_unavailable"}
     with pytest.raises(GovernanceConflict):
         graph.incremental(**{**args, "command_id": uuid4()})
+    third = graph.incremental(actor=owner, base_snapshot_id=second["snapshot_id"], command_id=uuid4(),
+                              coverage=[cover(b, now)], edges=[], freshness_days=30)
+    assert third["freshness_days"] == 30
+    view = graph.confidence_impact(actor=owner, snapshot_id=third["snapshot_id"],
+                                   root=f"repository:{a.pk}", direction="upstream")
+    assert {item["confidence"] for item in view["items"]} == {"declared"}
 
 
 def test_strongest_path_not_shortest_weak_path(owner):
