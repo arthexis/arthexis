@@ -1,10 +1,10 @@
 {% extends "admin/base_site.html" %}
 {% block breadcrumbs %}
 <div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo;
-<a href="{% url 'admin:demand_product_changelist' %}">Products</a> &rsaquo; Operations</div>
+<a href="{% url changelist_url_name %}">{{ catalog_label }}</a> &rsaquo; Operations</div>
 {% endblock %}
 {% block content %}
-<p>Local catalog operations only. A release declaration or intended installation is not a provider action or binary verification.</p>
+<p>Local catalog operations only. Declared or linked evidence is not an external effect, publication or automatic acceptance.</p>
 <form method="post">{% csrf_token %}
 {{ form.as_p }}
 <button type="submit">Submit exact operation</button>
