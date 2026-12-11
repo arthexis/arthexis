@@ -8,7 +8,7 @@ from apps.governance.services import GovernanceConflict, local_operation
 
 from . import dependency_graph as graph, portfolio, portfolio_effort
 from .change_fixtures import blockers, validate
-from .models import PullObservation, StrategicLinkSet, StrategicRevision
+from .models import IssueLink, PullObservation, StrategicLinkSet, StrategicRevision
 from .products import _int
 from .strategic_links import _link_integrity
 
@@ -59,6 +59,7 @@ def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
         revisions = {r.pk: r for r in StrategicRevision.objects.filter(pk__in=current).select_related("item")}
         investment_by_item = {a["item_id"]: a for a in assessments if a["lifecycle"] != "archived"}
         associations = defaultdict(set)
+        demand_refs = defaultdict(set)
         for pk, node in current.items():
             item = revisions[pk].item
             visited = set()
@@ -75,9 +76,19 @@ def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
             set_id = node["observation"].get("link_set_id")
             if set_id:
                 link_set = StrategicLinkSet.objects.get(pk=set_id, revision_id=pk)
-                for link in _link_integrity(link_set):
+                links = _link_integrity(link_set)
+                demand_ids = {link["target_id"] for link in links if link["kind"] == "demand"}
+                for link in links:
                     if link["kind"] in ("issue", "pull"):
-                        associations[(link["kind"], link["target_id"])].add(investment)
+                        identity = (link["kind"], link["target_id"])
+                        associations[identity].add(investment)
+                        demand_refs[identity].update(demand_ids)
+                    elif link["kind"] == "demand":
+                        for issue_link in graph._bounded(IssueLink.objects.filter(demand_id=link["target_id"],
+                                created_at__lte=graph_row.created_at).order_by("pk"), graph.MAX_EDGES):
+                            identity = ("issue", issue_link.issue_id)
+                            associations[identity].add(investment)
+                            demand_refs[identity].add(link["target_id"])
         by_repo = {p["repository_id"]: p for p in partitions}
         work = graph._work_load(graph_row)
         paths = {}
@@ -111,6 +122,15 @@ def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
                       else "implement_issue" if readiness == "ready"
                       else "investigate_or_implement_issue")
             affected = paths[repository_id]
+            workspace = row.workspace_evidence
+            demand_ids = demand_refs[(entry["kind"], entry["native_id"])]
+            active = set(workspace.get("active_demand_ids", []))
+            context = ("unknown" if not workspace or not demand_ids else
+                       "existing_context" if active & demand_ids else
+                       "capacity_exhausted" if workspace["available"] == 0 else "new_context")
+            if action == "implement_issue" and context == "capacity_exhausted":
+                action = "review_capacity"
+
             values.append({"kind": entry["kind"], "native_id": entry["native_id"], "repository_id": repository_id,
                 "number": observation["number"], "action": action, "investment_ids": ids[:30],
                 "investment_reference_count": len(ids), "investment_ids_truncated": len(ids) > 30,
@@ -123,10 +143,15 @@ def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
                 "estimate_digest": estimate["digest"] if estimate else None,
                 "dependency_coverage": partition["dependency_coverage"],
                 "effort": estimate["effort_minutes"] if estimate else None,
+                "capacity_context": context, "available_slots": workspace.get("available"),
+                "other_active_contexts": len(active - demand_ids) if workspace and demand_ids else None,
+                "switching_cost_minutes": None,
                 "reason": "Shared native identity scored once using highest linked investment score",
                 "counterargument": "No live readiness, draft status or mergeability proof; review before admission"})
         values.sort(key=lambda item: (not item["mandatory"], item["score_bp"] is None,
-                    -(item["score_bp"] or 0), -item["affected_repository_count"], item["kind"], item["native_id"]))
+                    -(item["score_bp"] or 0), -item["affected_repository_count"],
+                    {"existing_context": 0, "new_context": 1, "unknown": 2, "capacity_exhausted": 3}[item["capacity_context"]],
+                    item["kind"], item["native_id"]))
         known_effort = sum(v["effort"] for v in values if v["effort"] is not None)
         unknown_effort = sum(v["effort"] is None for v in values)
         return {**portfolio._summary(row), "unique_candidate_count": len(values),
