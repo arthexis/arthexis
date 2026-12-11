@@ -153,21 +153,21 @@ GRAPH_EDGE = _object({"consumer": GRAPH_KEY, "supplier": GRAPH_KEY,
         "version_constraint": {"type": "string", "maxLength": 240}, "scope": {"type": "string", "maxLength": 240},
         "observed_at": {"type": "string", "maxLength": 40}, "locator": {"type": "string", "maxLength": 240},
         "confidence": {"type": "string"}})})
-GRAPH_INPUT = {"command_id": COMMAND, "coverage": {"type": "array", "maxItems": 3000, "items": GRAPH_COVERAGE},
+GRAPH_INPUT = {"command_id": COMMAND, "freshness_days": {"type": "integer", "minimum": 1, "maximum": 365}, "coverage": {"type": "array", "maxItems": 3000, "items": GRAPH_COVERAGE},
                "edges": {"type": "array", "maxItems": 2000, "items": GRAPH_EDGE}}
 DEPENDENCY_OPERATIONS = (
     ProductOperation("arthexis_dependency_list", "dependency.list", {"after_id": CURSOR, "limit": LIMIT}, dependency_graph.list_snapshots),
     ProductOperation("arthexis_dependency_capture", "dependency.capture", {**GRAPH_INPUT, "expected_number": CURSOR}, dependency_graph.capture, True),
     ProductOperation("arthexis_dependency_incremental", "dependency.incremental", {**GRAPH_INPUT, "base_snapshot_id": ID}, dependency_graph.incremental, True),
     ProductOperation("arthexis_dependency_inspect", "dependency.inspect", {**GRAPH_REF, "offset": CURSOR,
-        "limit": {**LIMIT, "maximum": 30}, "section": {"type": "string", "enum": ["nodes", "edges", "coverage"]}}, dependency_graph.inspect),
+        "limit": {**LIMIT, "maximum": 30}, "section": {"type": "string", "enum": ["nodes", "edges", "coverage", "work"]}}, dependency_graph.inspect),
     ProductOperation("arthexis_dependency_impact", "dependency.confidence_impact", {**GRAPH_REF, **GRAPH_PAGE,
         "root": GRAPH_KEY, "direction": {"type": "string", "enum": ["upstream", "downstream"]}}, dependency_graph.confidence_impact),
     ProductOperation("arthexis_dependency_cycles", "dependency.cycles", {**GRAPH_REF, **GRAPH_PAGE}, dependency_graph.cycles),
     ProductOperation("arthexis_dependency_affected", "dependency.affected", {**GRAPH_REF, **GRAPH_PAGE, "root": GRAPH_KEY}, dependency_graph.affected),
     ProductOperation("arthexis_dependency_extract", "dependency.extract", {"repository_id": ID,
         "source_revision": {"type": "string", "maxLength": 40}, "observed_at": {"type": "string", "maxLength": 40},
-        "files": {"type": "array", "maxItems": 12, "items": _object({"path": GRAPH_KEY, "content": {"type": "string", "maxLength": 16384}})}}, dependency_extract.extract),
+        "module_map": {"type": "object"}, "files": {"type": "array", "maxItems": 12, "items": _object({"path": GRAPH_KEY, "content": {"type": "string", "maxLength": 16384}})}}, dependency_extract.extract),
 )
 ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
