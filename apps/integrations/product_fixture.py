@@ -77,3 +77,10 @@ class PortfolioFixtureProvider(ProductFixtureProvider):
 
     operations = product_operations.PORTFOLIO_OPERATIONS
     capability = "portfolio"
+
+
+class PortfolioCensusFixtureProvider(ProductFixtureProvider):
+    """Explicit fixture census capability; no provider crawling."""
+
+    operations = product_operations.CENSUS_OPERATIONS
+    capability = "portfolio_census"
