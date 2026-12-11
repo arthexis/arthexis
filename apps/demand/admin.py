@@ -212,11 +212,14 @@ class PortfolioSnapshotAdmin(ProductAdmin):
             snapshot_id = forms.IntegerField(min_value=1)
             alternate_policy_id = forms.IntegerField(min_value=1, required=False)
             item_id = forms.IntegerField(min_value=1, required=False)
+            history_offset = forms.IntegerField(min_value=0, required=False)
             offset = forms.IntegerField(min_value=0, required=False)
 
         latest = PortfolioSnapshot.objects.order_by("-number").values_list("pk", flat=True).first()
         form = MapForm(request.GET or None, initial={"snapshot_id": latest})
         result, history, points = None, None, []
+        trail_points, trail_edges = [], []
+        axes = None
         status = 200
         if request.GET and form.is_valid():
             data = form.cleaned_data
@@ -230,7 +233,20 @@ class PortfolioSnapshotAdmin(ProductAdmin):
                     if item["x"] is not None and item["y"] is not None:
                         points.append({**item, "cx": 50+item["x"]*5, "cy": 340-item["y"]*3})
                 if data["item_id"]:
-                    history = portfolio.trajectory(actor=request.user, item_id=data["item_id"])
+                    history = portfolio.trajectory(actor=request.user, item_id=data["item_id"],
+                                                   offset=data["history_offset"] or 0)
+                    previous = None
+                    for point in history["items"]:
+                        if (point["x"] is None or point["y"] is None
+                                or point["x_axis"] != axes["x_axis"] or point["y_axis"] != axes["y_axis"]):
+                            previous = None
+                            continue
+                        current = {**point, "cx": 50+point["x"]*5, "cy": 340-point["y"]*3}
+                        if previous and not point["policy_changed"] and point["policy_id"] == previous["policy_id"]:
+                            trail_edges.append({"x1": previous["cx"], "y1": previous["cy"],
+                                                "x2": current["cx"], "y2": current["cy"]})
+                        trail_points.append(current)
+                        previous = current
             except ConfigurationError:
                 form.add_error(None, "Unknown snapshot or policy.")
                 status = 400
@@ -243,7 +259,7 @@ class PortfolioSnapshotAdmin(ProductAdmin):
         return render(request, "admin/demand/portfoliosnapshot/map.html", {
             **self.admin_site.each_context(request), "title": "Strategic investment map",
             "form": form, "result": result, "points": points, "history": history,
-            "axes": axes if result else None,
+            "axes": axes if result else None, "trail_points": trail_points, "trail_edges": trail_edges,
         }, status=status)
 
 
