@@ -63,3 +63,10 @@ class StrategicFixtureProvider(ProductFixtureProvider):
 
     operations = product_operations.STRATEGIC_OPERATIONS
     capability = "strategy"
+
+
+class DependencyFixtureProvider(ProductFixtureProvider):
+    """Explicit dependency capability group; no live provider registration."""
+
+    operations = product_operations.DEPENDENCY_OPERATIONS
+    capability = "dependency"

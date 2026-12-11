@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 
-from . import products, releases, release_support, strategy, strategic_links
+from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -44,6 +44,7 @@ class ProductOperation:
                 "effect": "local_write" if self.write else "read_with_local_audit",
                 "principal": "verified_current_owner",
                 "manual_path": ("admin:demand_strategicitem_operations" if self.name.startswith("arthexis_strategy_")
+                                else "admin:demand_dependencysnapshot_operations" if self.name.startswith("arthexis_dependency_")
                                 else "admin:demand_product_operations"),
                 "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
                 "availability": "local_adapter_unregistered_mcp"}
@@ -139,7 +140,36 @@ STRATEGIC_OPERATIONS = (
     ProductOperation("arthexis_strategy_delivery", "strategy.delivery.inspect",
                      {**STRATEGIC_REF, "link_revision": NULL_ID}, strategic_links.delivery),
 )
-ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS
+GRAPH_KEY = {"type": "string", "maxLength": 100}
+GRAPH_REF = {"snapshot_id": ID}
+GRAPH_PAGE = {"offset": CURSOR, "limit": LIMIT}
+GRAPH_COVERAGE = _object({"repository_id": ID,
+    "status": {"type": "string", "enum": list(dependency_graph.COVERAGE)},
+    "source_revision": {"type": ["string", "null"], "maxLength": 40},
+    "observed_at": {"type": "string", "maxLength": 40}, "reason": {"type": "string", "maxLength": 240}})
+GRAPH_EDGE = _object({"consumer": GRAPH_KEY, "supplier": GRAPH_KEY,
+    "kind": {"type": "string", "enum": list(dependency_graph.KINDS[:-3])},
+    "evidence": _object({"source": {"type": "string"}, "source_revision": {"type": ["string", "null"], "maxLength": 40},
+        "version_constraint": {"type": "string", "maxLength": 240}, "scope": {"type": "string", "maxLength": 240},
+        "observed_at": {"type": "string", "maxLength": 40}, "locator": {"type": "string", "maxLength": 240},
+        "confidence": {"type": "string"}})})
+GRAPH_INPUT = {"command_id": COMMAND, "freshness_days": {"type": "integer", "minimum": 1, "maximum": 365}, "coverage": {"type": "array", "maxItems": 3000, "items": GRAPH_COVERAGE},
+               "edges": {"type": "array", "maxItems": 2000, "items": GRAPH_EDGE}}
+DEPENDENCY_OPERATIONS = (
+    ProductOperation("arthexis_dependency_list", "dependency.list", {"after_id": CURSOR, "limit": LIMIT}, dependency_graph.list_snapshots),
+    ProductOperation("arthexis_dependency_capture", "dependency.capture", {**GRAPH_INPUT, "expected_number": CURSOR}, dependency_graph.capture, True),
+    ProductOperation("arthexis_dependency_incremental", "dependency.incremental", {**GRAPH_INPUT, "base_snapshot_id": ID}, dependency_graph.incremental, True),
+    ProductOperation("arthexis_dependency_inspect", "dependency.inspect", {**GRAPH_REF, "offset": CURSOR,
+        "limit": {**LIMIT, "maximum": 30}, "section": {"type": "string", "enum": ["nodes", "edges", "coverage", "work"]}}, dependency_graph.inspect),
+    ProductOperation("arthexis_dependency_impact", "dependency.confidence_impact", {**GRAPH_REF, **GRAPH_PAGE,
+        "root": GRAPH_KEY, "direction": {"type": "string", "enum": ["upstream", "downstream"]}}, dependency_graph.confidence_impact),
+    ProductOperation("arthexis_dependency_cycles", "dependency.cycles", {**GRAPH_REF, **GRAPH_PAGE}, dependency_graph.cycles),
+    ProductOperation("arthexis_dependency_affected", "dependency.affected", {**GRAPH_REF, **GRAPH_PAGE, "root": GRAPH_KEY}, dependency_graph.affected),
+    ProductOperation("arthexis_dependency_extract", "dependency.extract", {"repository_id": ID,
+        "source_revision": {"type": "string", "maxLength": 40}, "observed_at": {"type": "string", "maxLength": 40},
+        "module_map": {"type": "object"}, "files": {"type": "array", "maxItems": 12, "items": _object({"path": GRAPH_KEY, "content": {"type": "string", "maxLength": 16384}})}}, dependency_extract.extract),
+)
+ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
 
 
