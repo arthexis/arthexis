@@ -128,6 +128,8 @@ STRATEGIC_OPERATIONS = (
     ProductOperation("arthexis_strategy_references", "strategy.references", {
         "kind": {"type": "string", "enum": list(strategic_links.TARGETS)}, "target_id": ID,
         "include_history": {"type": "boolean"}, "after_id": CURSOR, "limit": LIMIT}, strategic_links.references),
+    ProductOperation("arthexis_strategy_acceptance_detail", "strategy.acceptance.detail",
+                     {"acceptance_id": ID}, strategic_links.acceptance_detail),
     ProductOperation("arthexis_strategy_acceptance_history", "strategy.acceptance.history",
                      {**STRATEGIC_REF, "link_revision": ID, "after_id": CURSOR, "limit": {**LIMIT, "maximum": 20}}, strategic_links.acceptance_history),
     ProductOperation("arthexis_strategy_aggregate", "strategy.aggregate", {
