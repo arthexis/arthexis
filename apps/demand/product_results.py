@@ -179,7 +179,8 @@ RESULTS.update({
             estimate_id=NULL_ID, estimate_digest=nullable(HASH),
             pull_evidence=obj(status=STRING, observation_id=NULL_ID, digest=nullable(HASH), head=NULL_SHA, base=NULL_SHA,
                               blocker_count=COUNT, blockers=array(STRING, 10)),
-            effort=nullable(COUNT), reason=STRING, counterargument=STRING), 20)),
+            effort=nullable(COUNT), capacity_context=STRING, available_slots=nullable(COUNT),
+            other_active_contexts=nullable(COUNT), switching_cost_minutes=nullable(COUNT), reason=STRING, counterargument=STRING), 20)),
 })
 
 
