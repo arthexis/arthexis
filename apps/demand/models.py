@@ -590,6 +590,7 @@ class PortfolioSnapshot(ImmutableModel):
     request_digest = models.CharField(max_length=64)
     repository_count = models.PositiveIntegerField()
     investment_count = models.PositiveIntegerField()
+    workspace_evidence = models.JSONField(default=dict)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     owner_epoch = models.PositiveBigIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
