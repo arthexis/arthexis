@@ -621,3 +621,25 @@ class PortfolioAssessment(ImmutableModel):
         constraints = [models.UniqueConstraint(
             fields=("snapshot", "revision"), name="demand_portfolio_assessment_unique",
         )]
+
+
+class PortfolioCensusPage(ImmutableModel):
+    """Owner-reviewed immutable pages of a supplied provider census fixture."""
+
+    census_id = models.UUIDField()
+    snapshot = models.ForeignKey(PortfolioSnapshot, on_delete=models.PROTECT)
+    number = models.PositiveIntegerField()
+    expected_total = models.PositiveIntegerField()
+    final = models.BooleanField()
+    previous_digest = models.CharField(max_length=64)
+    entries = models.JSONField()
+    digest = models.CharField(max_length=64)
+    command_id = models.UUIDField(unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("census_id", "number"), name="demand_portfolio_census_page_unique",
+        )]
