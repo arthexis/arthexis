@@ -56,7 +56,7 @@ class ProductAdmin(admin.ModelAdmin):
 
     def get_urls(self):
         return [
-            path("operations/", self.admin_site.admin_view(require_http_methods(["GET", "POST"])(self.operations)),
+            path("operations/", self.admin_site.operational_view(require_http_methods(["GET", "POST"])(self.operations)),
                  name="demand_product_operations"),
         ] + super().get_urls()
 

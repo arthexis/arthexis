@@ -26,6 +26,9 @@ def test_manual_approval_fixture_execution(django_user_model, monkeypatch):
     _initialize(fixture)
     tools = _rpc(fixture, "tools/list")["result"]["tools"]
     names = {tool["name"]: tool for tool in tools}
+    manifest = _rpc(fixture, "tools/call", {"name": "arthexis_operation_catalog", "arguments": {}})["result"]["structuredContent"]
+    assert {op["id"]: op["input_schema"] for op in manifest["operations"]} == {name: tool["inputSchema"] for name, tool in names.items()}
+    assert manifest["complete"] is False and manifest["live_provider"] is False
     operation = "arthexis_product_revise"
     assert not names[operation]["annotations"]["readOnlyHint"]
     assert "approval_id" in names[operation]["inputSchema"]["required"]

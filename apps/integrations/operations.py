@@ -59,11 +59,16 @@ def _skill(*, actor, **args):
     return get_skill(**args)
 
 
-def _catalog(*, actor):
-    operations = [operation.contract() for operation in _OPERATIONS]
+def operation_catalog(*, extra=()):
+    """Generate the manifest for an explicit closed fixture operation set."""
+    operations = [operation.contract() for operation in _OPERATIONS] + list(extra)
     payload = {"schema_version": CATALOG_VERSION, "operations": operations,
                "complete": False, "live_provider": False}
     return {**payload, "digest": digest(payload)}
+
+
+def _catalog(*, actor):
+    return operation_catalog()
 
 
 _OPERATIONS = (

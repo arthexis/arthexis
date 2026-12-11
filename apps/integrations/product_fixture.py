@@ -3,6 +3,7 @@
 from apps.configuration.codec import ConfigurationError
 from apps.demand import product_approval, product_operations
 
+from .operations import operation_catalog
 from .provider import FixtureProvider
 
 
@@ -12,23 +13,37 @@ class ProductFixtureProvider(FixtureProvider):
     def _admission_operation(self):
         return "mcp.fixture.product"
 
-    def _declarations(self):
-        declarations = super()._declarations()
+    def _product_contracts(self):
+        contracts = []
         for op in product_operations.OPERATIONS:
             contract = op.declaration()
             schema = contract["input_schema"]
             if op.write:
                 schema["properties"]["approval_id"] = product_operations.ID.copy()
                 schema["required"].append("approval_id")
+            contract["availability"] = "explicit_unregistered_product_fixture"
+            contract["principal"] = "bound_fixture_owner"
+            contract["coverage"] = "shared_service"
+            contract["precondition"] = "current_owner_epoch_namespace_and_exact_approval" if op.write else "current_owner_epoch_and_namespace"
+            contracts.append(contract)
+        return contracts
+
+    def _declarations(self):
+        declarations = super()._declarations()
+        for contract in self._product_contracts():
             declarations.append({
-                "name": op.name, "description": op.permission + " (local fixture only)",
-                "inputSchema": schema, "outputSchema": contract["result_schema"],
-                "annotations": {"readOnlyHint": not op.write, "destructiveHint": False,
+                "name": contract["id"], "description": contract["permission"] + " (local fixture only)",
+                "inputSchema": contract["input_schema"], "outputSchema": contract["result_schema"],
+                "annotations": {"readOnlyHint": contract["effect"] != "local_write", "destructiveHint": False,
                                 "idempotentHint": True, "openWorldHint": False},
             })
         return declarations
 
     def _dispatch(self, actor, name, args):
+        if name == "arthexis_operation_catalog":
+            if type(args) is not dict or args:
+                raise ConfigurationError("Invalid catalog arguments.")
+            return operation_catalog(extra=self._product_contracts())
         if type(name) is str and name in product_operations._BY_NAME:
             if type(args) is not dict:
                 raise ConfigurationError("Invalid product tool arguments.")
