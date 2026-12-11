@@ -167,9 +167,24 @@ RESULTS.update({
     "arthexis_portfolio_census_verify": obj(census_id=STRING, manifest_digest=HASH, expected_pages=COUNT,
         submitted_pages=COUNT, manifest_transcript_verified=BOOLEAN, analysis_consumption_verified=BOOLEAN),
     "arthexis_portfolio_candidates": obj(**PORTFOLIO_SUMMARY, unique_candidate_count=COUNT,
-        linked_investment_reference_count=COUNT, effort_total=nullable(COUNT), interpretation=STRING,
+        linked_investment_reference_count=COUNT, effort_total=nullable(COUNT), known_effort_minutes=COUNT,
+        unknown_effort_count=COUNT, effort_unit=STRING, through_id=COUNT, interpretation=STRING,
         **GRAPH_PAGE, items=array(obj(kind=STRING, native_id=ID, repository_id=ID, number=ID, action=STRING,
             investment_ids=array(ID, 30), investment_reference_count=COUNT, investment_ids_truncated=BOOLEAN,
             score_bp=nullable(COUNT), mandatory=BOOLEAN, affected_repository_count=COUNT, dependency_coverage=STRING,
+            affected_repository_keys=array(STRING, 10), affected_keys_truncated=BOOLEAN, readiness=STRING,
+            estimate_id=NULL_ID, estimate_digest=nullable(HASH),
             effort=nullable(COUNT), reason=STRING, counterargument=STRING), 20)),
+})
+
+
+WORK_ESTIMATE = obj(estimate_id=ID, number=ID, digest=HASH, snapshot_id=ID, work_id=ID,
+    work_digest=HASH, kind=STRING, native_id=ID, expected_number=COUNT, effort_minutes=nullable(COUNT),
+    readiness=STRING, reason=STRING)
+RESULTS.update({
+    "arthexis_portfolio_partition_verify": obj(repository_id=ID, manifest_digest=HASH,
+        expected_pages=COUNT, submitted_pages=COUNT, detail_transcript_verified=BOOLEAN, analysis_consumption_verified=BOOLEAN),
+    "arthexis_portfolio_effort_revise": WORK_ESTIMATE,
+    "arthexis_portfolio_effort_history": obj(snapshot_id=ID, **GRAPH_PAGE, items=array(WORK_ESTIMATE, 20)),
+    "arthexis_portfolio_effort_watermark": obj(snapshot_id=ID, through_id=COUNT),
 })
