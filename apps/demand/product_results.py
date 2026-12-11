@@ -172,7 +172,7 @@ RESULTS.update({
         **GRAPH_PAGE, items=array(obj(kind=STRING, native_id=ID, repository_id=ID, number=ID, action=STRING,
             investment_ids=array(ID, 30), investment_reference_count=COUNT, investment_ids_truncated=BOOLEAN,
             score_bp=nullable(COUNT), mandatory=BOOLEAN, affected_repository_count=COUNT, dependency_coverage=STRING,
-            affected_repository_keys=array(STRING, 10), affected_keys_truncated=BOOLEAN, readiness=STRING,
+            affected_repository_keys=array(STRING, 10), affected_keys_truncated=BOOLEAN, readiness=STRING, issue_evidence=STRING,
             estimate_id=NULL_ID, estimate_digest=nullable(HASH),
             pull_evidence=obj(status=STRING, observation_id=NULL_ID, digest=nullable(HASH), head=NULL_SHA, base=NULL_SHA,
                               blocker_count=COUNT, blockers=array(STRING, 10)),
