@@ -23,8 +23,7 @@ def _command(value):
 
 
 def _policy(document):
-    if type(document) is not dict or document.keys() not in ({"weights", "x_axis", "y_axis"},
-            {"weights", "x_axis", "y_axis", "visual"}):
+    if type(document) is not dict or not {"weights", "x_axis", "y_axis"} <= document.keys() or not document.keys() <= {"weights", "x_axis", "y_axis", "visual", "regions"}:
         raise ConfigurationError("Explicit scoring policy required.")
     weights = document["weights"]
     if type(weights) is not dict or weights.keys() != set(FACTORS):
@@ -43,7 +42,27 @@ def _policy(document):
                 or visual["color"] not in ("mandatory", "lifecycle", "score")
                 or visual["shape"] not in ("equal", "mandatory", "assessment")):
             raise ConfigurationError("Invalid map visual policy.")
+    if "regions" in document:
+        regions = document["regions"]
+        if type(regions) is not dict or regions.keys() != {"x_split", "y_split", "labels"}:
+            raise ConfigurationError("Invalid spatial grouping policy.")
+        for key in ("x_split", "y_split"):
+            _int(regions[key], minimum=1, maximum=99)
+        labels = regions["labels"]
+        if type(labels) is not list or len(labels) != 4:
+            raise ConfigurationError("Four explicit spatial region labels required.")
+        for label in labels:
+            graph._text(label, 40)
     return document
+
+
+def map_region(entry, policy):
+    if entry["x"] is None or entry["y"] is None:
+        return None
+    regions = policy.get("regions", {"x_split": 50, "y_split": 50,
+        "labels": ["Low X / low Y", "High X / low Y", "Low X / high Y", "High X / high Y"]})
+    index = int(entry["x"] >= regions["x_split"]) + 2 * int(entry["y"] >= regions["y_split"])
+    return regions["labels"][index]
 
 
 def visual_style(entry, policy):
