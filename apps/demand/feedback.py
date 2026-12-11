@@ -83,7 +83,8 @@ def _receipt(row):
 
 
 def _submit(principal, envelope):
-    if type(principal) is not FixtureReporter or type(principal.reporter_id) is not UUID:
+    if (type(principal) is not FixtureReporter or type(principal.reporter_id) is not UUID
+            or principal.reporter_id.version not in (4, 5)):
         raise PermissionDenied("Product-bound fixture required.")
     _int(principal.product_id)
     if principal.mode not in ("manual", "telemetry"):
@@ -152,6 +153,12 @@ def _submit(principal, envelope):
 def submit_fixture(*, principal, body):
     """Bounded JSON-only entry for explicitly constructed reporter fixtures."""
     if type(body) is not str or len(body) > 4096:
+        raise ConfigurationError("Feedback envelope exceeds byte budget.")
+    try:
+        size = len(body.encode("utf-8"))
+    except UnicodeError as exc:
+        raise ConfigurationError("Invalid feedback encoding.") from exc
+    if size > 4096:
         raise ConfigurationError("Feedback envelope exceeds byte budget.")
     return _submit(principal, loads(body))
 
