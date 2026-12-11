@@ -1,7 +1,10 @@
 import json
+from io import StringIO
 from uuid import uuid4
 
 import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -94,6 +97,20 @@ def test_historical_scope_and_capacity(setup):
                          {"operation": name, "arguments": json.dumps(rpc_args)})
     remote = _rpc(fixture, "tools/call", {"name": name, "arguments": rpc_args})["result"]["structuredContent"]
     assert json.loads(manual.context["result"]) == remote == scope
+    out = StringIO()
+    cli = dict(owner_id=owner.pk, owner_epoch=state.epoch, confirm_local_operator=True,
+               arguments=json.dumps(rpc_args), stdout=out)
+    call_command("portfolio", name, **cli)
+    assert json.loads(out.getvalue()) == scope
+    with pytest.raises(CommandError):
+        call_command("portfolio", name, **{**cli, "owner_epoch": state.epoch+1})
+    with pytest.raises(CommandError):
+        call_command("portfolio", name, **{**cli, "confirm_local_operator": False})
+    with pytest.raises(CommandError):
+        call_command("portfolio", "arthexis_portfolio_capture", **cli)
+    with pytest.raises(CommandError):
+        call_command("portfolio", "arthexis_dependency_list", **cli)
+
     census_id = str(uuid4())
     entries = [{"provider": repo.provider, "external_id": repo.external_id, "name": repo.name, "status": "included",
         "reason": "Source fixture", "expected_issues": 1, "expected_pulls": 0,
