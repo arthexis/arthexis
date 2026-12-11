@@ -10,7 +10,7 @@
 {% if result.what_if %}<p>Alternate policy simulation; historical assessments are unchanged.</p>{% endif %}
 <svg viewBox="0 0 600 390" width="100%" style="max-width:800px" role="img" aria-label="Investment map">
 <rect x="50" y="40" width="500" height="300" fill="none" stroke="currentColor"/>
-<path d="M300 40 V340 M50 190 H550" stroke="currentColor" stroke-dasharray="4 4" opacity=".4"/>
+<path d="M{{ regions.cx }} 40 V340 M50 {{ regions.cy }} H550" stroke="currentColor" stroke-dasharray="4 4" opacity=".4"/>
 <text x="300" y="375" text-anchor="middle" fill="currentColor">{{ axes.x_axis }} (0–100)</text>
 <text x="15" y="190" transform="rotate(-90 15 190)" text-anchor="middle" fill="currentColor">{{ axes.y_axis }} (0–100)</text>
 {% for line in trail_edges %}
@@ -29,15 +29,20 @@
 <text x="{{ point.cx }}" y="{{ point.cy }}" dy="-12" font-size="11" fill="currentColor" text-anchor="middle">{{ point.key }}</text></a>
 {% endfor %}
 </svg>
+<p>Priority regions (X split {{ regions.x_split }}, Y split {{ regions.y_split }}):</p>
+<table><tbody>
+<tr><td>{{ regions.labels.2 }}</td><td>{{ regions.labels.3 }}</td></tr>
+<tr><td>{{ regions.labels.0 }}</td><td>{{ regions.labels.1 }}</td></tr>
+</tbody></table>
 <p>Size: {{ axes.visual.size|default:"equal" }} (normalized owner factor, not verified effort); dashed border denotes unknown size. Color: {{ axes.visual.color|default:"mandatory" }}.
 {% if axes.visual.color == "score" %} Green: score ≥ 7000; gold: 4000–6999; blue: below 4000; gray: unscored.
 {% elif axes.visual.color == "lifecycle" %} Green: in progress; blue: planned; gray: archived.
 {% else %} Gold: mandatory; blue: other.{% endif %}
 Shape: {{ axes.visual.shape|default:"equal" }}; squares identify {% if axes.visual.shape == "assessment" %}unassessed items{% elif axes.visual.shape == "mandatory" %}mandatory obligations{% else %}no special category{% endif %}. This page shows at most 30 investments. Green dotted segments show comparable historical assessments; unknown coordinates, different axes and policy changes break a trajectory.</p>
-<table><thead><tr><th>Investment</th><th>Lifecycle</th><th>Score (basis points)</th><th>X</th><th>Y</th><th>Missing factors</th></tr></thead><tbody>
+<table><thead><tr><th>Investment</th><th>Lifecycle</th><th>Score (basis points)</th><th>X</th><th>Y</th><th>Priority region</th><th>Missing factors</th></tr></thead><tbody>
 {% for item in result.items %}
-<tr><td><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ item.item_id }}&amp;offset={{ form.cleaned_data.offset|default:0 }}">{{ item.key }}</a></td><td>{{ item.lifecycle }}</td><td>{{ item.score_bp|default_if_none:"Unscored" }}</td><td>{{ item.x|default_if_none:"Unknown" }}</td><td>{{ item.y|default_if_none:"Unknown" }}</td><td>{{ item.missing_weighted_factors|join:", " }}</td></tr>
-{% empty %}<tr><td colspan="6">No investments in this scope.</td></tr>{% endfor %}
+<tr><td><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;item_id={{ item.item_id }}&amp;offset={{ form.cleaned_data.offset|default:0 }}">{{ item.key }}</a></td><td>{{ item.lifecycle }}</td><td>{{ item.score_bp|default_if_none:"Unscored" }}</td><td>{{ item.x|default_if_none:"Unknown" }}</td><td>{{ item.y|default_if_none:"Unknown" }}</td><td>{{ item.region|default_if_none:"Unknown" }}</td><td>{{ item.missing_weighted_factors|join:", " }}</td></tr>
+{% empty %}<tr><td colspan="7">No investments in this scope.</td></tr>{% endfor %}
 </tbody></table>
 {% if result.next_cursor != None %}<p><a href="?snapshot_id={{ result.snapshot_id }}&amp;alternate_policy_id={{ form.cleaned_data.alternate_policy_id|default_if_none:'' }}&amp;offset={{ result.next_cursor }}">Next page</a></p>{% endif %}
 {% endif %}
