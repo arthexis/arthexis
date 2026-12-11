@@ -1,7 +1,6 @@
 """Local fixture graph. No repository execution, network discovery or work admission."""
 
 import hashlib
-import heapq
 import re
 from collections import deque
 from datetime import datetime, timedelta
@@ -393,21 +392,21 @@ def _paths(nodes, edges, root, direction, now):
         if direction == "downstream":
             a, b = b, a
         adjacency[a].append((b, _strength(edge, by_key, now), digest(edge)))
-    # Widest bottleneck first; shortest path among equally strong alternatives.
-    best = {root: (3, 0)}
-    previous = {}
-    queue = [(-3, 0, root)]
-    while queue:
-        neg, distance, key = heapq.heappop(queue)
-        if best[key] != (-neg, distance):
-            continue
-        for next_key, strength, edge_digest in sorted(adjacency[key]):
-            candidate = (min(-neg, strength), distance + 1)
-            old = best.get(next_key)
-            if old is None or (-candidate[0], candidate[1]) < (-old[0], old[1]):
-                best[next_key] = candidate
-                previous[next_key] = (key, edge_digest)
-                heapq.heappush(queue, (-candidate[0], candidate[1], next_key))
+    # Four threshold BFS passes: strongest bottleneck first, then shortest
+    # distance within that threshold. We do not discard shorter weak prefixes.
+    best, previous = {root: (3, 0)}, {}
+    for threshold in (3, 2, 1, 0):
+        distance, queue = {root: 0}, deque([root])
+        while queue:
+            key = queue.popleft()
+            for next_key, strength, edge_digest in sorted(adjacency[key]):
+                if strength < threshold or next_key in distance:
+                    continue
+                distance[next_key] = distance[key] + 1
+                queue.append(next_key)
+                if next_key not in best:
+                    best[next_key] = (threshold, distance[next_key])
+                    previous[next_key] = (key, edge_digest)
     return best, previous
 
 
