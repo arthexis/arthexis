@@ -304,3 +304,24 @@ class ReleaseInstallation(ImmutableModel):
         constraints = [models.UniqueConstraint(
             fields=("artifact", "plan", "target"), name="demand_release_installation_unique",
         )]
+
+
+class ReleaseSupportRevision(ImmutableModel):
+    """Owner-declared support policy history, independent of deployment state."""
+
+    release = models.ForeignKey(ProductRelease, on_delete=models.PROTECT, related_name="support_revisions")
+    number = models.PositiveIntegerField()
+    status = models.CharField(max_length=16)
+    reason = models.CharField(max_length=240)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("release", "number"), name="demand_release_support_unique"),
+            models.CheckConstraint(condition=models.Q(status__in=("supported", "maintenance", "unsupported")),
+                                   name="demand_release_support_status"),
+        ]
