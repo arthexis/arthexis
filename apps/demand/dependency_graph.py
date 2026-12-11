@@ -12,7 +12,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json, digest
 from apps.governance.services import GovernanceConflict, local_operation
 
 from .models import (
-    DependencyEdge, DependencyNode, DependencySnapshot, ProductComponent,
+    DependencyEdge, DependencyNode, DependencySnapshot, DependencyWork, Issue, PullRequest, ProductComponent,
     Repository, StrategicRevision,
 )
 from .products import _int
@@ -185,20 +185,64 @@ def _collect(coverage, explicit):
     return ordered_nodes, ordered_edges
 
 
+def _work_rows():
+    """Preserve local registry membership and exact observation pointers, not live truth."""
+    rows = []
+    for item in _bounded(Issue.objects.order_by("pk"), MAX_EDGES):
+        rows.append({"repository_id": item.repository_id, "kind": "issue", "native_id": item.pk,
+                     "observation": {"number": item.number, "state": item.state, "conflict": item.conflict,
+                                     "digest": item.payload_digest, "observed_at": item.observed_at.isoformat()}})
+    for item in _bounded(PullRequest.objects.select_related("latest").order_by("pk"), MAX_EDGES):
+        observation = item.latest
+        rows.append({"repository_id": item.repository_id, "kind": "pull", "native_id": item.pk,
+                     "observation": {"number": item.number, "state": observation.payload["state"] if observation else "unknown",
+                                     "conflict": item.conflict, "observation_id": item.latest_id,
+                                     "digest": observation.digest if observation else None}})
+    if len(rows) > MAX_EDGES:
+        raise ConfigurationError("Native work membership budget exceeded; nothing omitted.")
+    return rows
+
+
+def _work_load(row):
+    rows = []
+    for work in _bounded(row.work.order_by("kind", "native_id"), MAX_EDGES):
+        entry = {"repository_id": work.repository_id, "kind": work.kind, "native_id": work.native_id,
+                 "observation": work.observation}
+        if digest(entry) != work.digest:
+            raise GovernanceConflict("Graph work membership integrity mismatch.")
+        rows.append(entry)
+    if len(rows) != row.work_count:
+        raise GovernanceConflict("Graph work membership count mismatch.")
+    return rows
+
+
+def _snapshot_seal(row_version, freshness_days, nodes, edges, work):
+    if row_version == 1:
+        if work or freshness_days != 7:
+            raise GovernanceConflict("Invalid legacy graph metadata.")
+        return _seal("dependency-snapshot-v1", nodes + edges)
+    if row_version != 2:
+        raise GovernanceConflict("Unknown graph seal version.")
+    return _seal("dependency-snapshot-v2", [{"freshness_days": freshness_days}] + nodes + edges + work)
+
+
 def _summary(row):
     return {"snapshot_id": row.pk, "number": row.number, "digest": row.digest,
             "node_count": row.node_count, "edge_count": row.edge_count,
-            "scope": "local_registry_all_retained_revisions", "global_census_verified": False}
+            "scope": "local_registry_all_retained_revisions", "global_census_verified": False,
+            "work_count": row.work_count, "work_membership_sealed": row.seal_version == 2,
+            "freshness_days": row.freshness_days}
 
 
-def capture(*, actor, expected_number, command_id, coverage, edges):
+def capture(*, actor, expected_number, command_id, coverage, edges, freshness_days=7):
     """Atomically seal a complete bounded local snapshot, with exact replay fencing."""
     _int(expected_number, minimum=0, maximum=2**31-2)
+    _int(freshness_days, maximum=365)
     if type(command_id) is not UUID:
         raise ConfigurationError("Exact command UUID required.")
     observed = _coverage(coverage)
     explicit = _external_edges(edges)
-    fingerprint = _seal("dependency-request-v1", [{"expected_number": expected_number}]
+    fingerprint = _seal("dependency-request-v1", [{"expected_number": expected_number, "freshness_days": freshness_days}]
                         + [observed[k] for k in sorted(observed)]
                         + sorted(explicit, key=digest))
     with local_operation(actor=actor, operation="dependency.capture", resource="dependency:graph") as auth:
@@ -212,10 +256,12 @@ def capture(*, actor, expected_number, command_id, coverage, edges):
         if expected_number != (previous.number if previous else 0):
             raise GovernanceConflict("Graph snapshot number changed.")
         nodes, graph_edges = _collect(observed, explicit)
-        sealed = _seal("dependency-snapshot-v1", nodes + graph_edges)
+        work = _work_rows()
+        sealed = _snapshot_seal(2, freshness_days, nodes, graph_edges, work)
         row = DependencySnapshot.objects.create(number=expected_number+1, command_id=command_id,
             request_digest=fingerprint, digest=sealed, node_count=len(nodes), edge_count=len(graph_edges),
-            actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
+            actor_id=auth.actor_id, owner_epoch=auth.owner_epoch,
+            work_count=len(work), seal_version=2, freshness_days=freshness_days)
         ids = {}
         for node in nodes:
             field = {"repository": "repository_id", "component": "component_id", "strategy": "strategic_revision_id"}[node["kind"]]
@@ -224,6 +270,9 @@ def capture(*, actor, expected_number, command_id, coverage, edges):
         for edge in graph_edges:
             DependencyEdge.objects.create(snapshot=row, consumer_id=ids[edge["consumer"]], supplier_id=ids[edge["supplier"]],
                 kind=edge["kind"], evidence=edge["evidence"], digest=digest(edge))
+        for entry in work:
+            DependencyWork.objects.create(snapshot=row, **entry, digest=digest(entry),
+                                          **{entry["kind"] + "_id": entry["native_id"]})
         return _summary(row)
 
 
@@ -245,7 +294,7 @@ def _load(snapshot_id):
         if e.consumer.snapshot_id != row.pk or e.supplier.snapshot_id != row.pk or digest(item) != e.digest:
             raise GovernanceConflict("Graph edge integrity mismatch.")
         edges.append(item)
-    if len(nodes) != row.node_count or len(edges) != row.edge_count or _seal("dependency-snapshot-v1", nodes + edges) != row.digest:
+    if len(nodes) != row.node_count or len(edges) != row.edge_count or _snapshot_seal(row.seal_version, row.freshness_days, nodes, edges, _work_load(row)) != row.digest:
         raise GovernanceConflict("Graph snapshot seal mismatch.")
     return row, nodes, edges
 
@@ -261,9 +310,11 @@ def inspect(*, actor, snapshot_id, section, offset=0, limit=50):
     """Complete deterministic pages of immutable snapshots."""
     with local_operation(actor=actor, operation="dependency.inspect", resource="dependency:graph"):
         row, nodes, edges = _load(snapshot_id)
-        if section not in ("nodes", "edges", "coverage"):
+        if section not in ("nodes", "edges", "coverage", "work"):
             raise ConfigurationError("Unknown graph section.")
         values = nodes if section == "nodes" else edges if section == "edges" else [n for n in nodes if n["kind"] == "repository"]
+        if section == "work":
+            values = _work_load(row)
         return {**_summary(row), "section": section, **_page(values, offset, limit)}
 
 
@@ -347,7 +398,7 @@ def list_snapshots(*, actor, after_id=0, limit=50):
                 "next_cursor": rows[limit-1].pk if len(rows) > limit else None}
 
 
-def incremental(*, actor, base_snapshot_id, command_id, coverage, edges):
+def incremental(*, actor, base_snapshot_id, command_id, coverage, edges, freshness_days=None):
     """Replace explicit consumer partitions; reuse unchanged evidence with original timestamps."""
     observed = _coverage(coverage)
     explicit = _external_edges(edges)
@@ -361,10 +412,11 @@ def incremental(*, actor, base_snapshot_id, command_id, coverage, edges):
         inherited = [e for e in old_edges if e["kind"] not in KINDS[-3:] and e["consumer"] not in changed]
         # Native links are regenerated, not carried over from old snapshots.
         return capture(actor=actor, expected_number=base.number, command_id=command_id,
-                       coverage=retained + list(observed.values()), edges=inherited + explicit)
+                       coverage=retained + list(observed.values()), edges=inherited + explicit,
+                       freshness_days=base.freshness_days if freshness_days is None else freshness_days)
 
 
-def _strength(edge, nodes, now):
+def _strength(edge, nodes, now, freshness_days=7):
     evidence = edge["evidence"]
     if evidence["source"] in ("native_component", "native_reviewed_link"):
         return 3
@@ -372,15 +424,15 @@ def _strength(edge, nodes, now):
     stamp = datetime.fromisoformat(evidence["observed_at"][:-1] + "+00:00")
     observation = nodes[edge["consumer"]]["observation"]
     extraction = observation.get("extraction")
-    if (now - stamp > timedelta(days=7) or (extraction and
+    if (now - stamp > timedelta(days=freshness_days) or (extraction and
             (extraction["status"] not in ("observed", "partial") or
-             now - datetime.fromisoformat(extraction["observed_at"][:-1] + "+00:00") > timedelta(days=7)))
+             now - datetime.fromisoformat(extraction["observed_at"][:-1] + "+00:00") > timedelta(days=freshness_days)))
             or observation.get("enabled") is False):
         return 0
     return score
 
 
-def _paths(nodes, edges, root, direction, now):
+def _paths(nodes, edges, root, direction, now, freshness_days=7):
     if direction not in ("upstream", "downstream"):
         raise ConfigurationError("Unknown impact direction.")
     by_key = {n["key"]: n for n in nodes}
@@ -391,7 +443,7 @@ def _paths(nodes, edges, root, direction, now):
         a, b = edge["consumer"], edge["supplier"]
         if direction == "downstream":
             a, b = b, a
-        adjacency[a].append((b, _strength(edge, by_key, now), digest(edge)))
+        adjacency[a].append((b, _strength(edge, by_key, now, freshness_days), digest(edge)))
     # Four threshold BFS passes: strongest bottleneck first, then shortest
     # distance within that threshold. We do not discard shorter weak prefixes.
     best, previous = {root: (3, 0)}, {}
@@ -414,13 +466,17 @@ def confidence_impact(*, actor, snapshot_id, root, direction, offset=0, limit=50
     """Reproducible paths assessed at snapshot creation, not refreshed by reuse."""
     with local_operation(actor=actor, operation="dependency.confidence_impact", resource="dependency:graph"):
         row, nodes, edges = _load(snapshot_id)
-        best, previous = _paths(nodes, edges, root, direction, row.created_at)
+        best, previous = _paths(nodes, edges, root, direction, row.created_at, row.freshness_days)
+        by_key = {node["key"]: node for node in nodes}
         values = [{"key": key, "distance": best[key][1],
+                   "coverage": by_key[key]["observation"].get("coverage", "native_reference"),
                    "confidence": ("stale_or_unavailable", "inferred", "declared", "owner_or_native")[best[key][0]],
                    "via": previous[key][0], "edge_digest": previous[key][1]}
                   for key in sorted(previous, key=lambda k: (-best[k][0], best[k][1], k))]
         return {**_summary(row), "root": root, "direction": direction,
                 "as_of": row.created_at.isoformat(), "interpretation": "potential_impact_not_admission",
+                "root_coverage": by_key[root]["observation"].get("coverage", "native_reference"),
+                "coverage_gaps": sum(n["kind"] == "repository" and n["observation"]["coverage"] != "observed" for n in nodes),
                 **_page(values, offset, limit)}
 
 
@@ -429,7 +485,7 @@ def affected(*, actor, snapshot_id, root, offset=0, limit=50):
     from .models import ReleaseArtifact, StrategicLinkSet
     with local_operation(actor=actor, operation="dependency.affected", resource="dependency:graph"):
         row, nodes, edges = _load(snapshot_id)
-        best, _ = _paths(nodes, edges, root, "downstream", row.created_at)
+        best, _ = _paths(nodes, edges, root, "downstream", row.created_at, row.freshness_days)
         references = set()
         components = []
         for node in nodes:
@@ -446,6 +502,9 @@ def affected(*, actor, snapshot_id, root, offset=0, limit=50):
                     raise GovernanceConflict("Graph strategic link identity mismatch.")
                 for link in _link_integrity(link_set):
                     references.add((link["kind"], link["target_id"]))
+        for work in _work_load(row):
+            if f"repository:{work['repository_id']}" in best:
+                references.add((work["kind"], work["native_id"]))
         # Releases and artifacts are immutable declarations; select only those existing at capture.
         artifacts = _bounded(ReleaseArtifact.objects.filter(component_id__in=components,
                      release__created_at__lte=row.created_at).order_by("pk"), MAX_EDGES)
@@ -454,5 +513,5 @@ def affected(*, actor, snapshot_id, root, offset=0, limit=50):
             references.add(("release", artifact.release_id))
         if len(references) > MAX_EDGES:
             raise ConfigurationError("Affected reference budget exceeded; nothing omitted.")
-        return {**_summary(row), "root": root, "association_scope": "sealed_strategic_links_and_retained_release_declarations",
+        return {**_summary(row), "root": root, "association_scope": "sealed_local_work_strategic_links_and_release_declarations" if row.seal_version == 2 else "legacy_strategic_links_and_release_declarations",
                 **_page([{"kind": kind, "target_id": pk} for kind, pk in sorted(references)], offset, limit)}
