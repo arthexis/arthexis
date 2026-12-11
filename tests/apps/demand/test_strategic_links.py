@@ -33,7 +33,7 @@ def _entry(kind, pk):
 
 
 def _verify(observation):
-    return [{"criterion": 0, "observation_id": observation.pk, "check": "ci", "reason": "Owner reviewed test outcome"}]
+    return [{"criterion": 0, "kind": "pull_observation", "evidence_id": observation.pk, "check": "ci", "reason": "Owner reviewed test outcome"}]
 
 
 def _accept(owner, key, observation, link_revision=1):
@@ -59,6 +59,10 @@ def test_shared_work_partial_delivery_and_exact_acceptance(setup, monkeypatch):
     query = {"kind": "pull", "target_id": merged.pull_id, "include_history": False, "after_id": 0, "limit": 1}
     shared = product_operations.call(actor=owner, operation="arthexis_strategy_references", arguments=query)
     assert shared["native_identity_count"] == 1 and shared["current_reference_count"] == 2
+    aggregate = product_operations.call(actor=owner, operation="arthexis_strategy_aggregate", arguments={
+        "kind": "pull", "item_ids": [first["item_id"], second["item_id"]], "after_id": 0, "limit": 1})
+    assert aggregate["unique_count"] == 2 and aggregate["reference_count"] == 3
+    assert aggregate["next_cursor"] is not None
     other_page = links.references(actor=owner, **{**query, "after_id": shared["next_cursor"]})
     assert {r["key"] for r in shared["references"] + other_page["references"]} == {"first", "second"}
     assert set(x["target_id"] for x in one["links"] if x["kind"] == "pull") == {merged.pull_id, pending.pull_id}
@@ -87,6 +91,10 @@ def test_shared_work_partial_delivery_and_exact_acceptance(setup, monkeypatch):
     assert links.inspect(actor=owner, key="second", revision=1, link_revision=1)["link_set"] == second_links
     historic = links.delivery(actor=owner, key="second", revision=1, link_revision=1)
     assert historic["acceptance"] == accepted and not historic["acceptance_current"]
+    history = product_operations.call(actor=owner, operation="arthexis_strategy_acceptance_history", arguments={
+        "key": "second", "revision": 1, "link_revision": 1, "after_id": 0, "limit": 20})
+    assert history["acceptances"][0]["acceptance_id"] == accepted["acceptance_id"]
+    assert not history["acceptances"][0]["current"]
     assert links.delivery(actor=owner, key="second", revision=1)["acceptance"] is None
 
 
