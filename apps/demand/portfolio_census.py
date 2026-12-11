@@ -201,3 +201,25 @@ def verify_pages(*, actor, census_id, manifest_digest, page_digests):
         return {"census_id": census_id, "manifest_digest": summary["manifest_digest"],
                 "expected_pages": len(expected), "submitted_pages": len(page_digests),
                 "manifest_transcript_verified": verified, "analysis_consumption_verified": False}
+
+
+def verify_detail(*, actor, census_id, repository_id, manifest_digest, page_digests):
+    """Verify exact fixed-size detail page transcript for a single repository."""
+    _int(repository_id)
+    if type(page_digests) is not list or len(page_digests) > 334:
+        raise ConfigurationError("Bounded detail transcript required.")
+    with local_operation(actor=actor, operation="portfolio.partition.verify", resource="portfolio"):
+        row, summary, entries = _reconcile(census_id)
+        partition = next((entry for entry in entries if entry["repository_id"] == repository_id), None)
+        if partition is None:
+            raise ConfigurationError("Unknown local census partition.")
+        work = [entry for entry in graph._work_load(row.graph) if entry["repository_id"] == repository_id]
+        if graph._seal("portfolio-work-v1", work) != partition["work_digest"]:
+            raise GovernanceConflict("Partition detail integrity mismatch.")
+        expected = [digest({"manifest": summary["manifest_digest"], "repository_id": repository_id,
+                            "offset": offset, "items": work[offset:offset+PAGE_SIZE]})
+                    for offset in range(0, max(1, len(work)), PAGE_SIZE)]
+        return {"repository_id": repository_id, "manifest_digest": summary["manifest_digest"],
+                "expected_pages": len(expected), "submitted_pages": len(page_digests),
+                "detail_transcript_verified": manifest_digest == summary["manifest_digest"] and expected == page_digests,
+                "analysis_consumption_verified": False}
