@@ -38,7 +38,8 @@ def test_strategic_manual_confirmation_and_fixture_parity(django_user_model):
     assert "arthexis_product_revise" not in {tool["name"] for tool in tools}
     args = {"key": "strategic-root", "kind": "initiative", "parent_id": None, "expected_revision": 0,
             "title": "Initiative", "outcome": "Measurable outcome", "criteria": ["Review outcome"],
-            "constraints": [], "lifecycle": "planned", "product_revision_ids": [], "command_id": str(uuid4())}
+            "constraints": [], "lifecycle": "planned", "product_revision_ids": [], "metadata": {},
+            "metadata_schema_id": None, "command_id": str(uuid4())}
 
     def call(values):
         return _rpc(fixture, "tools/call", {"name": name, "arguments": values})
