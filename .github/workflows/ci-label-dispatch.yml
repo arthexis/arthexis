@@ -47,16 +47,16 @@ jobs:
           fi
 
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || exit 1
-          [[ "$LABEL_ACTOR" =~ ^[A-Za-z0-9_-]+(\\[bot\\])?$ ]] || exit 1
+          [[ "$LABEL_ACTOR" =~ ^[A-Za-z0-9_-]+$ ]] || exit 1
           permission="$(gh api "repos/$REPOSITORY/collaborators/$LABEL_ACTOR/permission" --jq .permission)"
           case "$permission" in
             admin|maintain|write) ;;
             *) echo "Label actor cannot dispatch CI."; exit 0 ;;
           esac
           pr_json="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")"
-          if ! jq -e --arg repo "$REPOSITORY" --arg base "$DEFAULT_BRANCH" \'
+          if ! jq -e --arg repo "$REPOSITORY" --arg base "$DEFAULT_BRANCH" '
             .state == "open" and .head.repo.full_name == $repo and
-            .base.repo.full_name == $repo and .base.ref == $base\' <<< "$pr_json" >/dev/null; then
+            .base.repo.full_name == $repo and .base.ref == $base' <<< "$pr_json" >/dev/null; then
             echo "Outside trusted same-repository PR scope; use native pull_request CI."
             exit 0
           fi
@@ -66,6 +66,8 @@ jobs:
           [[ "$head_sha" =~ ^[0-9a-f]{40}$ && "$base_sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
           git check-ref-format "refs/heads/$head_ref"
           [[ "$head_ref" != "$DEFAULT_BRANCH" ]] || exit 1
+          labels="$(jq -c '[.labels[].name | ascii_downcase] | sort' <<< "$pr_json")"
+          [[ "$(gh api "repos/$REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha)" == "$base_sha" ]] || exit 1
           version_pr="$(jq -r '[.labels[].name | ascii_downcase] | any(. == "version-only")' <<< "$pr_json")"
           workflow_pr="$(jq -r '[.labels[].name | ascii_downcase] | any(. == "workflow")' <<< "$pr_json")"
           integration_pr="$(jq -r '[.labels[].name | ascii_downcase] | any(. == "integration")' <<< "$pr_json")"
@@ -83,14 +85,16 @@ jobs:
             fi
             current="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")"
             if ! jq -e --arg repo "$REPOSITORY" --arg base "$DEFAULT_BRANCH" \
-              --arg ref "$head_ref" --arg head "$head_sha" --arg base_sha "$base_sha" \'
+              --arg ref "$head_ref" --arg head "$head_sha" --arg base_sha "$base_sha" --argjson labels "$labels" '
                 .state == "open" and .head.repo.full_name == $repo and
                 .base.repo.full_name == $repo and .base.ref == $base and
                 .base.sha == $base_sha and .head.ref == $ref and .head.sha == $head and
-                ([.labels[].name | ascii_downcase] | any(. == "on-hold" or . == "on hold") | not)\' <<< "$current" >/dev/null; then
+                ([.labels[].name | ascii_downcase] | sort) == $labels and
+                ([.labels[].name | ascii_downcase] | any(. == "on-hold" or . == "on hold") | not)' <<< "$current" >/dev/null; then
               echo "::error::PR identity, revision or hold changed; refusing stale dispatch."
               exit 1
             fi
+            [[ "$(gh api "repos/$REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha)" == "$base_sha" ]] || exit 1
             echo "Dispatching $workflow for PR #$PR_NUMBER at $head_sha"
             gh workflow run "$workflow" \
               --repo "$REPOSITORY" \
