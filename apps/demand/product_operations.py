@@ -43,7 +43,8 @@ class ProductOperation:
                 "result_schema": deepcopy(RESULTS[self.name]),
                 "effect": "local_write" if self.write else "read_with_local_audit",
                 "principal": "verified_current_owner",
-                "manual_path": "admin:demand_product_operations",
+                "manual_path": ("admin:demand_strategicitem_operations" if self.name.startswith("arthexis_strategy_")
+                                else "admin:demand_product_operations"),
                 "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
                 "availability": "local_adapter_unregistered_mcp"}
 
@@ -125,13 +126,13 @@ STRATEGIC_OPERATIONS = (
     ProductOperation("arthexis_strategy_delivery", "strategy.delivery.inspect",
                      {**STRATEGIC_REF, "link_revision": NULL_ID}, strategic_links.delivery),
 )
-OPERATIONS += STRATEGIC_OPERATIONS
-_BY_NAME = {operation.name: operation for operation in OPERATIONS}
+ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS
+_BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
 
 
-def catalog():
+def catalog(operations=OPERATIONS):
     """Return detached versioned input contracts, not grants or live tool declarations."""
-    return {"version": 1, "operations": [op.declaration() for op in OPERATIONS]}
+    return {"version": 1, "operations": [op.declaration() for op in operations]}
 
 
 def _validate(value, schema):
