@@ -1,9 +1,11 @@
 from uuid import uuid4
 
 import pytest
+from django.utils import timezone
 
 from apps.demand import dependency_graph, portfolio, product_approval
-from apps.demand.models import Repository
+from apps.demand.models import Issue, Repository
+from tests.apps.demand.test_changes import observe, payload
 from apps.governance.models import OwnerState
 from apps.governance.services import bootstrap_owner
 from apps.integrations.product_fixture import PortfolioCensusFixtureProvider
@@ -17,6 +19,11 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
     owner = django_user_model.objects.create_superuser(username="census-owner")
     bootstrap_owner(actor=owner)
     Repository.objects.bulk_create([Repository(external_id=i+1, name=f"fixture/{i}") for i in range(510)])
+    first_repo = Repository.objects.order_by("pk").first()
+    Issue.objects.bulk_create([Issue(provider=first_repo.provider, external_id=1000+i,
+        repository=first_repo, number=i+1, title="Fixture issue", state="open",
+        remote_updated_at=timezone.now(), observed_at=timezone.now(), payload_digest="a"*64) for i in range(31)])
+    pull = observe(owner, payload(repo=first_repo.external_id, external_id=9001, state="open"))
     graph = dependency_graph.capture(actor=owner, expected_number=0, command_id=uuid4(), coverage=[], edges=[])
     document = {"weights": dict.fromkeys(portfolio.FACTORS, 0), "x_axis": "effort", "y_axis": "value"}
     document["weights"]["value"] = 100
@@ -40,8 +47,8 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
     name = "arthexis_portfolio_census_append"
     for offset in range(0, 510, 30):
         entries = [{"provider": r.provider, "external_id": r.external_id, "name": r.name,
-                    "status": "included", "reason": "Explicit fixture", "expected_issues": 0,
-                    "expected_pulls": 0} for r in repos[offset:offset+30]]
+                    "status": "included", "reason": "Explicit fixture", "expected_issues": 31 if r.pk == first_repo.pk else 0,
+                    "expected_pulls": 1 if r.pk == first_repo.pk else 0} for r in repos[offset:offset+30]]
         args = {"census_id": census_id, "snapshot_id": snapshot["snapshot_id"], "number": offset//30+1,
                 "expected_total": 510, "final": offset+30 == 510, "previous_digest": previous,
                 "entries": entries, "command_id": str(uuid4())}
@@ -64,8 +71,26 @@ def test_full_fixture_census_and_partition_transcript(django_user_model):
     proof = rpc("arthexis_portfolio_census_verify", {"census_id": census_id,
         "manifest_digest": page["manifest_digest"], "page_digests": digests})
     assert proof["manifest_transcript_verified"] and not proof["analysis_consumption_verified"]
-    detail = rpc("arthexis_portfolio_partition_detail", {"census_id": census_id,
-        "repository_id": repos[0].pk, "offset": 0, "limit": 30})
-    proof = rpc("arthexis_portfolio_partition_verify", {"census_id": census_id, "repository_id": repos[0].pk,
-        "manifest_digest": detail["manifest_digest"], "page_digests": [detail["page_digest"]]})
+    detail_args = {"census_id": census_id, "repository_id": first_repo.pk, "limit": 30}
+    offset, digests, work = 0, [], []
+    while offset is not None:
+        detail = rpc("arthexis_portfolio_partition_detail", {**detail_args, "offset": offset})
+        assert detail["total"] == 32
+        digests.append(detail["page_digest"])
+        work.extend(detail["items"])
+        offset = detail["next_cursor"]
+    assert len({(item["kind"], item["native_id"]) for item in work}) == 32
+    assert sum(item["kind"] == "issue" for item in work) == 31
+    assert any(item["kind"] == "pull" and item["native_id"] == pull.pull_id for item in work)
+    proof_args = {"census_id": census_id, "repository_id": first_repo.pk,
+        "manifest_digest": detail["manifest_digest"], "page_digests": digests}
+    proof = rpc("arthexis_portfolio_partition_verify", proof_args)
     assert proof["detail_transcript_verified"] and not proof["analysis_consumption_verified"]
+    assert not rpc("arthexis_portfolio_partition_verify", {**proof_args,
+        "page_digests": list(reversed(digests))})["detail_transcript_verified"]
+    empty = rpc("arthexis_portfolio_partition_detail", {"census_id": census_id,
+        "repository_id": repos[-1].pk, "offset": 0, "limit": 30})
+    assert empty["total"] == 0
+    assert rpc("arthexis_portfolio_partition_verify", {"census_id": census_id,
+        "repository_id": repos[-1].pk, "manifest_digest": empty["manifest_digest"],
+        "page_digests": [empty["page_digest"]]})["detail_transcript_verified"]
