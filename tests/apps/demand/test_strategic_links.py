@@ -56,6 +56,11 @@ def test_shared_work_partial_delivery_and_exact_acceptance(setup, monkeypatch):
     one = _replace(owner, "first", common + [_entry("pull", pending.pull_id)])
     second_links = _replace(owner, "second", common)
     assert one["link_set_id"] != second_links["link_set_id"]
+    query = {"kind": "pull", "target_id": merged.pull_id, "include_history": False, "after_id": 0, "limit": 1}
+    shared = product_operations.call(actor=owner, operation="arthexis_strategy_references", arguments=query)
+    assert shared["native_identity_count"] == 1 and shared["current_reference_count"] == 2
+    other_page = links.references(actor=owner, **{**query, "after_id": shared["next_cursor"]})
+    assert {r["key"] for r in shared["references"] + other_page["references"]} == {"first", "second"}
     assert set(x["target_id"] for x in one["links"] if x["kind"] == "pull") == {merged.pull_id, pending.pull_id}
     view = product_operations.call(actor=owner, operation="arthexis_strategy_delivery",
                                    arguments={"key": "first", "revision": 1, "link_revision": None})
@@ -73,6 +78,12 @@ def test_shared_work_partial_delivery_and_exact_acceptance(setup, monkeypatch):
     assert StrategicAcceptance.objects.count() == 1
     replacement = _replace(owner, "second", [], expected=1)
     assert replacement["number"] == 2
+    assert links.references(actor=owner, **query)["current_reference_count"] == 1
+    historic_refs = links.references(actor=owner, **{**query, "include_history": True, "limit": 50})
+    assert len(historic_refs["references"]) == 2
+    assert sum(r["current"] for r in historic_refs["references"]) == 1
+    unlinked = observe(owner, payload(repo=22, external_id=103, state="open") | {"number": 2})
+    assert links.references(actor=owner, **{**query, "target_id": unlinked.pull_id})["unlinked_current"]
     assert links.inspect(actor=owner, key="second", revision=1, link_revision=1)["link_set"] == second_links
     historic = links.delivery(actor=owner, key="second", revision=1, link_revision=1)
     assert historic["acceptance"] == accepted and not historic["acceptance_current"]
