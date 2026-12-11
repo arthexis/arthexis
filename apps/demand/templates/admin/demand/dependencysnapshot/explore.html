@@ -18,7 +18,7 @@
 {% for node in result.items %}
 <tr><td><a href="?snapshot_id={{ result.snapshot_id }}&amp;root={{ node.key|urlencode }}&amp;direction={{ form.cleaned_data.direction|urlencode }}&amp;offset=0">{{ node.key }}</a>
 {% if node.observation.name %} — {{ node.observation.name }}{% endif %}</td>
-<td>{{ node.coverage|default:node.observation.coverage|default:"Native reference" }}</td>
+<td>{% if node.coverage %}{{ node.coverage }}{% elif node.observation.coverage %}{{ node.observation.coverage }}{% else %}Native reference{% endif %}</td>
 <td>{{ node.confidence|default:"—" }}</td><td>{{ node.distance|default:"—" }}</td><td>{{ node.via|default:"—" }}</td></tr>
 {% empty %}<tr><td colspan="5">No paths in this snapshot; missing evidence is not proof of absence.</td></tr>{% endfor %}
 </tbody></table>
