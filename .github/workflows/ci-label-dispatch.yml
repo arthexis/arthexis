@@ -24,6 +24,8 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           ACTION: ${{ github.event.action }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          LABEL_ACTOR: ${{ github.event.sender.login }}
           CHANGED_LABEL: ${{ github.event.label.name }}
         shell: bash
         run: |
@@ -44,16 +46,51 @@ jobs:
             exit 0
           fi
 
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "$LABEL_ACTOR" =~ ^[A-Za-z0-9_-]+(\\[bot\\])?$ ]] || exit 1
+          permission="$(gh api "repos/$REPOSITORY/collaborators/$LABEL_ACTOR/permission" --jq .permission)"
+          case "$permission" in
+            admin|maintain|write) ;;
+            *) echo "Label actor cannot dispatch CI."; exit 0 ;;
+          esac
           pr_json="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")"
+          if ! jq -e --arg repo "$REPOSITORY" --arg base "$DEFAULT_BRANCH" \'
+            .state == "open" and .head.repo.full_name == $repo and
+            .base.repo.full_name == $repo and .base.ref == $base\' <<< "$pr_json" >/dev/null; then
+            echo "Outside trusted same-repository PR scope; use native pull_request CI."
+            exit 0
+          fi
           head_ref="$(jq -r '.head.ref' <<< "$pr_json")"
           base_sha="$(jq -r '.base.sha' <<< "$pr_json")"
           head_sha="$(jq -r '.head.sha' <<< "$pr_json")"
+          [[ "$head_sha" =~ ^[0-9a-f]{40}$ && "$base_sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git check-ref-format "refs/heads/$head_ref"
+          [[ "$head_ref" != "$DEFAULT_BRANCH" ]] || exit 1
           version_pr="$(jq -r '[.labels[].name | ascii_downcase] | any(. == "version-only")' <<< "$pr_json")"
           workflow_pr="$(jq -r '[.labels[].name | ascii_downcase] | any(. == "workflow")' <<< "$pr_json")"
           integration_pr="$(jq -r '[.labels[].name | ascii_downcase] | any(. == "integration")' <<< "$pr_json")"
 
           dispatch() {
             local workflow="$1"
+            # Only the reviewed workflow definition may be dispatched. Same-repository
+            # writers remain the trust boundary; forks never reach this operation.
+            local base_blob head_blob current
+            base_blob="$(gh api "repos/$REPOSITORY/contents/.github/workflows/$workflow?ref=$base_sha" --jq .sha)"
+            head_blob="$(gh api "repos/$REPOSITORY/contents/.github/workflows/$workflow?ref=$head_sha" --jq .sha)"
+            if [[ ! "$base_blob" =~ ^[0-9a-f]{40}$ || "$base_blob" != "$head_blob" ]]; then
+              echo "::error::Changed or unavailable CI workflow; require native PR CI."
+              exit 1
+            fi
+            current="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")"
+            if ! jq -e --arg repo "$REPOSITORY" --arg base "$DEFAULT_BRANCH" \
+              --arg ref "$head_ref" --arg head "$head_sha" --arg base_sha "$base_sha" \'
+                .state == "open" and .head.repo.full_name == $repo and
+                .base.repo.full_name == $repo and .base.ref == $base and
+                .base.sha == $base_sha and .head.ref == $ref and .head.sha == $head and
+                ([.labels[].name | ascii_downcase] | any(. == "on-hold" or . == "on hold") | not)\' <<< "$current" >/dev/null; then
+              echo "::error::PR identity, revision or hold changed; refusing stale dispatch."
+              exit 1
+            fi
             echo "Dispatching $workflow for PR #$PR_NUMBER at $head_sha"
             gh workflow run "$workflow" \
               --repo "$REPOSITORY" \
