@@ -33,9 +33,12 @@ def test_admin_and_adapter_share_catalog_operations(owner):
             "name": "Catalog", "lifecycle": "planned", "components": [],
             "metadata": {}, "metadata_schema_id": None}
     data = {"operation": "arthexis_product_revise", "arguments": json.dumps(args)}
-    assert client.post(url, data).status_code == 400
+    preview = client.post(url, data)
+    assert preview.status_code == 200
     assert Product.objects.count() == 0
-    assert client.post(url, {**data, "confirm": "on"}).status_code == 200
+    fingerprint = preview.context["form"].initial["approval_digest"]
+    assert client.post(url, {**data, "confirm": "on"}).status_code == 409
+    assert client.post(url, {**data, "confirm": "on", "approval_digest": fingerprint}).status_code == 200
     adapter = product_operations.call(actor=owner, operation=data["operation"], arguments=args)
     assert adapter == products.describe(actor=owner, key="catalog")
     assert ProductRevision.objects.count() == 1
@@ -59,7 +62,7 @@ def test_owner_and_strict_argument_boundary(owner):
     with pytest.raises(ConfigurationError):
         product_operations.call(actor=owner, operation="arthexis_product_list", arguments={"after_id": 0, "limit": 5, "actor": owner.pk})
     contracts = product_operations.catalog()
-    assert len(contracts["operations"]) == 10
+    assert len(contracts["operations"]) == 14
     contracts["operations"][0]["input_schema"]["properties"]["limit"]["maximum"] = 999
     assert product_operations.catalog()["operations"][0]["input_schema"]["properties"]["limit"]["maximum"] == 100
     client.force_login(owner)
