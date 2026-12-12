@@ -15,6 +15,7 @@ class ArthexisAdminSite(AdminSite):
     site_title = "Arthexis"
     index_title = "Control plane"
     index_template = "admin/arthexis_index.html"
+    login_template = "admin/workbench_login.html"
 
     def has_permission(self, request):
         if not super().has_permission(request):

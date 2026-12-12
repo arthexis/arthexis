@@ -1,0 +1,8 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>Set up or recover your password</h1>
+<p>Enter the email address registered for your administrator account.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}
+<input type="submit" value="Send recovery link"></form>
+<p><a href="{% url 'admin:login' %}">Return to sign in</a></p>
+{% endblock %}
