@@ -46,7 +46,11 @@ EMAIL_HOST = os.environ.get("ARTHEXIS_EMAIL_HOST", "")
 EMAIL_PORT = int(os.environ.get("ARTHEXIS_EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("ARTHEXIS_EMAIL_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("ARTHEXIS_EMAIL_PASSWORD", "")
-EMAIL_USE_TLS = True
+EMAIL_USE_SSL = os.environ.get("ARTHEXIS_EMAIL_SECURITY", "starttls") == "ssl"
+EMAIL_USE_TLS = not EMAIL_USE_SSL
+EMAIL_TRANSPORT_ENABLED = os.environ.get("ARTHEXIS_EMAIL_ENABLED", "0") == "1"
+if PUBLIC_WEB:
+    EMAIL_BACKEND = "arthexis.mail_transport.ConfiguredSMTPBackend"
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.environ.get("ARTHEXIS_EMAIL_FROM", "")
 ALLOWED_HOSTS = [
@@ -126,6 +130,7 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
+STATIC_ROOT = Path(os.environ.get("ARTHEXIS_STATIC_ROOT", BASE_DIR.parent / "static"))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CHANNEL_REDIS_URL = os.environ.get("ARTHEXIS_CHANNEL_REDIS_URL", "")

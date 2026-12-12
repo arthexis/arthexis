@@ -20,6 +20,7 @@ from django.utils.http import urlsafe_base64_encode
 from django.http import HttpResponseRedirect
 from django.urls import path, reverse_lazy
 
+from arthexis.mail_transport import mail_ready
 from arthexis.public_web import public_view
 from arthexis.request_logging import client_ip
 
@@ -35,8 +36,7 @@ def recovery_domain():
 
 def delivery_ready():
     return bool(settings.PUBLIC_WEB and settings.RECOVERY_EMAIL_ENABLED and recovery_domain()
-                and settings.EMAIL_HOST and settings.EMAIL_HOST_USER
-                and settings.EMAIL_HOST_PASSWORD and settings.DEFAULT_FROM_EMAIL)
+                and mail_ready())
 
 
 def eligible(user):
