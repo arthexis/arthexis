@@ -297,3 +297,34 @@ Django Admin is a presentation adapter, not a new authority. The existing design
 External websites, including Arthexis's public site, host blogs, news, specialized documentation and user-facing applications. They consume deliberately published or explicitly scoped presentation projections via bounded versioned interfaces; they do not gain direct database access, administrative cookies/credentials, hidden fields, owner authority or lifecycle action routes. User-facing application functions and narrow product-specific intake (such as #685) may have separately reviewed contracts without becoming an administrative interface. Publication and editorial management, where provided by Arthexis, occur inside Admin. No new public API, data sharing, network exposure, or provider activation follows automatically from this design. Preserve existing OCPP protocol and separately authorized user-facing behavior; inventory mixed routes before moving administrative functions.
 
 Implementation: #708 (EH-11A) migrates existing workspace, designer, monitor, command, context and related ingress to the admin namespace, standardizes navigation, templates and authorization, and inventories all routes including WebSocket subscriptions. Preserve safe authenticated GET deep links where appropriate; reject obsolete mutation endpoints, never redirect or replay POST commands. Update URL references, context envelopes where applicable and tests. Review existing native admin registrations for unsafe generic editing/deletion. #691 and PR #707 must use Admin as the manual parity target; all subsequent domain increments supply matching admin and MCP surfaces or reviewed exceptions. #681 integrated acceptance includes owner-only Admin lifecycle completion, independent public presentation, parity and cross-boundary denial. Test anonymous, ordinary, non-owner staff/superuser, revoked authority, stale version, CSRF and legacy routes; preserve OCPP regression gates and use disposable SQLite fixtures. No deployment, live migration, or provider activation authorized by this architecture change.
+
+
+## Owner amendment — commercial-only charging domain (#737)
+
+This amendment supersedes prior requirements for embedded OCPP protocol
+preservation and conformance in Arthexis. CSMS owns all charger protocol
+and live operational state; Reports owns normalized historical sessions,
+telemetry, aggregation and historical recovery. Arthexis retains only
+commercial accounts, tariffs, ledger/settlement, business assets and opaque
+external references. Provider failure must not prevent local startup.
+Protocol conformance belongs to the successor repositories; Arthexis
+tests their versioned consumer contracts and its own financial invariants.
+
+First source increment: remove the production charger HTTP/WebSocket
+routes, periodic OCPP maintenance scheduling, and explicit GWay scope
+declarations for OCPP and technical card credentials. Preserve the workflow
+monitor, generic events and energy account/ledger operations.
+The remaining embedded Django models, registered admin and task entrypoints,
+subscribers, commands and legacy reconciliation are transitional, NOT
+accepted target architecture. The retained test-only router exercises legacy
+code until the reviewed schema removal. No live database cutover, deletion,
+deployment or assertion of completed successor coverage is authorized here.
+
+Initial successor source inspection (not operational acceptance):
+CSMS at ed787d8908a3cb4c95e514aa974fecb3999dba4d exposes bounded
+read-only charger/connector/transaction/event MCP and separately enabled
+typed controls (docs/mcp-provider.md), plus versioned CLI contracts.
+Reports at 5af39607d1530ef23a4be53cb1103fd0e27cb288 exposes authenticated
+GET /api/v1/summary, /connectors, /sources, /transactions, /stations
+and /filters (src/ocpp_reports/api_v1.py). Exact account/settlement
+mapping and historical data coverage remain unverified; no cutover.
