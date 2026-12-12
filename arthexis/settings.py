@@ -11,6 +11,43 @@ SECRET_KEY = os.environ.get(
     "ARTHEXIS_SECRET_KEY", "development-only-change-before-deploy"
 )
 DEBUG = os.environ.get("ARTHEXIS_DEBUG", "0") == "1"
+PUBLIC_WEB = os.environ.get("ARTHEXIS_PUBLIC_WEB", "0") == "1"
+if PUBLIC_WEB:
+    if DEBUG or SECRET_KEY == "development-only-change-before-deploy":
+        raise RuntimeError("Public web requires production settings")
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_HTTPONLY = True
+    SECURE_REFERRER_POLICY = "no-referrer"
+    PASSWORD_RESET_TIMEOUT = 1800
+    LOGGING = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "filters": {"recovery": {"()": "arthexis.request_logging.RecoveryLogFilter"}},
+        "handlers": {"safe_console": {"class": "logging.StreamHandler", "filters": ["recovery"]}},
+        "root": {"handlers": ["safe_console"], "level": "INFO"},
+        "loggers": {
+            "django": {"handlers": ["safe_console"], "level": "INFO", "propagate": False},
+            "django.server": {"handlers": ["safe_console"], "level": "INFO", "propagate": False},
+        },
+    }
+    AUTH_PASSWORD_VALIDATORS = [
+        {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+         "OPTIONS": {"min_length": 12}},
+        {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+        {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+        {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    ]
+RECOVERY_ORIGIN = os.environ.get("ARTHEXIS_RECOVERY_ORIGIN", "")
+RECOVERY_EMAIL_ENABLED = os.environ.get("ARTHEXIS_RECOVERY_EMAIL_ENABLED", "0") == "1"
+EMAIL_HOST = os.environ.get("ARTHEXIS_EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("ARTHEXIS_EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("ARTHEXIS_EMAIL_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("ARTHEXIS_EMAIL_PASSWORD", "")
+EMAIL_USE_TLS = True
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.environ.get("ARTHEXIS_EMAIL_FROM", "")
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.environ.get("ARTHEXIS_ALLOWED_HOSTS", "0.0.0.0").split(",")
@@ -49,6 +86,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "arthexis.public_web.PublicWebBoundary",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -80,7 +118,8 @@ DATABASES = {
     },
 }
 
-AUTH_PASSWORD_VALIDATORS: list[dict[str, str]] = []
+if not PUBLIC_WEB:
+    AUTH_PASSWORD_VALIDATORS = []
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True
