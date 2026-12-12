@@ -47,7 +47,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
   let cursor = state.cursor, socket = null, outstanding = null, serial = 0;
   let retry = 1000, retryAt = 0, connectingAt = 0, stopped = false;
   const SVG = "http://www.w3.org/2000/svg";
-  const wsPath = "/admin/ws/workspace/workflow/" + state.instance_id + "/";
+  const wsPath = "/workbench/ws/workspace/workflow/" + state.instance_id + "/";
   function connection(text, stale) {
     el("connection").textContent = text;
     el("connection").dataset.stale = String(stale);
@@ -125,7 +125,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
       heading.textContent=group.node+" · iteration "+group.iteration+" · "+(group.result||"open");
       group.tokens.forEach(token=>{
         const li=document.createElement("li"), a=document.createElement("a");
-        a.href="/admin/workspace/workflow/"+token.instance+"/";a.textContent=token.name;
+        a.href="/workbench/workspace/workflow/"+token.instance+"/";a.textContent=token.name;
         li.append(a,document.createTextNode(" · "+token.step+" · "+token.status+" · sequence "+token.version));ul.append(li);
       });div.append(heading,ul);return div;
     });el("groups").replaceChildren(...groupNodes);
