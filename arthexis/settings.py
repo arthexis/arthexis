@@ -192,18 +192,7 @@ CELERY_BEAT_SCHEDULE = {
         "task": "events.dispatch_pending",
         "schedule": 30,
     },
-    "ocpp-refresh-stale-connections": {
-        "task": "ocpp.maintenance.refresh_stale_connections",
-        "schedule": 3600,
-    },
-    "ocpp-reconcile-meter-energy": {
-        "task": "ocpp.maintenance.reconcile_meter_energy",
-        "schedule": 60,
-    },
-    "ocpp-reconcile-session-operations": {
-        "task": "ocpp.maintenance.reconcile_session_operations",
-        "schedule": 60,
-    },
+
 }
 
 GWAY_MAIL = {

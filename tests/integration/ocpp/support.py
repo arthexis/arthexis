@@ -2,7 +2,12 @@ import base64
 
 from channels.testing import WebsocketCommunicator
 
-from arthexis.asgi import application
+from channels.auth import AuthMiddlewareStack
+from channels.routing import URLRouter
+from apps.ocpp.routes import websocket_urlpatterns
+
+# Transitional test-only harness for retained legacy code until schema retirement.
+application = AuthMiddlewareStack(URLRouter(websocket_urlpatterns))
 
 
 def basic_authorization(
