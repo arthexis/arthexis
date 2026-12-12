@@ -3,7 +3,7 @@ from asgiref.sync import async_to_sync
 from channels.testing import WebsocketCommunicator
 
 from apps.ocpp.models import Charger, CompatibilityEvidence
-from arthexis.asgi import application
+from tests.integration.ocpp.support import application
 
 pytestmark = pytest.mark.django_db(transaction=True)
 

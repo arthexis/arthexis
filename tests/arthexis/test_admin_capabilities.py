@@ -91,4 +91,4 @@ def test_boundary_cache_csrf_and_revocation(owner, django_user_model):
         assert public.post(route).status_code == 405
     assert public.get("/capabilities/").status_code == 404
     assert public.get("/health/").status_code == 200
-    assert public.get("/ocpp/health/").status_code == 200
+    assert public.get("/ocpp/health/").status_code == 404
