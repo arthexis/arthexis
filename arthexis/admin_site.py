@@ -3,6 +3,8 @@
 from functools import wraps
 
 from django.contrib.admin import AdminSite
+from django.conf import settings
+from django.shortcuts import redirect
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
 from django.urls import path
@@ -16,6 +18,11 @@ class ArthexisAdminSite(AdminSite):
     index_title = "Control plane"
     index_template = "admin/arthexis_index.html"
     login_template = "admin/workbench_login.html"
+
+    def password_change(self, request, extra_context=None):
+        if settings.PUBLIC_WEB:
+            return redirect("password_reset")
+        return super().password_change(request, extra_context)
 
     def has_permission(self, request):
         if not super().has_permission(request):

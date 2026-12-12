@@ -39,6 +39,7 @@ if PUBLIC_WEB:
         {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
         {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
     ]
+DEFAULT_ADMIN_EMAIL = os.environ.get("ARTHEXIS_DEFAULT_ADMIN_EMAIL", "")
 RECOVERY_ORIGIN = os.environ.get("ARTHEXIS_RECOVERY_ORIGIN", "")
 RECOVERY_EMAIL_ENABLED = os.environ.get("ARTHEXIS_RECOVERY_EMAIL_ENABLED", "0") == "1"
 EMAIL_HOST = os.environ.get("ARTHEXIS_EMAIL_HOST", "")
