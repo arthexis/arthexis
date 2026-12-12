@@ -3,6 +3,8 @@
 from functools import wraps
 
 from django.contrib.admin import AdminSite
+from django.conf import settings
+from django.shortcuts import redirect
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
 from django.urls import path
@@ -16,6 +18,11 @@ class ArthexisAdminSite(AdminSite):
     index_title = "Control plane"
     index_template = "admin/arthexis_index.html"
     login_template = "admin/workbench_login.html"
+
+    def password_change(self, request, extra_context=None):
+        if settings.PUBLIC_WEB:
+            return redirect("password_reset")
+        return super().password_change(request, extra_context)
 
     def has_permission(self, request):
         if not super().has_permission(request):
@@ -40,12 +47,14 @@ class ArthexisAdminSite(AdminSite):
 
     def get_urls(self):
         from arthexis.admin_capabilities import inventory
+        from arthexis.mail_views import providers
         from apps.demand.views import dashboard
         from apps.integrations.views import context_export
         from apps.workflows import designer_views, monitor_views
 
         operations = [
             ("capabilities/", inventory, "capability-inventory"),
+            ("mail/", providers, "mail-providers"),
             ("workspace/", dashboard, "demand-workspace"),
             ("workspace/designer/", designer_views.index, "workflow-designer-index"),
             ("workspace/designer/<int:definition_id>/", designer_views.edit, "workflow-designer"),
