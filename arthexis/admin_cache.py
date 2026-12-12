@@ -9,6 +9,6 @@ class AdminNoStoreMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
-        if request.path_info == "/admin" or request.path_info.startswith("/admin/"):
+        if request.path_info == "/workbench" or request.path_info.startswith("/workbench/"):
             add_never_cache_headers(response)
         return response

@@ -83,7 +83,7 @@ def test_boundary_cache_csrf_and_revocation(owner, django_user_model):
     assert "no-store" in client.get(url)["Cache-Control"]
     client.force_login(new_owner)
     assert client.get(url).status_code == 200
-    assert "no-store" in client.get("/admin/missing/").get("Cache-Control", "")
+    assert "no-store" in client.get("/workbench/missing/").get("Cache-Control", "")
     public = Client()
     for route in ("/", "/docs/operator-guide.md"):
         assert public.get(route).status_code == 200
