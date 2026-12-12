@@ -126,7 +126,7 @@ include-package-data = true
 py-modules = ["manage"]
 
 [tool.setuptools.package-data]
-"apps.base" = ["templates/**/*.html"]
+"apps.base" = ["templates/**/*.html", "templates/**/*.txt"]
 "apps.demand" = ["templates/**/*.html"]
 "apps.workflows" = ["templates/**/*.html"]
 

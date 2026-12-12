@@ -1,0 +1,127 @@
+"""Link-only recovery for uniquely registered active administrator addresses."""
+
+import hashlib
+from urllib.parse import urlsplit
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import PasswordResetForm, SetPasswordForm
+from django.contrib.auth.views import (
+    PasswordResetCompleteView, PasswordResetConfirmView, PasswordResetDoneView,
+    PasswordResetView,
+)
+from django.core.cache import cache
+from django.http import HttpResponseRedirect
+from django.urls import path, reverse_lazy
+
+from arthexis.public_web import public_view
+from arthexis.request_logging import client_ip
+
+
+def recovery_domain():
+    origin = urlsplit(settings.RECOVERY_ORIGIN)
+    if (origin.scheme != "https" or not origin.hostname or origin.netloc != origin.hostname
+            or origin.path or origin.query or origin.fragment
+            or origin.hostname not in settings.ALLOWED_HOSTS):
+        return None
+    return origin.hostname
+
+
+def delivery_ready():
+    return bool(settings.PUBLIC_WEB and settings.RECOVERY_EMAIL_ENABLED and recovery_domain()
+                and settings.EMAIL_HOST and settings.EMAIL_HOST_USER
+                and settings.EMAIL_HOST_PASSWORD and settings.DEFAULT_FROM_EMAIL)
+
+
+def eligible(user):
+    return user is not None and user.is_active and user.is_staff and user.is_superuser
+
+
+class AdministratorResetForm(PasswordResetForm):
+    def get_users(self, email):
+        users = list(get_user_model()._default_manager.filter(email__iexact=email))
+        if len(users) == 1 and eligible(users[0]):
+            yield users[0]
+
+    def save(self, **kwargs):
+        if not delivery_ready():
+            return
+        kwargs["domain_override"] = recovery_domain()
+        kwargs["use_https"] = True
+        super().save(**kwargs)
+
+
+def within_budget(ip, *, scope="recovery", limit=3, total=30):
+    # Single supervised process; bounded per-client and aggregate email requests.
+    for key, limit in ((scope + ":global", total),
+                       (scope + ":ip:" + hashlib.sha256(ip.encode()).hexdigest(), limit)):
+        cache.add(key, 0, 900)
+        try:
+            if cache.incr(key) > limit:
+                return False
+        except ValueError:
+            return False
+    return True
+
+
+class AdministratorResetView(PasswordResetView):
+    form_class = AdministratorResetForm
+    template_name = "admin/recovery_form.html"
+    email_template_name = "admin/recovery_email.txt"
+    subject_template_name = "admin/recovery_subject.txt"
+    success_url = reverse_lazy("password_reset_done")
+
+    def form_valid(self, form):
+        if not within_budget(client_ip(self.request)):
+            return HttpResponseRedirect(self.get_success_url())
+        return super().form_valid(form)
+
+
+class ResetConflict(Exception):
+    """The account changed during the reset."""
+
+
+class SingleUsePasswordForm(SetPasswordForm):
+    def save(self, commit=True):
+        if not commit:
+            raise ValueError("Recovery requires a committed password change")
+        user = self.user
+        old_password = user.password
+        user.set_password(self.cleaned_data["new_password1"])
+        changed = get_user_model().objects.filter(
+            pk=user.pk, password=old_password, email=user.email,
+            last_login=user.last_login, is_active=True, is_staff=True, is_superuser=True,
+        ).update(password=user.password)
+        if changed != 1:
+            raise ResetConflict()
+        return user
+
+
+class AdministratorConfirmView(PasswordResetConfirmView):
+    form_class = SingleUsePasswordForm
+    template_name = "admin/recovery_confirm.html"
+
+    def form_valid(self, form):
+        try:
+            return super().form_valid(form)
+        except ResetConflict:
+            form.add_error(None, "This recovery link is no longer valid.")
+            return self.form_invalid(form)
+
+    def get_user(self, uidb64):
+        user = super().get_user(uidb64)
+        if eligible(user) and user.email and get_user_model().objects.filter(
+                email__iexact=user.email).count() == 1:
+            return user
+        return None
+
+
+urlpatterns = [
+    path("workbench/recovery/", public_view(AdministratorResetView.as_view()), name="password_reset"),
+    path("workbench/recovery/done/", public_view(PasswordResetDoneView.as_view(
+        template_name="admin/recovery_done.html")), name="password_reset_done"),
+    path("workbench/recovery/confirm/<uidb64>/<token>/", public_view(
+        AdministratorConfirmView.as_view()), name="password_reset_confirm"),
+    path("workbench/recovery/complete/", public_view(PasswordResetCompleteView.as_view(
+        template_name="admin/recovery_complete.html")), name="password_reset_complete"),
+]

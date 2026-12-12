@@ -1,0 +1,6 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>Recovery requested</h1>
+<p>If the address belongs to an eligible account and email delivery is configured, a recovery link will be sent. Contact your administrator if you do not receive it.</p>
+<p><a href="{% url 'admin:login' %}">Return to sign in</a></p>
+{% endblock %}
