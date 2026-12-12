@@ -7,12 +7,12 @@ from django.conf import settings
 from arthexis.settings import CELERY_BEAT_SCHEDULE
 
 
-def test_ocpp_schedules_do_not_dispatch_charger_operations() -> None:
+def test_no_embedded_ocpp_maintenance_schedules() -> None:
     scheduled_tasks = {
         str(schedule["task"]) for schedule in CELERY_BEAT_SCHEDULE.values()
     }
 
-    assert not any("charger" in task for task in scheduled_tasks)
+    assert not any(task.startswith("ocpp.") for task in scheduled_tasks)
 
 
 def test_event_outbox_dispatch_is_scheduled() -> None:

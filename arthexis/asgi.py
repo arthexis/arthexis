@@ -16,15 +16,13 @@ def build_application():
     from channels.security.websocket import AllowedHostsOriginValidator
     from channels.routing import ProtocolTypeRouter, URLRouter
 
-    from apps.ocpp.routes import websocket_urlpatterns
     from apps.workflows.monitor_routes import websocket_urlpatterns as monitor_urlpatterns
 
+    monitor = AuthMiddlewareStack(URLRouter(monitor_urlpatterns))
     return ProtocolTypeRouter(
         {
             "http": django_asgi_application,
-            "websocket": (AllowedHostsOriginValidator(AuthMiddlewareStack(URLRouter(monitor_urlpatterns)))
-                          if settings.PUBLIC_WEB else
-                          AuthMiddlewareStack(URLRouter(websocket_urlpatterns + monitor_urlpatterns))),
+            "websocket": AllowedHostsOriginValidator(monitor) if settings.PUBLIC_WEB else monitor,
         }
     )
 
