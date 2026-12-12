@@ -2,9 +2,27 @@
 
 from ipaddress import ip_address
 import logging
+import re
 
 
 logger = logging.getLogger("arthexis.request")
+
+
+class RecoveryLogFilter(logging.Filter):
+    """Do not record token-bearing recovery URLs in public web logs."""
+
+    def filter(self, record):
+        request = getattr(record, "request", None)
+        path = getattr(request, "path_info", "")
+        message = record.getMessage()
+        if path.startswith("/workbench/recovery/") or "/workbench/recovery/" in message:
+            record.msg = re.sub(r"/workbench/recovery/[^\s\"'<>]*",
+                                "/workbench/recovery/[redacted]", message)
+            record.args = ()
+            record.exc_info = None
+            record.exc_text = None
+            record.stack_info = None
+        return True
 
 
 def _is_loopback(value: str) -> bool:
@@ -43,6 +61,6 @@ class RequestOriginLoggingMiddleware:
             peer_ip,
             request.method,
             str(request.META.get("HTTP_HOST", "") or ""),
-            request.get_full_path(),
+            "/workbench/recovery/[redacted]" if request.path_info.startswith("/workbench/recovery/") else request.get_full_path(),
         )
         return self.get_response(request)

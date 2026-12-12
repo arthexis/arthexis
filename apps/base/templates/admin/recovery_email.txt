@@ -1,0 +1,6 @@
+A password setup or recovery link was requested for your Arthexis administrator account.
+
+{{ protocol }}://{{ domain }}{% url 'password_reset_confirm' uidb64=uid token=token %}
+
+This link expires in 30 minutes and becomes invalid after the password changes.
+If you did not request it, you may ignore this email.

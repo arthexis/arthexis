@@ -1,0 +1,11 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+{% if validlink %}
+<h1>Choose your password</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}<input type="submit" value="Set password"></form>
+{% else %}
+<h1>Recovery link unavailable</h1>
+<p>The link is invalid, expired or has already been used.</p>
+<p><a href="{% url 'password_reset' %}">Request another recovery link</a></p>
+{% endif %}
+{% endblock %}

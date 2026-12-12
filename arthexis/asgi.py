@@ -11,7 +11,9 @@ django_asgi_application = get_asgi_application()
 
 def build_application():
     """Build HTTP and WebSocket routing after Django initializes its app registry."""
+    from django.conf import settings
     from channels.auth import AuthMiddlewareStack
+    from channels.security.websocket import AllowedHostsOriginValidator
     from channels.routing import ProtocolTypeRouter, URLRouter
 
     from apps.ocpp.routes import websocket_urlpatterns
@@ -20,7 +22,9 @@ def build_application():
     return ProtocolTypeRouter(
         {
             "http": django_asgi_application,
-            "websocket": AuthMiddlewareStack(URLRouter(websocket_urlpatterns + monitor_urlpatterns)),
+            "websocket": (AllowedHostsOriginValidator(AuthMiddlewareStack(URLRouter(monitor_urlpatterns)))
+                          if settings.PUBLIC_WEB else
+                          AuthMiddlewareStack(URLRouter(websocket_urlpatterns + monitor_urlpatterns))),
         }
     )
 

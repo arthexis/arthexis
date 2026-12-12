@@ -1,0 +1,5 @@
+{% extends "admin/login.html" %}
+{% block content %}
+{{ block.super }}
+<p class="password-reset-link"><a href="{% url 'password_reset' %}">Set up or recover your password</a></p>
+{% endblock %}
