@@ -64,3 +64,25 @@ class GovernanceEvent(ImmutableModel):
     resource = models.CharField(max_length=180)
     task = models.CharField(max_length=80, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class LocalOperationApproval(ImmutableModel):
+    """Exact owner confirmation for a bounded local adapter; not provider authority."""
+
+    command_id = models.UUIDField(unique=True)
+    operation = models.CharField(max_length=100)
+    arguments_digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    namespace = models.UUIDField()
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class LocalOperationReceipt(ImmutableModel):
+    """Atomic local execution result, never evidence of external dispatch."""
+
+    approval = models.OneToOneField(LocalOperationApproval, on_delete=models.PROTECT)
+    result = models.JSONField()
+    result_digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
