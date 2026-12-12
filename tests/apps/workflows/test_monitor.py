@@ -79,7 +79,7 @@ def _socket(instance_id, cookie=None, origin=b"http://testserver"):
         headers.append((b"origin", origin))
     if cookie is not None:
         headers.append((b"cookie", cookie))
-    return WebsocketCommunicator(application, f"/admin/ws/workspace/workflow/{instance_id}/", headers=headers)
+    return WebsocketCommunicator(application, f"/workbench/ws/workspace/workflow/{instance_id}/", headers=headers)
 
 
 async def _sync(socket, cursor, request=1):

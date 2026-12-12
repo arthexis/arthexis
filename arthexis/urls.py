@@ -15,7 +15,7 @@ def health(request):
 urlpatterns = [
     path("", markdown_home, name="markdown-home"),
     path("health/", health, name="health"),
-    path("admin/", admin.site.urls),
+    path("workbench/", admin.site.urls),
     path("ocpp/", include("apps.ocpp.urls")),
     re_path(r"^(?P<document>.+\.md)$", markdown_document, name="markdown-document"),
 ]
