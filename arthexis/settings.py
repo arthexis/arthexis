@@ -204,3 +204,14 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 60,
     },
 }
+
+GWAY_MAIL = {
+    "origin": os.environ.get("ARTHEXIS_GWAY_MAIL_ORIGIN", ""),
+    "ca": os.environ.get("ARTHEXIS_GWAY_MAIL_CA", ""),
+    "cert": os.environ.get("ARTHEXIS_GWAY_MAIL_CERT", ""),
+    "key": os.environ.get("ARTHEXIS_GWAY_MAIL_KEY", ""),
+}
+
+MAIL_PROVIDER_MODE = os.environ.get("ARTHEXIS_MAIL_PROVIDER_MODE", "smtp")
+if PUBLIC_WEB and MAIL_PROVIDER_MODE == "gway":
+    EMAIL_BACKEND = "arthexis.mail_provider.GWayEmailBackend"

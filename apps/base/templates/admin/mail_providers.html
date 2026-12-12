@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>Mail providers</h1>
+<p>Private transport configuration present: {{ configured|yesno:"yes,no" }}. This is not a delivery test.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<input type="submit" value="Save provider"></form>
+<h2>Registered providers</h2>
+<table><thead><tr><th>Name</th><th>Sender</th><th>Enabled</th><th>Priority</th></tr></thead><tbody>
+{% for provider in providers %}<tr><td>{{ provider.name }}</td><td>{{ provider.sender }}</td><td>{{ provider.enabled }}</td><td>{{ provider.priority }}</td></tr>{% endfor %}
+</tbody></table>
+<h2>Recent delivery receipts</h2>
+<table><thead><tr><th>Request</th><th>Purpose</th><th>State</th></tr></thead><tbody>
+{% for delivery in deliveries %}<tr><td>{{ delivery.request_id }}</td><td>{{ delivery.purpose }}</td><td>{{ delivery.state }}</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

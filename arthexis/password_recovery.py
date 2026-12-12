@@ -35,8 +35,12 @@ def recovery_domain():
 
 
 def delivery_ready():
-    return bool(settings.PUBLIC_WEB and settings.RECOVERY_EMAIL_ENABLED and recovery_domain()
-                and mail_ready())
+    if not (settings.PUBLIC_WEB and settings.RECOVERY_EMAIL_ENABLED and recovery_domain()):
+        return False
+    if settings.MAIL_PROVIDER_MODE == "gway":
+        from arthexis.mail_provider import available
+        return available()
+    return mail_ready()
 
 
 def eligible(user):
@@ -57,6 +61,9 @@ def send_recovery_link(user):
     try:
         subject = "".join(render_to_string("admin/recovery_subject.txt", context).splitlines())
         body = render_to_string("admin/recovery_email.txt", context)
+        if settings.MAIL_PROVIDER_MODE == "gway":
+            from arthexis.mail_provider import recovery_send
+            return recovery_send(user.email, subject, body)
         return EmailMultiAlternatives(subject, body, settings.DEFAULT_FROM_EMAIL,
                                       [user.email]).send(fail_silently=False) == 1
     except Exception:
