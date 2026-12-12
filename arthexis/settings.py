@@ -19,7 +19,7 @@ if PUBLIC_WEB:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SESSION_COOKIE_HTTPONLY = True
-    SECURE_REFERRER_POLICY = "no-referrer"
+    SECURE_REFERRER_POLICY = "strict-origin"
     PASSWORD_RESET_TIMEOUT = 1800
     LOGGING = {
         "version": 1,
