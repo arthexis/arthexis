@@ -22,7 +22,7 @@ def owner(django_user_model):
 def test_owner_only_admin_and_public_boundary(owner, django_user_model):
     client = Client()
     workspace = reverse("admin:demand-workspace")
-    assert workspace == "/admin/workspace/"
+    assert workspace == "/workbench/workspace/"
     assert client.get(workspace).status_code == 403
     for actor in (django_user_model.objects.create_user(username="ordinary"),
                   django_user_model.objects.create_superuser(username="unrelated")):
@@ -49,7 +49,7 @@ def test_owner_only_admin_and_public_boundary(owner, django_user_model):
 
 
 def test_native_admin_records_cannot_mutate(owner):
-    request = RequestFactory().get("/admin/")
+    request = RequestFactory().get("/workbench/")
     request.user = owner
     for model, model_admin in admin.site._registry.items():
         assert not model_admin.has_add_permission(request), model
@@ -75,3 +75,14 @@ def test_admin_command_requires_csrf(owner):
     client.force_login(owner)
     assert client.post(reverse("admin:demand-workspace"), {"operation": "limit"}).status_code == 403
     assert client.post(reverse("admin:workflow-command", args=(1,)), {"phase": "commit"}).status_code == 403
+
+
+def test_workbench_login_and_retired_admin_path():
+    client = Client()
+    assert reverse("admin:login") == "/workbench/login/"
+    response = client.get("/workbench/", follow=True)
+    assert response.status_code == 200
+    assert b"Arthexis Administration" in response.content
+    assert "no-store" in response["Cache-Control"]
+    for path in ("/admin", "/admin/", "/admin/login/", "/admin/password_change/"):
+        assert client.get(path).status_code == 404
