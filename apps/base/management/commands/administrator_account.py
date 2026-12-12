@@ -1,4 +1,5 @@
 """Explicit local operator-only provisioning and link delivery."""
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
@@ -9,11 +10,11 @@ from arthexis.admin_provisioning import provision
 from arthexis.password_recovery import delivery_ready, eligible, send_recovery_link
 
 
-def deliver_pending():
+def deliver_pending(*, limit=20):
     if not delivery_ready():
         return "pending: mail transport not configured"
     sent = 0
-    for setup in AdministratorSetup.objects.filter(state="pending").select_related("user").order_by("pk")[:20]:
+    for setup in AdministratorSetup.objects.filter(state="pending").select_related("user").order_by("pk")[:limit]:
         user = setup.user
         if (not eligible(user) or user.email != setup.email or user.has_usable_password()
                 or get_user_model().objects.filter(email__iexact=user.email).count() != 1):
@@ -62,8 +63,17 @@ class Command(BaseCommand):
                 raise CommandError("Administrator recovery denied.")
             if not delivery_ready():
                 raise CommandError("Mail transport not configured.")
+            if settings.MAIL_PROVIDER_MODE == "gway":
+                from arthexis.mail_provider import enqueue_recovery
+                if not enqueue_recovery(user):
+                    raise CommandError("Recovery request could not be queued.")
+                self.stdout.write("Recovery queued; no password changed.")
+                return
             if not send_recovery_link(user):
                 raise CommandError("Delivery unconfirmed; no password changed.")
             self.stdout.write("Recovery message accepted; no password changed.")
+            return
+        if settings.MAIL_PROVIDER_MODE == "gway":
+            self.stdout.write("Initial setup pending; isolated mail worker handles delivery.")
             return
         self.stdout.write(deliver_pending())

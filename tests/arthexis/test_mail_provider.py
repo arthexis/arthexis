@@ -52,3 +52,44 @@ def test_uncertain_and_expired(provider):
         MailMessage.objects.filter(pk=old.pk).update(expires_at=timezone.now()-timedelta(seconds=1))
         assert not drain_one(old.pk)
         send.assert_called_once()
+
+
+def test_web_recovery_and_seed_never_contact_bastion(provider, django_user_model, settings):
+    from django.test import Client
+    from django.core.management import call_command
+    from django.core.cache import cache
+    from apps.base.models import RecoveryMailRequest
+    settings.PUBLIC_WEB = True
+    settings.MAIL_PROVIDER_MODE = "gway"
+    settings.RECOVERY_EMAIL_ENABLED = True
+    settings.RECOVERY_ORIGIN = "https://arthexis.com"
+    settings.ALLOWED_HOSTS = ["testserver", "arthexis.com"]
+    settings.DEFAULT_ADMIN_EMAIL = ""
+    cache.clear()
+    user = django_user_model.objects.create_superuser(username="admin", email="to@example.invalid")
+    with patch("arthexis.gway_mail.configured", return_value=True), \
+            patch("arthexis.gway_mail.request", side_effect=AssertionError("network on web path")) as net:
+        call_command("seed")
+        c = Client()
+        for _ in range(2):
+            assert c.post("/workbench/recovery/", {"email": user.email}).status_code == 302
+        net.assert_not_called()
+    row = RecoveryMailRequest.objects.get()
+    assert row.user_id == user.pk and row.state == "pending"
+    assert MailMessage.objects.count() == MailDelivery.objects.count() == 0
+
+
+def test_worker_defers_when_offline(provider, settings):
+    from django.core.management import call_command
+    settings.MAIL_PROVIDER_MODE = "gway"
+    settings.RECOVERY_EMAIL_ENABLED = False
+    row = enqueue(EmailMessage("Fixture", "ordinary body", provider.sender, ["to@example.invalid"]))
+    with patch("arthexis.gway_mail.configured", return_value=True), \
+            patch("arthexis.gway_mail.reachable", return_value=False) as probe, \
+            patch("arthexis.gway_mail.submit") as send:
+        call_command("mail_drain")
+        probe.assert_called_once()
+        send.assert_not_called()
+    row.refresh_from_db()
+    assert row.state == "pending" and row.body == "ordinary body"
+    assert MailDelivery.objects.count() == 0

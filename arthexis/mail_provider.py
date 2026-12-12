@@ -70,7 +70,10 @@ def enqueue(message):
     if not row.body or len(row.body.encode("utf-8")) > 65536:
         raise ValidationError("Invalid outbound message body.")
     row.full_clean()
-    row.save()
+    with transaction.atomic():
+        if MailMessage.objects.filter(state="pending").count() >= 200:
+            raise ValidationError("Outbound mail queue is full.")
+        row.save()
     return row
 
 
@@ -104,3 +107,50 @@ class GWayEmailBackend(BaseEmailBackend):
                 if not self.fail_silently:
                     raise
         return count
+
+
+def enqueue_recovery(user):
+    """Web request path: database only, with no remote health or network call."""
+    from apps.base.models import RecoveryMailRequest
+    from arthexis.password_recovery import eligible
+    provider = selected()
+    if not provider or provider.kind != "gway" or not eligible(user):
+        return False
+    now = timezone.now()
+    with transaction.atomic():
+        RecoveryMailRequest.objects.filter(user=user, state="pending", expires_at__lte=now).update(
+            state="expired")
+        row, _ = RecoveryMailRequest.objects.get_or_create(user=user, state="pending", defaults={
+            "provider": provider, "email": user.email, "expires_at": now + timedelta(minutes=25),
+        })
+        return row.email == user.email and row.provider_id == provider.pk
+
+
+def drain_recovery(pk):
+    """Worker only: validate current account and generate a fresh token at delivery."""
+    from apps.base.models import RecoveryMailRequest
+    from arthexis.password_recovery import eligible, send_recovery_link
+    from django.contrib.auth import get_user_model
+    with transaction.atomic():
+        row = RecoveryMailRequest.objects.filter(pk=pk, state="pending").select_related("user").first()
+        if not row:
+            return False
+        if row.expires_at <= timezone.now():
+            RecoveryMailRequest.objects.filter(pk=pk, state="pending").update(state="expired")
+            return False
+        if (not eligible(row.user) or row.user.email != row.email
+                or get_user_model().objects.filter(email__iexact=row.email).count() != 1):
+            RecoveryMailRequest.objects.filter(pk=pk, state="pending").update(state="obsolete")
+            return False
+        provider = selected()
+        if not provider or row.provider_id != provider.pk:
+            RecoveryMailRequest.objects.filter(pk=pk, state="pending").update(state="obsolete")
+            return False
+        if not gway_mail.configured():
+            return False
+        if not RecoveryMailRequest.objects.filter(pk=pk, state="pending").update(state="attempting"):
+            return False
+    delivered = send_recovery_link(row.user)
+    RecoveryMailRequest.objects.filter(pk=pk, state="attempting").update(
+        state="accepted" if delivered else "uncertain")
+    return delivered

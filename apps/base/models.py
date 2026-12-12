@@ -60,3 +60,20 @@ class MailDelivery(models.Model):
     purpose = models.CharField(max_length=32)
     state = models.CharField(max_length=16, default="attempting")
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class RecoveryMailRequest(models.Model):
+    """Expiring local intent; never stores a reset URL or token."""
+
+    user = models.ForeignKey("auth.User", on_delete=models.PROTECT)
+    provider = models.ForeignKey(MailProvider, on_delete=models.PROTECT)
+    email = models.EmailField()
+    state = models.CharField(max_length=16, default="pending")
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user"], condition=models.Q(state="pending"),
+                                    name="one_pending_recovery_per_user"),
+        ]

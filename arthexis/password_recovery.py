@@ -82,7 +82,11 @@ class AdministratorResetForm(PasswordResetForm):
         if not delivery_ready():
             return
         for user in self.get_users(self.cleaned_data["email"]):
-            send_recovery_link(user)
+            if settings.MAIL_PROVIDER_MODE == "gway":
+                from arthexis.mail_provider import enqueue_recovery
+                enqueue_recovery(user)
+            else:
+                send_recovery_link(user)
 
 
 def within_budget(ip, *, scope="recovery", limit=3, total=30):

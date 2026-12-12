@@ -14,13 +14,16 @@ class NoRedirect(HTTPRedirectHandler):
 
 def configured():
     cfg = settings.GWAY_MAIL
-    url = urlsplit(cfg["origin"])
+    try:
+        url = urlsplit(cfg["origin"])
+    except ValueError:
+        return False
     return bool(url.scheme == "https" and url.hostname and not url.username and not url.password
                 and not url.path and not url.query and not url.fragment
                 and all(cfg[k] for k in ("ca", "cert", "key")))
 
 
-def request(path, payload=None):
+def request(path, payload=None, *, timeout=20):
     if not configured():
         raise RuntimeError("GWay Mail unavailable")
     cfg = settings.GWAY_MAIL
@@ -30,7 +33,7 @@ def request(path, payload=None):
     opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context), NoRedirect())
     data = None if payload is None else json.dumps(payload).encode()
     req = Request(cfg["origin"] + path, data=data, headers={"Content-Type": "application/json"})
-    with opener.open(req, timeout=45) as response:
+    with opener.open(req, timeout=timeout) as response:
         raw = response.read(4097)
         if len(raw) > 4096:
             raise RuntimeError("Invalid mail receipt")
@@ -43,3 +46,15 @@ def submit(payload):
 
 def receipt(request_id):
     return request("/v1/mail/" + request_id)
+
+
+def reachable():
+    """Worker-only probe. No delivery, short timeout, no secret output."""
+    import uuid
+    rid = uuid.uuid4().hex
+    try:
+        return request("/v1/mail/" + rid, timeout=3) == {
+            "request_id": rid, "state": "not_found",
+        }
+    except Exception:
+        return False
