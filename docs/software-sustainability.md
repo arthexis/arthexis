@@ -346,3 +346,31 @@ not outstanding payables, payment settlement or bank cash. Before
 feeding verified cost coverage, establish a source for unpaid balances,
 commercial cost attribution and reconciliation of duplicate obligations.
 No new secrets, write operations, deployment or payment authority.
+
+### Native Odoo accounting evidence (owner-local)
+
+The accounting_evidence command reuses /usr/local/bin/odoo-domain
+and the existing HTTPS read-only Odoo credential and ACL boundary.
+It requires explicit local owner confirmation, current owner epoch,
+Odoo company ID (not the ContaDigital company ID), evidence kind
+(payables or liquidity) and a limit of at most 20 rows.
+Payables project posted vendor bills, receipts and credit notes with
+positive residual amounts; credit notes are distinguished, never
+silently netted. Liquidity projects posted cash-account journal lines
+in company currency. Exact MXN cents are retained; unsupported
+currencies remain unknown. No names, credentials or account labels
+are returned. Provider I/O runs outside the local owner transaction;
+the owner epoch and namespace are rechecked before returning and
+auditing the result. The invoice reader uses the same pattern.
+
+These bounded reads are observations, not proof of completeness.
+A residual is not necessarily a payable available for disbursement,
+and a journal line balance is not a reconciled bank balance. Both
+aggregate outstanding payables and settled unspent cash remain null.
+Do not feed these values into a verified funding decision until
+company coverage, settlement and cost attribution are established.
+The existing local diagnostic for Gelectriic Solutions found Odoo
+company 1 (distinct from ContaDigital 7072), no posted vendor moves
+and no posted liquidity lines. This is not proof of zero obligations
+or zero bank cash outside Odoo. No new simulator, credentials, payment
+authority or remote Arthexis host integration is introduced.
