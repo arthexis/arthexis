@@ -17,7 +17,7 @@ NAVIGATION = (
     ("Work inbox", "admin:workbench-inbox"),
     ("Development workspace", "admin:demand-workspace"),
     ("Development packages", "admin:workbench-packages"),
-    ("Products", "admin:demand_product_operations"),
+    ("Products", "admin:workbench-products"),
     ("Workflow monitor", "admin:workbench-workflows"),
     ("Workflow designer", "admin:workflow-designer-index"),
     ("Strategic portfolio", "admin:demand_strategicitem_operations"),

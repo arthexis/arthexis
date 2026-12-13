@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('demand', '0018_inventory_import'),
+        ('demand', '0020_repository_deployment'),
         ('workflows', '0006_external_observation'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

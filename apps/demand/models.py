@@ -750,6 +750,41 @@ class InventoryImport(ImmutableModel):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class RepositoryActivity(ImmutableModel):
+    """Owner-imported GitHub activity, never execution or change authority."""
+
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    captured_at = models.DateTimeField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64, unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+
+    class Meta:
+        indexes = [models.Index(fields=("repository", "-captured_at"), name="demand_repo_activity_time")]
+        constraints = [models.UniqueConstraint(fields=("repository", "captured_at"),
+                                                name="demand_repo_activity_snapshot")]
+
+
+class RepositoryDeployment(ImmutableModel):
+    """Imported terminal deployment receipt, not a current runtime assertion."""
+
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    target = models.CharField(max_length=64)
+    request_id = models.CharField(max_length=32)
+    finished_at = models.DateTimeField()
+    succeeded = models.BooleanField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64, unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("target", "request_id"),
+                                                name="demand_repo_deploy_receipt")]
+        indexes = [models.Index(fields=("repository", "-finished_at"), name="demand_repo_deploy_time")]
+
+
 class Drive(ImmutableModel):
     """Stable owner-governed interactive work context, not execution authority."""
 
