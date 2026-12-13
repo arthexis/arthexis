@@ -197,3 +197,117 @@ def test_normalize_producer_receipt_and_identity(pilot):
     raw.update(compute_receipt=proof,
                compute_receipt_sha256=hashlib.sha256(json.dumps(proof, sort_keys=True).encode()).hexdigest())
     assert external.normalize_task_status(status=raw, **kw)["exit_code"] is None
+
+
+def test_blocked_recover_retry_chain_and_metrics(pilot, monkeypatch):
+    from apps.workflows import failure_recovery as recovery, services
+    from apps.workflows.models import FailureRecovery
+
+    owner, instance, _ = pilot
+    record(pilot)
+    record(pilot, failure(pilot))
+    def snapshot():
+        return monitor.snapshot(actor=owner, instance_id=instance)
+    def route():
+        return services.preview_transition(actor=owner, instance_id=instance, outcome="continue")
+    assert snapshot()["operational"]["state"] == "blocked"
+    assert snapshot()["operational"]["by_cause"] == [{"cause": "bigdecimal-declaration-conflict", "count": 1}]
+    with pytest.raises(WorkflowConflict):
+        route()
+    def correct(execution_id):
+        kw = dict(actor=owner, instance_id=instance, execution_id=execution_id,
+                  correction="source-fixed", reference="commit:"+"e"*40)
+        view = recovery.preview(**kw)
+        with pytest.raises(WorkflowConflict):
+            recovery.commit(**kw, expected_digest="0"*64)
+        a = recovery.commit(**kw, expected_digest=view["approval_digest"])
+        assert recovery.commit(**kw, expected_digest=view["approval_digest"])["replayed"]
+        return a["recovery_id"]
+    first = correct(snapshot()["operational"]["failures"][0]["execution_id"])
+    assert snapshot()["operational"]["state"] == "ready_for_retry"
+    assert snapshot()["sequence"] == 1
+    with pytest.raises(WorkflowConflict):
+        route()
+    now = timezone.now()+timedelta(seconds=5)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    other = failure(pilot) | {"task_id": "c"*32, "captured_at": stamp(now), "source_time": stamp(now),
+                            "state": "succeeded", "stage": "succeeded", "reason": "", "diagnostic": "",
+                            "exit_code": 0, "receipt_sha256": "c"*64}
+    record(pilot, other)
+    assert snapshot()["operational"]["state"] == "ready_for_retry"
+    retry = other | {"task_id": "d"*32, "retry_of": first, "state": "failed", "stage": "failed",
+                     "reason": "compute_exit_nonzero", "diagnostic": "bigdecimal-declaration-conflict",
+                     "exit_code": 1, "receipt_sha256": "d"*64}
+    second_task = record(pilot, retry)["execution_id"]
+    assert snapshot()["operational"]["state"] == "blocked"
+    assert snapshot()["operational"]["failure_count"] == 2
+    assert snapshot()["operational"]["by_cause"][0]["count"] == 2
+    assert record(pilot, retry)["replayed"]
+    second = correct(second_task)
+    assert snapshot()["operational"]["state"] == "ready_for_retry"
+    now += timedelta(seconds=5)
+    success = other | {"task_id": "f"*32, "retry_of": second, "source_time": stamp(now),
+                       "captured_at": stamp(now), "receipt_sha256": "f"*64}
+    with pytest.raises(WorkflowConflict):
+        record(pilot, success | {"retry_of": first})
+    record(pilot, success)
+    assert snapshot()["operational"]["state"] == "verified_success"
+    intent = route()
+    services.transition(actor=owner, instance_id=instance, outcome="continue", expected_version=intent["version"],
+                        expected_subject_version=intent["subject_version"], approval_digest=intent["approval_digest"],
+                        command_id=uuid4())
+    v = snapshot()
+    assert v["sequence"] == 2 and v["operational"]["failure_count"] == 2
+    assert v["operational"]["state"] == "waiting" and v["operational"]["recovered_count"] == 2
+    assert FailureRecovery.objects.count() == 2 and Transition.objects.count() == 2
+    assert not ActionIntent.objects.exists() and not Execution.objects.exists()
+    with pytest.raises(ConfigurationError):
+        FailureRecovery.objects.all().update(correction="other-reviewed")
+
+
+def test_recovery_admin_preview_and_commit(pilot, django_user_model):
+    owner, instance, _ = pilot
+    from apps.workflows.models import FailureRecovery
+
+    execution_id = record(pilot, failure(pilot))["execution_id"]
+    c = Client(enforce_csrf_checks=True)
+    url = reverse("admin:workflow-recovery", args=(instance,))
+    monitor_url = reverse("admin:workflow-monitor", args=(instance,))
+    body = {"phase": "preview", "execution_id": execution_id, "correction": "source-fixed"}
+    c.force_login(django_user_model.objects.create_superuser(username="recovery-other"))
+    assert c.post(url, body).status_code == 403
+    c.force_login(owner)
+    page = c.get(monitor_url)
+    assert b"Blocked" in page.content and b"bigdecimal-declaration-conflict" in page.content
+    assert c.post(url, body).status_code == 403
+    body["csrfmiddlewaretoken"] = c.cookies["csrftoken"].value
+    res = c.post(url, body)
+    assert res.status_code == 200 and not FailureRecovery.objects.exists()
+    body.update(phase="commit", expected_digest=res.context["preview"]["approval_digest"])
+    assert c.post(url, body).status_code == 302
+    assert b"Ready for retry" in c.get(monitor_url).content
+    assert FailureRecovery.objects.count() == 1
+
+
+def test_cancelled_retry_is_reviewable_and_not_counted_as_failure(pilot, monkeypatch):
+    from apps.workflows import failure_recovery as recovery
+
+    owner, instance, _ = pilot
+    cancelled = failure(pilot) | {"state": "cancelled", "stage": "cancelled", "reason": "cancelled",
+                                 "diagnostic": "cancelled", "exit_code": None}
+    task = record(pilot, cancelled)["execution_id"]
+    before = monitor.snapshot(actor=owner, instance_id=instance)["operational"]
+    assert before["state"] == "blocked" and before["cancelled_count"] == 1
+    assert before["failure_count"] == 0 and before["by_cause"] == []
+    kw = dict(actor=owner, instance_id=instance, execution_id=task, correction="other-reviewed")
+    view = recovery.preview(**kw)
+    reviewed = recovery.commit(**kw, expected_digest=view["approval_digest"])
+    now = timezone.now()+timedelta(seconds=5)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    result = cancelled | {"state": "succeeded", "stage": "succeeded", "reason": "", "diagnostic": "",
+                          "exit_code": 0, "receipt_sha256": "c"*64, "task_id": "c"*32,
+                          "retry_of": reviewed["recovery_id"], "captured_at": stamp(now), "source_time": stamp(now)}
+    record(pilot, result)
+    after = monitor.snapshot(actor=owner, instance_id=instance)["operational"]
+    assert after["state"] == "verified_success" and after["failure_count"] == 0
+    assert after["cancelled_count"] == 1 and after["failures"][0]["recovery"]["seconds_to_review"] >= 0

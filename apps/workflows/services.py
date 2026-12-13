@@ -99,6 +99,10 @@ def _preview(instance, outcome, auth):
         raise WorkflowConflict("Action delivery unresolved; reconcile before transition.")
     subject = instance.subject
     target = edge_for(instance.revision.graph, instance.step, outcome, subject.values)
+    if status_for(instance.revision.graph, target) != "failure":
+        from .failure_recovery import require_route_ready
+
+        require_route_ready(instance)
     intent = {
         "instance": instance.pk, "version": instance.version,
         "revision": instance.revision_id, "graph_digest": instance.revision.digest,
