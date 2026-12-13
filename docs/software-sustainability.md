@@ -319,3 +319,30 @@ adapter must establish those facts and authoritative allocation evidence
 before the preview can become a verified funding decision. No live
 financial access, automatic payment or new persistent money ledger is
 introduced here.
+
+### Live invoice metadata (owner-local)
+
+The invoice_evidence management command reads the installed
+/usr/local/bin/contadigital provider on an authorized host. It uses
+the existing credential and company-membership boundary, never accepts
+credentials or URLs, and only calls bounded read-only search. The
+operator must supply the current owner ID and epoch and explicitly
+confirm local operation. Date ranges are limited to 31 days and 20
+records. The projection retains source-scoped opaque invoice references,
+provider invoice ID, normalized status/type and exact MXN gross cents;
+foreign or unsupported currency amounts and all unpaid balances remain
+unknown. Names, RFCs, email, links and document contents are not returned.
+A successful empty or limited search does not establish completeness.
+
+Example (on gway-001, with an appropriate local owner database):
+manage.py invoice_evidence --owner-id ID --owner-epoch EPOCH
+--confirm-local-operator --company-id ID --from DD-MM-YYYY
+--to DD-MM-YYYY --direction R --limit 20
+
+This is an actual provider read, not a fixture. It is not yet a live
+Workbench/MCP operation on the remote Arthexis host: that host has no
+established ContaDigital credential/runtime route. Gross invoices are
+not outstanding payables, payment settlement or bank cash. Before
+feeding verified cost coverage, establish a source for unpaid balances,
+commercial cost attribution and reconciliation of duplicate obligations.
+No new secrets, write operations, deployment or payment authority.
