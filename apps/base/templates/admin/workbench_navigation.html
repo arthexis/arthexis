@@ -4,6 +4,7 @@
     <caption>Workbench</caption>
     <tbody>
       <tr><th scope="row"><a href="{% url 'admin:index' %}"{% if request.resolver_match.url_name == 'index' %} aria-current="page"{% endif %}>Overview</a></th></tr>
+      <tr><th scope="row"><a href="{% url 'admin:workbench-inbox' %}"{% if request.resolver_match.url_name == 'workbench-inbox' %} aria-current="page"{% endif %}>Work inbox</a></th></tr>
       <tr><th scope="row"><a href="{% url 'admin:demand-workspace' %}"{% if request.resolver_match.url_name == 'demand-workspace' %} aria-current="page"{% endif %}>Development workspace</a></th></tr>
       <tr><th scope="row"><a href="{% url 'admin:demand_product_operations' %}">Products</a></th></tr>
       <tr><th scope="row"><a href="{% url 'admin:workflow-designer-index' %}">Workflow designer</a></th></tr>
