@@ -1,0 +1,18 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Local registry and simulated deployment evidence only. GWay remains the fleet and execution authority. No live health checks are performed here.</p>
+<nav aria-label="Infrastructure scope" style="display:flex;gap:1rem;margin:1rem 0">
+<a href="?scope=nodes"{% if snapshot.scope == "nodes" %} aria-current="page"{% endif %}>Node registry</a>
+<a href="?scope=plans"{% if snapshot.scope == "plans" %} aria-current="page"{% endif %}>Deployment plans</a></nav>
+<div style="overflow-x:auto"><table style="width:100%">
+{% if snapshot.scope == "nodes" %}
+<thead><tr><th>Node</th><th>Role</th><th>Registry state</th><th>Runtime health</th></tr></thead>
+<tbody>{% for row in snapshot.rows %}<tr><td>{{ row.display_name }}<br>{{ row.identifier }}</td><td>{{ row.role }}</td><td>{% if row.active %}Active registration{% else %}Inactive registration{% endif %}</td><td>Unknown — not probed</td></tr>
+{% empty %}<tr><td colspan="4">No local node records.</td></tr>{% endfor %}</tbody>
+{% else %}
+<thead><tr><th>Simulated plan</th><th>Package</th><th>Recorded approval</th><th>Owner epoch</th></tr></thead>
+<tbody>{% for row in snapshot.rows %}<tr><td><a href="{% url 'admin:workbench-deployment-detail' row.id %}">#{{ row.id }}</a></td><td><a href="{% url 'admin:workbench-package-detail' row.package_id %}">#{{ row.package_id }}</a></td><td>{{ row.recorded_approval|yesno:"Recorded,Not recorded" }} — inspect for validity</td><td>{{ row.owner_epoch }}</td></tr>
+{% empty %}<tr><td colspan="4">No simulated deployment plans.</td></tr>{% endfor %}</tbody>
+{% endif %}</table></div>
+{% if snapshot.next_cursor %}<p><a href="?scope={{ snapshot.scope }}&amp;after_id={{ snapshot.next_cursor }}">Next page</a></p>{% endif %}
+{% endblock %}

@@ -41,7 +41,7 @@
 <p>Frozen plans of the current owner without an exact approval record. These are review candidates, not validated or executable plans. Review must recheck current evidence and digest in the canonical operation.</p>
 <table><thead><tr><th scope="col">Plan</th><th scope="col">Package</th><th scope="col">Frozen digest</th><th scope="col">Recorded time</th></tr></thead><tbody>
 {% for row in snapshot.rows %}
-<tr><td>#{{ row.id }}</td><td>#{{ row.package_id }}</td><td class="wb-inbox-digest">{{ row.digest }}</td><td>{{ row.created_at }}</td></tr>
+<tr><td><a href="{% url 'admin:workbench-deployment-detail' row.id %}">#{{ row.id }}</a></td><td><a href="{% url 'admin:workbench-package-detail' row.package_id %}">#{{ row.package_id }}</a></td><td class="wb-inbox-digest">{{ row.digest }}</td><td>{{ row.created_at }}</td></tr>
 {% empty %}<tr><td colspan="4">No plans without exact approval on this page.</td></tr>{% endfor %}
 </tbody></table><p><a href="{% url 'admin:capability-inventory' %}">Review available operations</a></p>
 {% endif %}

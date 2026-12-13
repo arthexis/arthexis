@@ -58,7 +58,11 @@ class ArthexisAdminSite(AdminSite):
 
         from arthexis.workbench_workflows import view as workflow_index
 
+        from arthexis.workbench_infrastructure import view as infrastructure_view, detail_view as deployment_detail_view
+
         operations = [
+            ("infrastructure/", infrastructure_view, "workbench-infrastructure"),
+            ("infrastructure/plans/<int:plan_id>/", deployment_detail_view, "workbench-deployment-detail"),
             ("workflows/", workflow_index, "workbench-workflows"),
             ("packages/", catalog_view, "workbench-packages"),
             ("packages/<int:package_id>/", detail_view, "workbench-package-detail"),
