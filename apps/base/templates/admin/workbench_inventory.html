@@ -1,0 +1,17 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Import a bounded owner-attested GitHub metadata snapshot. No credentials, remote calls, provider admission, reservations or deployment.</p>
+<p>Repositories remain observation-only. Pull requests are historical reference metadata, not accepted change evidence.</p>
+<form method="post">{% csrf_token %}
+{{ form.as_p }}
+<button type="submit" name="phase" value="preview">Preview inventory</button>
+{% if form.initial.expected_digest %}<button type="submit" name="phase" value="commit">Import exact snapshot</button>{% endif %}
+</form>
+{% if result %}
+<h2>Import result</h2>
+<p>Digest: <code>{{ result.digest }}</code></p>
+{% if result.receipt_id %}<p>Receipt #{{ result.receipt_id }}{% if result.replayed %} (existing receipt){% endif %}</p>{% endif %}
+<dl>{% for label, count in result.counts.items %}<dt>{{ label }}</dt><dd>{{ count }}</dd>{% endfor %}</dl>
+{% endif %}
+<p><a href="{% url 'admin:demand-workspace' %}">Development workspace</a></p>
+{% endblock %}
