@@ -17,11 +17,11 @@
 {% for point in points %}
 {% if point.href %}<a href="{{ point.href }}" aria-label="{{ point.label }}">{% else %}<g>{% endif %}
 {% if point.square %}
-<rect x="{{ point.left }}" y="{{ point.top }}" width="{{ point.diameter }}" height="{{ point.diameter }}" fill="{{ point.color }}" {% if point.size_unknown %}stroke="currentColor" stroke-dasharray="3 2"{% endif %}><title>{{ point.title|default:point.label }}</title></rect>
+<rect x="{{ point.left }}" y="{{ point.top }}" width="{{ point.diameter }}" height="{{ point.diameter }}" fill="{{ point.color }}"{% if point.fill_opacity %} fill-opacity="{{ point.fill_opacity }}"{% endif %}{% if point.size_unknown %} stroke="currentColor" stroke-dasharray="3 2"{% elif point.outline %} stroke="currentColor"{% endif %}><title>{{ point.title|default:point.label }}</title></rect>
 {% else %}
-<circle cx="{{ point.cx }}" cy="{{ point.cy }}" r="{{ point.radius }}" fill="{{ point.color }}" {% if point.size_unknown %}stroke="currentColor" stroke-dasharray="3 2"{% endif %}><title>{{ point.title|default:point.label }}</title></circle>
+<circle cx="{{ point.cx }}" cy="{{ point.cy }}" r="{{ point.radius }}" fill="{{ point.color }}"{% if point.fill_opacity %} fill-opacity="{{ point.fill_opacity }}"{% endif %}{% if point.size_unknown %} stroke="currentColor" stroke-dasharray="3 2"{% elif point.outline %} stroke="currentColor"{% endif %}><title>{{ point.title|default:point.label }}</title></circle>
 {% endif %}
-<text x="{{ point.cx }}" y="{{ point.cy }}" dy="{{ point.label_dy|default:'-12' }}" font-size="11" fill="currentColor" text-anchor="middle">{{ point.label }}</text>
+<text x="{{ point.cx }}" y="{{ point.cy }}" dy="{{ point.label_dy|default:'-12' }}" font-size="11" fill="currentColor" text-anchor="middle"{% if point.label_width %} textLength="{{ point.label_width }}" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ point.label }}</text>
 {% if point.href %}</a>{% else %}</g>{% endif %}
 {% endfor %}
 </svg>
