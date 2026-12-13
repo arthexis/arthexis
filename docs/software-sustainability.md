@@ -100,3 +100,32 @@ receipt lineage. A restored payment key prevents issuing the same credit
 again. This is archival recovery, not a production financial cutover or
 proof of a bank settlement. The fixture remains disabled; external
 payment verification and refunds still require implementation.
+
+### Authenticated payment reconciliation fixture
+
+The owner-only arthexis_energy_payment_reconcile operation accepts a
+canonical, HMAC-SHA256 authenticated fixture statement, using a merchant-
+and provider-scoped key configured outside the operation. The statement
+binds the original purchase identity, account, tariff, price, energy and
+amount. Fixture keys are never passed by the caller. Statements must be
+recent (at most 300 seconds old or 30 seconds ahead of the local clock).
+The fixture is disabled by default; no real provider or payment credential
+is configured. Authentication here proves only possession of a trusted
+fixture key, not an independent bank or payment-provider settlement.
+
+Cumulative captured, refunded and charged-back cents are non-overlapping
+posted amounts. The statement must agree with the purchase amount and
+status. Pending, failed and disputed statements do not yield available
+settled cash. For settled and posted reversal states the remaining
+settled cents are a point-in-time observation, not free cash or funding
+authority. The nominal reversed energy uses the original tariff with
+no rounding; an inexact conversion returns null. There is no assumption
+that the credits of a particular purchase remain unconsumed, even if
+the current account balance is positive. No balance, payment, receipt
+or ledger mutation is made; only the existing local governance audit
+records the operation. Admin and MCP fixture return the same result.
+
+Actual provider verification, durable reversal receipts and allocation
+of unconsumed credits, debt or refund liability must be implemented before
+live sales. Do not use this fixture to issue money or energy credits
+or pay infrastructure providers.

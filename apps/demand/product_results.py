@@ -261,3 +261,17 @@ PURCHASE_RECEIPT = obj(
 )
 RESULTS.update({name: PURCHASE_RECEIPT for name in
                 ("arthexis_energy_purchase_record", "arthexis_energy_purchase_inspect")})
+
+RESULTS["arthexis_energy_payment_reconcile"] = obj(
+    version={"type": "integer", "enum": [1]}, receipt_id=ID, receipt_digest=HASH,
+    statement_digest=HASH, digest=HASH, status=STRING,
+    currency={"type": "string", "enum": ["MXN"]}, observed_at=ID,
+    captured_cents=SUSTAINABILITY_MONEY, refunded_cents=SUSTAINABILITY_MONEY,
+    charged_back_cents=SUSTAINABILITY_MONEY, remaining_settled_cents=SUSTAINABILITY_MONEY,
+    nominal_reversed_energy_units=SUSTAINABILITY_MONEY,
+    requires_reconciliation=BOOLEAN,
+    fixture_signature_verified={"type": "boolean", "enum": [True]},
+    payment_provider_verified={"type": "boolean", "enum": [False]},
+    credit_mutation_authorized={"type": "boolean", "enum": [False]},
+    spending_authorized={"type": "boolean", "enum": [False]},
+)

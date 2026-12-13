@@ -9,7 +9,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json
 
 from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope, feedback
 from . import portfolio_sustainability
-from apps.energy import purchases
+from apps.energy import purchases, payment_evidence
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -327,6 +327,17 @@ ENERGY_OPERATIONS = (
     }, purchases.record, True),
     ProductOperation("arthexis_energy_purchase_inspect", "energy.purchase.inspect",
                      {"receipt_id": ID}, purchases.inspect),
+    ProductOperation("arthexis_energy_payment_reconcile", "energy.payment.reconcile", {
+        "receipt_id": ID, "signature": {"type": "string", "maxLength": 64},
+        "statement": _object({
+            **{field: {"type": "string", "maxLength": 120} for field in payment_evidence.IDENTITY_FIELDS},
+            "purchase_binding": {"type": "string", "maxLength": 64},
+            "currency": {"type": "string", "enum": ["MXN"]},
+            "status": {"type": "string", "enum": list(payment_evidence.STATUSES)},
+            "observed_at": ID,
+            **{field: {**CURSOR, "maximum": purchases.MAX_UNITS} for field in payment_evidence.AMOUNTS},
+        }),
+    }, payment_evidence.reconcile),
 )
 ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS + FEEDBACK_OPERATIONS + ENERGY_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
