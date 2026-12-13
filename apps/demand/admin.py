@@ -1,5 +1,7 @@
 """Service-backed product control plane, no generic catalog mutations."""
 
+from urllib.parse import urlencode
+
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
@@ -246,7 +248,15 @@ class PortfolioSnapshotAdmin(ProductAdmin):
                     if item["x"] is not None and item["y"] is not None:
                         style = portfolio.visual_style(item, axes)
                         cx, cy = 50+item["x"]*5, 340-item["y"]*3
+                        href = "?" + urlencode({
+                            "snapshot_id": result["snapshot_id"],
+                            "alternate_policy_id": data["alternate_policy_id"] or "",
+                            "item_id": item["item_id"],
+                            "offset": data["offset"] or 0,
+                        })
                         points.append({**item, **style, "cx": cx, "cy": cy,
+                                       "href": href, "label": item["key"],
+                                       "title": f'{item["key"]}: {item["x"]}, {item["y"]}',
                                        "left": cx-style["radius"], "top": cy-style["radius"],
                                        "diameter": 2*style["radius"]})
                 if data["compare_before_id"]:
@@ -269,7 +279,7 @@ class PortfolioSnapshotAdmin(ProductAdmin):
                         if previous and not point["policy_changed"] and point["policy_id"] == previous["policy_id"]:
                             trail_edges.append({"x1": previous["cx"], "y1": previous["cy"],
                                                 "x2": current["cx"], "y2": current["cy"]})
-                        trail_points.append(current)
+                        trail_points.append({**current, "title": f'Historical snapshot {point["number"]}, policy {point["policy_id"]}'})
                         previous = current
             except ConfigurationError:
                 form.add_error(None, "Unknown snapshot or policy.")
@@ -284,6 +294,8 @@ class PortfolioSnapshotAdmin(ProductAdmin):
             **self.admin_site.each_context(request), "title": "Strategic investment map",
             "form": form, "result": result, "points": points, "history": history,
             "axes": axes if result else None, "trail_points": trail_points, "trail_edges": trail_edges,
+            "map_x_label": f'{axes["x_axis"]} (0–100)' if axes else "",
+            "map_y_label": f'{axes["y_axis"]} (0–100)' if axes else "",
             "scope": scope, "capacity": capacity, "comparison": comparison, "regions": regions,
         }, status=status)
 
