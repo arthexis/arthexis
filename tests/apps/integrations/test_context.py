@@ -114,7 +114,20 @@ def test_fixture_mcp_typed_read_only_and_identity_injection(setup, django_user_m
     assert "error" in _rpc(provider, "tools/list")
     assert _initialize(provider)["result"]["capabilities"] == {"tools": {}}
     tools = _rpc(provider, "tools/list")["result"]["tools"]
-    assert len(tools) == 7
+    assert {tool["name"] for tool in tools} == {
+        "arthexis_context_export", "arthexis_context_check", "arthexis_skill_list",
+        "arthexis_skill_get", "arthexis_workflow_describe", "arthexis_workflow_diff",
+        "arthexis_operation_catalog", "arthexis_workbench_inbox",
+    }
+    assert len(tools) == 8
+    inbox = _rpc(provider, "tools/call", {
+        "name": "arthexis_workbench_inbox", "arguments": {"category": "work", "after_id": 0},
+    })["result"]["structuredContent"]
+    assert inbox["category"] == "work" and inbox["provider_authority"] is False
+    assert "error" in _rpc(provider, "tools/call", {
+        "name": "arthexis_workbench_inbox",
+        "arguments": {"category": "work", "after_id": 0, "actor_id": owner.pk},
+    })
     assert all(tool["annotations"]["readOnlyHint"] for tool in tools)
     result = _rpc(provider, "tools/call", {
         "name": "arthexis_context_export", "arguments": {"kind": "record", "resource_id": record.pk},
