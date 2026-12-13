@@ -75,7 +75,14 @@ def test_receipt_projection_and_sidebar(client):
     assert import_receipts(actor=owner, rows=[success, failure])["created"] == 0
     with pytest.raises(ConfigurationError):
         import_receipts(actor=owner, rows=[{**success, "revision":"e"*40}])
-    assert RepositoryDeployment.objects.count() == 2
+    unknown_exit = {**failure, "request_id":uuid4().hex, "exit_code":None,
+                    "finished_at":(now-timedelta(hours=3)).isoformat()}
+    assert import_receipts(actor=owner, rows=[unknown_exit])["created"] == 1
+    assert import_receipts(actor=owner, rows=[unknown_exit])["created"] == 0
+    assert RepositoryDeployment.objects.get(request_id=unknown_exit["request_id"]).document["exit_code"] is None
+    with pytest.raises(ConfigurationError):
+        import_receipts(actor=owner, rows=[{**success, "request_id":uuid4().hex, "exit_code":None}])
+    assert RepositoryDeployment.objects.count() == 3
     client.force_login(owner)
     url = reverse("admin:workbench-products")
     response = client.get(url, {"deployment":"failed", "sort":"deploy"})
@@ -90,3 +97,26 @@ def test_receipt_projection_and_sidebar(client):
     assert not list(client.get(url, {"q":"not-found"}).context["page"])
     assert client.get(url, {"sort":"invalid"}).status_code == 400
     assert client.get(url+"?q=a&q=b").status_code == 400
+
+
+def test_catalog_sync_manifest():
+    import io
+    import json
+    from django.core.management import call_command, CommandError
+
+    owner = get_user_model().objects.create_superuser(username="manifest-owner")
+    bootstrap_owner(actor=owner)
+    linked = Repository.objects.create(provider="github-inventory-v1", external_id=55,
+        name="example/linked", enabled=False, status="inventory-only")
+    Repository.objects.create(provider="github-inventory-v1", external_id=66,
+        name="example/unlinked", enabled=False, status="inventory-only")
+    revise(actor=owner, key="example", expected_revision=0, command_id=uuid4(), name="Example",
+           lifecycle="active", metadata={}, components=[{"key":"core","repository_id":linked.pk}])
+    out = io.StringIO()
+    options = {"owner_id":owner.pk,"owner_epoch":1,"confirm_local_operator":True,"manifest":True}
+    call_command("repository_activity", stdout=out, **options)
+    assert json.loads(out.getvalue()) == {"repositories":[{"name":linked.name,"external_id":55}],"owner_epoch":1}
+    with pytest.raises(CommandError):
+        call_command("repository_activity", **{**options,"owner_epoch":2})
+    with pytest.raises(CommandError):
+        call_command("repository_activity", **{**options,"confirm_local_operator":False})
