@@ -134,7 +134,7 @@ def test_replacement_chat_preserves_another_pending_story(setup):
     assert still_pending["previous_checkpoint"] is None
     assert still_pending["product"]["key"] == "other-product"
     assert still_pending["story"]["key"] == "other-product-story"
-    other_history = call(replacement, "history", {"drive_id": b["drive_id"], "limit": 3})
+    other_history = call(replacement, "history", {"drive_id": b["drive_id"], "after_sequence": 0, "limit": 3})
     assert len(other_history["attempts"]) == 1
     assert other_history["attempts"][0]["checkpoint"] is None
     assert call(replacement, "inspect", {"drive_id": b["drive_id"]})["checkpoint"] is None
