@@ -20,7 +20,8 @@ from apps.recovery import bundle
 from apps.workflows.definitions import positive
 from apps.workflows.graph import status_for
 
-MAPPING = "normalized-fixture-1-to-2-v2"
+LEGACY_MAPPING = "normalized-fixture-1-to-2-v2"
+MAPPING = "normalized-fixture-1-to-2-v4"
 TARGET_GENERATION = 2
 MAX_ROWS = 1024
 MAX_FILE = 16 * 1024 * 1024
@@ -36,7 +37,8 @@ TABLES = {
     "migration_ocpp": ("id", "document"),
 }
 KINDS = ("record", "workflow", "transition", "execution", "external", "ocpp")
-EXTENDED_MAPPING = "normalized-fixture-1-to-2-v3"
+LEGACY_EXTENDED_MAPPING = "normalized-fixture-1-to-2-v3"
+EXTENDED_MAPPING = "normalized-fixture-1-to-2-v5"
 EXTENDED_KINDS = KINDS + ("tariff", "account", "ledger", "card", "authorization")
 EXTENDED_TABLES = {**TABLES, **{"migration_" + kind: ("id", "document") for kind in EXTENDED_KINDS if kind not in KINDS}}
 

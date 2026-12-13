@@ -34,11 +34,11 @@ def _legacy_installation(root: Path) -> Path:
             "VALUES ('core', '0001_initial', '2024-01-01')"
         )
         connection.execute(
-            "CREATE TABLE core_rfid "
-            "(id INTEGER PRIMARY KEY, rfid TEXT, active INTEGER)"
+            "CREATE TABLE core_energytariff "
+            "(id INTEGER PRIMARY KEY, price_mxn NUMERIC)"
         )
         connection.execute(
-            "INSERT INTO core_rfid(rfid, active) VALUES ('legacy-card', 1)"
+            "INSERT INTO core_energytariff(price_mxn) VALUES (2.75)"
         )
     (root / "VERSION").write_text("0.9.0\n", encoding="utf-8")
     return database

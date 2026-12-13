@@ -37,11 +37,11 @@ def _legacy_installation(root: Path) -> Path:
             "VALUES ('core', '0001_initial', '2024-01-01')"
         )
         connection.execute(
-            "CREATE TABLE core_rfid "
-            "(id INTEGER PRIMARY KEY, rfid TEXT, active INTEGER)"
+            "CREATE TABLE core_energytariff "
+            "(id INTEGER PRIMARY KEY, price_mxn NUMERIC)"
         )
         connection.execute(
-            "INSERT INTO core_rfid(rfid, active) VALUES ('legacy-card', 1)"
+            "INSERT INTO core_energytariff(price_mxn) VALUES (2.75)"
         )
     (root / "VERSION").write_text("0.9.0\n", encoding="utf-8")
     return database
@@ -268,7 +268,7 @@ def test_cutover_proof_rejects_live_source_advanced_after_capture(tmp_path):
 
     with sqlite3.connect(source_database) as connection:
         connection.execute(
-            "INSERT INTO core_rfid(rfid, active) VALUES ('post-capture-card', 1)"
+            "INSERT INTO core_energytariff(price_mxn) VALUES (3.75)"
         )
     changed_sha = _sha256(source_database)
 

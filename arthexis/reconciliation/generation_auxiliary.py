@@ -31,6 +31,8 @@ def _check(condition):
 
 def extract(extractor, time):
     for table, fields in SPECS.items():
+        if table.startswith("ocpp_") and extractor.retired_ocpp:
+            continue
         for row in extractor.select(table, "id " + fields):
             pk = row.pop("id")
             for key, value in row.items():

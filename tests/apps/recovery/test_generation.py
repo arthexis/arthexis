@@ -72,7 +72,7 @@ def test_generation_rehearsal(tmp_path):
         fingerprint = _hash(path)
         report, _, _ = inspect(path, fingerprint)
         assert report["counts"]["record"] == 1 and report["uncertain_references"] == 1
-        assert report["counts"]["ocpp"] == 5 and report["mapping"] == "normalized-fixture-1-to-2-v3"
+        assert report["counts"]["ocpp"] == 5 and report["mapping"] == "normalized-fixture-1-to-2-v5"
         assert _hash(path) == fingerprint
         path.with_suffix(".sha").write_text(fingerprint, encoding="ascii")
     """
@@ -92,9 +92,7 @@ def test_generation_rehearsal(tmp_path):
         from apps.recovery import generation as target, services
         from apps.recovery.models import GenerationImport, HistoricalReference, RecoveryState
         from apps.workflows.models import ActionIntent, WorkflowInstance
-        from apps.ocpp.models import Charger, OcppTransaction, MeterValue
         from apps.energy.models import CustomerAccount, LedgerEntry
-        from apps.cards.models import CardCredential
         from arthexis.reconciliation.generation import _hash, inspect
 
         call_command("migrate", verbosity=0, interactive=False)
@@ -123,7 +121,6 @@ def test_generation_rehearsal(tmp_path):
             else:
                 raise AssertionError("Failed publication accepted")
         assert not Revision.objects.exists() and not RecoveryState.objects.exists()
-        assert not Charger.objects.exists()
         row = target.apply_locally(**args)
         assert target.apply_locally(**args).pk == row.pk
         assert GenerationImport.objects.count() == 1
@@ -131,14 +128,16 @@ def test_generation_rehearsal(tmp_path):
         assert HistoricalReference.objects.get(kind="execution").document["state"] == "uncertain"
         assert not WorkflowInstance.objects.exists() and not ActionIntent.objects.exists()
         assert RecoveryState.objects.get().mode == "restored"
-        assert not Charger.objects.get().active
-        session = OcppTransaction.objects.get(pk=40)
-        assert session.historical and session.recovery_state == "unresolved" and session.meter_stop is None
-        assert MeterValue.objects.get(pk=50).transaction_id == session.pk
-        assert session.account_id == 12 and not session.id_tag
+        from django.apps import apps
+        assert not list(apps.get_app_config("ocpp").get_models())
+        session = HistoricalReference.objects.get(kind="ocpp", source_id=4).document["data"]
+        meter = HistoricalReference.objects.get(kind="ocpp", source_id=5).document["data"]
+        assert session["recovery_state"] == "unresolved" and session["meter_stop"] is None
+        assert meter["transaction"] == 40 and meter["value"] == "0.0000"
+        assert session["account"] == 12 and "id_tag" not in session
         assert not CustomerAccount.objects.get(pk=12).active and LedgerEntry.objects.get(pk=13).amount_mxn is None
         assert HistoricalReference.objects.get(kind="card", source_id=14).document["account_id"] == 12
-        assert not CardCredential.objects.exists()
+        assert not list(apps.get_app_config("cards").get_models())
         reject(lambda: services.require_dispatch())
         assert _hash(path) == fingerprint
         # Unsupported source table and OCPP data block instead of disappearing.
@@ -157,7 +156,19 @@ def test_generation_rehearsal(tmp_path):
         assert GenerationImport.objects.count() == 1
         assert _hash(path) == fingerprint
     """
-    for name, script in (("source", source), ("destination", destination)):
+    # Recreate an accepted v3 receipt in a disposable target and verify
+    # both old-plan reconciliation and rejection of a replacement v5 plan.
+    legacy = destination.split('        reject(lambda: target.apply_locally')[0] + """
+        from arthexis.reconciliation import generation
+        from tests.apps.recovery.legacy_ocpp_fixture import seed_legacy_receipt
+        prior, old_report, old_args = seed_legacy_receipt(target, args, report, generation.LEGACY_EXTENDED_MAPPING)
+        reject(lambda: target.apply_locally(**old_args))
+        reject(lambda: target.apply_locally(**args))
+        prior.refresh_from_db()
+        assert prior.report == old_report
+        assert prior.plan_digest == digest(old_report)
+    """
+    for name, script in (("source", source), ("destination", destination), ("legacy", legacy)):
         directory = tmp_path / name
         directory.mkdir()
         env = {**common, "ARTHEXIS_DATA_DIR": str(directory),
