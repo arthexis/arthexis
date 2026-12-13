@@ -17,9 +17,9 @@ def test_retirement(tmp_path):
         from decimal import Decimal
         executor = MigrationExecutor(connection)
         leaves = executor.loader.graph.leaf_nodes()
-        before = [leaf for leaf in leaves if leaf[0] not in ("cards", "energy")]
+        before = [leaf for leaf in leaves if leaf[0] not in ("cards", "energy", "ocpp")]
         before += [("cards", "0004_cardcredential_auto_learned"),
-                   ("energy", "0003_customeraccount_ocpp_id_tag")]
+                   ("energy", "0003_customeraccount_ocpp_id_tag"), ("ocpp", "0027_ocpp_permissiveness_defaults")]
         executor.migrate(before)
         legacy = executor.loader.project_state(before).apps
         Account = legacy.get_model("energy", "CustomerAccount")

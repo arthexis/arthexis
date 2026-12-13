@@ -9,7 +9,6 @@ from django.test import TestCase, override_settings
 
 from django.apps import apps
 from apps.energy.models import CustomerAccount, EnergyTariff, LedgerEntry
-from apps.ocpp.models import Charger, Connector, MeterValue, OcppTransaction
 from arthexis.reconciliation.importer import reconcile, write_receipt
 
 
@@ -58,18 +57,16 @@ class ReconciliationTests(TestCase):
         dry_run = reconcile(self.source, dry_run=True)
         self.assertTrue(dry_run.dry_run)
         self.assertEqual(list(apps.get_app_config("cards").get_models()), [])
+        self.assertEqual(list(apps.get_app_config("ocpp").get_models()), [])
 
         report = reconcile(self.source)
         reconcile(self.source)
 
         self.assertEqual(list(apps.get_app_config("cards").get_models()), [])
+        self.assertEqual(list(apps.get_app_config("ocpp").get_models()), [])
         self.assertEqual(EnergyTariff.objects.count(), 1)
         self.assertEqual(CustomerAccount.objects.count(), 1)
         self.assertEqual(LedgerEntry.objects.count(), 1)
-        self.assertEqual(Charger.objects.count(), 0)
-        self.assertEqual(Connector.objects.count(), 0)
-        self.assertEqual(OcppTransaction.objects.count(), 0)
-        self.assertEqual(MeterValue.objects.count(), 0)
         self.assertEqual(report.deferred_technical["ocpp_charger"], 1)
         self.assertEqual(report.deferred_technical["ocpp_transaction"], 1)
         self.assertEqual(report.deferred_technical["core_rfid"], 1)
@@ -99,3 +96,4 @@ class ReconciliationTests(TestCase):
         with self.assertRaisesMessage(ValueError, "detected fresh"):
             reconcile(unrelated)
         self.assertEqual(list(apps.get_app_config("cards").get_models()), [])
+        self.assertEqual(list(apps.get_app_config("ocpp").get_models()), [])

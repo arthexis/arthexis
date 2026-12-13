@@ -86,6 +86,15 @@ class Extractor:
         else:
             self.known_columns.update(legacy_cards)
             self.known_columns["energy_customeraccount"].add("ocpp_id_tag")
+        self.retired_ocpp = self.connection.execute(
+            "SELECT 1 FROM django_migrations WHERE app='ocpp' AND name='0028_retire_protocol_models'"
+        ).fetchone() is not None
+        protocol_tables = {table for table in self.tables if table.startswith("ocpp_")}
+        if self.retired_ocpp:
+            if protocol_tables:
+                raise ConfigurationError("Retired OCPP table remains.")
+        elif protocol_tables != set(LEGACY_OCPP_COLUMNS):
+            raise ConfigurationError("Legacy OCPP table inventory differs.")
         self.used = set()
         self.rows = {kind: {} for kind in NATIVE_KINDS}
 
@@ -279,6 +288,8 @@ class Extractor:
             self.put("pull", row["id"], {"repository": row["repository_id"], "external_id": row["external_id"], "number": row["number"]})
 
     def ocpp(self):
+        if self.retired_ocpp:
+            return
         mapping = {"station": "ocpp_stationmodel", "charger": "ocpp_charger", "connector": "ocpp_connector",
                    "session": "ocpp_ocpptransaction", "meter": "ocpp_metervalue",
                    "profile": "ocpp_chargingprofile", "reservation": "ocpp_reservation",

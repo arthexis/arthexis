@@ -203,3 +203,21 @@ migration markers and uses frozen predecessor column sets, not runtime
 credential models. Unknown columns, missing predecessor tables and partially
 retired schemas fail closed. Historical card/account associations remain in
 existing immutable references, without credential values.
+
+### Guarded removal of the protocol schema
+
+Migration ocpp.0028 removes all 19 legacy protocol models, after verifying
+that every legacy OCPP table is empty and that no previous receipt depends
+on a native projection. Existing populated predecessors remain blocked.
+The migration does not certify external custody, copy credentials, rewrite
+old receipts, or change the schema generation. The empty ocpp and cards
+apps remain installed solely to retain Django migration history.
+
+Native export recognizes the retired schema only by its applied migration
+marker and absence of the entire protocol table inventory; predecessor
+captures still require the frozen legacy inventory and columns. A retired
+target cannot attest the original native projection of an older receipt:
+the exact original receipt and historical reference lineage remain
+readable in preserved captures, and old-plan replay fails closed instead
+of weakening the original verification contract. A separate verified
+custody procedure is required before upgrading a populated predecessor.

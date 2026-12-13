@@ -31,11 +31,7 @@ def test_native_generation_history(tmp_path):
         from apps.demand.models import WorkspacePolicy, WorkspaceEntry, Package, PackageLine, PackagePull
         from apps.governance.services import bootstrap_owner
         from apps.nodes.models import Node
-        from apps.ocpp.models import Charger, Connector, MeterValue, OcppTransaction, StationModel
         from apps.energy.models import EnergyTariff, CustomerAccount, LedgerEntry
-        from apps.ocpp.models import OcppPolicy, ProtocolOperation, MeterReadingBatch, CompatibilityEvidence, ChargerTimelineProgress
-        from apps.ocpp.models import ChargingProfile, Reservation, ChargerVariable, CertificateRecord
-        from apps.ocpp.models import NotificationRecord, MonitoringRecord, OperationalStatusRecord
         from apps.recovery import services
         from apps.recovery.models import RecoveryState
         from apps.workflows import executions
@@ -50,6 +46,23 @@ def test_native_generation_history(tmp_path):
         call_command("migrate", verbosity=0, interactive=False)
         from tests.apps.recovery.legacy_card_fixture import legacy_card_models
         CardCredential, AuthorizationAttempt = legacy_card_models()
+        Charger = CardCredential._meta.apps.get_model("ocpp", "Charger")
+        Connector = CardCredential._meta.apps.get_model("ocpp", "Connector")
+        MeterValue = CardCredential._meta.apps.get_model("ocpp", "MeterValue")
+        OcppTransaction = CardCredential._meta.apps.get_model("ocpp", "OcppTransaction")
+        StationModel = CardCredential._meta.apps.get_model("ocpp", "StationModel")
+        OcppPolicy = CardCredential._meta.apps.get_model("ocpp", "OcppPolicy")
+        ProtocolOperation = CardCredential._meta.apps.get_model("ocpp", "ProtocolOperation")
+        MeterReadingBatch = CardCredential._meta.apps.get_model("ocpp", "MeterReadingBatch")
+        CompatibilityEvidence = CardCredential._meta.apps.get_model("ocpp", "CompatibilityEvidence")
+        ChargerTimelineProgress = CardCredential._meta.apps.get_model("ocpp", "ChargerTimelineProgress")
+        ChargingProfile = CardCredential._meta.apps.get_model("ocpp", "ChargingProfile")
+        Reservation = CardCredential._meta.apps.get_model("ocpp", "Reservation")
+        ChargerVariable = CardCredential._meta.apps.get_model("ocpp", "ChargerVariable")
+        CertificateRecord = CardCredential._meta.apps.get_model("ocpp", "CertificateRecord")
+        NotificationRecord = CardCredential._meta.apps.get_model("ocpp", "NotificationRecord")
+        MonitoringRecord = CardCredential._meta.apps.get_model("ocpp", "MonitoringRecord")
+        OperationalStatusRecord = CardCredential._meta.apps.get_model("ocpp", "OperationalStatusRecord")
         owner = get_user_model().objects.create_superuser(username="native-source")
         bootstrap_owner(actor=owner)
         services.bootstrap_locally(owner_id=owner.pk)
@@ -98,7 +111,7 @@ def test_native_generation_history(tmp_path):
         line = PackageLine.objects.create(package=package, record=line_record)
         PackagePull.objects.create(line=line, pull=pull)
         station = StationModel.objects.create(vendor="Fixture", model="Model", family="Family")
-        charger = Charger.objects.create(identity="fixture-charger", station_model=station, node=node,
+        charger = Charger.objects.create(identity="fixture-charger", station_model=station, node_id=node.pk,
                                          connection_token_hash="fixture-excluded-token")
         connector = Connector.objects.create(charger=charger, number=1)
         stamp = timezone.now()
@@ -191,7 +204,6 @@ def test_native_generation_history(tmp_path):
         from apps.configuration.models import Record, Revision
         from apps.governance.services import bootstrap_owner
         from apps.nodes.models import Node
-        from apps.ocpp.models import Charger, MeterValue, OcppTransaction, ChargingProfile, Reservation, ChargerVariable, OcppPolicy, ProtocolOperation
         from apps.energy.models import EnergyTariff, CustomerAccount, LedgerEntry
         from apps.recovery import generation, services
         from apps.recovery.models import GenerationImport, HistoricalReference, RecoveryState
@@ -225,7 +237,7 @@ def test_native_generation_history(tmp_path):
                 pass
             else:
                 raise AssertionError("failed native migration accepted")
-        assert not Revision.objects.exists() and not Charger.objects.exists() and not Node.objects.exists()
+        assert not Revision.objects.exists() and not Node.objects.exists()
         assert not CustomerAccount.objects.exists() and not LedgerEntry.objects.exists()
         row = generation.apply_locally(**args)
         assert generation.apply_locally(**args).pk == row.pk
@@ -240,7 +252,7 @@ def test_native_generation_history(tmp_path):
         assert HistoricalReference.objects.filter(kind="attribution", document__actors=[1]).exists()
         assert not WorkflowInstance.objects.exists() and not ActionIntent.objects.exists()
         from django.apps import apps
-        assert not any(model.objects.exists() for model in apps.get_app_config("ocpp").get_models())
+        assert not list(apps.get_app_config("ocpp").get_models())
         assert HistoricalReference.objects.filter(kind="ocpp", document__kind="meter").count() == 2
         account = CustomerAccount.objects.get()
         assert not account.active and account.user_id is None and not account.tariff.active
@@ -252,10 +264,8 @@ def test_native_generation_history(tmp_path):
         assert not list(apps.get_app_config("cards").get_models())
         assert HistoricalReference.objects.filter(kind="card", document__account_id=account.pk).count() == 1
         assert HistoricalReference.objects.filter(kind="authorization").count() == 1
-        assert not OcppPolicy.objects.exists() and not ProtocolOperation.objects.exists()
         assert HistoricalReference.objects.filter(kind="ocpp").count() == 13
         assert HistoricalReference.objects.filter(kind="ocpp", document__kind="reservation").exists()
-        assert not ChargingProfile.objects.exists() and not Reservation.objects.exists() and not ChargerVariable.objects.exists()
         assert RecoveryState.objects.get().mode == "restored"
         try:
             services.require_dispatch()
@@ -290,7 +300,8 @@ def test_native_generation_history(tmp_path):
         except ConfigurationError:
             pass
         assert _hash(normalized) == exported["source_sha256"]
-        OcppPolicy.objects.create(pk=1)
+        with connections["default"].cursor() as cursor:
+            cursor.execute("CREATE TABLE ocpp_ocpppolicy(id INTEGER)")
         try:
             generation.apply_locally(**args)
             raise AssertionError("changed OCPP target accepted")
@@ -314,7 +325,6 @@ def test_native_generation_history(tmp_path):
         from apps.recovery import generation, services
         from apps.recovery.models import GenerationImport, HistoricalReference
         from apps.energy.models import CustomerAccount
-        from apps.ocpp.models import OcppTransaction
         from apps.workflows.models import ActionIntent, WorkflowInstance
         from arthexis.reconciliation.generation import inspect, _hash
         from arthexis.reconciliation.native_export import export_native
@@ -340,7 +350,8 @@ def test_native_generation_history(tmp_path):
         assert generation.apply_locally(**args).pk == receipt.pk
         assert GenerationImport.objects.count() == 1
         assert not ActionIntent.objects.exists() and not WorkflowInstance.objects.exists()
-        assert not OcppTransaction.objects.exists()
+        from django.apps import apps
+        assert not list(apps.get_app_config("ocpp").get_models())
         archived_sessions = [loads(item.document["document"])["data"]
                              for item in HistoricalReference.objects.filter(kind="prior_reference", document__kind="ocpp")
                              if loads(item.document["document"])["kind"] == "session"]
@@ -373,8 +384,11 @@ def test_native_generation_history(tmp_path):
         from tests.apps.recovery.legacy_ocpp_fixture import seed_legacy_receipt
         prior, old_report, old_args = seed_legacy_receipt(generation, args, report, native_generation.LEGACY_NATIVE_MAPPING)
         assert prior.report == old_report
-        assert OcppTransaction.objects.count() == 1
-        assert generation.apply_locally(**old_args).pk == prior.pk
+        try:
+            generation.apply_locally(**old_args)
+            raise AssertionError("Legacy native receipt accepted without its original projection")
+        except ConfigurationError as exc:
+            assert "historical custody verification" in str(exc)
         try:
             generation.apply_locally(**args)
             raise AssertionError("new plan replaced accepted old receipt")

@@ -2,6 +2,6 @@ from django.apps import AppConfig
 
 
 class OcppConfig(AppConfig):
-    """Transitional schema registration for historical reconciliation only."""
+    """Migration graph compatibility only; no runtime models."""
 
     name = "apps.ocpp"

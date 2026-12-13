@@ -9,8 +9,7 @@ from arthexis.celery import app
 
 def test_legacy_models_have_no_admin_surface():
     for label in ("ocpp", "cards"):
-        assert all(not admin.site.is_registered(model)
-                   for model in apps.get_app_config(label).get_models())
+        assert not list(apps.get_app_config(label).get_models())
     for model in (CustomerAccount, EnergyTariff, LedgerEntry):
         assert admin.site.is_registered(model)
 

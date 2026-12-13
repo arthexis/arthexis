@@ -92,7 +92,6 @@ def test_generation_rehearsal(tmp_path):
         from apps.recovery import generation as target, services
         from apps.recovery.models import GenerationImport, HistoricalReference, RecoveryState
         from apps.workflows.models import ActionIntent, WorkflowInstance
-        from apps.ocpp.models import Charger, OcppTransaction, MeterValue
         from apps.energy.models import CustomerAccount, LedgerEntry
         from arthexis.reconciliation.generation import _hash, inspect
 
@@ -122,7 +121,6 @@ def test_generation_rehearsal(tmp_path):
             else:
                 raise AssertionError("Failed publication accepted")
         assert not Revision.objects.exists() and not RecoveryState.objects.exists()
-        assert not Charger.objects.exists()
         row = target.apply_locally(**args)
         assert target.apply_locally(**args).pk == row.pk
         assert GenerationImport.objects.count() == 1
@@ -131,7 +129,7 @@ def test_generation_rehearsal(tmp_path):
         assert not WorkflowInstance.objects.exists() and not ActionIntent.objects.exists()
         assert RecoveryState.objects.get().mode == "restored"
         from django.apps import apps
-        assert not any(model.objects.exists() for model in apps.get_app_config("ocpp").get_models())
+        assert not list(apps.get_app_config("ocpp").get_models())
         session = HistoricalReference.objects.get(kind="ocpp", source_id=4).document["data"]
         meter = HistoricalReference.objects.get(kind="ocpp", source_id=5).document["data"]
         assert session["recovery_state"] == "unresolved" and session["meter_stop"] is None
@@ -164,8 +162,7 @@ def test_generation_rehearsal(tmp_path):
         from arthexis.reconciliation import generation
         from tests.apps.recovery.legacy_ocpp_fixture import seed_legacy_receipt
         prior, old_report, old_args = seed_legacy_receipt(target, args, report, generation.LEGACY_EXTENDED_MAPPING)
-        assert OcppTransaction.objects.count() == 1
-        assert target.apply_locally(**old_args).pk == prior.pk
+        reject(lambda: target.apply_locally(**old_args))
         reject(lambda: target.apply_locally(**args))
         prior.refresh_from_db()
         assert prior.report == old_report

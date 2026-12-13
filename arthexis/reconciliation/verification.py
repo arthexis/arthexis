@@ -172,6 +172,10 @@ def verify_reconciliation(fixture_path: Path) -> VerificationResult:
                 f"No destination count verifier is registered for imported resource {resource}."
             )
             continue
+        if table.startswith(("ocpp_", "cards_")):
+            # Old receipts cannot claim success against the retired target.
+            check(f"retained count {resource}", False, "technical custody requires separate verification")
+            continue
         actual = _count_rows(destination, table)
         check(
             f"retained count {resource}",
