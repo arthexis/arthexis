@@ -1,0 +1,10 @@
+[Unit]
+Description=Hourly Arthexis catalog refresh
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

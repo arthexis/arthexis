@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Arthexis catalog observations
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=%h/.config/arthexis/catalog-sync.env
+UMask=0077
+ExecStart=/usr/bin/python3 %h/.local/lib/arthexis-catalog/current/sync-repository-catalog.py --owner-id ${ARTHEXIS_OWNER_ID} --owner-epoch ${ARTHEXIS_OWNER_EPOCH}
+TimeoutStartSec=5min

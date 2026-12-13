@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Bounded owner-local catalog refresh from gway-001 and ocpp-abb-1."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import socket
+import subprocess
+import sys
+
+ROOT = Path("/var/lib/gway-mcp-deploy")
+SSH = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+       "-o", "ConnectTimeout=10", "ocpp-abb-1"]
+APPLICATIONS = {"arthexis":"arthexis/arthexis", "agentops":"arthexis/gway-agent-ops",
+                "lcd_sound":"arthexis/gway-lcd-sound", "odoo":"arthexis/odoo-gelectriic",
+                "ocpp_reports":"arthexis/ocpp-reports"}
+FIELDS = ("application","request_id","revision","state","exit_code","finished_at","declaration_sha256")
+
+
+def receipts(target):
+    if socket.gethostname().split(".")[0] != target or target not in ("gway-001","ocpp-abb-1"):
+        raise ValueError("Unexpected receipt source.")
+    paths = sorted(ROOT.glob("request-*.json"))
+    if len(paths) > 2000:
+        raise ValueError("Receipt source exceeds bounded scan.")
+    rows = []
+    for path in paths:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 8192:
+            raise ValueError("Invalid receipt file.")
+        row = json.loads(path.read_text())
+        if row.get("application") not in APPLICATIONS or row.get("state") not in ("succeeded","failed"):
+            continue
+        if path.stem != "request-" + row["request_id"]:
+            raise ValueError("Receipt filename mismatch.")
+        rows.append({**{k:row[k] for k in FIELDS}, "target":target})
+    return rows
+
+
+def remote(args, payload=None, timeout=60):
+    result = subprocess.run(SSH + [shlex.join(args)], input=payload, text=True,
+                            capture_output=True, check=True, timeout=timeout)
+    return json.loads(result.stdout)
+
+
+def sync(owner_id, epoch):
+    if socket.gethostname().split(".")[0] != "gway-001":
+        raise ValueError("Wrong collector host.")
+    flags = ["--owner-id",str(owner_id),"--owner-epoch",str(epoch),"--confirm-local-operator"]
+    prefix = ["sudo","-n","-u","arthexis","env","ARTHEXIS_DATA_DIR=/var/lib/arthexis",
+              "/opt/arthexis/current/.venv/bin/python","/opt/arthexis/current/manage.py"]
+    manifest = remote(prefix + ["repository_activity","--manifest"] + flags)
+    if manifest["owner_epoch"] != epoch:
+        raise ValueError("Owner epoch changed.")
+    ids = {r["name"]:r["external_id"] for r in manifest["repositories"]}
+    if not 1 <= len(ids) <= 200 or not all(re.fullmatch(r"arthexis/[A-Za-z0-9_.-]+",n) for n in ids):
+        raise ValueError("Unexpected catalog scope.")
+    remote_rows = remote(["python3","-","--receipts","ocpp-abb-1"],Path(__file__).read_text())
+    rows = receipts("gway-001") + remote_rows
+    mapped = [{**r,"external_id":ids[APPLICATIONS[r["application"]]]} for r in rows
+              if APPLICATIONS[r["application"]] in ids]
+    activity = json.loads(subprocess.run(
+        [sys.executable,str(Path(__file__).with_name("collect-repository-activity.py")),*ids],
+        capture_output=True,text=True,check=True,timeout=180).stdout)
+    if {r["name"]:r["external_id"] for r in activity} != ids or len(activity)!=len(ids):
+        raise ValueError("GitHub identities changed.")
+    for i in range(0,len(mapped),100):
+        result = remote(prefix+["repository_deployment"]+flags,json.dumps(mapped[i:i+100]))
+        print("Deployment receipts:",result,flush=True)
+    for i in range(0,len(activity),100):
+        result = remote(prefix+["repository_activity"]+flags,json.dumps(activity[i:i+100]))
+        print("Repository activity:",result,flush=True)
+    print("CATALOG_SYNC_OK",flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--owner-id",type=int)
+    parser.add_argument("--owner-epoch",type=int)
+    parser.add_argument("--receipts",choices=["gway-001","ocpp-abb-1"])
+    args = parser.parse_args()
+    try:
+        if args.receipts:
+            print(json.dumps(receipts(args.receipts),separators=(",",":")))
+            return 0
+        if not args.owner_id or not args.owner_epoch or min(args.owner_id,args.owner_epoch)<1:
+            parser.error("Explicit owner and epoch required.")
+        import fcntl
+        state = Path(os.environ.get("XDG_STATE_HOME",str(Path.home()/".local/state")))/"arthexis-catalog"
+        state.mkdir(mode=0o700,parents=True,exist_ok=True)
+        with (state/"refresh.lock").open("a") as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            sync(args.owner_id,args.owner_epoch)
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
+        print("Catalog refresh failed; previous observations retained.",file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
