@@ -78,7 +78,7 @@ jobs:
           if [[ -n "$BASE_SHA" ]]; then
             while IFS= read -r path; do
               case "$path" in
-                .github/workflows/*|.github/scripts/*|tests/workflow/*|tests/deploy/*workflow*.py|tests/ocpp/*workflow*.py)
+                .github/workflows/*|.github/scripts/*|tests/workflow/*|tests/deploy/*workflow*.py)
                   workflow_changed=true
                   ;;
                 *)

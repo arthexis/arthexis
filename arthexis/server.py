@@ -46,13 +46,13 @@ def main(
         host=host,
         port=port,
         websocket_connect_timeout=int(
-            os.environ.get("ARTHEXIS_OCPP_WEBSOCKET_CONNECT_TIMEOUT_SECONDS", "10")
+            os.environ.get("ARTHEXIS_WEBSOCKET_CONNECT_TIMEOUT_SECONDS", "10")
         ),
         ping_interval=int(
-            os.environ.get("ARTHEXIS_OCPP_WEBSOCKET_PING_INTERVAL_SECONDS", "30")
+            os.environ.get("ARTHEXIS_WEBSOCKET_PING_INTERVAL_SECONDS", "30")
         ),
         ping_timeout=int(
-            os.environ.get("ARTHEXIS_OCPP_WEBSOCKET_PING_TIMEOUT_SECONDS", "30")
+            os.environ.get("ARTHEXIS_WEBSOCKET_PING_TIMEOUT_SECONDS", "30")
         ),
     )
     os.execv(command[0], command)

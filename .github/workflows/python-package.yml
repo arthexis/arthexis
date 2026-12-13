@@ -127,5 +127,4 @@ jobs:
         run: |
           .venv/bin/python manage.py check --fail-level ERROR
           .venv/bin/python manage.py makemigrations --check --dry-run
-          .venv/bin/python manage.py ocpp_matrix
           .venv/bin/python -m pip check

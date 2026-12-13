@@ -1,8 +1,9 @@
 """Inactive native financial identities; card and authorization history stays archival."""
 
+from django.db import connection
+
 from apps.configuration.codec import ConfigurationError
 from apps.energy.models import CustomerAccount, EnergyTariff, LedgerEntry
-from apps.cards.models import CardCredential, AuthorizationAttempt
 from arthexis.reconciliation.generation_energy import validate
 
 from .restore import _insert_revision
@@ -21,6 +22,12 @@ def restore_energy(rows):
 
 
 def verify_energy(rows):
+    with connection.cursor() as cursor:
+        if any(name.startswith("cards_") for name in connection.introspection.table_names(cursor)):
+            raise ConfigurationError("Retired credential schema remains.")
+        fields = connection.introspection.get_table_description(cursor, CustomerAccount._meta.db_table)
+        if "ocpp_id_tag" in {field.name for field in fields}:
+            raise ConfigurationError("Retired protocol tag remains.")
     data = validate(rows)
     for kind, model in (("tariff", EnergyTariff), ("account", CustomerAccount), ("ledger", LedgerEntry)):
         actual = {}
@@ -33,8 +40,6 @@ def verify_energy(rows):
                 expected["active"] = False
             if kind == "account":
                 expected["user_id"] = None
-                if obj.ocpp_id_tag:
-                    raise ConfigurationError("Imported account has credential authority.")
             fields = {}
             for field in expected:
                 value = getattr(obj, field)
@@ -48,5 +53,3 @@ def verify_energy(rows):
             actual[obj.pk] = fields
         if set(actual) != set(data[kind]):
             raise ConfigurationError("Imported energy counts differ.")
-    if CardCredential.objects.exists() or AuthorizationAttempt.objects.exists():
-        raise ConfigurationError("Imported target has live card credentials or attempts.")

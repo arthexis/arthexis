@@ -28,7 +28,7 @@ subscriber completed.
 
 | Event type | Producer | Authoritative source | Payload / reference | Current consumer |
 | --- | --- | --- | --- | --- |
-| `ocpp.meter_values.received` | OCPP metering intake (`apps.ocpp.services.metering`) | Retained `MeterReadingBatch` / transaction meter evidence | Meter batch ID, charger ID, transaction ID when applicable, EVSE ID | `apps.ocpp.subscribers.process_meter_values_received`; recomputes retained transaction energy when a transaction ID is present |
+| `ocpp.meter_values.received` | OCPP metering intake (`apps.ocpp.services.metering`) | Retained `MeterReadingBatch` / transaction meter evidence | Meter batch ID, charger ID, transaction ID when applicable, EVSE ID | None; historical event only |
 | `discovery.event` | Discovery projection (`apps.ocpp.services.discovery_handoff`) | Filesystem discovery session `events.jsonl` | Session ID, sequence, discovery event type/kind, optional artifact reference | No built-in domain subscriber yet; intended for independent live observers while full evidence is retrieved from the discovery report |
 
 ### OCPP meter events
@@ -37,7 +37,7 @@ Standalone retained OCPP 2.0.1 meter intake persists the meter batch and its
 protocol result first. Publication is scheduled with `transaction.on_commit`, so
 secondary processing cannot precede the authoritative database commit.
 
-The registered OCPP subscriber listens for `ocpp.meter_values.received`. If the
+The former OCPP subscriber listened for `ocpp.meter_values.received`. If the
 event identifies a transaction, it recomputes transaction energy from retained
 meter evidence. Events without a transaction ID are valid and require no
 transaction recomputation.
@@ -74,23 +74,11 @@ than becoming separate SQL event-envelope types.
 | `events.dispatch_pending` | Celery Beat, every 30 seconds | Claims pending/failed/stale event envelopes and hands their IDs to the broker |
 | `events.process` | Enqueued by the event dispatcher | Reloads one `EventEnvelope` from SQL and dispatches it to registered subscribers |
 
-### OCPP maintenance and reconciliation
+### Retired OCPP maintenance
 
-| Task | Scheduled today | Purpose |
-| --- | --- | --- |
-| `ocpp.maintenance.refresh_stale_connections` | Every hour | Clears stale charger connection state older than two hours |
-| `ocpp.maintenance.reconcile_meter_energy` | Every 60 seconds | Repairs stale transaction energy from authoritative retained meter evidence |
-| `ocpp.maintenance.reconcile_session_operations` | Every 60 seconds | Reconciles ambiguous remote start/stop operations from retained session evidence |
-| `ocpp.maintenance.reconcile_configuration_operations` | Not in the base Beat schedule | Reconciles ambiguous configuration writes and dispatches required observation operations |
-| `ocpp.maintenance.reconcile_availability_operations` | Not in the base Beat schedule | Reconciles ambiguous connector availability operations |
-| `ocpp.maintenance.reconcile_reservation_operations` | Not in the base Beat schedule | Reconciles ambiguous reservation mutations |
-| `ocpp.maintenance.reconcile_profile_operations` | Not in the base Beat schedule | Reconciles ambiguous charging-profile mutations |
-| `ocpp.maintenance.reconcile_local_list_operations` | Not in the base Beat schedule | Reconciles ambiguous local-list writes and dispatches required version observations |
-
-The unscheduled maintenance tasks are Celery-capable entry points but are not
-periodic jobs in the base `CELERY_BEAT_SCHEDULE`. Deployment-specific orchestration
-may invoke them explicitly; documentation should not imply that Beat runs them
-unless the schedule changes.
+No OCPP maintenance task is registered in Celery. Legacy maintenance helpers
+are not worker entry points. The historical event names below remain evidence,
+not authority to resume technical processing.
 
 ## Producers and consumers
 
@@ -102,7 +90,7 @@ Consumers are registered in-process through `apps.events.registry.subscribe`.
 They receive the full SQL `EventEnvelope`, not a broker copy of its payload.
 Handlers must be idempotent because delivery is at-least-once.
 
-OCPP registers its subscribers through `apps.ocpp.subscribers`. Discovery
+OCPP no longer registers subscribers on application startup. Discovery
 currently has no mandatory built-in subscriber: this is intentional. LCD, audio,
 remote monitoring, Watchtower ingestion, or other observers can consume the
 stable discovery reference contract without becoming part of discovery

@@ -9,7 +9,7 @@ from .generation import MAX_ROWS, _shape, _uuid
 from .native_generation import _fingerprint
 
 MAX_HOPS = 8
-MAPPINGS = {"normalized-fixture-1-to-2-v2", "normalized-fixture-1-to-2-v3", "native-fixture-2-to-2-v2", "native-fixture-2-to-2-v3"}
+MAPPINGS = {"normalized-fixture-1-to-2-v2", "normalized-fixture-1-to-2-v3", "normalized-fixture-1-to-2-v4", "normalized-fixture-1-to-2-v5", "native-fixture-2-to-2-v2", "native-fixture-2-to-2-v3", "native-fixture-2-to-2-v4"}
 
 
 def _check(condition):
@@ -90,7 +90,7 @@ def validate(rows, *, namespace, depth=0):
                                     "payload": {"source_sha256": receipt["source_digest"], "plan_digest": receipt["plan_digest"]}})
         release = rows.get("release", {}).get(receipt["release_id"])
         _check(release is not None and release["origin"] == "restore" and release["digest"] == report["release_digest"])
-        known = (set(EXTENDED_KINDS) if receipt["mapping"] == "normalized-fixture-1-to-2-v3" else
+        known = (set(EXTENDED_KINDS) if receipt["mapping"] in ("normalized-fixture-1-to-2-v3", "normalized-fixture-1-to-2-v5") else
                  set(KINDS) if receipt["mapping"].startswith("normalized") else set(NATIVE_KINDS))
         counts, digests = report["counts"], report["digests"]
         _check(type(counts) is dict and type(digests) is dict and counts.keys() == digests.keys()

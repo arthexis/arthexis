@@ -24,6 +24,31 @@ RETAINED_LEGACY_TABLES = {
 }
 
 
+TECHNICAL_CORE_TABLES = {
+    "core_rfid", "core_stationmodel", "core_account_rfid",
+    "core_account_rfids", "core_account_cards", "core_customeraccount_rfid",
+}
+
+
+def technical_inventory(inspection: SourceInspection) -> dict[str, int]:
+    """Count deferred protocol evidence without selecting credential values."""
+    counts = {
+        table: count for table, count in sorted(inspection.tables.items())
+        if count and (table in TECHNICAL_CORE_TABLES
+                      or table.startswith(("ocpp_", "cards_", "certs_")))
+    }
+    if inspection.tables.get("core_account"):
+        with sqlite3.connect(inspection.path.as_uri() + "?mode=ro", uri=True) as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(core_account)")}
+            if "ocpp_id_tag" in columns:
+                count = db.execute(
+                    "SELECT COUNT(*) FROM core_account WHERE ocpp_id_tag IS NOT NULL AND ocpp_id_tag <> ''"
+                ).fetchone()[0]
+                if count:
+                    counts["core_account.ocpp_id_tag"] = count
+    return counts
+
+
 @dataclass(frozen=True)
 class SourceInspection:
     """Read-only facts about one legacy SQLite source."""
