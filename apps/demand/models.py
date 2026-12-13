@@ -748,3 +748,66 @@ class InventoryImport(ImmutableModel):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     owner_epoch = models.PositiveBigIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Drive(ImmutableModel):
+    """Stable owner-governed interactive work context, not execution authority."""
+
+    key = models.UUIDField(unique=True)
+    story = models.ForeignKey(StrategicItem, on_delete=models.PROTECT)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    workflow = models.ForeignKey("workflows.WorkflowInstance", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("story", "product", "workflow"),
+                                    name="demand_drive_context_unique"),
+        ]
+
+
+class DriveAttempt(ImmutableModel):
+    """Immutable prepared handoff, scoped to the current owner and revisions."""
+
+    drive = models.ForeignKey(Drive, on_delete=models.PROTECT, related_name="attempts")
+    sequence = models.PositiveIntegerField()
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    story_revision = models.ForeignKey(StrategicRevision, on_delete=models.PROTECT)
+    product_revision = models.ForeignKey(ProductRevision, on_delete=models.PROTECT)
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("drive", "sequence"), name="demand_drive_attempt_sequence"),
+        ]
+
+
+class DriveCheckpoint(ImmutableModel):
+    """Model report and scoped evidence references, never a quality verdict."""
+
+    attempt = models.OneToOneField(DriveAttempt, on_delete=models.PROTECT, related_name="checkpoint")
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    report = models.JSONField()
+    digest = models.CharField(max_length=64)
+    state = models.CharField(max_length=32)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class DriveAbandonment(ImmutableModel):
+    """Owner closes an unresolved handoff, not a claim of stopped execution."""
+
+    attempt = models.OneToOneField(DriveAttempt, on_delete=models.PROTECT, related_name="abandonment")
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    reason = models.CharField(max_length=240)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
