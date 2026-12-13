@@ -748,3 +748,19 @@ class InventoryImport(ImmutableModel):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     owner_epoch = models.PositiveBigIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class RepositoryActivity(ImmutableModel):
+    """Owner-imported GitHub activity, never execution or change authority."""
+
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    captured_at = models.DateTimeField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64, unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+
+    class Meta:
+        indexes = [models.Index(fields=("repository", "-captured_at"), name="demand_repo_activity_time")]
+        constraints = [models.UniqueConstraint(fields=("repository", "captured_at"),
+                                                name="demand_repo_activity_snapshot")]

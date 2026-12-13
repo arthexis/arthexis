@@ -1,0 +1,18 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Repository activity from imported GitHub observations. Counts include draft PRs, exclude PRs from issue counts, and cover all branches. Merge dates refer to merged PRs targeting <code>main</code>, not the last push. A partial or stale snapshot is not live status.</p>
+<p><a href="{% url 'admin:demand_product_operations' %}">Product operations</a> · <a href="{% url 'admin:demand_product_changelist' %}">Product identities</a></p>
+<div style="overflow-x:auto"><table style="width:100%">
+<thead><tr><th scope="col">Product</th><th scope="col">Lifecycle</th><th scope="col">Last merge to main (UTC)</th><th scope="col">Open PRs</th><th scope="col">Open issues</th><th scope="col">Coverage</th></tr></thead>
+<tbody>{% for product in snapshot.products %}
+<tr><th scope="row">{{ product.name }}</th><td>{{ product.lifecycle }}</td><td>{{ product.last_merge|default_if_none:"Unknown" }}</td><td>{{ product.open_prs|default_if_none:"Unknown" }}</td><td>{{ product.open_issues|default_if_none:"Unknown" }}</td><td>{{ product.coverage }}/{{ product.total }}{% if not product.complete %} · Partial{% endif %}{% if product.stale %} · Stale{% endif %}</td></tr>
+<tr><td colspan="6"><details><summary>{{ product.total }} repositories — inspect activity</summary>
+<table style="width:100%"><thead><tr><th>Repository</th><th>Default branch</th><th>Last merge to main (UTC)</th><th>Open PRs</th><th>Open issues</th><th>Captured (UTC)</th></tr></thead>
+<tbody>{% for repo in product.repositories %}<tr><th scope="row"><a href="https://github.com/{{ repo.name }}">{{ repo.name }}</a></th>
+{% if repo.data %}<td>{{ repo.data.default_branch|default_if_none:"None" }}</td><td>{% if repo.data.last_merge %}<a href="https://github.com/{{ repo.name }}/pull/{{ repo.data.last_merge_pr }}">{{ repo.data.last_merge }} · #{{ repo.data.last_merge_pr }}</a>{% elif not repo.data.main_exists %}No main branch{% elif repo.data.merge_complete %}No merged PR observed{% else %}Unknown{% endif %}{% if not repo.data.merge_complete %} · Partial{% endif %}</td>
+<td><a href="https://github.com/{{ repo.name }}/pulls">{{ repo.data.open_prs }}</a></td><td><a href="https://github.com/{{ repo.name }}/issues">{{ repo.data.open_issues }}</a></td><td>{{ repo.data.captured_at }}{% if repo.stale %} · Stale{% endif %}</td>
+{% else %}<td colspan="5">No activity snapshot</td>{% endif %}</tr>{% endfor %}</tbody></table>
+</details></td></tr>
+{% empty %}<tr><td colspan="6">No catalog products.</td></tr>{% endfor %}</tbody></table></div>
+{% if snapshot.next_cursor %}<p><a href="?after_id={{ snapshot.next_cursor }}">Next page</a></p>{% endif %}
+{% endblock %}

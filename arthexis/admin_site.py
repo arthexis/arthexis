@@ -64,7 +64,10 @@ class ArthexisAdminSite(AdminSite):
 
         from arthexis.workbench_inventory import view as inventory_view
 
+        from apps.demand.repository_activity import view as product_catalog
+
         operations = [
+            ("products/", product_catalog, "workbench-products"),
             ("inventory/", inventory_view, "workbench-inventory"),
             ("search/", search_view, "workbench-search"),
             ("infrastructure/", infrastructure_view, "workbench-infrastructure"),
