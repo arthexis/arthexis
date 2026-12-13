@@ -85,10 +85,14 @@ def replace(*, actor, expected_version, command_id, document):
         if expected_version != (row.version if row else 0):
             raise GovernanceConflict("Current focus changed.")
         resolved = []
+        names = set()
         for item in normalized:
             repo = Repository.objects.filter(pk=item["repository_id"], enabled=True).first()
             if repo is None or not _valid_name(repo.name):
                 raise ConfigurationError("Focus repository unavailable.")
+            if repo.name.casefold() in names:
+                raise ConfigurationError("Duplicate focus repository name.")
+            names.add(repo.name.casefold())
             if item["demand_id"] is not None and not _active(item):
                 raise ConfigurationError("Focus demand must be reserved and linked.")
             resolved.append({**item, "provider": repo.provider,
