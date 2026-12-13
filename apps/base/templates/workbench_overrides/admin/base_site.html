@@ -2,6 +2,7 @@
 {% block extrastyle %}{{ block.super }}
 <style>
 .wb-mobile-navigation { display: none; }
+.wb-search-link { display: inline-block; margin: .4rem; }
 @media (max-width: 767px) {
     .wb-mobile-navigation { display: block; width: 100%; margin-top: .5rem; }
     .wb-mobile-navigation summary { cursor: pointer; padding: .5rem; }
@@ -12,6 +13,18 @@
 {% endblock %}
 {% block nav-global %}{{ block.super }}
 {% if has_permission %}
+<a class="wb-search-link" id="wb-search-shortcut" href="{% url 'admin:workbench-search' %}" aria-keyshortcuts="Control+k Meta+k">Search (Ctrl/⌘ K)</a>
+<script>
+document.addEventListener("keydown", function(event) {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        const target = event.target;
+        if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+        const link = document.getElementById("wb-search-shortcut");
+        if (link) { event.preventDefault(); link.click(); }
+    }
+});
+</script>
 <details class="wb-mobile-navigation">
   <summary>Workbench navigation</summary>
   {% include "admin/workbench_navigation.html" %}

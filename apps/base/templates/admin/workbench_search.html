@@ -1,0 +1,18 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Search local repository names, node identifiers, workflow keys or exact numeric request, package, workflow and deployment plan IDs. No remote calls or private record content.</p>
+<form method="get" action="{% url 'admin:workbench-search' %}" role="search">
+<label for="wb-query">Search Workbench</label>
+<input id="wb-query" name="q" maxlength="80" value="{{ query }}" autofocus>
+<button type="submit">Search</button>
+</form>
+<h2>Navigation</h2>
+<ul>{% for row in snapshot.navigation %}<li><a href="{{ row.url }}">{{ row.label }}</a></li>{% empty %}<li>No matching destinations.</li>{% endfor %}</ul>
+{% for group in snapshot.groups %}
+<section><h2>{{ group.kind }}</h2>
+<ul>{% for row in group.rows %}<li><a href="{{ row.url }}">{{ row.label }}</a></li>{% empty %}<li>No matches.</li>{% endfor %}</ul>
+{% if group.more %}<p>More matches exist. Refine your query.</p>{% endif %}
+</section>
+{% endfor %}
+<p>Navigation never authorizes or executes an operation.</p>
+{% endblock %}
