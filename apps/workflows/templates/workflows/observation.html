@@ -1,0 +1,15 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>Review external observation</h1>
+<p>Owner-attested evidence only. This does not authorize execution or advance the workflow.</p>
+<pre>{{ document }}</pre>
+<p>Digest: {{ preview.document_digest }}</p>
+<form method="post" action="{% url 'admin:workflow-observation' instance_id %}">{% csrf_token %}
+<input type="hidden" name="phase" value="commit">
+<input type="hidden" name="occurrence" value="{{ occurrence }}">
+<input type="hidden" name="document" value="{{ document }}">
+<input type="hidden" name="expected_digest" value="{{ preview.approval_digest }}">
+<button type="submit">Confirm observation</button>
+</form>
+<p><a href="{% url 'admin:workflow-monitor' instance_id %}">Cancel</a></p>
+{% endblock %}

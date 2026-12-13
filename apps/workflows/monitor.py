@@ -157,6 +157,9 @@ def snapshot(*, actor, instance_id, expected_epoch=None):
             "diagram": diagram(graph), "history": history,
             "executions": executions,
         }
+        from .external_observations import projection as external_projection
+
+        data["external_executions"] = external_projection(instance)
         if groups is not None:
             data["groups"] = groups
             data["advanced"] = True
