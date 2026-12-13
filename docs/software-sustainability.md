@@ -210,10 +210,8 @@ arthexis_energy_consumption_inspect reads the historical receipt through
 the same owner boundary. Neither operation deducts energy or creates
 a financial movement. Unknown consumption is not zero; explicit finalized
 zero energy is legitimate. No live Reports or commercial attribution
-adapter is configured. The fixture is disabled by default. Until
-consumption-aware archival mapping exists, populated receipt tables
-reject normalized export and import verification rather than silently
-discard evidence. Preserve the original database backup.
+adapter is configured. The fixture is disabled by default. Consumption-aware archival recovery is described below. Preserve the
+original database backup.
 
 Next: determine a verified allocation of consumed units against purchase
 receipts, then account for posted reversals without double allocation.
@@ -280,3 +278,17 @@ consumption nor supplier costs, payment balances or liabilities have
 been independently verified. No payment, allocation, credit cancellation
 or infrastructure spending is authorized. Admin, CLI and MCP fixtures
 share the operation; no additional database model is needed.
+
+
+### Consumption archival custody
+
+Native recovery v7 preserves attributed consumption as immutable historical
+references, never as active settlement receipts. Versions v4 through v6
+remain unchanged for captures without consumption. The mapping independently
+checks original namespace, account key and ID, source-scoped session key,
+report revision, finalized energy, attribution digest and receipt digest.
+Inherited references must be carried forward unchanged. A restored session
+cannot be recorded a second time, and an account with archived consumption
+cannot enter the local allocation preview before explicit reconciliation.
+No external signature is re-attested during offline recovery. The original
+source capture remains the authority for its recorded evidence.

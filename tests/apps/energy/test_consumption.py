@@ -146,3 +146,30 @@ def test_zero_energy_and_recovery_fence(evidence, enabled):
     assert not LedgerEntry.objects.exists()
     with pytest.raises(ConfigurationError, match="consumption-aware"):
         verify_energy({})
+
+
+def test_archival_consumption_evidence(evidence, enabled):
+    from copy import deepcopy
+    from arthexis.reconciliation.generation_consumption import TABLE, validate
+
+    consumption.record(**evidence)
+    row = EnergyConsumptionReceipt.objects.get()
+    origin = evidence["attribution"]["namespace"]
+    item = dict(table=TABLE, id=row.pk, data=dict(
+        session_key=row.session_key, command_id=str(row.command_id), account_id=row.account_id,
+        actor_id=row.actor_id, owner_epoch=row.owner_epoch, document=row.document,
+        digest=row.digest, created_at=row.created_at.isoformat(), origin_namespace=origin))
+    rows = dict(auxiliary={1: item}, account={row.account_id: {"key": row.account.key}})
+    validate(rows, namespace=origin)
+    for mutation in ("duplicate", "amount", "account", "foreign"):
+        bad = deepcopy(rows)
+        if mutation == "duplicate":
+            bad["auxiliary"][2] = deepcopy(item)
+        elif mutation == "amount":
+            bad["auxiliary"][1]["data"]["document"]["report"]["energy_units"] = 2
+        elif mutation == "account":
+            bad["account"][row.account_id]["key"] = "wrong"
+        else:
+            bad["auxiliary"][1]["data"]["origin_namespace"] = str(uuid4())
+        with pytest.raises(ConfigurationError):
+            validate(bad, namespace=origin)

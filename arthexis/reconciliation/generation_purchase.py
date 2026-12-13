@@ -104,3 +104,7 @@ def validate(rows, *, namespace=None):
     from .generation_reversal import validate as validate_reversals
 
     validate_reversals(rows, namespace=namespace)
+
+    from .generation_consumption import validate as validate_consumption
+
+    validate_consumption(rows, namespace=namespace)

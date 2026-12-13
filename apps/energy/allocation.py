@@ -55,6 +55,11 @@ def preview(*, actor, account_id):
 
 
 def _preview(account):
+    from apps.recovery.models import HistoricalReference
+
+    if HistoricalReference.objects.filter(kind="auxiliary",
+            document__table="energy_energyconsumptionreceipt", document__data__account_id=account.pk).exists():
+        raise GovernanceConflict("Archived consumption requires reconciliation before allocation.")
     records = _bounded(EnergyPurchaseReceipt.objects.filter(account=account)
                        .select_related("ledger").order_by("created_at", "pk"))
     sessions = _bounded(EnergyConsumptionReceipt.objects.filter(account=account).order_by("pk"))

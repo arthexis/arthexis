@@ -89,7 +89,11 @@ def record(*, actor, command_id, report, report_signature, attribution, attribut
             if prior.actor_id != auth.actor_id or prior.owner_epoch != auth.owner_epoch or prior.digest != digest(doc):
                 raise GovernanceConflict("Consumption command conflicts.")
             return _view(prior)
-        if EnergyConsumptionReceipt.objects.filter(session_key=key).exists():
+        from apps.recovery.models import HistoricalReference
+
+        if (EnergyConsumptionReceipt.objects.filter(session_key=key).exists()
+                or HistoricalReference.objects.filter(kind="auxiliary",
+                    document__table="energy_energyconsumptionreceipt", document__data__session_key=key).exists()):
             raise GovernanceConflict("Session already recorded; reconcile the existing evidence.")
         account = CustomerAccount.objects.filter(pk=attribution["account_id"], key=attribution["account_key"],
                                                  active=True).first()
