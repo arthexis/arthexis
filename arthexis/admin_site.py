@@ -62,7 +62,10 @@ class ArthexisAdminSite(AdminSite):
 
         from arthexis.workbench_search import view as search_view
 
+        from arthexis.workbench_inventory import view as inventory_view
+
         operations = [
+            ("inventory/", inventory_view, "workbench-inventory"),
             ("search/", search_view, "workbench-search"),
             ("infrastructure/", infrastructure_view, "workbench-infrastructure"),
             ("infrastructure/plans/<int:plan_id>/", deployment_detail_view, "workbench-deployment-detail"),
