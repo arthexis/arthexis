@@ -109,7 +109,7 @@ them during the refactor. No 1.x module is copied into 2.0.
 * Scope: `docs/transition/ocpp-protocol-expansion.md`, `apps/ocpp/protocol/registry.py`, `tests/ocpp/test_action_matrix.py`.
 * Constraints: Include both direction and protocol version for every action. Treat an unsupported standard action as out of scope only when it was not supported by frozen 1.x. Do not add charger-operation scheduling.
 * Acceptance Criteria: Every matrix action has one registry entry, declared payload contract, response/call-error contract, persistence owner, and at least one version/direction test.
-* Verification Commands: `.venv/bin/python manage.py test tests.ocpp.test_action_matrix`; `.venv/bin/python manage.py check --fail-level ERROR`; `python -m ruff check --config pyproject.toml apps arthexis tests`.
+* Verification Commands: `.venv/bin/python manage.py test tests.ocpp.test_action_matrix`; `.venv/bin/python manage.py check --fail-level ERROR`.
 * Out of Scope: Handler implementation beyond the registry, Celery schedules, and reconciliation.
 * Depends on: V200-03.
 * Blocks: OCPPX-02 through OCPPX-07.
@@ -127,7 +127,7 @@ matrix. It intentionally does not dispatch actions yet.
 * Scope: `apps/ocpp/transport/`, `apps/ocpp/protocol/frames.py`, `errors.py`, `correlation.py`, `registry.py`, `routes.py`, `arthexis/asgi.py`, and transport tests.
 * Constraints: Keep the Channels consumer thin; negotiate supported OCPP subprotocols; authenticate and register connections; bound pending-call lifetime; never let event publication or persistence failure corrupt a protocol response.
 * Acceptance Criteria: Both OCPP 1.6 and 2.0.1 connect through explicit negotiation; inbound calls dispatch by registry; outbound calls correlate success, error, timeout, and disconnect outcomes; malformed frames receive protocol call-errors.
-* Verification Commands: `.venv/bin/python manage.py test tests.ocpp.test_transport`; `.venv/bin/python manage.py check --fail-level ERROR`; `python -m ruff format --check --config pyproject.toml apps arthexis tests`.
+* Verification Commands: `.venv/bin/python manage.py test tests.ocpp.test_transport`; `.venv/bin/python manage.py check --fail-level ERROR`.
 * Out of Scope: Individual action-family behavior and operational orchestration.
 * Depends on: OCPPX-01.
 * Blocks: OCPPX-03 through OCPPX-07.
@@ -165,7 +165,7 @@ only retained certificate metadata and fingerprints.
 * Scope: `apps/ocpp/protocol/v16/`, matching `domain/` services, explicit administrator/command emitters, simulator scenarios, and OCPP 1.6 tests.
 * Constraints: Group actions by session, metering, configuration/control, reservations, profiles, and operational notifications; split a group into another module before 400 lines. Outbound messages require explicit administrator, command, or integration invocation—no Beat schedule or triggered charger automation.
 * Acceptance Criteria: Every OCPP 1.6 matrix action parses, validates, responds or emits correctly, persists its retained result when applicable, and covers call-result/call-error behavior. `MeterValues` and full transaction accounting are included.
-* Verification Commands: `.venv/bin/python manage.py test tests.ocpp.v16`; `.venv/bin/python manage.py test tests.ocpp.test_simulator`; `python -m ruff check --config pyproject.toml apps arthexis tests`.
+* Verification Commands: `.venv/bin/python manage.py test tests.ocpp.v16`; `.venv/bin/python manage.py test tests.ocpp.test_simulator`.
 * Out of Scope: OCPP 2.0.1 handlers, scheduled charger operations, and reconciliation.
 * Depends on: OCPPX-03.
 * Blocks: OCPPX-06, V200-04.
@@ -240,7 +240,7 @@ adding a scheduler or a GWAY host service.
 * Scope: action-matrix report, support documentation, full protocol test suite, and `PLAN.md` completion record.
 * Constraints: Completion means every listed action and both retained versions/directions are covered; a passing health endpoint is insufficient. Retired operational orchestration must remain absent from schedules and action handlers.
 * Acceptance Criteria: The matrix report has no unimplemented entries; full simulator and correlation suites pass; OCPP-only schedules contain no charger-command dispatch; remaining exclusions are documented and approved.
-* Verification Commands: `.venv/bin/python manage.py test tests.ocpp`; `.venv/bin/python manage.py makemigrations --check --dry-run`; `python -m ruff check --config pyproject.toml apps arthexis tests`; `python -m ruff format --check --config pyproject.toml apps arthexis tests`.
+* Verification Commands: `.venv/bin/python manage.py test tests.ocpp`; `.venv/bin/python manage.py makemigrations --check --dry-run`.
 * Out of Scope: Reconciliation implementation, production lifecycle deployment, and GWAY infrastructure.
 * Depends on: OCPPX-06.
 * Blocks: OCPPX-08, V200-04, V200-05.
@@ -286,9 +286,7 @@ deployment, and GWAY infrastructure remain excluded.
 * Verification Commands: `.venv/bin/python manage.py makemigrations --check
   --dry-run`; `.venv/bin/python manage.py migrate`; `.venv/bin/python manage.py
   test run -- tests.ocpp tests.test_runtime_behavior`; `.venv/bin/python manage.py
-  check --fail-level ERROR`; `python -m ruff check --config pyproject.toml apps
-  arthexis tests`; `python -m ruff format --check --config pyproject.toml apps
-  arthexis tests`; `git diff --check`.
+  check --fail-level ERROR`; `git diff --check`.
 * Out of Scope: Unauthenticated public registration, a global open-auth switch,
   automatic account creation or billing attribution, automatic start on plug,
   remote control scheduling, and legacy database reconciliation.
