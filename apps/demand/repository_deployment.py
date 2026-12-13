@@ -13,6 +13,8 @@ APPLICATIONS = {
     "arthexis": "arthexis/arthexis",
     "agentops": "arthexis/gway-agent-ops",
     "lcd_sound": "arthexis/gway-lcd-sound",
+    "odoo": "arthexis/odoo-gelectriic",
+    "ocpp_reports": "arthexis/ocpp-reports",
 }
 FIELDS = {"application", "external_id", "target", "request_id", "revision",
           "state", "exit_code", "finished_at", "declaration_sha256"}
@@ -46,7 +48,8 @@ def ingest(*, actor, rows):
                 raise ConfigurationError("Duplicate receipt in batch.")
             seen.add(identity)
             state, code = row["state"], row["exit_code"]
-            if state not in ("succeeded", "failed") or type(code) is not int or not 0 <= code <= 255:
+            valid_code = (type(code) is int and 0 <= code <= 255) or (state == "failed" and code is None)
+            if state not in ("succeeded", "failed") or not valid_code:
                 raise ConfigurationError("Terminal receipt required.")
             if (state == "succeeded") != (code == 0):
                 raise ConfigurationError("Receipt state mismatch.")
