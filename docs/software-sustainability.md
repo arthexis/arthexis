@@ -189,3 +189,31 @@ allocation policy across credit purchases. Missing attribution or
 consumption evidence is unresolved, never zero. No raw RFID, protocol
 payload, charger model, live provider access or automatic debit is
 introduced by this increment.
+
+### Commercial consumption attribution fixture
+
+An EnergyConsumptionReceipt binds two independently authenticated
+fixture documents. The Reports-side document contains a source identifier,
+opaque 64-hex session reference, evidence revision, finalized status,
+exact energy in 0.0001 kWh units, end time and fresh observation time.
+The commercial attribution binds the exact report digest to an active
+local account ID and key and the current owner context namespace.
+Separate configured HMAC keys and domain-separated signatures prevent
+one fixture authority from substituting for the other. No raw RFID,
+charger object or protocol message is accepted.
+
+Owner-approved arthexis_energy_consumption_record records one immutable
+receipt per source-scoped session; exact command replay is idempotent
+within the evidence freshness window. A corrected report or changed
+attribution requires reconciliation rather than a second receipt.
+arthexis_energy_consumption_inspect reads the historical receipt through
+the same owner boundary. Neither operation deducts energy or creates
+a financial movement. Unknown consumption is not zero; explicit finalized
+zero energy is legitimate. No live Reports or commercial attribution
+adapter is configured. The fixture is disabled by default. Until
+consumption-aware archival mapping exists, populated receipt tables
+reject normalized export and import verification rather than silently
+discard evidence. Preserve the original database backup.
+
+Next: determine a verified allocation of consumed units against purchase
+receipts, then account for posted reversals without double allocation.

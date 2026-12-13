@@ -80,3 +80,16 @@ class EnergyReversalReceipt(ImmutableModel):
     document = models.JSONField()
     digest = models.CharField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class EnergyConsumptionReceipt(ImmutableModel):
+    """Finalized consumption and commercial attribution; no credit debit."""
+
+    session_key = models.CharField(max_length=64, unique=True)
+    command_id = models.UUIDField(unique=True)
+    account = models.ForeignKey(CustomerAccount, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    owner_epoch = models.PositiveBigIntegerField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)

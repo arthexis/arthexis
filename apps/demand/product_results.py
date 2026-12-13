@@ -292,3 +292,17 @@ REVERSAL_RECEIPT = obj(
 )
 RESULTS.update({name: REVERSAL_RECEIPT for name in
                 ("arthexis_energy_reversal_record", "arthexis_energy_reversal_inspect")})
+
+CONSUMPTION_RECEIPT = obj(
+    receipt_id=ID, digest=HASH, owner_epoch=ID, version={"type": "integer", "enum": [1]},
+    report=obj(source=STRING, session_ref=HASH, revision=HASH, status=STRING,
+               energy_units=SUSTAINABILITY_MONEY, ended_at=ID, observed_at=ID),
+    attribution=obj(authority=STRING, report_digest=HASH, account_id=ID,
+                    account_key=STRING, namespace=STRING, observed_at=ID),
+    verification={"type": "string", "enum": ["dual_fixture_authenticated"]},
+    provider_verified={"type": "boolean", "enum": [False]},
+    allocation_status={"type": "string", "enum": ["unresolved"]},
+    credit_mutation_authorized={"type": "boolean", "enum": [False]},
+)
+RESULTS.update({name: CONSUMPTION_RECEIPT for name in
+                ("arthexis_energy_consumption_record", "arthexis_energy_consumption_inspect")})

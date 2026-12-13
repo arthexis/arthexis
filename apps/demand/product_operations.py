@@ -9,7 +9,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json
 
 from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope, feedback
 from . import portfolio_sustainability
-from apps.energy import purchases, payment_evidence, reversals
+from apps.energy import purchases, payment_evidence, reversals, consumption
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -346,6 +346,27 @@ ENERGY_OPERATIONS += (
     }, reversals.record, True),
     ProductOperation("arthexis_energy_reversal_inspect", "energy.reversal.inspect",
                      {"receipt_id": ID}, reversals.inspect),
+)
+ENERGY_OPERATIONS += (
+    ProductOperation("arthexis_energy_consumption_record", "energy.consumption.record", {
+        "command_id": COMMAND,
+        "report_signature": {"type": "string", "maxLength": 64},
+        "attribution_signature": {"type": "string", "maxLength": 64},
+        "report": _object({
+            "source": {"type": "string", "maxLength": 120},
+            **{field: {"type": "string", "maxLength": 64} for field in ("session_ref", "revision")},
+            "status": {"type": "string", "enum": ["finalized"]},
+            "energy_units": {**CURSOR, "maximum": purchases.MAX_UNITS},
+            "ended_at": ID, "observed_at": ID,
+        }),
+        "attribution": _object({
+            **{field: {"type": "string", "maxLength": 120} for field in ("authority", "account_key")},
+            "report_digest": {"type": "string", "maxLength": 64},
+            "account_id": ID, "namespace": {"type": "string", "maxLength": 36}, "observed_at": ID,
+        }),
+    }, consumption.record, True),
+    ProductOperation("arthexis_energy_consumption_inspect", "energy.consumption.inspect",
+                     {"receipt_id": ID}, consumption.inspect),
 )
 ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS + FEEDBACK_OPERATIONS + ENERGY_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
