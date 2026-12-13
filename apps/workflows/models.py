@@ -276,3 +276,14 @@ class ExecutionObservation(ImmutableModel):
             models.UniqueConstraint(fields=("execution", "sequence"), name="workflows_external_obs_sequence"),
             models.UniqueConstraint(fields=("execution", "digest"), name="workflows_external_obs_digest"),
         ]
+
+
+class FailureRecovery(ImmutableModel):
+    """Owner-reviewed correction of one failed attempt, not a provider retry."""
+    failure = models.OneToOneField(ExecutionObservation, on_delete=models.PROTECT, related_name="recovery")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    correction = models.CharField(max_length=32)
+    reference = models.CharField(max_length=160, blank=True)
+    approval_digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
