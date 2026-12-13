@@ -96,6 +96,11 @@ def public_focus_context(
             continue
         accepted.append(selection)
 
+    return focus_geometry(accepted)
+
+
+def focus_geometry(accepted: list[FocusSelection]) -> dict:
+    """Render trusted, already authorized selections without visibility decisions."""
     points = []
     for polarity, region in REGIONS.items():
         group = [item for item in accepted if item.polarity == polarity]
