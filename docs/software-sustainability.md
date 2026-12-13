@@ -374,3 +374,36 @@ company 1 (distinct from ContaDigital 7072), no posted vendor moves
 and no posted liquidity lines. This is not proof of zero obligations
 or zero bank cash outside Odoo. No new simulator, credentials, payment
 authority or remote Arthexis host integration is introduced.
+
+### Owner-relayed financial evidence review
+
+The fixed Arthexis owner-bound MCP socket can additionally review a
+bounded normalized invoice or accounting observation collected on
+gway-001. The existing authorized local operator and GWay execution
+receipt remain the source path. A caller retrieves a successful
+source receipt, then forwards the exact canonical observation JSON
+and opaque request ID to arthexis_financial_evidence_review.
+No credential, shell, network client or source database is moved to
+the canonical ABB service. The receiver verifies the closed observation
+shape, digest, freshness (300 seconds), row scope and count, exact
+currency amounts, and mandatory unknown/false settlement flags.
+The relay accepts at most five rows and 2800 ASCII JSON characters
+per observation, subject also to the existing GWay transport budget.
+
+The existing authenticated owner association and epoch govern the
+review. The result binds the current owner namespace, source digest
+and claimed request ID; the local governance audit resource records
+both identifiers. No invoice content or additional financial ledger
+is persisted by this review. A caller-supplied receipt identifier and
+digest are not an independent proof of the source or receipt ownership:
+the provenance is explicitly owner_relayed and origin_verified is
+false. This is an operator-mediated bridge, not an automatic trusted
+cross-node fetch. A successful review does not establish complete
+liabilities, bank settlement, or permission to spend.
+
+Release requires the GWay exact-route allowlist and discovery smoke
+to accept the reviewed eight-tool catalog while retaining the exact
+seven-tool legacy catalog during the guarded upgrade. The canonical
+Arthexis socket remains AF_UNIX-only. After deployment, perform a
+fresh real source read and relay its complete canonical result under
+the actual authenticated owner; verify its audit digest on ABB.
