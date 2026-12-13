@@ -235,3 +235,17 @@ RESULTS.update({
     "arthexis_feedback_history": page("revisions", FEEDBACK_TRIAGE),
     "arthexis_feedback_erase_text": obj(receipt_pk=ID, erased=BOOLEAN),
 })
+
+
+SUSTAINABILITY_MONEY = {"type": ["integer", "null"], "minimum": 0, "maximum": 2**53 - 1}
+RESULTS["arthexis_portfolio_sustainability_preview"] = obj(
+    version={"type": "integer", "enum": [1]}, currency={"type": "string", "enum": ["MXN"]},
+    snapshot_id=ID, snapshot_digest=HASH, evidence_verified={"type": "boolean", "enum": [False]},
+    spending_authorized={"type": "boolean", "enum": [False]}, digest=HASH,
+    cash=obj(**dict.fromkeys(("settled_unspent_cash", "energy_delivery_reserve", "refund_reserve",
+                             "other_obligations", "prior_commitments"), SUSTAINABILITY_MONEY)),
+    infrastructure=array(obj(reference=STRING, category=STRING, unpaid_cents=SUSTAINABILITY_MONEY), 100),
+    missing=array(STRING, 105),
+    **dict.fromkeys(("available_cents", "reserve_shortfall_cents", "infrastructure_due_cents",
+                     "funding_ceiling_cents", "funding_gap_cents", "coverage_bp"), SUSTAINABILITY_MONEY),
+)

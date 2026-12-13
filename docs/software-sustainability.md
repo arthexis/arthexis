@@ -1,0 +1,62 @@
+# Software-first sustainability (#756)
+
+Arthexis is primarily a multi-project software development control plane.
+Language models and human owners coordinate the same projects using typed,
+governed operations. The strategic portfolio and dependency snapshots already
+provide the planning boundary; do not create a parallel portfolio or scheduler.
+GWay remains the infrastructure authority, including node and execution
+capabilities. A funding estimate is not a capacity reservation.
+
+Energy commerce is a sustaining business, not the core purpose. Other
+commercial businesses may fund the same infrastructure. CSMS owns technical
+charging operations and Reports owns historical metering evidence. Neither
+grants spending authority to Arthexis.
+
+## Implemented: portfolio sustainability preview v1
+
+Use arthexis_portfolio_sustainability_preview through the existing portfolio
+Admin operations page, confirmed owner portfolio CLI or isolated portfolio MCP
+fixture. It binds a verified sealed portfolio snapshot and returns a digest of
+the advisory scenario. The inputs are manually declared, not verified balances.
+All amounts are MXN integer cents; null means unknown. Use a single consistent
+as-of cash pool with disjoint reserves and commitments. The inputs are:
+
+- settled_unspent_cash: remaining cash from settled collections, not sales
+  bookings, credit balances, gross historical receipts or pending payments;
+- energy_delivery_reserve: cash reserved for all unfulfilled energy obligations;
+- refund_reserve: additional refund/chargeback reserve not counted above;
+- other_obligations: remaining taxes, supplier and operating obligations not
+  included in another reserve or infrastructure cost line;
+- prior_commitments: funds already earmarked outside the listed unpaid costs;
+- infrastructure: 1–100 distinct unpaid cost lines with opaque, non-sensitive
+  references and category (hosting, compute, inference, storage, connectivity,
+  other). References must identify unique obligations within the scenario.
+
+Do not include an already committed invoice again in infrastructure. Amounts
+must be translated to MXN outside this preview with recorded rate evidence.
+The preview deducts the reserves and commitments, floors available cash at zero,
+reports reserve shortfall separately, and caps potential funding at the sum of
+unpaid infrastructure costs. Coverage is floor(available * 10000 / due), in
+basis points; zero due has no meaningful ratio. Any missing amount makes all
+derived amounts unknown. There is no verification of external evidence,
+payment, balance mutation, funding allocation, or automatic procurement.
+A digest binds inputs and results but is not a financial receipt or proof of
+cash ownership. No live MCP endpoint or credential is activated.
+
+## Next increments
+
+1. Verified payment receipts and commercial credit issuance: explicit currency,
+   provider-scoped stable identifiers, idempotency, refunds, outstanding customer
+   obligations, atomic accounting reconciliation. Do not confuse kWh with cash.
+2. Verified energy consumption evidence from Reports and authorized commercial
+   account binding, settlement without raw RFID, protocol frames or charger models.
+3. Verified infrastructure invoice/cost evidence from existing providers, mapping
+   to logical nodes, installations and portfolio needs. Preserve unknown costs.
+4. Owner-approved funding intents against unencumbered cash, with transaction
+   fencing, durable external receipts, reconciliation and independent accounting.
+   Pay infrastructure providers via supported monetary rails, not arbitrary
+   transfer of energy credits. No automatic spending before explicit policy,
+   provider contracts and acceptance tests.
+
+Existing OCPP retirement, owner governance, immutable migration evidence and
+provider authority boundaries remain mandatory.

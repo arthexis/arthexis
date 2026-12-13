@@ -8,6 +8,7 @@ from django.db import transaction
 from apps.configuration.codec import ConfigurationError, canonical_json
 
 from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope, feedback
+from . import portfolio_sustainability
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -299,6 +300,18 @@ FEEDBACK_OPERATIONS = (
         {"cohort_id": ID, **FEEDBACK_PAGE}, feedback.history),
     ProductOperation("arthexis_feedback_erase_text", "feedback.erase",
         {"receipt_pk": ID, "command_id": COMMAND}, feedback.erase_text, True),
+)
+SUSTAINABILITY_AMOUNT = {"type": ["integer", "null"], "minimum": 0, "maximum": portfolio_sustainability.MAX_CENTS}
+PORTFOLIO_OPERATIONS += (
+    ProductOperation("arthexis_portfolio_sustainability_preview", "portfolio.sustainability.preview", {
+        "snapshot_id": ID,
+        "cash": _object(dict.fromkeys(portfolio_sustainability.CASH_FIELDS, SUSTAINABILITY_AMOUNT)),
+        "infrastructure": {"type": "array", "minItems": 1, "maxItems": 100, "items": _object({
+            "reference": {"type": "string", "maxLength": 120},
+            "category": {"type": "string", "enum": list(portfolio_sustainability.CATEGORIES)},
+            "unpaid_cents": SUSTAINABILITY_AMOUNT,
+        })},
+    }, portfolio_sustainability.preview),
 )
 ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS + FEEDBACK_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
