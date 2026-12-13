@@ -41,6 +41,40 @@ checkpoint from canonical storage. The locator is not an authentication token.
 A replacement fixture session can resume without a previous transcript.
 History is bounded to three attempts per call at the fixture boundary.
 
-The catalog truthfully reports the remaining manual UI gap. Do not expose
+The catalog reports shared manual coverage for the seven Drive operations. Do not expose
 the fixture as a network endpoint; a real driver must establish trusted
 principal binding and owner-directed scope using the existing authority model.
+
+## Owner Admin and navigation
+
+Strategic story rows link to Drive in Chat. Select an eligible explicitly
+linked current product and workflow, prepare the durable handoff, then use
+Drive in Chat to request clipboard copy and open a blank ChatGPT tab in the
+same gesture. Manual Copy prompt and Open chat remain available. The browser
+does not confirm tab creation or message submission. Paste and submit manually.
+No undocumented prefill URL, transcript import, or inference API is used.
+
+Inspect displays immutable attempt history, current/stale and missing-checkpoint
+state. Continue returns to current story selection; preparation still requires
+the exact preview digest and sequence. The manual Drive operations page exposes
+all seven typed operations through the shared dispatcher, including abandon,
+without adding a separate approval step. Checkpoint results contain an exact
+Admin inspect path (relative to the authenticated Arthexis origin) and a
+copyable continuation prompt. Neither is execution authority.
+
+Live MCP registration and actual desktop/mobile Plus acceptance remain pending.
+
+## First product pilot
+
+The reusable example graph in
+`docs/examples/software-development-workflow.json` covers design,
+implementation, refinement, exact-head CI/review, release planning,
+deployment observation, health review and recovery. It is a configurable
+manual decision/wait graph, not a deployment executor or a gate evaluator.
+The disposable self-host acceptance creates Arthexis as an ordinary product,
+links its story to a published revision, checkpoints design, explicitly
+transitions using the existing owner-governed workflow service, and resumes
+implementation under the same Drive with the previous checkpoint intact.
+The deployment stages do not grant deployment authority. Native release
+evidence, actual gate and resource policy pins, and a second live product
+pilot remain to be integrated.

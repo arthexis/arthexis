@@ -2,6 +2,7 @@
 from uuid import UUID, uuid4
 
 from django.utils import timezone
+from django.urls import reverse
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
@@ -78,9 +79,17 @@ def _attempt_result(row):
 
 
 def _receipt(row):
+    drive_id = str(row.attempt.drive.key)
+    inspect_path = reverse("admin:demand-drive-inspect", args=[drive_id])
     return {"drive_id": str(row.attempt.drive.key), "sequence": row.attempt.sequence,
             "checkpoint_id": row.pk, "report": row.report, "digest": row.digest,
-            "state": row.state, "verification": "unverified", "acceptance": "not_evaluated"}
+            "state": row.state, "verification": "unverified", "acceptance": "not_evaluated",
+            "inspect_path": inspect_path,
+            "continue_prompt": (
+                f"Continue Arthexis drive {drive_id}. Inspect its current canonical state, "
+                "resolve blockers or stale context, and prepare the next bounded handoff only "
+                "when eligible and explicitly authorized. Do not replay completed work."
+            )}
 
 
 def _same(row, fingerprint, auth):

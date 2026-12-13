@@ -37,7 +37,7 @@ REPORT = obj(schema_version=VERSION, command_id=UUID_TEXT, handoff_digest=HASH,
              next_action=choice(contract.NEXT_ACTIONS))
 CHECKPOINT = obj(drive_id=UUID_TEXT, sequence=ID, checkpoint_id=ID, report=REPORT,
                  digest=HASH, state=choice(("blocked", "awaiting_review", "awaiting_continuation")),
-                 verification=choice(("unverified",)), acceptance=choice(("not_evaluated",)))
+                 verification=choice(("unverified",)), acceptance=choice(("not_evaluated",)), inspect_path=text(240), continue_prompt=text(1000))
 ABANDONMENT = obj(abandonment_id=ID, attempt_id=UUID_TEXT, reason=text(240),
                   state=choice(("abandoned",)), chat_status=choice(("unknown",)))
 ATTEMPT = obj(sequence=ID, handoff=HANDOFF, handoff_digest=HASH,
@@ -61,7 +61,7 @@ class Operation:
                 "principal": "bound_fixture_owner",
                 "precondition": "current_owner_epoch_and_namespace",
                 "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
-                "manual_path": None, "coverage": "manual_gap",
+                "manual_path": "admin:demand-drive-operations", "coverage": "shared_service",
                 "availability": "explicit_unregistered_drive_fixture"}
 
 

@@ -1,0 +1,56 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block content %}
+<p><a href="{% url 'admin:demand_strategicitem_changelist' %}">Strategic items</a> · <a href="{% url 'admin:demand-drive-operations' %}">Drive operations</a></p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if story %}
+<h2>{{ story.title }}</h2><p>{{ story.outcome }}</p>
+<h3>Acceptance criteria</h3>
+<ul>{% for criterion in story.criteria %}<li>{{ criterion }}</li>{% empty %}<li>No criteria recorded.</li>{% endfor %}</ul>
+<h3>Constraints</h3>
+<ul>{% for constraint in story.constraints %}<li>{{ constraint }}</li>{% empty %}<li>No constraints recorded.</li>{% endfor %}</ul>
+{% for choice in choices %}
+<section><h3>{{ choice.product }} — {{ choice.workflow }}</h3>
+{% if choice.preview.drive_id %}<p><a href="{% url 'admin:demand-drive-inspect' choice.preview.drive_id %}">Inspect existing Drive</a></p>{% endif %}
+{% if choice.preview.pending_checkpoint %}
+<p>Previous handoff unresolved. Inspect before preparing another.</p>
+{% else %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="arguments" value="{{ choice.arguments }}">
+<button type="submit">{% if choice.preview.drive_id %}Prepare continuation{% else %}Prepare Drive{% endif %}</button>
+</form>
+{% endif %}
+</section>
+{% empty %}<p>No eligible current product and workflow links.</p>{% endfor %}
+{% endif %}
+{% if result %}
+<h2>{{ drive.story.key }} — {{ drive.product.key }}</h2>
+<p>Attempt {{ result.sequence }} · Workflow: {{ result.handoff.workflow_step }} · Chat activity: unknown</p>
+{% if not result.context_current %}<p role="alert">Context changed. Inspect current story before continuing.</p>{% endif %}
+{% if result.handoff_expired %}<p>Handoff expired.</p>{% endif %}
+{% if result.checkpoint %}<p>Checkpoint: {{ result.checkpoint.state }} (unverified; acceptance not evaluated)</p>{% endif %}
+{% if result.abandonment %}<p>Abandoned: {{ result.abandonment.reason }}</p>{% endif %}
+<p><a href="{% url 'admin:demand-drive-story' drive.story_id %}">Continue / current story</a> · <a href="{% url 'admin:workflow-monitor' drive.workflow_id %}">Inspect workflow</a></p>
+{% if prompt %}
+<p>No execution authority granted. Paste and submit the locator yourself in ChatGPT.</p>
+<textarea id="drive-prompt" readonly rows="5" cols="70">{{ prompt }}</textarea>
+<p><button type="button" id="drive-launch">Drive in Chat</button>
+<button type="button" id="drive-copy">Copy prompt</button>
+<a id="drive-open" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open chat</a></p>
+<p id="drive-feedback" role="status"></p>
+<script src="{% static 'demand/drive.js' %}" defer></script>
+{% endif %}
+<h3>Checkpoint history</h3>
+{% for attempt in history.attempts %}
+<section><h4>Attempt {{ attempt.sequence }}</h4>
+{% if attempt.checkpoint %}
+<p>{{ attempt.checkpoint.report.summary }}</p><p>{{ attempt.checkpoint.report.decision_summary }}</p>
+<p>Next action: {{ attempt.checkpoint.report.next_action }} · {{ attempt.checkpoint.verification }}</p>
+<ul>{% for blocker in attempt.checkpoint.report.blockers %}<li>{{ blocker }}</li>{% endfor %}</ul>
+{% elif attempt.abandonment %}<p>Abandoned: {{ attempt.abandonment.reason }}</p>
+{% else %}<p>Missing checkpoint.</p>{% endif %}
+</section>
+{% endfor %}
+{% if history.next_cursor %}<p><a href="?after={{ history.next_cursor }}">Next attempts</a></p>{% endif %}
+{% endif %}
+{% endblock %}
