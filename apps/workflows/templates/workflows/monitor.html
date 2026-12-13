@@ -37,6 +37,24 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
 <section><h2>Execution evidence</h2><p>Fixture execution states only; this monitor cannot dispatch or approve work.</p>
 <table><thead><tr><th>Execution</th><th>Occurrence</th><th>Sequence</th><th>State</th></tr></thead>
 <tbody id="executions">{% for row in snapshot.executions %}<tr><td>{{ row.id }}</td><td>{{ row.occurrence }}</td><td>{{ row.sequence }}</td><td>{{ row.state }}</td></tr>{% empty %}<tr><td colspan="4">No executions recorded.</td></tr>{% endfor %}</tbody></table></section>
+<section><h2>Observed external executions</h2>
+<p>Owner-attested snapshots only; not a live provider connection or execution authority. Open a task for its diagnostic and receipt history.</p>
+<div id="external-executions">
+{% for task in snapshot.external_executions %}
+<details><summary>{{ task.step }} · {{ task.node }} · {{ task.last_observed.state|default:"unknown" }} · {{ task.freshness }}</summary>
+<p>{{ task.repository }} · {{ task.task_id }} · {{ task.provenance }}</p>
+{% for row in task.history %}<pre>{{ row.document }} — {{ row.digest }} — received {{ row.received_at }}</pre>{% endfor %}
+</details>
+{% empty %}<p>No external observations recorded.</p>{% endfor %}
+</div>
+<details><summary>Import an owner-attested observation</summary>
+<form method="post" action="{% url 'admin:workflow-observation' snapshot.instance_id %}">{% csrf_token %}
+<input type="hidden" name="phase" value="preview">
+<label>Committed occurrence <input type="number" name="occurrence" value="{{ snapshot.sequence }}" min="1" required></label>
+<label for="observation-document">Normalized observation JSON</label>
+<textarea id="observation-document" name="document" maxlength="4096" rows="8" cols="70" required></textarea>
+<button type="submit">Preview observation</button>
+</form></details></section>
 </div>
 {{ snapshot|json_script:"initial-monitor-state" }}
 <script>
@@ -129,6 +147,23 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
         li.append(a,document.createTextNode(" · "+token.step+" · "+token.status+" · sequence "+token.version));ul.append(li);
       });div.append(heading,ul);return div;
     });el("groups").replaceChildren(...groupNodes);
+    const container = el("external-executions");
+    const open = new Set([...container.querySelectorAll("details[open]")].map(n=>n.dataset.task));
+    const nodes = (s.external_executions || []).map(task => {
+      const details = document.createElement("details"), summary = document.createElement("summary");
+      details.dataset.task = String(task.id); details.open = open.has(details.dataset.task);
+      summary.textContent = task.step+" · "+task.node+" · "+(task.last_observed?.state || "unknown")+" · "+task.freshness;
+      const p = document.createElement("p");
+      p.textContent = task.repository+" · "+task.task_id+" · "+task.provenance;
+      details.append(summary,p);
+      task.history.forEach(row => {
+        const pre = document.createElement("pre");
+        pre.textContent = JSON.stringify(row.document,null,2)+"\nDigest: "+row.digest+"\nReceived: "+row.received_at;
+        details.append(pre);
+      }); return details;
+    });
+    if (!nodes.length) {const p=document.createElement("p");p.textContent="No external observations recorded.";nodes.push(p);}
+    container.replaceChildren(...nodes);
     draw(s);
   }
   function invalidate(ws) {
@@ -175,6 +210,8 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
           if ((state.groups||[]).some(g=>g.tokens.some(t=>!tokens.has(t.instance)||tokens.get(t.instance)<t.version))) throw new Error("Token sequence regressed");
           const current = new Map(next.executions.map(e => [e.id,e.sequence]));
           if (state.executions.some(e => !current.has(e.id) || current.get(e.id) < e.sequence)) throw new Error("Execution sequence regressed");
+          const external = new Map((next.external_executions||[]).map(e=>[e.id,e.sequence]));
+          if ((state.external_executions||[]).some(e=>!external.has(e.id)||external.get(e.id)<e.sequence)) throw new Error("External observation sequence regressed");
           render(next); state = next; cursor = next.cursor;
         } else if (m.type !== "unchanged" || m.cursor !== cursor) throw new Error("Invalid sync response");
         outstanding = null; retry = 1000;
