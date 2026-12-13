@@ -326,3 +326,12 @@ RESULTS["arthexis_energy_allocation_preview"] = obj(
     credit_mutation_authorized={"type": "boolean", "enum": [False]},
     spending_authorized={"type": "boolean", "enum": [False]},
 )
+
+RESULTS["arthexis_portfolio_energy_funding_preview"] = obj(
+    **RESULTS["arthexis_portfolio_sustainability_preview"]["properties"],
+    account_costs=array(obj(account_id=ID, cost_reference=STRING,
+        supply_price_units=SUSTAINABILITY_MONEY, unpaid_supply_cents=SUSTAINABILITY_MONEY,
+        allocation_digest=HASH, delivery_exposure_units=ALLOCATION_UNITS,
+        unallocated_units=ALLOCATION_UNITS, future_supply_cents=SUSTAINABILITY_MONEY,
+        total_supply_reserve_cents=SUSTAINABILITY_MONEY), 100),
+)

@@ -249,3 +249,34 @@ evidence exist. The digest binds the preview, including receipt
 identities and their digests, and is not an authorization.
 Admin and MCP fixture share the same service. No real settlement
 or funding action is enabled.
+
+### Energy-funded portfolio scenario
+
+arthexis_portfolio_energy_funding_preview connects the existing portfolio
+coverage calculation to a provisional supply reserve. It requires one
+cost line per local commercial account, including inactive accounts;
+missing or duplicate account coverage fails closed. Each line declares
+a bounded opaque cost reference, all-in marginal supply price in
+0.0001 MXN/kWh, and accrued unpaid supply obligations in MXN cents.
+These are scenario inputs, not supplier invoices verified by Arthexis.
+
+Future delivery exposure is issued energy minus provisionally allocated
+consumption. This includes credits blocked or reserved for reversals,
+because the recorded monetary compensation has not cancelled the energy
+entitlement. Multiply exposure by the declared supply rate and round
+up to a whole cent. Add unpaid supply costs for energy already delivered,
+including any unallocated consumption. Do not include those costs again
+in other obligations, or include existing infrastructure costs twice.
+Unknown rates or unpaid amounts propagate null to the derived reserve
+and funding ceiling. All local account history must pass the allocation
+ledger checks. Archived or unsupported histories cannot silently vanish.
+
+The operation uses the existing sealed portfolio snapshot and current
+allocation digests, then computes the existing funding scenario with the
+derived reserve. Cash must still be independently declared as settled
+unspent cash; net posted credit sales are not cash available to spend.
+The full result remains advisory: neither completeness of external
+consumption nor supplier costs, payment balances or liabilities have
+been independently verified. No payment, allocation, credit cancellation
+or infrastructure spending is authorized. Admin, CLI and MCP fixtures
+share the operation; no additional database model is needed.

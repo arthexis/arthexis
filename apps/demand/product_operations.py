@@ -8,7 +8,7 @@ from django.db import transaction
 from apps.configuration.codec import ConfigurationError, canonical_json
 
 from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope, feedback
-from . import portfolio_sustainability
+from . import portfolio_sustainability, portfolio_energy_funding
 from apps.energy import purchases, payment_evidence, reversals, consumption, allocation
 from .product_results import RESULTS
 
@@ -314,6 +314,18 @@ PORTFOLIO_OPERATIONS += (
             "unpaid_cents": SUSTAINABILITY_AMOUNT,
         })},
     }, portfolio_sustainability.preview),
+)
+PORTFOLIO_OPERATIONS += (
+    ProductOperation("arthexis_portfolio_energy_funding_preview", "portfolio.energy_funding.preview", {
+        "snapshot_id": ID,
+        "cash": _object(dict.fromkeys(portfolio_energy_funding.CASH_FIELDS, SUSTAINABILITY_AMOUNT)),
+        "account_costs": {"type": "array", "maxItems": 100, "items": _object({
+            "account_id": ID, "cost_reference": {"type": "string", "maxLength": 120},
+            "supply_price_units": {**SUSTAINABILITY_AMOUNT, "maximum": purchases.MAX_PRICE},
+            "unpaid_supply_cents": SUSTAINABILITY_AMOUNT,
+        })},
+        "infrastructure": PORTFOLIO_OPERATIONS[-1].properties["infrastructure"],
+    }, portfolio_energy_funding.preview),
 )
 ENERGY_OPERATIONS = (
     ProductOperation("arthexis_energy_purchase_record", "energy.purchase.record", {
