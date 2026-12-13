@@ -8,7 +8,7 @@ from django.db import transaction
 from apps.configuration.codec import ConfigurationError, canonical_json
 
 from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope, feedback
-from . import portfolio_sustainability, portfolio_energy_funding
+from . import portfolio_sustainability, portfolio_energy_funding, portfolio_financial_evidence
 from apps.energy import purchases, payment_evidence, reversals, consumption, allocation
 from .product_results import RESULTS
 
@@ -326,6 +326,23 @@ PORTFOLIO_OPERATIONS += (
         })},
         "infrastructure": PORTFOLIO_OPERATIONS[-1].properties["infrastructure"],
     }, portfolio_energy_funding.preview),
+)
+FINANCIAL_STATEMENT = _object({
+    **{field: {"type": "string", "maxLength": 120} for field in
+       ("provider", "pool", "reference")},
+    "namespace": {"type": "string", "maxLength": 36},
+    **{field: {"type": "string", "maxLength": 64} for field in
+       ("snapshot_digest", "payload_digest")},
+    "currency": {"type": "string", "enum": ["MXN"]},
+    "as_of": ID, "observed_at": ID,
+})
+PORTFOLIO_OPERATIONS += (
+    ProductOperation("arthexis_portfolio_financial_evidence_preview", "portfolio.financial_evidence.preview", {
+        **PORTFOLIO_OPERATIONS[-1].properties,
+        "cash_statement": FINANCIAL_STATEMENT, "cost_statement": FINANCIAL_STATEMENT,
+        "cash_signature": {"type": "string", "maxLength": 64},
+        "cost_signature": {"type": "string", "maxLength": 64},
+    }, portfolio_financial_evidence.preview),
 )
 ENERGY_OPERATIONS = (
     ProductOperation("arthexis_energy_purchase_record", "energy.purchase.record", {

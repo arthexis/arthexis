@@ -292,3 +292,30 @@ cannot be recorded a second time, and an account with archived consumption
 cannot enter the local allocation preview before explicit reconciliation.
 No external signature is re-attested during offline recovery. The original
 source capture remains the authority for its recorded evidence.
+
+### Authenticated financial evidence fixture
+
+The owner-only arthexis_portfolio_financial_evidence_preview operation
+adds two independently authenticated statements to the energy funding
+scenario. The cash authority attests settled unspent cash and other
+declared obligations. The cost authority attests account supply costs,
+infrastructure liabilities and the current allocation digests. Both
+statements bind the owner namespace, sealed portfolio snapshot, MXN,
+cash pool and common observation cutoff. The fixture accepts a cutoff
+at most 300 seconds old and observation timestamps at most 30 seconds
+ahead. Domain-separated HMAC-SHA256 authentication uses distinct
+configured role/provider/pool keys, not caller-provided keys.
+Duplicate cost references across supply and infrastructure are rejected.
+Null amounts remain unknown. The result binds both statements and the
+underlying funding digest, without authorizing spending.
+
+The fixture is disabled by default. Authentication proves only possession
+of configured fixture keys, not independent bank or supplier verification.
+The observation cutoff does not establish completeness or historical
+settlement, and different references alone cannot prove invoices are
+disjoint. Odoo Contadigital offers read-only invoice retrieval, but an
+invoice is not proof of an unpaid balance or available bank cash. A real
+adapter must establish those facts and authoritative allocation evidence
+before the preview can become a verified funding decision. No live
+financial access, automatic payment or new persistent money ledger is
+introduced here.

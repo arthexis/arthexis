@@ -335,3 +335,11 @@ RESULTS["arthexis_portfolio_energy_funding_preview"] = obj(
         unallocated_units=ALLOCATION_UNITS, future_supply_cents=SUSTAINABILITY_MONEY,
         total_supply_reserve_cents=SUSTAINABILITY_MONEY), 100),
 )
+
+FINANCIAL_STATEMENT = obj(provider=STRING, pool=STRING, reference=STRING, namespace=STRING,
+    snapshot_digest=HASH, payload_digest=HASH, currency=STRING, as_of=ID, observed_at=ID)
+RESULTS["arthexis_portfolio_financial_evidence_preview"] = obj(
+    **RESULTS["arthexis_portfolio_energy_funding_preview"]["properties"],
+    funding_digest=HASH, cash_statement=FINANCIAL_STATEMENT, cost_statement=FINANCIAL_STATEMENT,
+    fixture_signatures_verified={"type": "boolean", "enum": [True]},
+)
