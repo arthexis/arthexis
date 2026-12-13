@@ -1,19 +1,21 @@
 """Service-backed product control plane, no generic catalog mutations."""
 
 from urllib.parse import urlencode
+from uuid import uuid4
 
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Max
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.urls import path
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 
-from . import dependency_graph, portfolio, portfolio_scope, product_approval, product_operations
+from . import current_focus, dependency_graph, portfolio, portfolio_scope, product_approval, product_operations
 from .models import DependencySnapshot, FeedbackCohort, PortfolioCensusPage, PortfolioPolicy, PortfolioSnapshot, Product, StrategicItem
 
 
@@ -206,7 +208,48 @@ class PortfolioSnapshotAdmin(ProductAdmin):
 
     def get_urls(self):
         return [path("map/", self.admin_site.operational_view(require_http_methods(["GET"])(self.investment_map)),
-                     name="demand_portfoliosnapshot_map")] + super().get_urls()
+                     name="demand_portfoliosnapshot_map"),
+                path("focus/", self.admin_site.operational_view(
+                    never_cache(require_http_methods(["GET", "POST"])(self.focus)),
+                ), name="demand_portfoliosnapshot_focus")] + super().get_urls()
+
+    def focus(self, request):
+        _owner(request)
+
+        class FocusForm(forms.Form):
+            expected_version = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+            command_id = forms.UUIDField(widget=forms.HiddenInput)
+            document = forms.CharField(max_length=16384, widget=forms.Textarea(attrs={"rows": 12}))
+
+        context = current_focus.owner_context(actor=request.user)
+        selection = context["selection"]
+        fields = ("repository_id", "polarity", "weight", "public", "demand_id")
+        initial = {
+            "expected_version": selection["version"], "command_id": uuid4(),
+            "document": canonical_json([{key: item[key] for key in fields} for item in selection["document"]]),
+        }
+        form = FocusForm(request.POST if request.method == "POST" else None, initial=initial)
+        status = 200
+        if request.method == "POST":
+            if form.is_valid():
+                data = form.cleaned_data
+                try:
+                    current_focus.replace(actor=request.user, expected_version=data["expected_version"],
+                                          command_id=data["command_id"], document=loads(data["document"]))
+                    return redirect("admin:demand_portfoliosnapshot_focus")
+                except ConfigurationError:
+                    form.add_error("document", "Invalid focus selection or unavailable linked repository.")
+                    status = 400
+                except GovernanceConflict:
+                    form.add_error(None, "Focus changed; refresh before replacing.")
+                    status = 409
+            else:
+                status = 400
+        request.current_app = self.admin_site.name
+        return render(request, "admin/demand/portfoliosnapshot/focus.html", {
+            **self.admin_site.each_context(request), "title": "Current focus preview",
+            "focus_map": context, "form": form,
+        }, status=status)
 
     def investment_map(self, request):
         _owner(request)
