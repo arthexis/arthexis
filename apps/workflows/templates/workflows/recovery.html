@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>Confirm correction and return to {{ preview.step }}</h1>
+<p>Attempt #{{ preview.execution_id }} · {{ preview.attempt_state }} · {{ preview.cause }}</p>
+<p>{{ preview.correction }} · {{ preview.reference|default:"No external reference" }}</p>
+<p>This records an owner-reviewed correction. The failed attempt stays in history. A new successful attempt is required before advancing; no task is started here.</p>
+<form method="post" action="{% url 'admin:workflow-recovery' preview.instance_id %}">{% csrf_token %}
+<input type="hidden" name="phase" value="commit">
+<input type="hidden" name="execution_id" value="{{ preview.execution_id }}">
+<input type="hidden" name="correction" value="{{ preview.correction }}">
+<input type="hidden" name="reference" value="{{ preview.reference }}">
+<input type="hidden" name="expected_digest" value="{{ preview.approval_digest }}">
+<button type="submit">Confirm correction</button>
+</form>
+<p><a href="{% url 'admin:workflow-monitor' preview.instance_id %}">Cancel</a></p>
+{% endblock %}
