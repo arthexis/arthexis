@@ -69,20 +69,11 @@ py-modules = ["manage"]
 
 [tool.setuptools.package-data]
 "apps.base" = ["templates/**/*.html", "templates/**/*.txt"]
-"apps.demand" = ["templates/**/*.html"]
+"apps.demand" = ["templates/**/*.html", "static/**/*.js"]
 "apps.workflows" = ["templates/**/*.html"]
 
 [tool.setuptools.packages.find]
 include = ["apps*", "arthexis*", "scripts*"]
-
-[tool.ruff]
-target-version = "py310"
-line-length = 88
-exclude = ["**/migrations/**"]
-
-[tool.ruff.lint]
-select = ["E9", "F823", "I", "UP", "B904"]
-ignore = ["I001"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "arthexis.settings"

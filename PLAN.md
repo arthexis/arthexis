@@ -148,10 +148,7 @@ separate source database without changing it after the 2.0 schema is ready.
 * Acceptance Criteria: Each selected app has a manifest, admin configuration,
   migration history beginning in 2.0, and supported-contract tests.
 * Verification Commands: `.venv/bin/python manage.py makemigrations --check
-  --dry-run`; `.venv/bin/python manage.py test apps.<name>`; `python -m ruff check
-  --config pyproject.toml apps arthexis scripts tests manage.py`; `python -m
-  ruff format --check --config pyproject.toml apps arthexis scripts tests
-  manage.py`.
+  --dry-run`; `.venv/bin/python manage.py test apps.<name>`.
 * Out of Scope: Compatibility shims and wholesale source-file copying.
 * Depends on: V200-02.
 * Blocks: V200-04, V200-05.

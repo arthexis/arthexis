@@ -5,7 +5,8 @@ from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Max
 from django.shortcuts import render
-from django.urls import path
+from django.urls import path, reverse
+from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods
 
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
@@ -121,7 +122,7 @@ class ProductAdmin(admin.ModelAdmin):
 class StrategicItemAdmin(ProductAdmin):
     """Read-only identity list plus approved strategic domain operations."""
 
-    list_display = ("key", "kind", "parent", "created_at")
+    list_display = ("key", "kind", "parent", "created_at", "drive_link")
     list_filter = ("kind",)
     change_list_template = "admin/demand/strategicitem/change_list.html"
     catalog_operations = product_operations.STRATEGIC_OPERATIONS
@@ -130,6 +131,13 @@ class StrategicItemAdmin(ProductAdmin):
     catalog_title = "Strategic operations"
     catalog_label = "Strategic items"
     initial_operation = "arthexis_strategy_list"
+
+    @admin.display(description="Drive")
+    def drive_link(self, item):
+        if item.kind == "story":
+            return format_html('<a href="{}">Drive in Chat</a>',
+                               reverse("admin:demand-drive-story", args=[item.pk]))
+        return "—"
 
 
 @admin.register(DependencySnapshot)
