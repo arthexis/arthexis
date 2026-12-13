@@ -121,6 +121,7 @@ def view(request):
     from django.core.paginator import Paginator
     from django.http import HttpResponseBadRequest, HttpResponseNotAllowed
     from arthexis.admin_site import render_operation
+    from arthexis.navigation_query import navigation_query
 
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
@@ -145,9 +146,11 @@ def view(request):
     defaults = {"q":"","lifecycle":"active","work":"all","deployment":"all",
                 "freshness":"all","sort":"merge","direction":"desc"}
     fields = set(defaults) | {"page"}
-    if set(request.GET)-fields or any(len(request.GET.getlist(k))!=1 for k in request.GET):
+    try:
+        query = navigation_query(request.GET, fields)
+    except ConfigurationError:
         return HttpResponseBadRequest("Invalid product filters.")
-    values = {**defaults, **{k:request.GET[k] for k in defaults if k in request.GET}}
+    values = {**defaults, **{k:query[k] for k in defaults if k in query}}
     form = Filter(values)
     if not form.is_valid():
         return HttpResponseBadRequest("Invalid product filters.")
@@ -187,7 +190,7 @@ def view(request):
     rows = sorted((r for r in snapshot["products"] if matches(r)),key=lambda r:r["key"])
     known = [r for r in rows if sort_value(r) is not None]
     unknown = [r for r in rows if sort_value(r) is None]
-    page = Paginator(sorted(known,key=sort_value,reverse=f["direction"]=="desc")+unknown,25).get_page(request.GET.get("page",1))
+    page = Paginator(sorted(known,key=sort_value,reverse=f["direction"]=="desc")+unknown,25).get_page(query.get("page",1))
     from urllib.parse import urlencode
     return render_operation(request, "admin/workbench_products.html", {
         "title":"Product catalog", "snapshot":snapshot, "page":page,
