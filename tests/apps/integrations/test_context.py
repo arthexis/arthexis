@@ -121,8 +121,9 @@ def test_fixture_mcp_typed_read_only_and_identity_injection(setup, django_user_m
         "arthexis_development_packages", "arthexis_development_package_detail",
         "arthexis_workbench_workflows", "arthexis_workbench_workflow_detail",
         "arthexis_workbench_infrastructure", "arthexis_workbench_deployment_detail",
+        "arthexis_workbench_search",
     }
-    assert len(tools) == 14
+    assert len(tools) == 15
     inbox = _rpc(provider, "tools/call", {
         "name": "arthexis_workbench_inbox", "arguments": {"category": "work", "after_id": 0},
     })["result"]["structuredContent"]
