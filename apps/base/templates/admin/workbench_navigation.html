@@ -1,0 +1,17 @@
+{% if has_permission %}
+<div class="module">
+  <table>
+    <caption>Workbench</caption>
+    <tbody>
+      <tr><th scope="row"><a href="{% url 'admin:index' %}"{% if request.resolver_match.url_name == 'index' %} aria-current="page"{% endif %}>Overview</a></th></tr>
+      <tr><th scope="row"><a href="{% url 'admin:demand-workspace' %}"{% if request.resolver_match.url_name == 'demand-workspace' %} aria-current="page"{% endif %}>Development workspace</a></th></tr>
+      <tr><th scope="row"><a href="{% url 'admin:demand_product_operations' %}">Products</a></th></tr>
+      <tr><th scope="row"><a href="{% url 'admin:workflow-designer-index' %}">Workflow designer</a></th></tr>
+      <tr><th scope="row"><a href="{% url 'admin:demand_strategicitem_operations' %}">Strategic portfolio</a></th></tr>
+      <tr><th scope="row"><a href="{% url 'admin:demand_dependencysnapshot_operations' %}">Dependencies</a></th></tr>
+      <tr><th scope="row"><a href="{% url 'admin:capability-inventory' %}">Operations &amp; capabilities</a></th></tr>
+      <tr><th scope="row"><a href="{% url 'admin:mail-providers' %}">Mail configuration</a></th></tr>
+    </tbody>
+  </table>
+</div>
+{% endif %}
