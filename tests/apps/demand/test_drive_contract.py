@@ -56,6 +56,7 @@ def test_deterministic_detached_handoff_and_non_secret_prompt(handoff):
     prompt = drive.launch_prompt(handoff)
     assert handoff["drive_id"] in prompt and handoff["attempt_id"] in prompt
     assert prepared["digest"] in prompt
+    assert "separately established authority" in prompt
     assert handoff["baseline_digest"] not in prompt
     assert handoff["gate_set_digest"] not in prompt
     assert handoff["policy_digest"] not in prompt

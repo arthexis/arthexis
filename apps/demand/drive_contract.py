@@ -122,9 +122,10 @@ def launch_prompt(document):
     return (
         f"Drive in Chat: resume Arthexis drive {value['drive_id']}, "
         f"attempt {value['attempt_id']}. Handoff digest {normalized['digest']}. "
-        "Retrieve the current authorized task and context through Arthexis MCP. "
-        "Complete one bounded step and record a checkpoint before ending the turn. "
-        "If the handoff is stale or unavailable, inspect rather than execute."
+        "Retrieve the current task and context through Arthexis MCP. "
+        "Complete one bounded step only within separately established authority, "
+        "and record a checkpoint before ending the turn. "
+        "If authority is absent or the handoff is stale, inspect rather than execute."
     )
 
 

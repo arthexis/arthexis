@@ -273,3 +273,32 @@ def history(*, actor, drive_id, after_sequence=0, limit=20):
                             "abandonment": _abandonment(abandonment)})
         return {"drive_id": str(drive.key), "attempts": results,
                 "next_cursor": rows[limit - 1].sequence if len(rows) > limit else None}
+
+
+def context(*, actor, drive_id, attempt_id, handoff_digest):
+    """Resolve a locator into current story context, not an execution grant."""
+    _uuid(drive_id)
+    _uuid(attempt_id)
+    contract._digest(handoff_digest)
+    with local_operation(actor=actor, operation="drive.context", resource=f"drive:{drive_id}") as auth:
+        row = DriveAttempt.objects.filter(drive__key=drive_id, command_id=attempt_id).first()
+        if row is None or row.digest != handoff_digest:
+            raise ConfigurationError("Unknown or mismatched handoff.")
+        if row.actor_id != auth.actor_id or row.owner_epoch != auth.owner_epoch:
+            raise GovernanceConflict("Drive attempt belongs to a superseded owner epoch.")
+        if _resolved(row) or _now() >= row.document["expires_at"]:
+            raise GovernanceConflict("Handoff resolved or expired; inspect.")
+        story, product, workflow = _rows(row.story_revision_id, row.product_revision_id, row.drive.workflow_id)
+        pins, _ = _context(story, product, workflow, auth.owner_epoch)
+        if any(row.document[key] != value for key, value in pins.items()):
+            raise GovernanceConflict("Drive context changed; refresh.")
+        previous = DriveCheckpoint.objects.filter(attempt__drive=row.drive,
+            attempt__sequence__lt=row.sequence).order_by("-attempt__sequence").first()
+        return {"handoff": row.document, "handoff_digest": row.digest,
+                "product": {"key": product.product.key, "name": product.name},
+                "story": {"key": story.item.key, "title": story.title,
+                          "outcome": story.outcome, "criteria": story.criteria,
+                          "constraints": story.constraints},
+                "workflow": {"step": workflow.step, "version": workflow.version},
+                "previous_checkpoint": _receipt(previous) if previous else None,
+                "execution_authorized": False, "quality_gates_evaluated": False}
