@@ -9,7 +9,7 @@ from .generation import MAX_ROWS, _shape, _uuid
 from .native_generation import _fingerprint
 
 MAX_HOPS = 8
-MAPPINGS = {"normalized-fixture-1-to-2-v2", "normalized-fixture-1-to-2-v3", "native-fixture-2-to-2-v2", "native-fixture-2-to-2-v3"}
+MAPPINGS = {"normalized-fixture-1-to-2-v2", "normalized-fixture-1-to-2-v3", "native-fixture-2-to-2-v2", "native-fixture-2-to-2-v3", "native-fixture-2-to-2-v4"}
 
 
 def _check(condition):

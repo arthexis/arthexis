@@ -151,7 +151,7 @@ def test_native_generation_history(tmp_path):
         report, archive, rows = inspect(normalized, result["source_sha256"])
         assert rows["source"][1]["sha256"] == fingerprint
         assert rows["attribution"] and rows["release"]
-        assert report["mapping"] == "native-fixture-2-to-2-v3"
+        assert report["mapping"] == "native-fixture-2-to-2-v4"
         normalized.with_suffix(".sha").write_text(result["source_sha256"], encoding="ascii")
         # A populated unsupported domain must be rejected, not silently omitted.
         bad = native.with_name("bad-native.sqlite3")
@@ -239,18 +239,20 @@ def test_native_generation_history(tmp_path):
         assert HistoricalReference.objects.filter(kind="execution", document__state="uncertain").count() == 1
         assert HistoricalReference.objects.filter(kind="attribution", document__actors=[1]).exists()
         assert not WorkflowInstance.objects.exists() and not ActionIntent.objects.exists()
-        assert Charger.objects.get().connection_token_hash == "" and not Charger.objects.get().active
-        assert OcppTransaction.objects.get().historical and str(OcppTransaction.objects.get().energy_kwh) == "0.0010"
-        assert MeterValue.objects.count() == 2
+        from django.apps import apps
+        assert not any(model.objects.exists() for model in apps.get_app_config("ocpp").get_models())
+        assert HistoricalReference.objects.filter(kind="ocpp", document__kind="meter").count() == 2
         account = CustomerAccount.objects.get()
         assert not account.active and not account.ocpp_id_tag and account.user_id is None and not account.tariff.active
         assert str(account.balance_kwh) == "5.1250" and LedgerEntry.objects.filter(account=account).count() == 2
         assert LedgerEntry.objects.filter(amount_mxn__isnull=True).count() == 1
-        assert OcppTransaction.objects.get().account_id == account.pk and not OcppTransaction.objects.get().id_tag
+        session = HistoricalReference.objects.get(kind="ocpp", document__kind="session").document["data"]
+        assert session["account"] == account.pk and session["energy_kwh"] == "0.0010"
+        assert "id_tag" not in session
         assert not CardCredential.objects.exists() and not AuthorizationAttempt.objects.exists()
         assert HistoricalReference.objects.filter(kind="card", document__account_id=account.pk).count() == 1
         assert HistoricalReference.objects.filter(kind="authorization").count() == 1
-        assert OcppPolicy.objects.get().charger_admission_mode == "restricted" and not ProtocolOperation.objects.exists()
+        assert not OcppPolicy.objects.exists() and not ProtocolOperation.objects.exists()
         assert HistoricalReference.objects.filter(kind="ocpp").count() == 13
         assert HistoricalReference.objects.filter(kind="ocpp", document__kind="reservation").exists()
         assert not ChargingProfile.objects.exists() and not Reservation.objects.exists() and not ChargerVariable.objects.exists()
@@ -288,7 +290,7 @@ def test_native_generation_history(tmp_path):
         except ConfigurationError:
             pass
         assert _hash(normalized) == exported["source_sha256"]
-        MeterValue.objects.filter(pk=MeterValue.objects.first().pk).update(value="3.0000")
+        OcppPolicy.objects.create(pk=1)
         try:
             generation.apply_locally(**args)
             raise AssertionError("changed OCPP target accepted")
@@ -338,7 +340,13 @@ def test_native_generation_history(tmp_path):
         assert generation.apply_locally(**args).pk == receipt.pk
         assert GenerationImport.objects.count() == 1
         assert not ActionIntent.objects.exists() and not WorkflowInstance.objects.exists()
-        assert OcppTransaction.objects.get().account_id == CustomerAccount.objects.get().pk
+        assert not OcppTransaction.objects.exists()
+        archived_sessions = [loads(item.document["document"])["data"]
+                             for item in HistoricalReference.objects.filter(kind="prior_reference", document__kind="ocpp")
+                             if loads(item.document["document"])["kind"] == "session"]
+        assert len(archived_sessions) == 1
+        assert archived_sessions[0]["account"] == CustomerAccount.objects.get().pk
+        assert archived_sessions[0]["energy_kwh"] == "0.0010"
         prior = HistoricalReference.objects.get(kind="prior_import").document
         assert prior["report"]["uncertain_references"] == 1
         original = [r.document for r in HistoricalReference.objects.filter(kind="prior_reference")
@@ -358,7 +366,26 @@ def test_native_generation_history(tmp_path):
         assert third_rows["prior_import"][receipt.pk]["report"] == report
         assert _hash(path) == sha
     """
-    for name, script in (("source", source), ("destination", destination), ("subsequent", subsequent)):
+    # Construct a v3 receipt using the former mapping, then reconcile it with
+    # the current implementation without rewriting its original report.
+    legacy = destination.split('        with patch.object(generation, "publish"')[0] + """
+        from arthexis.reconciliation import native_generation
+        with patch.object(native_generation, "NATIVE_MAPPING", native_generation.LEGACY_NATIVE_MAPPING):
+            old_report, _, _ = inspect(path, sha)
+            old_args = {**args, "expected_plan_digest": digest(old_report)}
+            prior = generation.apply_locally(**old_args)
+        assert prior.report == old_report
+        assert OcppTransaction.objects.count() == 1
+        assert generation.apply_locally(**old_args).pk == prior.pk
+        try:
+            generation.apply_locally(**args)
+            raise AssertionError("new plan replaced accepted old receipt")
+        except ConfigurationError:
+            pass
+        prior.refresh_from_db()
+        assert prior.report == old_report
+    """
+    for name, script in (("source", source), ("destination", destination), ("subsequent", subsequent), ("legacy", legacy)):
         directory = tmp_path / name
         directory.mkdir()
         env = {**common, "ARTHEXIS_DATA_DIR": str(directory),

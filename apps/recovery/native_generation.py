@@ -36,7 +36,7 @@ def _value(model, field):
     return value
 
 
-def verify_native(rows):
+def verify_native(rows, *, archive_only=False):
     nodes = {row.pk: {"identifier": row.identifier, "display_name": row.display_name, "role": row.role,
                       "active": row.active} for row in Node.objects.all()}
     expected = {pk: {**item, "active": False} for pk, item in rows.get("node", {}).items()}
@@ -45,6 +45,13 @@ def verify_native(rows):
     extensions = dict(Record.objects.exclude(native_node=None).values_list("pk", "native_node_id"))
     if extensions != {item["record"]: item["node"] for item in rows.get("extension", {}).values()}:
         raise ConfigurationError("Imported node extension differs.")
+    if archive_only:
+        from django.apps import apps
+
+        validate_ocpp(rows["ocpp"], accounts=rows.get("account", {}))
+        if any(model.objects.exists() for model in apps.get_app_config("ocpp").get_models()):
+            raise ConfigurationError("Archive-only target has native OCPP records.")
+        return
     by_kind = validate_ocpp(rows["ocpp"], accounts=rows.get("account", {}))
     # Legacy asset mapping resolves stable identities, not transient target PKs.
     stations = {pk: StationModel.objects.filter(vendor=data["vendor"], model=data["model"]).first()

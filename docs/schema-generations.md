@@ -57,7 +57,7 @@ explicit emergency/recovery exception, not an MCP action.
 
 ## Native disposable fixture extension
 
-The explicit native-fixture-2-to-2-v3 mapping rehearses a finalized current
+The explicit native-fixture-2-to-2-v4 mapping rehearses a finalized current
 generation capture into another independent current-generation database.
 It does not establish generation 3 or claim compatibility with arbitrary
 legacy or future graphs. Export from a finalized hashed disposable fixture:
@@ -80,23 +80,18 @@ permission is recreated. Native node extension records retain their
 logical Node IDs; target nodes are inactive, without links or enrollment.
 External repository/issue/pull and demand identities are historical only.
 
-Both normalized generation-1 and native generation-2 rehearsals support the
-same strict OCPP retained subset (generation-1 input cannot reference native
-nodes). Mapping v2 requires a fresh exact plan digest, not a replay of v1.
-The OCPP retained subset integrates with the existing legacy asset
-importer; exact session and meter history is restored separately to avoid
-defaulted values and duplicate meter collapse. Imported chargers are
-disabled and sessions are historical. Original statuses and identities
-remain in immutable references. The secondary metadata retained by the legacy importer (profiles,
-reservations, variables, certificate metadata, notifications, monitoring and
-operational statuses) is preserved as immutable historical references, not
-live OCPP rows. Original metadata counts, identities and times are verified.
-Raw payloads, reservation tags and variable values are not selected or copied;
-these can contain credentials or secrets. Session account associations are restored against inactive accounts; raw
-session tags are never selected. Nonempty station integration notes fail
-closed. See the retained-domain classification below. Counts, values
-and references are checked against the normalized mapping on import and
-retry. Existing legacy reconciliation and protocol behavior unchanged.
+Native v4 uses the same strict retained subset and source hashes as v3,
+but retains all normalized OCPP evidence solely in immutable, source-scoped
+HistoricalReference rows. It does not recreate native chargers, station
+models, connectors, sessions, meters or admission policy. Commercial tariffs,
+accounts and exact ledger values remain native; the session reference retains
+the original account association without importing credentials. Existing
+accepted v3 receipts remain verifiable against their original report and
+native evidence; their digests are not rewritten. A new v4 plan cannot
+replace an accepted v3 receipt. The older normalized generation-1 fixture
+and legacy 1.x importer still require separate conversion; they are not
+accepted as the final architecture. Source custody and complete successor
+coverage must be verified before physical schema removal.
 
 Remaining limitations: a future major version still needs its own
 reviewed actual mapping and migration graph. Workspace/package/deployment metadata, node links, designer layouts and
@@ -126,16 +121,17 @@ Native export stages a protected archive, verifies it independently, then publis
 
 * Native: published configuration and workflow definitions/revisions,
   typed records/relations, inactive logical nodes, inactive energy tariffs
-  and customer accounts, exact energy ledger entries, disabled chargers,
-  station models/connectors, historical transactions (including account
-  associations) and exact meter values.
+  and customer accounts, exact energy ledger entries. Native v4 restores
+  no OCPP model; earlier mappings retain their original verification rules.
 * Historical only: card primary-key identities, account links and original
   actor IDs; authorization attempt card links, outcome and time; original
   active flags; node links and sigil roots; procedural/advanced workflow
   history and prior migration receipts. Card external_id can itself be a
   raw credential, so neither it nor a reversible/guessable tag hash is
   retained. Source numeric IDs are scoped by the original namespace.
-* OCPP historical only: legacy-retained profile, reservation, variable,
+* OCPP historical only (native v4): station/charger/connector identities,
+  sessions and exact meter evidence with original account references;
+  legacy-retained profile, reservation, variable,
   certificate, notification, monitoring and operational-status metadata;
   standalone meter-batch identity/time, compatibility observations,
   timeline progress, protocol-operation correlation/status and original
@@ -146,10 +142,9 @@ Native export stages a protected archive, verifies it independently, then publis
   user/auth/session tables, provider-private ledgers and mutable outbox
   state. Source remains the independently retained authoritative backup.
   Unknown populated tables and nonempty station notes block explicitly.
-* Target OCPP admission policy is explicitly restricted in all three modes.
-  Imported accounts/tariffs/chargers/nodes are inactive; no card credentials
-  or source accounts/users/permissions are recreated. This is not a
-  production startup or authorization to start any service.
+* Native v4 has no OCPP admission policy or other native OCPP rows. Earlier
+  fixture mappings use restricted policy. Imported accounts/tariffs/nodes
+  are inactive; no card credentials or source users/permissions are recreated.
 
 Prior migration receipts are retained as historical evidence, not new
 GenerationImport authority. Each prior receipt retains its original plan,

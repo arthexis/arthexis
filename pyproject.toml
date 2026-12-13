@@ -42,7 +42,6 @@ cache_dir = "/var/lib/gway/cache"
 [tool.gway.scopes.arthexis-read]
 operations = [
     "survey",
-    "arthexis.fleet",
     "energy.customeraccount.all",
     "energy.customeraccount.filter",
     "energy.energytariff.all",

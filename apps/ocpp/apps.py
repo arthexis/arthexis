@@ -2,9 +2,6 @@ from django.apps import AppConfig
 
 
 class OcppConfig(AppConfig):
+    """Transitional schema registration for historical reconciliation only."""
+
     name = "apps.ocpp"
-
-    def ready(self) -> None:
-        from apps.ocpp.subscribers import register_subscribers
-
-        register_subscribers()
