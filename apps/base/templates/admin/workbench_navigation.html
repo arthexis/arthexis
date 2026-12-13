@@ -8,6 +8,7 @@
       <tr><th scope="row"><a href="{% url 'admin:demand-workspace' %}"{% if request.resolver_match.url_name == 'demand-workspace' %} aria-current="page"{% endif %}>Development workspace</a></th></tr>
       <tr><th scope="row"><a href="{% url 'admin:workbench-packages' %}"{% if request.resolver_match.url_name == 'workbench-packages' or request.resolver_match.url_name == 'workbench-package-detail' %} aria-current="page"{% endif %}>Development packages</a></th></tr>
       <tr><th scope="row"><a href="{% url 'admin:demand_product_operations' %}">Products</a></th></tr>
+      <tr><th scope="row"><a href="{% url 'admin:workbench-workflows' %}"{% if request.resolver_match.url_name == 'workbench-workflows' or request.resolver_match.url_name == 'workflow-monitor' %} aria-current="page"{% endif %}>Workflow monitor</a></th></tr>
       <tr><th scope="row"><a href="{% url 'admin:workflow-designer-index' %}">Workflow designer</a></th></tr>
       <tr><th scope="row"><a href="{% url 'admin:demand_strategicitem_operations' %}">Strategic portfolio</a></th></tr>
       <tr><th scope="row"><a href="{% url 'admin:demand_dependencysnapshot_operations' %}">Dependencies</a></th></tr>

@@ -56,7 +56,10 @@ class ArthexisAdminSite(AdminSite):
 
         from arthexis.workbench_packages import catalog_view, detail_view
 
+        from arthexis.workbench_workflows import view as workflow_index
+
         operations = [
+            ("workflows/", workflow_index, "workbench-workflows"),
             ("packages/", catalog_view, "workbench-packages"),
             ("packages/<int:package_id>/", detail_view, "workbench-package-detail"),
             ("inbox/", workbench_inbox, "workbench-inbox"),

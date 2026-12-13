@@ -13,7 +13,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
 {% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'admin:demand-workspace' %}">Workspace</a></div>{% endblock %}
 {% block content %}
 
-<p><a href="{% url 'admin:demand-workspace' %}">Development workspace</a> ·
+<p><a href="{% url 'admin:workbench-workflows' %}">Workflow monitor</a> · <a href="{% url 'admin:demand-workspace' %}">Development workspace</a> ·
 <a href="{% url 'admin:context-export' 'workflow' snapshot.instance_id %}">Share workflow context</a></p>
 <h1>Workflow instance #{{ snapshot.instance_id }}</h1>
 <p id="connection" role="status" aria-live="polite" data-stale="true">Snapshot only — connecting. Refresh to update without JavaScript.</p>
