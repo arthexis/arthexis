@@ -41,7 +41,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .edge{fill:none;str
 <p>Owner-attested snapshots only; not a live provider connection or execution authority. Open a task for its diagnostic and receipt history.</p>
 <div id="external-executions">
 {% for task in snapshot.external_executions %}
-<details><summary>{{ task.step }} · {{ task.node }} · {{ task.last_observed.state|default:"unknown" }} · {{ task.freshness }}</summary>
+<details data-task="{{ task.id }}"><summary>{{ task.step }} · {{ task.node }} · {{ task.last_observed.state|default:"unknown" }} · {{ task.freshness }}</summary>
 <p>{{ task.repository }} · {{ task.task_id }} · {{ task.provenance }}</p>
 {% for row in task.history %}<pre>{{ row.document }} — {{ row.digest }} — received {{ row.received_at }}</pre>{% endfor %}
 </details>

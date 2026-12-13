@@ -214,7 +214,8 @@ def projection(instance):
         if not rows or binding.occurrence.revision_id != instance.revision_id:
             raise WorkflowConflict("External evidence unavailable.")
         count = binding.observations.count()
-        if count != rows[0].sequence or count > MAX_OBSERVATIONS:
+        if (count != rows[0].sequence or count > MAX_OBSERVATIONS
+                or [row.sequence for row in rows] != list(range(count, count - len(rows), -1))):
             raise WorkflowConflict("External evidence sequence conflicts.")
         last = binding.observations.filter(document__availability="observed").order_by("-sequence").first()
         for row in rows + ([last] if last and last not in rows else []):
