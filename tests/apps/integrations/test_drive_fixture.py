@@ -95,3 +95,47 @@ def test_fixture_owner_epoch_abandonment_and_invalid_report(setup, django_user_m
     recover_owner_locally(owner_id=successor.pk, expected_epoch=1)
     assert rpc(provider, "inspect", {"drive_id": first["drive_id"]})["error"]["code"] == -32001
     assert call(fixture(successor), "inspect", {"drive_id": first["drive_id"]})["abandonment"] == receipt
+
+
+def test_replacement_chat_preserves_another_pending_story(setup):
+    first, one = context(setup, "arthexis")
+    other, two = context(setup, "other-product")
+    owner = first["actor"]
+    provider = fixture(owner)
+
+    def prepare(session, ctx):
+        args = {key: value for key, value in ctx.items() if key != "actor"}
+        preview = call(session, "preview", args)
+        return call(session, "prepare", {
+            **args, "expected_context_digest": preview["context_digest"],
+            "expected_sequence": preview["sequence"],
+            "command_id": str(uuid4()), "ttl_seconds": 600,
+        })
+
+    def locator(turn):
+        return {"drive_id": turn["drive_id"], "attempt_id": turn["handoff"]["attempt_id"],
+                "handoff_digest": turn["handoff_digest"]}
+
+    a = prepare(provider, first)
+    b = prepare(provider, other)
+    assert a["drive_id"] != b["drive_id"]
+    assert rpc(provider, "context", {**locator(a), "drive_id": b["drive_id"]})["error"]["code"] == -32602
+    assert rpc(provider, "checkpoint", {
+        "attempt_id": locator(b)["attempt_id"], "report": checkpoint(first, a, one.pk)["report"],
+    })["error"]["code"] == -32602
+    report = checkpoint(first, a, one.pk)["report"]
+    saved = call(provider, "checkpoint", {"attempt_id": locator(a)["attempt_id"], "report": report})
+
+    replacement = fixture(owner)
+    next_a = prepare(replacement, first)
+    assert next_a["drive_id"] == a["drive_id"] and next_a["sequence"] == 2
+    assert call(replacement, "context", locator(next_a))["previous_checkpoint"] == saved
+    still_pending = call(replacement, "context", locator(b))
+    assert still_pending["previous_checkpoint"] is None
+    assert still_pending["product"]["key"] == "other-product"
+    assert still_pending["story"]["key"] == "other-product-story"
+    other_history = call(replacement, "history", {"drive_id": b["drive_id"], "limit": 3})
+    assert len(other_history["attempts"]) == 1
+    assert other_history["attempts"][0]["checkpoint"] is None
+    assert call(replacement, "inspect", {"drive_id": b["drive_id"]})["checkpoint"] is None
+    assert DriveAttempt.objects.count() == 3 and DriveCheckpoint.objects.count() == 1
