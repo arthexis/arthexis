@@ -1,0 +1,35 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<style>
+.wb-catalog-layout{display:grid;grid-template-columns:minmax(0,1fr) 14rem;gap:1rem;align-items:start}
+.wb-catalog-filters{border:1px solid var(--hairline-color);padding:1rem;border-radius:4px;position:sticky;top:1rem}
+.wb-catalog-filters label{display:block;margin-bottom:.25rem}
+.wb-catalog-filters input,.wb-catalog-filters select{width:100%;box-sizing:border-box;max-width:100%}
+@media(max-width:900px){.wb-catalog-layout{grid-template-columns:minmax(0,1fr)}.wb-catalog-filters{position:static;grid-row:1}}
+</style>
+<p>Repository activity from imported GitHub observations. Counts include draft PRs, exclude PRs from issue counts, and cover all branches. Merge dates refer to merged PRs targeting <code>main</code>, not the last push. A partial or stale snapshot is not live status.</p>
+<p><a href="{% url 'admin:demand_product_operations' %}">Product operations</a> · <a href="{% url 'admin:demand_product_changelist' %}">Product identities</a></p>
+<p>Deployment dates are imported terminal receipts, not a current runtime health assertion. Missing receipts do not prove a product has never been deployed.</p>
+{% if snapshot.truncated %}<p>Catalog scope limited to the first 200 product identities; filters and sorts apply to that scope only.</p>{% endif %}
+<div class="wb-catalog-layout">
+<div style="overflow-x:auto">
+<p>{{ page.paginator.count }} matching products</p>
+<table style="width:100%">
+<thead><tr><th scope="col">Product</th><th scope="col">Lifecycle</th><th scope="col">Last merge to main (UTC)</th><th scope="col">Last deploy (UTC)</th><th scope="col">Open PRs</th><th scope="col">Open issues</th><th scope="col">Coverage</th></tr></thead>
+<tbody>{% for product in page %}
+<tr><th scope="row">{{ product.name }}</th><td>{{ product.lifecycle }}</td><td>{{ product.last_merge|default_if_none:"Unknown" }}</td><td>{% if product.last_deploy %}{{ product.last_deploy.finished_at }}<br>{{ product.last_deploy.target }}{% else %}Unknown{% endif %}{% if product.last_attempt.state == "failed" %}<br>Latest attempt failed{% endif %}<br>{{ product.deployment_coverage }}/{{ product.total }} repos with receipts</td><td>{{ product.open_prs|default_if_none:"Unknown" }}</td><td>{{ product.open_issues|default_if_none:"Unknown" }}</td><td>{{ product.coverage }}/{{ product.total }}{% if not product.complete %} · Partial{% endif %}{% if product.stale %} · Stale{% endif %}</td></tr>
+<tr><td colspan="7"><details><summary>{{ product.total }} repositories — inspect activity</summary>
+<table style="width:100%"><thead><tr><th>Repository</th><th>Default branch</th><th>Last merge to main (UTC)</th><th>Open PRs</th><th>Open issues</th><th>Captured (UTC)</th><th>Deployment receipt (UTC)</th></tr></thead>
+<tbody>{% for repo in product.repositories %}<tr><th scope="row"><a href="https://github.com/{{ repo.name }}">{{ repo.name }}</a></th>
+{% if repo.data %}<td>{{ repo.data.default_branch|default_if_none:"None" }}</td><td>{% if repo.data.last_merge %}<a href="https://github.com/{{ repo.name }}/pull/{{ repo.data.last_merge_pr }}">{{ repo.data.last_merge }} · #{{ repo.data.last_merge_pr }}</a>{% elif not repo.data.main_exists %}No main branch{% elif repo.data.merge_complete %}No merged PR observed{% else %}Unknown{% endif %}{% if not repo.data.merge_complete %} · Partial{% endif %}</td>
+<td><a href="https://github.com/{{ repo.name }}/pulls">{{ repo.data.open_prs }}</a></td><td><a href="https://github.com/{{ repo.name }}/issues">{{ repo.data.open_issues }}</a></td><td>{{ repo.data.captured_at }}{% if repo.stale %} · Stale{% endif %}</td>
+{% else %}<td colspan="5">No activity snapshot</td>{% endif %}
+<td>{% if repo.deployment %}{{ repo.deployment.finished_at }}<br>{{ repo.deployment.target }} · <a href="https://github.com/{{ repo.name }}/commit/{{ repo.deployment.revision }}">{{ repo.deployment.revision|slice:":12" }}</a><br>Receipt {{ repo.deployment.request_id }}{% else %}No successful receipt{% endif %}
+{% if repo.attempt %}<br>Latest terminal attempt: {{ repo.attempt.state }} · {{ repo.attempt.finished_at }} · {{ repo.attempt.target }}{% endif %}</td></tr>{% endfor %}</tbody></table>
+</details></td></tr>
+{% empty %}<tr><td colspan="7">No catalog products.</td></tr>{% endfor %}</tbody></table>
+<p>{% if page.has_previous %}<a href="?{{ filter_query }}&amp;page={{ page.previous_page_number }}">Previous</a> · {% endif %}Page {{ page.number }} of {{ page.paginator.num_pages }}{% if page.has_next %} · <a href="?{{ filter_query }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}</p></div>
+<aside class="wb-catalog-filters" aria-label="Catalog filters"><h2>Filters and sort</h2>
+<form method="get">{{ filter_form.as_p }}<button type="submit">Apply</button> · <a href="{% url 'admin:workbench-products' %}">Reset</a></form></aside>
+</div>
+{% endblock %}
