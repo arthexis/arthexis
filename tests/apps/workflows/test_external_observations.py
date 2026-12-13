@@ -287,3 +287,27 @@ def test_recovery_admin_preview_and_commit(pilot, django_user_model):
     assert c.post(url, body).status_code == 302
     assert b"Ready for retry" in c.get(monitor_url).content
     assert FailureRecovery.objects.count() == 1
+
+
+def test_cancelled_retry_is_reviewable_and_not_counted_as_failure(pilot, monkeypatch):
+    from apps.workflows import failure_recovery as recovery
+
+    owner, instance, _ = pilot
+    cancelled = failure(pilot) | {"state": "cancelled", "stage": "cancelled", "reason": "cancelled",
+                                 "diagnostic": "cancelled", "exit_code": None}
+    task = record(pilot, cancelled)["execution_id"]
+    before = monitor.snapshot(actor=owner, instance_id=instance)["operational"]
+    assert before["state"] == "blocked" and before["cancelled_count"] == 1
+    assert before["failure_count"] == 0 and before["by_cause"] == []
+    kw = dict(actor=owner, instance_id=instance, execution_id=task, correction="other-reviewed")
+    view = recovery.preview(**kw)
+    reviewed = recovery.commit(**kw, expected_digest=view["approval_digest"])
+    now = timezone.now()+timedelta(seconds=5)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    result = cancelled | {"state": "succeeded", "stage": "succeeded", "reason": "", "diagnostic": "",
+                          "exit_code": 0, "receipt_sha256": "c"*64, "task_id": "c"*32,
+                          "retry_of": reviewed["recovery_id"], "captured_at": stamp(now), "source_time": stamp(now)}
+    record(pilot, result)
+    after = monitor.snapshot(actor=owner, instance_id=instance)["operational"]
+    assert after["state"] == "verified_success" and after["failure_count"] == 0
+    assert after["cancelled_count"] == 1 and after["failures"][0]["recovery"]["seconds_to_review"] >= 0

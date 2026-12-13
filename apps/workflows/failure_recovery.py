@@ -17,7 +17,7 @@ REFERENCE = re.compile(r"(?:commit:[0-9a-f]{40}|issue:[A-Za-z0-9_.-]+/[A-Za-z0-9
 
 def _first_failure(execution_id):
     return ExecutionObservation.objects.filter(execution_id=execution_id,
-        document__availability="observed", document__state="failed").select_related(
+        document__availability="observed", document__state__in=("failed", "cancelled")).select_related(
         "execution__occurrence", "execution__repository").order_by("sequence").first()
 
 
@@ -30,7 +30,8 @@ def _failure_row(task):
     binding = row.execution
     if (row.digest != digest(doc) or doc["task_id"] != binding.task_id
             or doc["node"] != binding.node or doc["repository_id"] != binding.repository.external_id
-            or doc["repository"] != binding.repository.name or doc["provider"] != binding.provider):
+            or doc["repository"] != binding.repository.name or doc["provider"] != binding.provider
+            or doc.get("retry_of") != binding.retry_of_id):
         raise WorkflowConflict("Failure evidence conflicts.")
     recovery = FailureRecovery.objects.filter(failure=row).first()
     return {"execution_id": task["id"], "occurrence": task["occurrence"], "step": task["step"],
@@ -38,18 +39,20 @@ def _failure_row(task):
             "observation_id": row.pk, "observation_digest": row.digest,
             "failed_at": doc["source_time"], "recorded_at": row.received_at.isoformat(),
             "cause": doc["diagnostic"] if doc["diagnostic"] not in ("", "unknown") else doc["reason"] or "unknown",
-            "reason": doc["reason"], "diagnostic": doc["diagnostic"],
+            "reason": doc["reason"], "diagnostic": doc["diagnostic"], "state": doc["state"],
             "receipt_sha256": doc["receipt_sha256"], "exit_code": doc["exit_code"],
             "recovery": ({"id": recovery.pk, "correction": recovery.correction, "reference": recovery.reference,
                           "reviewed_at": recovery.created_at.isoformat().replace("+00:00", "Z"),
-                          "approval_digest": recovery.approval_digest} if recovery else None)}
+                          "approval_digest": recovery.approval_digest,
+                          "seconds_to_review": max(0, int((recovery.created_at - _stamp(doc["source_time"])).total_seconds()))}
+                         if recovery else None)}
 
 
 def summarize(instance, tasks=None):
     """One failure per distinct task, even after repeated terminal observations."""
     tasks = projection(instance) if tasks is None else tasks
     failures = [_failure_row(task) for task in tasks
-                if (task["last_observed"] or {}).get("state") == "failed"]
+                if (task["last_observed"] or {}).get("state") in ("failed", "cancelled")]
     current = [task for task in tasks if task["occurrence"] == instance.version]
     current_failures = [row for row in failures if row["occurrence"] == instance.version]
     unresolved = [row for row in current_failures if row["recovery"] is None]
@@ -74,7 +77,7 @@ def summarize(instance, tasks=None):
                 raise WorkflowConflict("Retry identity conflicts.")
             if last.get("state") == "succeeded":
                 return True
-            if last.get("state") != "failed":
+            if last.get("state") not in ("failed", "cancelled"):
                 return False
             row = failures_by_task[task["id"]]
         return False
@@ -82,7 +85,6 @@ def summarize(instance, tasks=None):
     pending = [row for row in current_failures if row["recovery"] is not None and not resolved(row)]
     ongoing = [task for task in current if (task["last_observed"] or {}).get("state")
                not in ("failed", "succeeded", "cancelled")]
-    cancelled = any((task["last_observed"] or {}).get("state") == "cancelled" for task in current)
     if instance.status != "active":
         state = instance.status
     elif unresolved:
@@ -94,15 +96,14 @@ def summarize(instance, tasks=None):
         state = "in_progress"
     elif pending:
         state = "ready_for_retry"
-    elif cancelled:
-        state = "cancelled_attempt"
     elif current:
         state = "verified_success"
     else:
         state = "waiting"
-    causes = Counter(row["cause"] for row in failures)
+    causes = Counter(row["cause"] for row in failures if row["state"] == "failed")
     return {"state": state, "step": instance.step, "occurrence": instance.version,
-            "failures": failures, "failure_count": len(failures),
+            "failures": failures, "failure_count": sum(row["state"] == "failed" for row in failures),
+            "cancelled_count": sum(row["state"] == "cancelled" for row in failures),
             "recovered_count": sum(row["recovery"] is not None for row in failures),
             "by_cause": [{"cause": cause, "count": count} for cause, count in sorted(causes.items())],
             "unresolved": [row["execution_id"] for row in unresolved],
@@ -114,7 +115,7 @@ def summarize(instance, tasks=None):
 def require_route_ready(instance):
     """Only observed occurrences are gated. Cancellation remains separate."""
     state = summarize(instance)["state"]
-    if state in ("blocked", "ready_for_retry", "in_progress", "unknown", "cancelled_attempt"):
+    if state in ("blocked", "ready_for_retry", "in_progress", "unknown"):
         raise WorkflowConflict("External attempt unresolved; review recovery and successful retry evidence.")
 
 
@@ -141,7 +142,7 @@ def _intent(*, auth, instance_id, execution_id, correction, reference):
     if prior and prior["approval_digest"] != approval:
         raise WorkflowConflict("Recovery already recorded; historical review is immutable.")
     return {**intent, "approval_digest": approval, "cause": failure["cause"],
-            "step": instance.step, "replayed": prior is not None, "provider_authority": False}
+            "step": instance.step, "attempt_state": failure["state"], "replayed": prior is not None, "provider_authority": False}
 
 
 def preview(*, actor, instance_id, execution_id, correction, reference=""):

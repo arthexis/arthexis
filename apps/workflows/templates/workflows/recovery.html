@@ -1,7 +1,7 @@
 {% extends "admin/base_site.html" %}
 {% block content %}
 <h1>Confirm correction and return to {{ preview.step }}</h1>
-<p>Failed attempt #{{ preview.execution_id }} · {{ preview.cause }}</p>
+<p>Attempt #{{ preview.execution_id }} · {{ preview.attempt_state }} · {{ preview.cause }}</p>
 <p>{{ preview.correction }} · {{ preview.reference|default:"No external reference" }}</p>
 <p>This records an owner-reviewed correction. The failed attempt stays in history. A new successful attempt is required before advancing; no task is started here.</p>
 <form method="post" action="{% url 'admin:workflow-recovery' preview.instance_id %}">{% csrf_token %}

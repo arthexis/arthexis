@@ -26,7 +26,10 @@ TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
 AVAILABILITY = frozenset({"observed", "unreachable", "unknown", "conflicting"})
 REASONS = frozenset({"", "compute_exit_nonzero", "deadline_exceeded", "worker_launch_retry_limit",
                      "cancelled", "resource_pressure", "unknown"})
-DIAGNOSTICS = frozenset({"", "bigdecimal-declaration-conflict", "unknown"})
+DIAGNOSTICS = frozenset({"", "bigdecimal-declaration-conflict", "unknown",
+                         "compiler-error", "linker-error", "test-failure", "dependency-unavailable",
+                         "configuration-invalid", "resource-exhaustion", "timeout",
+                         "permission-denied", "network-failure", "cancelled"})
 METRICS = {"launch_attempts": (0, 100), "worker_cpu_percent": (1, 10000),
            "worker_memory_bytes": (1, 2**53 - 1), "deadline_seconds": (1, 86400),
            "bytes_done": (0, 2**53 - 1), "files_done": (0, 2**53 - 1)}

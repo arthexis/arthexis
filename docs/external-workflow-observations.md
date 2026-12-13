@@ -60,7 +60,9 @@ after the correction. Set optional `retry_of` in the observation document (the
 numeric recovery ID, not the failed execution ID); the normalizer supports it.
 A retry that fails has its own failure and correction, and its eventual
 successful successor satisfies the full chain. An unrelated success cannot
-clear the original failure. A cancelled attempt stays unresolved; a terminal
-failure route or an explicit cancellation route may be used. Unresolved or stale ongoing attempts cannot advance.
+clear the original failure. A cancelled attempt can be reviewed and retried through the same mechanism,
+but is counted separately from failures and excluded from failure cause metrics.
+The history records the elapsed seconds from the producer terminal timestamp to
+the correction review. It is not a measure of the time spent fixing code. Unresolved or stale ongoing attempts cannot advance.
 Explicit terminal failure routes remain available. The first failure cause is
 historical, not silently rewritten if a later observation adds a diagnosis.
