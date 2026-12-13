@@ -52,15 +52,20 @@ def _authenticate(statement, signature):
 def reconcile(*, actor, receipt_id, statement, signature):
     purchases._positive(receipt_id, 2**53-1)
     with local_operation(actor=actor, operation="energy.payment.reconcile", resource="energy"):
-        _authenticate(statement, signature)
-        row = EnergyPurchaseReceipt.objects.select_related("ledger").filter(pk=receipt_id).first()
-        if row is None:
-            raise ConfigurationError("Unknown purchase receipt.")
-        receipt = purchases._view(row)
-        if (any(statement[k] != receipt[k] for k in IDENTITY_FIELDS)
-                or statement["purchase_binding"] != purchase_binding(receipt)):
-            raise ConfigurationError("Statement does not bind the original purchase.")
-        return _reconcile(receipt, statement)
+        return verified_receipt(receipt_id, statement, signature)[1]
+
+
+def verified_receipt(receipt_id, statement, signature):
+    """Internal helper; caller must already hold local owner admission."""
+    _authenticate(statement, signature)
+    row = EnergyPurchaseReceipt.objects.select_related("ledger").filter(pk=receipt_id).first()
+    if row is None:
+        raise ConfigurationError("Unknown purchase receipt.")
+    receipt = purchases._view(row)
+    if (any(statement[k] != receipt[k] for k in IDENTITY_FIELDS)
+            or statement["purchase_binding"] != purchase_binding(receipt)):
+        raise ConfigurationError("Statement does not bind the original purchase.")
+    return row, _reconcile(receipt, statement)
 
 
 def _reconcile(receipt, statement):

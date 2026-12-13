@@ -9,7 +9,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json
 
 from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope, feedback
 from . import portfolio_sustainability
-from apps.energy import purchases, payment_evidence
+from apps.energy import purchases, payment_evidence, reversals
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -338,6 +338,14 @@ ENERGY_OPERATIONS = (
             **{field: {**CURSOR, "maximum": purchases.MAX_UNITS} for field in payment_evidence.AMOUNTS},
         }),
     }, payment_evidence.reconcile),
+)
+ENERGY_OPERATIONS += (
+    ProductOperation("arthexis_energy_reversal_record", "energy.reversal.record", {
+        "purchase_id": ID, "expected_previous_id": NULL_ID, "command_id": COMMAND,
+        **{key: value for key, value in ENERGY_OPERATIONS[-1].properties.items() if key != "receipt_id"},
+    }, reversals.record, True),
+    ProductOperation("arthexis_energy_reversal_inspect", "energy.reversal.inspect",
+                     {"receipt_id": ID}, reversals.inspect),
 )
 ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS + FEEDBACK_OPERATIONS + ENERGY_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}

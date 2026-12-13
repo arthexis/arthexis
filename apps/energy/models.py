@@ -66,3 +66,17 @@ class EnergyPurchaseReceipt(ImmutableModel):
     document = models.JSONField()
     digest = models.CharField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class EnergyReversalReceipt(ImmutableModel):
+    """Posted monetary reversal; energy allocation remains unresolved."""
+
+    purchase = models.ForeignKey(EnergyPurchaseReceipt, on_delete=models.PROTECT, related_name="reversals")
+    ledger = models.OneToOneField(LedgerEntry, on_delete=models.PROTECT)
+    previous = models.OneToOneField("self", null=True, on_delete=models.PROTECT)
+    command_id = models.UUIDField(unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    owner_epoch = models.PositiveBigIntegerField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)

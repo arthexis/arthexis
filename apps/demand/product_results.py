@@ -275,3 +275,20 @@ RESULTS["arthexis_energy_payment_reconcile"] = obj(
     credit_mutation_authorized={"type": "boolean", "enum": [False]},
     spending_authorized={"type": "boolean", "enum": [False]},
 )
+
+REVERSAL_RECEIPT = obj(
+    receipt_id=ID, ledger_id=ID, digest=HASH, owner_epoch=ID,
+    version={"type": "integer", "enum": [1]}, purchase_id=ID, purchase_digest=HASH,
+    previous_id=NULL_ID, previous_digest=nullable(HASH),
+    statement=obj(provider=STRING, merchant=STRING, payment_id=STRING,
+                  purchase_binding=HASH, currency=STRING, status=STRING,
+                  observed_at=ID, captured_cents=SUSTAINABILITY_MONEY,
+                  refunded_cents=SUSTAINABILITY_MONEY, charged_back_cents=SUSTAINABILITY_MONEY),
+    statement_digest=HASH, refund_delta_cents=SUSTAINABILITY_MONEY,
+    chargeback_delta_cents=SUSTAINABILITY_MONEY, remaining_settled_cents=SUSTAINABILITY_MONEY,
+    nominal_reversed_energy_units=SUSTAINABILITY_MONEY,
+    allocation_status={"type": "string", "enum": ["unresolved"]},
+    payment_provider_verified={"type": "boolean", "enum": [False]},
+)
+RESULTS.update({name: REVERSAL_RECEIPT for name in
+                ("arthexis_energy_reversal_record", "arthexis_energy_reversal_inspect")})

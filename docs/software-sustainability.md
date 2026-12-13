@@ -129,3 +129,35 @@ Actual provider verification, durable reversal receipts and allocation
 of unconsumed credits, debt or refund liability must be implemented before
 live sales. Do not use this fixture to issue money or energy credits
 or pay infrastructure providers.
+
+### Posted reversal receipts (fixture)
+
+The owner-approved arthexis_energy_reversal_record operation records
+posted refunds and chargebacks for an existing local purchase. It requires
+the authenticated, recent fixture statement, exact command UUID and
+expected previous receipt identity (null for the first reversal).
+Only increasing, non-overlapping cumulative posted amounts and strictly
+advancing observation timestamps are accepted. An exact replay within
+the authentication window returns the original receipt; inspection is
+available afterward without resubmitting a signature. Stale commands,
+duplicate cumulative amounts, contradictory histories, open disputes and
+unposted states do not create another movement.
+
+A single atomic transaction inserts an immutable EnergyReversalReceipt
+and a compensating LedgerEntry with negative MXN equal to the incremental
+posted reversal and zero kWh. It does not send a refund, create a new
+payment, or assert a customer debt. The previous receipt digest, original
+purchase digest, complete statement and incremental monetary amounts are
+retained. The original purchase is never edited. Allocation of nominal
+reversed energy remains explicitly unresolved: a positive account balance
+does not establish which purchase remains unconsumed. No credit is
+automatically removed, and the nominal exposure is not a collectible debt
+or spendable cash. Before activation, allocation and any resulting
+liability need actual consumption evidence and a commercial policy.
+
+The record operation remains disabled by default and shares the existing
+owner approval boundary in Admin and MCP fixtures. Until reversal-aware
+archival recovery is implemented, populated reversal receipt tables and
+reserved reversal ledger rows reject normalized capture/import rather
+than silently dropping evidence. Preserve original database backups.
+No live payment provider or automatic spending is enabled.

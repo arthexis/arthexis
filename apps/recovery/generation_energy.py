@@ -3,7 +3,7 @@
 from django.db import connection
 
 from apps.configuration.codec import ConfigurationError
-from apps.energy.models import CustomerAccount, EnergyTariff, LedgerEntry, EnergyPurchaseReceipt
+from apps.energy.models import CustomerAccount, EnergyTariff, LedgerEntry, EnergyPurchaseReceipt, EnergyReversalReceipt
 from arthexis.reconciliation.generation_energy import validate
 
 from .restore import _insert_revision
@@ -25,6 +25,8 @@ def restore_energy(rows):
 
 
 def verify_energy(rows):
+    if EnergyReversalReceipt.objects.exists():
+        raise ConfigurationError("Reversal receipt requires reversal-aware recovery.")
     if EnergyPurchaseReceipt.objects.exists():
         raise ConfigurationError("Purchase receipt requires archival recovery; native target receipt is unexpected.")
     with connection.cursor() as cursor:
