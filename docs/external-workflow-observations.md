@@ -42,3 +42,27 @@ timestamps, and discards all non-allowlisted fields. It is not an authentication
 mechanism: the owner confirms provenance and the normalized document before
 import. Failed/cancelled tasks may lack a process exit code (e.g. preflight).
 An old unavailable capture is stale too, while its availability remains in history.
+
+
+## Failed attempts and recovery
+
+The monitor derives a separate operational state from external evidence: blocked,
+ready_for_retry, in_progress, unknown, verified_success, or waiting. The committed
+workflow remains active at the same occurrence; no new graph edge or fake
+transition is manufactured. A failed attempt is counted once using its first
+terminal failure receipt and cause, not each repeat observation. Cause counts and
+correction history are exposed in the existing workflow detail projection.
+A correction is an immutable owner-reviewed record (category and optional
+commit/issue reference); it neither edits the failure nor launches a task.
+Non-failure routing is fenced until unresolved failures are reviewed and a
+distinct successful retry explicitly linked to the correction has a source time
+after the correction. Set optional `retry_of` in the observation document (the
+numeric recovery ID, not the failed execution ID); the normalizer supports it.
+A retry that fails has its own failure and correction, and its eventual
+successful successor satisfies the full chain. An unrelated success cannot
+clear the original failure. A cancelled attempt can be reviewed and retried through the same mechanism,
+but is counted separately from failures and excluded from failure cause metrics.
+The history records the elapsed seconds from the producer terminal timestamp to
+the correction review. It is not a measure of the time spent fixing code. Unresolved or stale ongoing attempts cannot advance.
+Explicit terminal failure routes remain available. The first failure cause is
+historical, not silently rewritten if a later observation adds a diagnosis.

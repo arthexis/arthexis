@@ -81,6 +81,7 @@ class ArthexisAdminSite(AdminSite):
             ("workspace/workflow/<int:instance_id>/", monitor_views.workflow_monitor, "workflow-monitor"),
             ("workspace/workflow/<int:instance_id>/command/", monitor_views.workflow_command, "workflow-command"),
             ("workspace/workflow/<int:instance_id>/observation/", monitor_views.external_observation, "workflow-observation"),
+            ("workspace/workflow/<int:instance_id>/recovery/", monitor_views.failure_recovery, "workflow-recovery"),
             ("workspace/context/<str:kind>/<int:resource_id>/", context_export, "context-export"),
         ]
         return [path(route, self.operational_view(view), name=name)

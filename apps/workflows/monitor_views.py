@@ -108,3 +108,35 @@ def external_observation(request, instance_id):
         return redirect("admin:workflow-monitor", instance_id=instance_id)
     except (ConfigurationError, GovernanceConflict):
         return HttpResponse("External observation rejected; refresh and reconcile.", status=409)
+
+
+@never_cache
+@csrf_protect
+@require_POST
+def failure_recovery(request, instance_id):
+    """Review a fix, without changing workflow history or starting a task."""
+    from . import failure_recovery as recovery
+
+    authorize(actor=request.user, operation="workflow.failure.recover", resource=f"workflow-instance:{instance_id}")
+
+    class RecoveryForm(forms.Form):
+        execution_id = forms.IntegerField(min_value=1, max_value=2**53 - 1)
+        correction = forms.ChoiceField(choices=[(item, item) for item in recovery.CORRECTIONS])
+        reference = forms.CharField(max_length=160, required=False)
+        expected_digest = forms.CharField(max_length=64, required=False)
+
+    phase = request.POST.get("phase")
+    form = RecoveryForm(request.POST)
+    if phase not in ("preview", "commit") or not form.is_valid():
+        return HttpResponseBadRequest("Invalid recovery form.")
+    try:
+        data = form.cleaned_data
+        expected = data.pop("expected_digest")
+        args = {"actor": request.user, "instance_id": instance_id, **data}
+        if phase == "preview":
+            view = recovery.preview(**args)
+            return render_operation(request, "workflows/recovery.html", {"preview": view})
+        recovery.commit(**args, expected_digest=expected)
+        return redirect("admin:workflow-monitor", instance_id=instance_id)
+    except (ConfigurationError, GovernanceConflict):
+        return HttpResponse("Recovery rejected; refresh and reconcile.", status=409)
