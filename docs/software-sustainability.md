@@ -217,3 +217,35 @@ discard evidence. Preserve the original database backup.
 
 Next: determine a verified allocation of consumed units against purchase
 receipts, then account for posted reversals without double allocation.
+
+### Credit allocation preview
+
+The owner-only arthexis_energy_allocation_preview operation evaluates
+one active account using its local purchase, reversal, consumption
+and ledger receipts. It rejects inconsistent balances or unclassified
+ledger movements. Each fixture collection is bounded at 100 rows;
+no truncation or incomplete pagination is silently accepted.
+
+The provisional fifo-finalized-reserve-reversals-v1 policy reserves
+all posted nominal reversal quantities before allocating consumption
+to the oldest eligible purchase, in finalized session order.
+Equal-second purchase and session timestamps do not establish
+precedence; later purchases cannot cover earlier finalized sessions.
+An inexact monetary-to-energy reversal conversion blocks the entire
+purchase lot rather than rounding. This is an advisory conservative
+scenario, not historical proof: actual session start times, effective
+reversal times and completeness of external data are not established.
+A later reversal may change this preview, and the calculation does
+not determine refund eligibility, collectible debt or actual credit
+allocation. No ledger or credit mutation occurs.
+
+The result distinguishes issued, allocated, remaining, blocked,
+reserved and unallocated energy. Remaining face value at the
+original purchase prices is rounded upward to a whole MXN cent
+and is not a supply cost or a financial reserve. Net posted cents
+are not cash available to spend. Delivery reserve and spendable
+cash stay null until verified supply costs, obligations and cash
+evidence exist. The digest binds the preview, including receipt
+identities and their digests, and is not an authorization.
+Admin and MCP fixture share the same service. No real settlement
+or funding action is enabled.

@@ -306,3 +306,23 @@ CONSUMPTION_RECEIPT = obj(
 )
 RESULTS.update({name: CONSUMPTION_RECEIPT for name in
                 ("arthexis_energy_consumption_record", "arthexis_energy_consumption_inspect")})
+
+ALLOCATION_UNITS = SUSTAINABILITY_MONEY
+RESULTS["arthexis_energy_allocation_preview"] = obj(
+    version={"type": "integer", "enum": [1]}, policy=STRING, account_id=ID, digest=HASH,
+    lots=array(obj(purchase_id=ID, purchase_digest=HASH, issued_at=ID,
+                   issued_units=ALLOCATION_UNITS, original_price_units=ID,
+                   reserved_reversal_units=ALLOCATION_UNITS, reversal_digests=array(HASH, 100),
+                   net_posted_cents=SUSTAINABILITY_MONEY, allocated_units=ALLOCATION_UNITS,
+                   blocked_units=ALLOCATION_UNITS, remaining_units=ALLOCATION_UNITS), 100),
+    sessions=array(obj(receipt_id=ID, receipt_digest=HASH, ended_at=ID, energy_units=ALLOCATION_UNITS,
+                       allocations=array(obj(purchase_id=ID, energy_units=ALLOCATION_UNITS), 100),
+                       unallocated_units=ALLOCATION_UNITS), 100),
+    **dict.fromkeys(("issued_units", "allocated_units", "remaining_units", "blocked_units",
+                     "reserved_reversal_units", "unallocated_units", "net_posted_cents",
+                     "remaining_face_value_cents_ceiling", "delivery_reserve_cents",
+                     "spendable_cash_cents"), SUSTAINABILITY_MONEY),
+    coverage_verified={"type": "boolean", "enum": [False]},
+    credit_mutation_authorized={"type": "boolean", "enum": [False]},
+    spending_authorized={"type": "boolean", "enum": [False]},
+)

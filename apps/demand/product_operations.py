@@ -9,7 +9,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json
 
 from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope, feedback
 from . import portfolio_sustainability
-from apps.energy import purchases, payment_evidence, reversals, consumption
+from apps.energy import purchases, payment_evidence, reversals, consumption, allocation
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -367,6 +367,10 @@ ENERGY_OPERATIONS += (
     }, consumption.record, True),
     ProductOperation("arthexis_energy_consumption_inspect", "energy.consumption.inspect",
                      {"receipt_id": ID}, consumption.inspect),
+)
+ENERGY_OPERATIONS += (
+    ProductOperation("arthexis_energy_allocation_preview", "energy.allocation.preview",
+                     {"account_id": ID}, allocation.preview),
 )
 ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS + FEEDBACK_OPERATIONS + ENERGY_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
