@@ -9,6 +9,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json
 
 from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope, feedback
 from . import portfolio_sustainability
+from apps.energy import purchases
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -50,6 +51,7 @@ class ProductOperation:
                                 else "admin:demand_portfoliopolicy_operations" if self.name.startswith("arthexis_portfolio_scope_")
                                 else "admin:demand_portfoliosnapshot_operations" if self.name.startswith("arthexis_portfolio_")
                                 else "admin:demand_feedbackcohort_operations" if self.name.startswith("arthexis_feedback_")
+                                else "admin:energy_energypurchasereceipt_operations" if self.name.startswith("arthexis_energy_")
                                 else "admin:demand_product_operations"),
                 "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
                 "availability": "local_adapter_unregistered_mcp"}
@@ -313,7 +315,20 @@ PORTFOLIO_OPERATIONS += (
         })},
     }, portfolio_sustainability.preview),
 )
-ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS + FEEDBACK_OPERATIONS
+ENERGY_OPERATIONS = (
+    ProductOperation("arthexis_energy_purchase_record", "energy.purchase.record", {
+        "account_id": ID, "tariff_id": ID,
+        "price_units": {**ID, "maximum": purchases.MAX_PRICE},
+        "energy_units": {**ID, "maximum": purchases.MAX_UNITS},
+        "amount_cents": {**ID, "maximum": purchases.MAX_UNITS},
+        **{field: {"type": "string", "maxLength": 120} for field in ("provider", "merchant", "payment_id")},
+        "evidence_digest": {"type": "string", "maxLength": 64},
+        "command_id": COMMAND,
+    }, purchases.record, True),
+    ProductOperation("arthexis_energy_purchase_inspect", "energy.purchase.inspect",
+                     {"receipt_id": ID}, purchases.inspect),
+)
+ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS + FEEDBACK_OPERATIONS + ENERGY_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
 
 

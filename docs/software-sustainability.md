@@ -60,3 +60,28 @@ cash ownership. No live MCP endpoint or credential is activated.
 
 Existing OCPP retirement, owner governance, immutable migration evidence and
 provider authority boundaries remain mandatory.
+
+## Purchase receipt fixture (next increment)
+
+The new EnergyPurchaseReceipt seals an owner-attested external settlement
+identity (provider, merchant, payment ID), evidence digest, exact account,
+tariff, amount and energy quantity. MXN cents and 0.0001 kWh units are
+integers; the declared price must match the active tariff exactly and
+the multiplication must equal the settled amount without rounding.
+One transaction records the receipt, creates one linked ledger entry and
+increments the existing account balance. Duplicate payment identities,
+conflicting command replay, stale tariffs and unauthorized owners are
+rejected. Exact replay returns the existing receipt without a second credit.
+Admin and an explicitly constructed EnergyFixtureProvider share the typed
+operations and existing exact owner approval mechanism.
+
+This is a disposable test fixture, NOT provider-verified payment intake.
+ENERGY_PURCHASE_FIXTURE_ENABLED is false by default and is enabled only by
+test overrides. Do not enable it in production. No provider API, checkout,
+payment credential, webhook, refund, invoice payment or automatic funding
+is implemented. A digest supplied by an owner is not proof of settlement.
+Receipt-aware offline recovery is not implemented yet: populated receipt
+tables and reserved purchase ledger entries block normalized export/restore
+instead of silently omitting evidence. Preserve the original capture.
+Production activation requires verified provider identity and settlement,
+refund and chargeback handling, receipt-aware recovery and reconciliation.

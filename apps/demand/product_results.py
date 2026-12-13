@@ -249,3 +249,15 @@ RESULTS["arthexis_portfolio_sustainability_preview"] = obj(
     **dict.fromkeys(("available_cents", "reserve_shortfall_cents", "infrastructure_due_cents",
                      "funding_ceiling_cents", "funding_gap_cents", "coverage_bp"), SUSTAINABILITY_MONEY),
 )
+
+PURCHASE_RECEIPT = obj(
+    receipt_id=ID, ledger_id=ID, digest=HASH, owner_epoch=ID,
+    payment_provider_verified={"type": "boolean", "enum": [False]},
+    version={"type": "integer", "enum": [1]},
+    currency={"type": "string", "enum": ["MXN"]},
+    account_id=ID, tariff_id=ID, price_units=ID, energy_units=ID, amount_cents=ID,
+    provider=STRING, merchant=STRING, payment_id=STRING, evidence_digest=HASH,
+    verification={"type": "string", "enum": ["owner_attested_settlement"]},
+)
+RESULTS.update({name: PURCHASE_RECEIPT for name in
+                ("arthexis_energy_purchase_record", "arthexis_energy_purchase_inspect")})

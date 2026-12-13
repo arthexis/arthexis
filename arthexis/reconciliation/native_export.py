@@ -95,6 +95,13 @@ class Extractor:
                 raise ConfigurationError("Retired OCPP table remains.")
         elif protocol_tables != set(LEGACY_OCPP_COLUMNS):
             raise ConfigurationError("Legacy OCPP table inventory differs.")
+        # Do not export a credit ledger without its authoritative receipt.
+        if "energy_energypurchasereceipt" in self.tables and self.connection.execute(
+                "SELECT 1 FROM energy_energypurchasereceipt LIMIT 1").fetchone():
+            raise ConfigurationError("Purchase receipt recovery is not implemented; preserve original capture.")
+        if self.connection.execute(
+                "SELECT 1 FROM energy_ledgerentry WHERE source='energy.purchase.v1' LIMIT 1").fetchone():
+            raise ConfigurationError("Purchase ledger requires receipt-aware recovery.")
         self.used = set()
         self.rows = {kind: {} for kind in NATIVE_KINDS}
 

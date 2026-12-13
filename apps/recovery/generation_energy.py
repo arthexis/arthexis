@@ -3,7 +3,7 @@
 from django.db import connection
 
 from apps.configuration.codec import ConfigurationError
-from apps.energy.models import CustomerAccount, EnergyTariff, LedgerEntry
+from apps.energy.models import CustomerAccount, EnergyTariff, LedgerEntry, EnergyPurchaseReceipt
 from arthexis.reconciliation.generation_energy import validate
 
 from .restore import _insert_revision
@@ -11,6 +11,8 @@ from .restore import _insert_revision
 
 def restore_energy(rows):
     data = validate(rows)
+    if any(item["source"] == "energy.purchase.v1" for item in data["ledger"].values()):
+        raise ConfigurationError("Purchase ledger requires receipt-aware recovery.")
     for pk, item in data["tariff"].items():
         _insert_revision(EnergyTariff, pk=pk, **{**item, "active": False})
     for pk, item in data["account"].items():
@@ -22,6 +24,8 @@ def restore_energy(rows):
 
 
 def verify_energy(rows):
+    if EnergyPurchaseReceipt.objects.exists():
+        raise ConfigurationError("Purchase receipt requires receipt-aware recovery.")
     with connection.cursor() as cursor:
         if any(name.startswith("cards_") for name in connection.introspection.table_names(cursor)):
             raise ConfigurationError("Retired credential schema remains.")
