@@ -9,7 +9,8 @@ from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.energy.purchases import _positive
-from apps.governance.services import local_operation
+from apps.governance.models import OwnerState
+from apps.governance.services import authorize, local_operation
 
 EXECUTABLE = "/usr/local/bin/contadigital"
 LIMIT = 20
@@ -83,10 +84,15 @@ def read(*, actor, owner_epoch, company_id, start, end, direction, limit):
     _positive(limit, LIMIT)
     if direction not in ("E", "R") or not 0 <= (_date(end) - _date(start)).days <= 31:
         raise ConfigurationError("Bounded invoice direction and date range required.")
-    with local_operation(actor=actor, operation="portfolio.invoice_evidence.read", resource="portfolio") as auth:
-        if auth.owner_epoch != owner_epoch:
-            raise ConfigurationError("Owner epoch changed.")
-        raw = _fetch(company_id, start, end, direction, limit)
+    operation = "portfolio.invoice_evidence.read"
+    auth = authorize(actor=actor, operation=operation, resource="portfolio")
+    if auth.owner_epoch != owner_epoch:
+        raise ConfigurationError("Owner epoch changed.")
+    namespace = str(OwnerState.objects.get(pk=1).context_namespace)
+    raw = _fetch(company_id, start, end, direction, limit)
+    with local_operation(actor=actor, operation=operation, resource="portfolio") as auth:
+        if auth.owner_epoch != owner_epoch or str(OwnerState.objects.get(pk=1).context_namespace) != namespace:
+            raise ConfigurationError("Owner context changed during provider read.")
         if type(raw) is not list or len(raw) > limit:
             raise ConfigurationError("Invalid bounded invoice response.")
         rows = [_project(row, company_id) for row in raw]
