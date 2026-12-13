@@ -138,11 +138,13 @@ def apply_locally(*, owner_id, source, expected_sha256, expected_plan_digest, co
             return _verify(prior, report, rows)
         if digest(report) != expected_plan_digest:
             raise ConfigurationError("Exact dry-run plan required.")
+        if report['mapping'] not in ARCHIVE_MAPPINGS:
+            raise ConfigurationError('Retired mapping cannot create a new receipt.')
         if not _pristine():
             raise ConfigurationError("Migration target is not pristine.")
         release = restore_locally(owner_id=owner.pk, document=canonical_json(archive),
                                   expected_digest=archive["digest"], confirm_disposable_clone=True)
-        from .native_generation import restore_nodes, restore_ocpp
+        from .native_generation import restore_nodes
 
         node_ids = restore_nodes(rows)
         for pk, item in rows["record"].items():
@@ -156,8 +158,6 @@ def apply_locally(*, owner_id, source, expected_sha256, expected_plan_digest, co
         from .generation_energy import restore_energy
 
         restore_energy(rows)
-        if report["mapping"] not in ARCHIVE_MAPPINGS:
-            restore_ocpp(rows)
         event = publish(event_type="recovery.generation.imported", producer="recovery",
                         payload={"source_sha256": expected_sha256, "plan_digest": expected_plan_digest})
         row = GenerationImport.objects.create(source_digest=expected_sha256, plan_digest=expected_plan_digest,

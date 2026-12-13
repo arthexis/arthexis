@@ -163,10 +163,8 @@ def test_generation_rehearsal(tmp_path):
     # both old-plan reconciliation and rejection of a replacement v5 plan.
     legacy = destination.split('        reject(lambda: target.apply_locally')[0] + """
         from arthexis.reconciliation import generation
-        with patch.object(generation, "EXTENDED_MAPPING", generation.LEGACY_EXTENDED_MAPPING):
-            old_report, _, _ = inspect(path, fingerprint)
-            old_args = {**args, "expected_plan_digest": digest(old_report)}
-            prior = target.apply_locally(**old_args)
+        from tests.apps.recovery.legacy_ocpp_fixture import seed_legacy_receipt
+        prior, old_report, old_args = seed_legacy_receipt(target, args, report, generation.LEGACY_EXTENDED_MAPPING)
         assert OcppTransaction.objects.count() == 1
         assert target.apply_locally(**old_args).pk == prior.pk
         reject(lambda: target.apply_locally(**args))

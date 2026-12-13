@@ -178,3 +178,14 @@ This is not a successful external transfer. Rehearsal/cutover verification
 checks the source independently and remains NO-GO for populated technical
 tables until a separate verified CSMS/Reports custody contract is implemented.
 Prior accepted historical receipt files are not modified.
+
+### Retirement of the embedded implementation
+
+No application code can create a new receipt using a retired OCPP-bearing
+mapping. The old write adapter is removed; synthetic old receipts are
+constructed only in disposable tests. Old receipts can still be verified
+against the original exact native evidence while their legacy tables remain.
+The legacy model definitions and applied migration graph are transitional
+read-side schema dependencies, not an operational implementation. Physical
+retirement requires a separate guarded migration and verified custody;
+no existing migration or receipt has been rewritten.

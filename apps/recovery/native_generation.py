@@ -16,17 +16,6 @@ def restore_nodes(rows):
     return {item["record"]: item["node"] for item in rows.get("extension", {}).values()}
 
 
-def restore_ocpp(rows):
-    from arthexis.reconciliation.ocpp import import_generation_history
-    from apps.ocpp.models import OcppPolicy
-
-    mapped = validate_ocpp(rows["ocpp"], accounts=rows.get("account", {}))
-    import_generation_history({kind: mapped[kind] for kind in NATIVE_OCPP})
-    # The ordinary default is open admission. A disposable restored clone
-    # must not inherit it even if someone later starts its OCPP process.
-    OcppPolicy.objects.create(pk=1, charger_admission_mode="restricted", protocol_mode="restricted", card_mode="restricted")
-
-
 def _value(model, field):
     value = getattr(model, field)
     if hasattr(value, "isoformat"):

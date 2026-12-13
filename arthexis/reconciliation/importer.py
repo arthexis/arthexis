@@ -96,9 +96,6 @@ class _Importer:
     def __init__(self, source: LegacySource, report: ReconciliationReport) -> None:
         self.source, self.report = source, report
         self.accounts: dict[Any, object] = {}
-        self.chargers: dict[Any, object] = {}
-        self.connectors: dict[tuple[Any, Any], object] = {}
-        self.transactions: dict[Any, object] = {}
 
     def _rows(self, label: str, *tables: str) -> list[dict[str, Any]]:
         found, rows = self.source.rows(*tables)
@@ -220,63 +217,6 @@ class _Importer:
                     },
                 )
                 self.report.count("sigil_roots")
-
-    def ocpp_assets(self) -> None:
-        """Former normalized fixture adapter; not used by raw reconciliation."""
-        from apps.ocpp.models import Charger, Connector, StationModel
-
-        models: dict[Any, object] = {}
-        for row in self._rows("station_models", "core_stationmodel"):
-            legacy_id = _first(row, "id", "pk")
-            station, _ = StationModel.objects.update_or_create(
-                vendor=str(_first(row, "vendor", "manufacturer", default="Legacy"))[
-                    :120
-                ],
-                model=str(_first(row, "model", "name", default=legacy_id))[:120],
-                defaults={
-                    "family": str(_first(row, "family", default=""))[:120],
-                    "preferred_protocol": str(
-                        _first(
-                            row,
-                            "preferred_ocpp_version",
-                            "preferred_protocol",
-                            default="ocpp1.6",
-                        )
-                    )[:20],
-                },
-            )
-            models[legacy_id] = station
-            self.report.count("station_models")
-        for row in self._rows("chargers", "ocpp_charger"):
-            legacy_id = _first(row, "id", "pk")
-            identity = str(_first(row, "charger_id", "identity", default=legacy_id))[
-                :120
-            ]
-            charger, _ = Charger.objects.update_or_create(
-                identity=identity,
-                defaults={
-                    "station_model": models.get(_first(row, "station_model_id")),
-                    "active": _bool(_first(row, "active", default=True)),
-                },
-            )
-            self.chargers[legacy_id] = charger
-            self.report.count("chargers")
-        for row in self._rows("connectors", "ocpp_connector"):
-            charger_id = _first(row, "charger_id", "charge_point_id")
-            number = _first(row, "number", "connector_id", default=0)
-            charger = self.chargers.get(charger_id)
-            if charger is not None and int(number) > 0:
-                connector, _ = Connector.objects.update_or_create(
-                    charger=charger,
-                    number=int(number),
-                    defaults={
-                        "status": str(
-                            _first(row, "status", "last_status", default="available")
-                        )[:30]
-                    },
-                )
-                self.connectors[(charger_id, number)] = connector
-                self.report.count("connectors")
 
     def run(self) -> None:
         self.tariffs_and_accounts()

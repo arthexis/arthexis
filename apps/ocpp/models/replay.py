@@ -3,8 +3,24 @@
 from django.db import models
 
 from apps.ocpp.models.assets import Charger
-from apps.ocpp.protocol.contracts import Direction, ProtocolVersion
-from apps.ocpp.protocol.replay import ReplayPolicy
+from enum import Enum
+
+
+# Frozen legacy schema choices only; no protocol implementation.
+class Direction(str, Enum):
+    CHARGE_POINT_TO_CSMS = "charge_point_to_csms"
+    CSMS_TO_CHARGE_POINT = "csms_to_charge_point"
+
+
+class ProtocolVersion(str, Enum):
+    OCPP_16 = "ocpp1.6"
+    OCPP_201 = "ocpp2.0.1"
+
+
+class ReplayPolicy(str, Enum):
+    CALL_ID_AND_FINGERPRINT = "call_id_and_fingerprint"
+    DOMAIN_IDENTITY = "domain_identity"
+    NO_CROSS_CALL_DEDUP = "no_cross_call_dedup"
 
 
 class InboundProtocolRequest(models.Model):

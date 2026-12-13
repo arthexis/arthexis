@@ -370,10 +370,8 @@ def test_native_generation_history(tmp_path):
     # the current implementation without rewriting its original report.
     legacy = destination.split('        with patch.object(generation, "publish"')[0] + """
         from arthexis.reconciliation import native_generation
-        with patch.object(native_generation, "NATIVE_MAPPING", native_generation.LEGACY_NATIVE_MAPPING):
-            old_report, _, _ = inspect(path, sha)
-            old_args = {**args, "expected_plan_digest": digest(old_report)}
-            prior = generation.apply_locally(**old_args)
+        from tests.apps.recovery.legacy_ocpp_fixture import seed_legacy_receipt
+        prior, old_report, old_args = seed_legacy_receipt(generation, args, report, native_generation.LEGACY_NATIVE_MAPPING)
         assert prior.report == old_report
         assert OcppTransaction.objects.count() == 1
         assert generation.apply_locally(**old_args).pk == prior.pk

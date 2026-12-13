@@ -29,10 +29,5 @@ class OcppPolicy(models.Model):
     )
     updated_at = models.DateTimeField(auto_now=True)
 
-    @classmethod
-    def load(cls) -> "OcppPolicy":
-        policy, _ = cls.objects.get_or_create(pk=cls.SINGLETON_PK)
-        return policy
-
     def __str__(self) -> str:
         return f"charger admission: {self.charger_admission_mode}"
