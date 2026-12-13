@@ -1,7 +1,10 @@
 """Bounded owner dashboard projection, using existing domain admission."""
 
+from datetime import timezone
+
 from django import template
 from django.contrib import admin
+from django.utils.dateparse import parse_datetime
 
 from apps.configuration.codec import ConfigurationError
 from apps.demand import workspace
@@ -20,3 +23,12 @@ def workbench_overview(context):
         return workspace.dashboard(actor=request.user, limit=5)
     except (ConfigurationError, GovernanceConflict):
         return None
+
+
+@register.filter
+def utc_seconds(value):
+    """Present imported ISO timestamps in UTC without fractional seconds."""
+    if not value:
+        return "Unknown"
+    stamp = parse_datetime(value)
+    return stamp.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
