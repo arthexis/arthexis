@@ -13,6 +13,7 @@ from apps.workflows import designer
 from arthexis.workbench_inbox import CATEGORIES, MAX_ID, inbox
 from arthexis.workbench_packages import packages, package_detail
 from arthexis.workbench_workflows import SCOPES, workflows, workflow_detail
+from arthexis.workbench_search import MAX_QUERY, search
 from arthexis.workbench_infrastructure import SCOPES as INFRASTRUCTURE_SCOPES, infrastructure, deployment_detail
 
 from .context import KINDS, check_context, export_context
@@ -116,6 +117,9 @@ _OPERATIONS = (
     Operation("arthexis_workbench_deployment_detail", "Read exact simulated deployment evidence.",
               {"plan_id": POSITIVE}, "workbench.infrastructure.detail",
               "admin:workbench-deployment-detail", deployment_detail),
+    Operation("arthexis_workbench_search", "Search bounded local metadata and navigation destinations.",
+              {"query": {"type": "string", "maxLength": MAX_QUERY}},
+              "workbench.search", "admin:workbench-search", search),
 )
 _BY_NAME = {operation.name: operation for operation in _OPERATIONS}
 
