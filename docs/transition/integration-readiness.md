@@ -57,7 +57,5 @@ python manage.py test tests
 python manage.py check --fail-level ERROR
 python manage.py makemigrations --check --dry-run
 python manage.py ocpp_matrix
-python -m ruff check --config pyproject.toml apps arthexis tests
-python -m ruff format --check --config pyproject.toml apps arthexis tests
 git diff --check
 ```

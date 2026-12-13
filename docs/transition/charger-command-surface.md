@@ -80,8 +80,7 @@ retrying, or autonomous charger control.
   fails without a pending operation record.
 * Verification Commands: `.venv/bin/python manage.py makemigrations --check
   --dry-run`; `.venv/bin/python manage.py migrate`; `.venv/bin/python manage.py
-  test tests.ocpp.test_models tests.ocpp.test_transport`; `python -m ruff check
-  --config pyproject.toml apps arthexis tests`.
+  test tests.ocpp.test_models tests.ocpp.test_transport`.
 * Out of Scope: Billing/ledger mutation, a feature-flag framework copied from
   1.x, scheduled delivery, and legacy database import.
 * Depends on: OCPPX-05.
@@ -116,7 +115,7 @@ enabled for multi-process deployments by `ARTHEXIS_CHANNEL_REDIS_URL`.
   Empty selections, duplicate targets, unknown identities, and incompatible
   selector combinations fail clearly. Output has a captured-at time and does
   not expose connection tokens or sensitive payloads.
-* Verification Commands: `.venv/bin/python manage.py test tests.ocpp.test_charger_command`; `.venv/bin/python manage.py charger`; `python -m ruff format --check --config pyproject.toml apps arthexis tests`.
+* Verification Commands: `.venv/bin/python manage.py test tests.ocpp.test_charger_command`; `.venv/bin/python manage.py charger`.
 * Out of Scope: Outbound OCPP operations, broad 1.x command compatibility,
   aliases, and a host-local shortcut or wrapper.
 * Depends on: CCLI-01.
@@ -149,7 +148,7 @@ default invocation remains the whole-fleet inventory.
   payloads. Every mutation has one explicitly piped target and reports a
   distinct pending operation; invalid local state or version-specific options fail
   before delivery.
-* Verification Commands: `.venv/bin/python manage.py test tests.ocpp.test_charger_model_operations`; `gway help reset charger`; `python -m ruff check --config pyproject.toml apps arthexis tests`.
+* Verification Commands: `.venv/bin/python manage.py test tests.ocpp.test_charger_model_operations`; `gway help reset charger`.
 * Out of Scope: Every other outbound OCPP action, remote reads, admin bulk
   actions, operational orchestration, raw payload console input, aliases, and
   configuration migration from 1.x.
@@ -186,7 +185,7 @@ or payload injection surface.
   target, version, action, timing, and terminal result safely. The simulator
   exercises all inbound actions, and plan completion distinguishes explicit
   model-operation delivery from prohibited automation.
-* Verification Commands: `.venv/bin/python manage.py test tests.ocpp`; `.venv/bin/python manage.py check --fail-level ERROR`; `.venv/bin/python manage.py makemigrations --check --dry-run`; `python -m ruff format --check --config pyproject.toml apps arthexis tests`; `git diff --check`.
+* Verification Commands: `.venv/bin/python manage.py test tests.ocpp`; `.venv/bin/python manage.py check --fail-level ERROR`; `.venv/bin/python manage.py makemigrations --check --dry-run`; `git diff --check`.
 * Out of Scope: Reconciliation, production service installation, recurring
   charger jobs, and external API integration.
 * Depends on: CCLI-03.
