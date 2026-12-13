@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from apps.configuration.codec import ConfigurationError, canonical_json, digest
 from apps.workflows import designer
+from arthexis.workbench_inbox import CATEGORIES, MAX_ID, inbox
 
 from .context import KINDS, check_context, export_context
 from .skills import get_skill, skill_catalog
@@ -89,6 +90,10 @@ _OPERATIONS = (
               "designer.diff", "admin:workflow-designer", designer.semantic_diff),
     Operation("arthexis_operation_catalog", "Discover versioned fixture operation coverage and gaps.",
               {}, "mcp.fixture.read", "admin:capability-inventory", _catalog),
+    Operation("arthexis_workbench_inbox", "List a bounded local work inbox category.",
+              {"category": {"type": "string", "enum": list(CATEGORIES)},
+               "after_id": {"type": "integer", "minimum": 0, "maximum": MAX_ID}},
+              "workbench.inbox.read", "admin:workbench-inbox", inbox),
 )
 _BY_NAME = {operation.name: operation for operation in _OPERATIONS}
 
