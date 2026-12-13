@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from apps.configuration.codec import ConfigurationError, canonical_json, digest
 from apps.workflows import designer
 from arthexis.workbench_inbox import CATEGORIES, MAX_ID, inbox
+from arthexis.workbench_packages import packages, package_detail
 
 from .context import KINDS, check_context, export_context
 from .skills import get_skill, skill_catalog
@@ -94,6 +95,12 @@ _OPERATIONS = (
               {"category": {"type": "string", "enum": list(CATEGORIES)},
                "after_id": {"type": "integer", "minimum": 0, "maximum": MAX_ID}},
               "workbench.inbox.read", "admin:workbench-inbox", inbox),
+    Operation("arthexis_development_packages", "List bounded local development packages.",
+              {"after_id": {"type": "integer", "minimum": 0, "maximum": MAX_ID}},
+              "workbench.packages.list", "admin:workbench-packages", packages),
+    Operation("arthexis_development_package_detail", "Read exact local package evidence.",
+              {"package_id": POSITIVE}, "workbench.packages.detail",
+              "admin:workbench-package-detail", package_detail),
 )
 _BY_NAME = {operation.name: operation for operation in _OPERATIONS}
 
