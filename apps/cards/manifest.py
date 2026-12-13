@@ -1,4 +1,4 @@
 """Metadata for the cards domain app."""
 
 NAME = "cards"
-DESCRIPTION = "Transitional historical credential and authorization schema."
+DESCRIPTION = "Migration history only; no credential models."

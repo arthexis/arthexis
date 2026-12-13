@@ -33,7 +33,6 @@ def test_native_generation_history(tmp_path):
         from apps.nodes.models import Node
         from apps.ocpp.models import Charger, Connector, MeterValue, OcppTransaction, StationModel
         from apps.energy.models import EnergyTariff, CustomerAccount, LedgerEntry
-        from apps.cards.models import CardCredential, AuthorizationAttempt
         from apps.ocpp.models import OcppPolicy, ProtocolOperation, MeterReadingBatch, CompatibilityEvidence, ChargerTimelineProgress
         from apps.ocpp.models import ChargingProfile, Reservation, ChargerVariable, CertificateRecord
         from apps.ocpp.models import NotificationRecord, MonitoringRecord, OperationalStatusRecord
@@ -49,6 +48,8 @@ def test_native_generation_history(tmp_path):
         from arthexis.reconciliation.native_export import export_native
 
         call_command("migrate", verbosity=0, interactive=False)
+        from tests.apps.recovery.legacy_card_fixture import legacy_card_models
+        CardCredential, AuthorizationAttempt = legacy_card_models()
         owner = get_user_model().objects.create_superuser(username="native-source")
         bootstrap_owner(actor=owner)
         services.bootstrap_locally(owner_id=owner.pk)
@@ -102,13 +103,13 @@ def test_native_generation_history(tmp_path):
         connector = Connector.objects.create(charger=charger, number=1)
         stamp = timezone.now()
         tariff = EnergyTariff.objects.create(code="fixture-tariff", price_mxn_per_kwh=Decimal("4.2500"))
-        account = CustomerAccount.objects.create(key="fixture-account", name="Fixture account", tariff=tariff, user=owner,
+        account = CardCredential._meta.apps.get_model("energy", "CustomerAccount").objects.create(key="fixture-account", name="Fixture account", tariff_id=tariff.pk, user_id=owner.pk,
             ocpp_id_tag="fixture-account-tag", balance_kwh=Decimal("5.1250"))
-        LedgerEntry.objects.create(account=account, delta_kwh=Decimal("5.1250"), amount_mxn=Decimal("21.78"),
+        LedgerEntry.objects.create(account_id=account.pk, delta_kwh=Decimal("5.1250"), amount_mxn=Decimal("21.78"),
                                    source="fixture", external_reference="ledger-1")
-        LedgerEntry.objects.create(account=account, delta_kwh=Decimal("0.0000"), amount_mxn=None, source="fixture")
+        LedgerEntry.objects.create(account_id=account.pk, delta_kwh=Decimal("0.0000"), amount_mxn=None, source="fixture")
         card = CardCredential.objects.create(external_id="fixture-raw-rfid", ocpp_id_tag="fixture-card-tag",
-                                             label="fixture-secret-label", account=account, user=owner)
+                                             label="fixture-secret-label", account_id=account.pk, user_id=owner.pk)
         AuthorizationAttempt.objects.create(card=card, presented_id="fixture-presented-id", accepted=True, reason="fixture-secret-reason")
         OcppPolicy.objects.create(pk=1, charger_admission_mode="open", protocol_mode="open", card_mode="open")
         ProtocolOperation.objects.create(charger=charger, version="ocpp1.6", direction="csms_to_charge_point",
@@ -116,7 +117,7 @@ def test_native_generation_history(tmp_path):
         MeterReadingBatch.objects.create(charger=charger, payload={"secret": "fixture-batch-payload"})
         CompatibilityEvidence.objects.create(charger=charger, kind="fixture", details={"secret": "fixture-compatibility-payload"})
         ChargerTimelineProgress.objects.create(charger=charger, state="historical")
-        session = OcppTransaction.objects.create(charger=charger, connector=connector, remote_id="fixture-session", account=account, id_tag="fixture-session-tag",
+        session = OcppTransaction.objects.create(charger=charger, connector=connector, remote_id="fixture-session", account_id=account.pk, id_tag="fixture-session-tag",
             started_at=stamp, stopped_at=stamp, last_activity_at=stamp, recovery_state="completed",
             meter_start=Decimal("1.0000"), meter_stop=Decimal("2.0000"), energy_kwh=Decimal("0.0010"))
         for value in ("1.0000", "2.0000"):
@@ -192,7 +193,6 @@ def test_native_generation_history(tmp_path):
         from apps.nodes.models import Node
         from apps.ocpp.models import Charger, MeterValue, OcppTransaction, ChargingProfile, Reservation, ChargerVariable, OcppPolicy, ProtocolOperation
         from apps.energy.models import EnergyTariff, CustomerAccount, LedgerEntry
-        from apps.cards.models import CardCredential, AuthorizationAttempt
         from apps.recovery import generation, services
         from apps.recovery.models import GenerationImport, HistoricalReference, RecoveryState
         from apps.workflows.models import ActionIntent, WorkflowInstance
@@ -243,13 +243,13 @@ def test_native_generation_history(tmp_path):
         assert not any(model.objects.exists() for model in apps.get_app_config("ocpp").get_models())
         assert HistoricalReference.objects.filter(kind="ocpp", document__kind="meter").count() == 2
         account = CustomerAccount.objects.get()
-        assert not account.active and not account.ocpp_id_tag and account.user_id is None and not account.tariff.active
+        assert not account.active and account.user_id is None and not account.tariff.active
         assert str(account.balance_kwh) == "5.1250" and LedgerEntry.objects.filter(account=account).count() == 2
         assert LedgerEntry.objects.filter(amount_mxn__isnull=True).count() == 1
         session = HistoricalReference.objects.get(kind="ocpp", document__kind="session").document["data"]
         assert session["account"] == account.pk and session["energy_kwh"] == "0.0010"
         assert "id_tag" not in session
-        assert not CardCredential.objects.exists() and not AuthorizationAttempt.objects.exists()
+        assert not list(apps.get_app_config("cards").get_models())
         assert HistoricalReference.objects.filter(kind="card", document__account_id=account.pk).count() == 1
         assert HistoricalReference.objects.filter(kind="authorization").count() == 1
         assert not OcppPolicy.objects.exists() and not ProtocolOperation.objects.exists()

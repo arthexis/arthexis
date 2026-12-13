@@ -94,7 +94,6 @@ def test_generation_rehearsal(tmp_path):
         from apps.workflows.models import ActionIntent, WorkflowInstance
         from apps.ocpp.models import Charger, OcppTransaction, MeterValue
         from apps.energy.models import CustomerAccount, LedgerEntry
-        from apps.cards.models import CardCredential
         from arthexis.reconciliation.generation import _hash, inspect
 
         call_command("migrate", verbosity=0, interactive=False)
@@ -140,7 +139,7 @@ def test_generation_rehearsal(tmp_path):
         assert session["account"] == 12 and "id_tag" not in session
         assert not CustomerAccount.objects.get(pk=12).active and LedgerEntry.objects.get(pk=13).amount_mxn is None
         assert HistoricalReference.objects.get(kind="card", source_id=14).document["account_id"] == 12
-        assert not CardCredential.objects.exists()
+        assert not list(apps.get_app_config("cards").get_models())
         reject(lambda: services.require_dispatch())
         assert _hash(path) == fingerprint
         # Unsupported source table and OCPP data block instead of disappearing.

@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from django.test import TestCase, override_settings
 
-from apps.cards.models import AuthorizationAttempt, CardCredential
+from django.apps import apps
 from apps.energy.models import CustomerAccount, EnergyTariff, LedgerEntry
 from apps.ocpp.models import Charger, Connector, MeterValue, OcppTransaction
 from arthexis.reconciliation.importer import reconcile, write_receipt
@@ -57,13 +57,12 @@ class ReconciliationTests(TestCase):
     def test_dry_run_rolls_back_and_import_is_idempotent(self) -> None:
         dry_run = reconcile(self.source, dry_run=True)
         self.assertTrue(dry_run.dry_run)
-        self.assertEqual(CardCredential.objects.count(), 0)
+        self.assertEqual(list(apps.get_app_config("cards").get_models()), [])
 
         report = reconcile(self.source)
         reconcile(self.source)
 
-        self.assertEqual(CardCredential.objects.count(), 0)
-        self.assertEqual(AuthorizationAttempt.objects.count(), 0)
+        self.assertEqual(list(apps.get_app_config("cards").get_models()), [])
         self.assertEqual(EnergyTariff.objects.count(), 1)
         self.assertEqual(CustomerAccount.objects.count(), 1)
         self.assertEqual(LedgerEntry.objects.count(), 1)
@@ -79,7 +78,7 @@ class ReconciliationTests(TestCase):
         account = CustomerAccount.objects.get()
         self.assertEqual(str(account.balance_kwh), "12.5000")
         self.assertEqual(str(LedgerEntry.objects.get().amount_mxn), "100.00")
-        self.assertEqual(account.ocpp_id_tag, "")
+        self.assertFalse(hasattr(account, "ocpp_id_tag"))
         self.assertEqual(dry_run.deferred_technical, report.deferred_technical)
 
     @override_settings(ARTHEXIS_DATA_DIR="/tmp")
@@ -99,4 +98,4 @@ class ReconciliationTests(TestCase):
 
         with self.assertRaisesMessage(ValueError, "detected fresh"):
             reconcile(unrelated)
-        self.assertEqual(CardCredential.objects.count(), 0)
+        self.assertEqual(list(apps.get_app_config("cards").get_models()), [])

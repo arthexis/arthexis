@@ -35,6 +35,8 @@ def _amount(value, places, digits, *, optional=False):
 
 def extract(extractor, time):
     for kind, (table, fields) in SPECS.items():
+        if kind in ("card", "authorization") and extractor.retired_cards:
+            continue
         for row in extractor.select(table, "id " + fields):
             pk = row.pop("id")
             for field, value in row.items():

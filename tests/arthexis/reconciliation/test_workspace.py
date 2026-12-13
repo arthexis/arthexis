@@ -175,7 +175,7 @@ def test_technical_history_remains_in_source_and_blocks_cutover(tmp_path):
     receipt = json.loads((fixture.path / "reconciliation.json").read_text())
     assert receipt["reconciliation"]["deferred_technical"] == {"core_rfid": 1}
     with sqlite3.connect(fixture.path / "reconciled.sqlite3") as db:
-        assert db.execute("SELECT COUNT(*) FROM cards_cardcredential").fetchone() == (0,)
+        assert db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'cards_%' AND type='table'").fetchall() == []
     verification = verify_reconciliation(fixture.path)
     assert verification.decision == "NO-GO"
     assert any("external technical custody" in failure for failure in verification.report["failures"])

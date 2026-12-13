@@ -16,6 +16,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json, digest,
 from apps.recovery import bundle
 from .generation import MAX_ROWS, _hash, _validate, frozen_source
 from .generation_ocpp import SHAPES
+from .legacy_ocpp_schema import LEGACY_OCPP_COLUMNS
 from .native_generation import NATIVE_KINDS, NATIVE_TABLES, validate_history
 
 # Explicit extraction columns. Source users and provider ledgers are never
@@ -64,6 +65,27 @@ class Extractor:
         # ignore; intentionally omitted fields are known to this graph.
         self.known_columns = {model._meta.db_table: {field.column for field in model._meta.local_fields}
                               for model in apps.get_models()}
+        self.known_columns.update({table: set(columns.split()) for table, columns in LEGACY_OCPP_COLUMNS.items()})
+        # Missing tables are accepted only for the explicitly retired schema.
+        retired_cards = self.connection.execute(
+            "SELECT 1 FROM django_migrations WHERE app='cards' AND name='0005_retire_credentials'"
+        ).fetchone() is not None
+        retired_tag = self.connection.execute(
+            "SELECT 1 FROM django_migrations WHERE app='energy' AND name='0004_retire_protocol_tag'"
+        ).fetchone() is not None
+        if retired_cards != retired_tag:
+            raise ConfigurationError("Partially retired credential schema.")
+        self.retired_cards = retired_cards
+        legacy_cards = {
+            "cards_cardcredential": set("id external_id label ocpp_id_tag active auto_learned user_id account_id created_at".split()),
+            "cards_authorizationattempt": set("id card_id presented_id accepted reason occurred_at".split()),
+        }
+        if retired_cards:
+            if self.tables.intersection(legacy_cards):
+                raise ConfigurationError("Retired credential table remains.")
+        else:
+            self.known_columns.update(legacy_cards)
+            self.known_columns["energy_customeraccount"].add("ocpp_id_tag")
         self.used = set()
         self.rows = {kind: {} for kind in NATIVE_KINDS}
 

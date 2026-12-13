@@ -14,7 +14,6 @@ class EnergyTariffAdmin(EvidenceAdmin):
 
 @admin.register(CustomerAccount)
 class CustomerAccountAdmin(EvidenceAdmin):
-    exclude = ("ocpp_id_tag",)
     list_display = ("key", "name", "balance_kwh", "active")
     list_filter = ("active",)
     search_fields = ("key", "name")

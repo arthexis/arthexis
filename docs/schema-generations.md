@@ -189,3 +189,17 @@ The legacy model definitions and applied migration graph are transitional
 read-side schema dependencies, not an operational implementation. Physical
 retirement requires a separate guarded migration and verified custody;
 no existing migration or receipt has been rewritten.
+
+### Guarded credential schema retirement
+
+New migrations cards.0005 and energy.0004 remove the two credential and
+authorization tables and the account protocol tag. They reject populated
+technical tables or nonempty tags before removal; no bypass or implicit
+transfer is provided. An existing populated database remains blocked until
+a separate verified custody procedure is available. Keep the empty cards
+app registered for the applied Django migration graph. The native capture
+reader distinguishes the predecessor and retired schemas by their applied
+migration markers and uses frozen predecessor column sets, not runtime
+credential models. Unknown columns, missing predecessor tables and partially
+retired schemas fail closed. Historical card/account associations remain in
+existing immutable references, without credential values.
