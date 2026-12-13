@@ -1,0 +1,313 @@
+"""Local interactive drive ledger, with no provider or deployment authority."""
+from uuid import UUID, uuid4
+
+from django.utils import timezone
+from django.urls import reverse
+
+from apps.configuration.codec import ConfigurationError, digest
+from apps.governance.services import GovernanceConflict, local_operation
+from apps.workflows.models import ExecutionObservation, Transition, WorkflowInstance
+
+from . import drive_contract as contract
+from .models import (
+    Drive, DriveAbandonment, DriveAttempt, DriveCheckpoint, ProductRevision, StrategicRevision,
+    StrategicAcceptance,
+)
+
+
+def _uuid(value):
+    if type(value) is not UUID or not value.int:
+        raise ConfigurationError("Nonzero command UUID required.")
+    return value
+
+
+def _id(value):
+    if type(value) is not int or not 1 <= value <= contract.MAX_ID:
+        raise ConfigurationError("Invalid drive resource identity.")
+    return value
+
+
+def _now():
+    return int(timezone.now().timestamp())
+
+
+def _context(story, product, workflow, epoch):
+    """Resolve current canonical declarations, not artifact or gate verdicts."""
+    if story.item.kind != "story" or story.lifecycle == "archived":
+        raise GovernanceConflict("Drive requires an active story.")
+    if story.item.revisions.order_by("-number").first().pk != story.pk:
+        raise GovernanceConflict("Story revision changed; refresh.")
+    if product.lifecycle == "retired" or product.product.revisions.order_by("-number").first().pk != product.pk:
+        raise GovernanceConflict("Product revision changed or retired.")
+    if not story.product_links.filter(product_revision=product).exists():
+        raise ConfigurationError("Story must explicitly reference the product revision.")
+    link_set = story.link_sets.order_by("-number").first()
+    if link_set is None or not link_set.links.filter(kind="workflow", workflow=workflow).exists():
+        raise ConfigurationError("Story must explicitly reference the workflow instance.")
+    if workflow.status != "active":
+        raise GovernanceConflict("Workflow is not active.")
+    # Bootstrap declaration digests, not artifacts, gate verdicts or authority.
+    return {
+        "story_revision_id": story.pk,
+        "product_revision_id": product.pk,
+        "workflow_instance_id": workflow.pk,
+        "workflow_version": workflow.version,
+        "workflow_step": workflow.step,
+        "baseline_digest": digest({"product": product.digest, "links": link_set.digest,
+                                   "subject_version": workflow.subject.version}),
+        "gate_set_digest": digest({"criteria": story.criteria, "constraints": story.constraints}),
+        "policy_digest": digest({"workflow": workflow.revision.digest, "contract": 1,
+                                 "authority": "local_checkpoint_only"}),
+        "owner_epoch": epoch,
+    }, link_set
+
+
+
+def _rows(story_revision_id, product_revision_id, workflow_instance_id):
+    story = StrategicRevision.objects.filter(pk=story_revision_id).select_related("item").first()
+    product = ProductRevision.objects.filter(pk=product_revision_id).select_related("product").first()
+    workflow = WorkflowInstance.objects.filter(pk=workflow_instance_id).select_related("subject", "revision").first()
+    if story is None or product is None or workflow is None:
+        raise ConfigurationError("Unknown drive context.")
+    return story, product, workflow
+
+
+def _attempt_result(row):
+    return {"drive_id": str(row.drive.key), "sequence": row.sequence,
+            "handoff": row.document, "handoff_digest": row.digest,
+            "prompt": contract.launch_prompt(row.document)}
+
+
+def _receipt(row):
+    drive_id = str(row.attempt.drive.key)
+    inspect_path = reverse("admin:demand-drive-inspect", args=[drive_id])
+    return {"drive_id": str(row.attempt.drive.key), "sequence": row.attempt.sequence,
+            "checkpoint_id": row.pk, "report": row.report, "digest": row.digest,
+            "state": row.state, "verification": "unverified", "acceptance": "not_evaluated",
+            "inspect_path": inspect_path,
+            "continue_prompt": (
+                f"Continue Arthexis drive {drive_id}. Inspect its current canonical state, "
+                "resolve blockers or stale context, and prepare the next bounded handoff only "
+                "when eligible and explicitly authorized. Do not replay completed work."
+            )}
+
+
+def _same(row, fingerprint, auth):
+    if (row.request_digest != fingerprint or row.actor_id != auth.actor_id
+            or row.owner_epoch != auth.owner_epoch):
+        raise GovernanceConflict("Drive command identity conflicts.")
+
+
+
+def preview(*, actor, story_revision_id, product_revision_id, workflow_instance_id):
+    """Return current context digest for an explicit owner-directed handoff."""
+    ids = tuple(_id(x) for x in (story_revision_id, product_revision_id, workflow_instance_id))
+    with local_operation(actor=actor, operation="drive.preview", resource=f"story:{ids[0]}") as auth:
+        story, product, workflow = _rows(*ids)
+        pins, _ = _context(story, product, workflow, auth.owner_epoch)
+        drive = Drive.objects.filter(story=story.item, product=product.product, workflow=workflow).first()
+        latest = drive.attempts.order_by("-sequence").first() if drive else None
+        return {"pins": pins, "context_digest": digest(pins),
+                "drive_id": str(drive.key) if drive else None,
+                "sequence": latest.sequence if latest else 0,
+                "pending_checkpoint": bool(latest and not _resolved(latest))}
+
+
+def prepare(*, actor, story_revision_id, product_revision_id, workflow_instance_id,
+            expected_context_digest, expected_sequence, command_id, ttl_seconds):
+    """Persist a handoff; no chat is started and no execution is authorized."""
+    ids = tuple(_id(x) for x in (story_revision_id, product_revision_id, workflow_instance_id))
+    _uuid(command_id)
+    contract._digest(expected_context_digest)
+    contract._integer(expected_sequence, maximum=contract.MAX_REVISION - 1, minimum=0)
+    contract._integer(ttl_seconds, maximum=86400, minimum=60)
+    fingerprint = digest({"ids": list(ids), "context": expected_context_digest,
+                          "sequence": expected_sequence, "ttl": ttl_seconds})
+    with local_operation(actor=actor, operation="drive.prepare", resource=f"story:{ids[0]}") as auth:
+        prior = DriveAttempt.objects.filter(command_id=command_id).first()
+        if prior:
+            _same(prior, fingerprint, auth)
+            return _attempt_result(prior)
+        story, product, workflow = _rows(*ids)
+        pins, _ = _context(story, product, workflow, auth.owner_epoch)
+        if digest(pins) != expected_context_digest:
+            raise GovernanceConflict("Drive context changed; refresh.")
+        drive = Drive.objects.filter(story=story.item, product=product.product, workflow=workflow).first()
+        latest = drive.attempts.order_by("-sequence").first() if drive else None
+        if expected_sequence != (latest.sequence if latest else 0):
+            raise GovernanceConflict("Drive sequence changed; refresh.")
+        if latest and not _resolved(latest):
+            raise GovernanceConflict("Previous handoff is unresolved; inspect.")
+        if drive is None:
+            drive = Drive.objects.create(key=uuid4(), story=story.item,
+                                         product=product.product, workflow=workflow)
+        prepared = contract.handoff({"schema_version": 1, "drive_id": str(drive.key),
+            "attempt_id": str(command_id), "expires_at": _now() + ttl_seconds, **pins})
+        row = DriveAttempt.objects.create(drive=drive, sequence=expected_sequence + 1,
+            command_id=command_id, request_digest=fingerprint, story_revision=story,
+            product_revision=product, document=prepared["document"], digest=prepared["digest"],
+            actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
+        return _attempt_result(row)
+
+
+
+def _scope_evidence(refs, link_set, workflow):
+    """Require existing scoped references; do not evaluate their quality."""
+    for ref in refs:
+        kind, pk = ref["kind"], ref["id"]
+        if kind == "transition":
+            valid = Transition.objects.filter(pk=pk, instance=workflow).exists()
+        elif kind == "execution_observation":
+            valid = ExecutionObservation.objects.filter(pk=pk, execution__occurrence__instance=workflow).exists()
+        elif kind == "strategic_acceptance":
+            valid = StrategicAcceptance.objects.filter(pk=pk, link_set=link_set).exists()
+        else:
+            valid = link_set.links.filter(kind=kind, target_id=pk).exists()
+        if not valid:
+            raise ConfigurationError("Evidence reference is outside the pinned story or workflow.")
+
+
+def record_checkpoint(*, actor, attempt_id, report):
+    """Append a single reported checkpoint, with exact replay and stale fencing."""
+    _uuid(attempt_id)
+    if type(report) is not dict:
+        raise ConfigurationError("Invalid checkpoint.")
+    command_id = UUID(contract._uuid(report.get("command_id")))
+    fingerprint = digest({"attempt_id": str(attempt_id), "report": report})
+    with local_operation(actor=actor, operation="drive.checkpoint", resource=f"attempt:{attempt_id}") as auth:
+        prior = DriveCheckpoint.objects.filter(command_id=command_id).first()
+        if prior:
+            _same(prior, fingerprint, auth)
+            return _receipt(prior)
+        row = DriveAttempt.objects.filter(command_id=attempt_id).first()
+        if row is None:
+            raise ConfigurationError("Unknown drive attempt.")
+        if row.owner_epoch != auth.owner_epoch or row.actor_id != auth.actor_id:
+            raise GovernanceConflict("Drive attempt belongs to a superseded owner epoch.")
+        if DriveAbandonment.objects.filter(attempt=row).exists():
+            raise GovernanceConflict("Drive attempt abandoned.")
+        if DriveCheckpoint.objects.filter(attempt=row).exists():
+            raise GovernanceConflict("Drive attempt already checkpointed.")
+        story, product, workflow = _rows(row.story_revision_id, row.product_revision_id, row.drive.workflow_id)
+        pins, links = _context(story, product, workflow, auth.owner_epoch)
+        result = contract.checkpoint(row.document, report, current_pins=pins,
+                                     now=_now(), criterion_count=len(story.criteria))
+        _scope_evidence(result["report"]["evidence_refs"], links, workflow)
+        saved = DriveCheckpoint.objects.create(attempt=row, command_id=command_id,
+            request_digest=fingerprint, report=result["report"], digest=result["digest"],
+            state=result["state"], actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
+        return _receipt(saved)
+
+
+def inspect(*, actor, drive_id):
+    """Read latest handoff and checkpoint; never claim live chat progress."""
+    _uuid(drive_id)
+    with local_operation(actor=actor, operation="drive.inspect", resource=f"drive:{drive_id}") as auth:
+        drive = Drive.objects.filter(key=drive_id).first()
+        if drive is None:
+            raise ConfigurationError("Unknown drive.")
+        latest = drive.attempts.order_by("-sequence").first()
+        receipt = DriveCheckpoint.objects.filter(attempt=latest).first()
+        current = False
+        try:
+            story, product, workflow = _rows(latest.story_revision_id, latest.product_revision_id, drive.workflow_id)
+            pins, _ = _context(story, product, workflow, auth.owner_epoch)
+            current = all(latest.document[k] == v for k, v in pins.items())
+        except (ConfigurationError, GovernanceConflict):
+            pass
+        return {"drive_id": str(drive.key), "sequence": latest.sequence,
+                "context_current": current,
+                "handoff_expired": _now() >= latest.document["expires_at"],
+                "handoff": latest.document, "handoff_digest": latest.digest,
+                "checkpoint": _receipt(receipt) if receipt else None,
+                "abandonment": _abandonment(DriveAbandonment.objects.filter(attempt=latest).first()),
+                "chat_status": "unknown"}
+
+
+def _resolved(attempt):
+    return (DriveCheckpoint.objects.filter(attempt=attempt).exists()
+            or DriveAbandonment.objects.filter(attempt=attempt).exists())
+
+
+def _abandonment(row):
+    if row is None:
+        return None
+    return {"abandonment_id": row.pk, "attempt_id": str(row.attempt.command_id),
+            "reason": row.reason, "state": "abandoned", "chat_status": "unknown"}
+
+
+def abandon(*, actor, attempt_id, reason, command_id):
+    """Close a local handoff by explicit owner decision, even if stale or expired.
+
+    This neither cancels a provider job nor releases an execution reservation.
+    """
+    _uuid(attempt_id)
+    _uuid(command_id)
+    contract._text(reason, 240)
+    fingerprint = digest({"attempt_id": str(attempt_id), "reason": reason})
+    with local_operation(actor=actor, operation="drive.abandon", resource=f"attempt:{attempt_id}") as auth:
+        prior = DriveAbandonment.objects.filter(command_id=command_id).first()
+        if prior:
+            _same(prior, fingerprint, auth)
+            return _abandonment(prior)
+        row = DriveAttempt.objects.filter(command_id=attempt_id).first()
+        if row is None:
+            raise ConfigurationError("Unknown drive attempt.")
+        if _resolved(row):
+            raise GovernanceConflict("Drive attempt already resolved.")
+        receipt = DriveAbandonment.objects.create(attempt=row, command_id=command_id,
+            reason=reason, request_digest=fingerprint, actor_id=auth.actor_id,
+            owner_epoch=auth.owner_epoch)
+        return _abandonment(receipt)
+
+
+def history(*, actor, drive_id, after_sequence=0, limit=20):
+    """Enumerate immutable handoff outcomes without importing chat transcripts."""
+    _uuid(drive_id)
+    contract._integer(after_sequence, maximum=contract.MAX_REVISION, minimum=0)
+    contract._integer(limit, maximum=50)
+    with local_operation(actor=actor, operation="drive.history", resource=f"drive:{drive_id}"):
+        drive = Drive.objects.filter(key=drive_id).first()
+        if drive is None:
+            raise ConfigurationError("Unknown drive.")
+        rows = list(drive.attempts.filter(sequence__gt=after_sequence)
+                    .order_by("sequence")[:limit + 1])
+        results = []
+        for row in rows[:limit]:
+            receipt = DriveCheckpoint.objects.filter(attempt=row).first()
+            abandonment = DriveAbandonment.objects.filter(attempt=row).first()
+            results.append({"sequence": row.sequence, "handoff": row.document,
+                            "handoff_digest": row.digest,
+                            "checkpoint": _receipt(receipt) if receipt else None,
+                            "abandonment": _abandonment(abandonment)})
+        return {"drive_id": str(drive.key), "attempts": results,
+                "next_cursor": rows[limit - 1].sequence if len(rows) > limit else None}
+
+
+def context(*, actor, drive_id, attempt_id, handoff_digest):
+    """Resolve a locator into current story context, not an execution grant."""
+    _uuid(drive_id)
+    _uuid(attempt_id)
+    contract._digest(handoff_digest)
+    with local_operation(actor=actor, operation="drive.context", resource=f"drive:{drive_id}") as auth:
+        row = DriveAttempt.objects.filter(drive__key=drive_id, command_id=attempt_id).first()
+        if row is None or row.digest != handoff_digest:
+            raise ConfigurationError("Unknown or mismatched handoff.")
+        if row.actor_id != auth.actor_id or row.owner_epoch != auth.owner_epoch:
+            raise GovernanceConflict("Drive attempt belongs to a superseded owner epoch.")
+        if _resolved(row) or _now() >= row.document["expires_at"]:
+            raise GovernanceConflict("Handoff resolved or expired; inspect.")
+        story, product, workflow = _rows(row.story_revision_id, row.product_revision_id, row.drive.workflow_id)
+        pins, _ = _context(story, product, workflow, auth.owner_epoch)
+        if any(row.document[key] != value for key, value in pins.items()):
+            raise GovernanceConflict("Drive context changed; refresh.")
+        previous = DriveCheckpoint.objects.filter(attempt__drive=row.drive,
+            attempt__sequence__lt=row.sequence).order_by("-attempt__sequence").first()
+        return {"handoff": row.document, "handoff_digest": row.digest,
+                "product": {"key": product.product.key, "name": product.name},
+                "story": {"key": story.item.key, "title": story.title,
+                          "outcome": story.outcome, "criteria": story.criteria,
+                          "constraints": story.constraints},
+                "workflow": {"step": workflow.step, "version": workflow.version},
+                "previous_checkpoint": _receipt(previous) if previous else None,
+                "execution_authorized": False, "quality_gates_evaluated": False}

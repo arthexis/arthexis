@@ -1,0 +1,118 @@
+"""Closed Drive operation contracts shared by manual and fixture callers."""
+from copy import deepcopy
+from dataclasses import dataclass
+from uuid import UUID
+
+from django.db import transaction
+
+from apps.configuration.codec import ConfigurationError, canonical_json
+
+from . import drive_contract as contract, drives
+from .product_operations import _validate
+from .product_results import BOOLEAN, HASH, ID, NULL_ID, STRING, array, nullable, obj
+
+UUID_TEXT = {"type": "string", "format": "uuid", "maxLength": 36}
+SEQUENCE = {"type": "integer", "minimum": 0, "maximum": contract.MAX_REVISION}
+VERSION = {"type": "integer", "enum": [1]}
+
+
+def text(maximum):
+    return {"type": "string", "maxLength": maximum}
+
+
+def choice(values):
+    return {"type": "string", "enum": sorted(values)}
+
+
+CONTEXT_IDS = {"story_revision_id": ID, "product_revision_id": ID, "workflow_instance_id": ID}
+PINS = obj(**CONTEXT_IDS, workflow_version=ID, workflow_step=text(80),
+           baseline_digest=HASH, gate_set_digest=HASH, policy_digest=HASH, owner_epoch=ID)
+HANDOFF = obj(**PINS["properties"], schema_version=VERSION, drive_id=UUID_TEXT,
+              attempt_id=UUID_TEXT, expires_at=ID)
+REPORT = obj(schema_version=VERSION, command_id=UUID_TEXT, handoff_digest=HASH,
+             summary=text(1000), decision_summary=text(1000), blockers=array(text(240), 16),
+             criterion_observations=array(obj(criterion_index={"type": "integer", "minimum": 0, "maximum": 63},
+                                              observation=choice(contract.OBSERVATIONS), summary=text(240)), 64),
+             evidence_refs=array(obj(kind=choice(contract.EVIDENCE_KINDS), id=ID), 32),
+             next_action=choice(contract.NEXT_ACTIONS))
+CHECKPOINT = obj(drive_id=UUID_TEXT, sequence=ID, checkpoint_id=ID, report=REPORT,
+                 digest=HASH, state=choice(("blocked", "awaiting_review", "awaiting_continuation")),
+                 verification=choice(("unverified",)), acceptance=choice(("not_evaluated",)), inspect_path=text(240), continue_prompt=text(1000))
+ABANDONMENT = obj(abandonment_id=ID, attempt_id=UUID_TEXT, reason=text(240),
+                  state=choice(("abandoned",)), chat_status=choice(("unknown",)))
+ATTEMPT = obj(sequence=ID, handoff=HANDOFF, handoff_digest=HASH,
+              checkpoint=nullable(CHECKPOINT), abandonment=nullable(ABANDONMENT))
+
+
+@dataclass(frozen=True)
+class Operation:
+    name: str
+    handler: object
+    inputs: dict
+    outputs: dict
+    permission: str
+    write: bool = False
+
+    def declaration(self):
+        """Describe capability, not an execution or authorization grant."""
+        return {"id": self.name, "permission": self.permission,
+                "input_schema": deepcopy(self.inputs), "result_schema": deepcopy(self.outputs),
+                "effect": "local_write" if self.write else "read_with_local_audit",
+                "principal": "bound_fixture_owner",
+                "precondition": "current_owner_epoch_and_namespace",
+                "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
+                "manual_path": "admin:demand-drive-operations", "coverage": "shared_service",
+                "availability": "explicit_unregistered_drive_fixture"}
+
+
+OPERATIONS = (
+    Operation("arthexis_drive_preview", drives.preview, obj(**CONTEXT_IDS),
+              obj(pins=PINS, context_digest=HASH, drive_id=nullable(UUID_TEXT),
+                  sequence=SEQUENCE, pending_checkpoint=BOOLEAN), "drive.preview"),
+    Operation("arthexis_drive_prepare", drives.prepare,
+              obj(**CONTEXT_IDS, expected_context_digest=HASH, expected_sequence=SEQUENCE,
+                  command_id=UUID_TEXT, ttl_seconds={"type": "integer", "minimum": 60, "maximum": 86400}),
+              obj(drive_id=UUID_TEXT, sequence=ID, handoff=HANDOFF, handoff_digest=HASH, prompt=STRING),
+              "drive.prepare", True),
+    Operation("arthexis_drive_context", drives.context,
+              obj(drive_id=UUID_TEXT, attempt_id=UUID_TEXT, handoff_digest=HASH),
+              obj(handoff=HANDOFF, handoff_digest=HASH,
+                  product=obj(key=text(80), name=text(160)),
+                  story=obj(key=text(80), title=text(160), outcome=text(4000),
+                            criteria=array(text(500), 64), constraints=array(text(500), 64)),
+                  workflow=obj(step=text(80), version=ID),
+                  previous_checkpoint=nullable(CHECKPOINT), execution_authorized=BOOLEAN,
+                  quality_gates_evaluated=BOOLEAN), "drive.context"),
+    Operation("arthexis_drive_checkpoint", drives.record_checkpoint,
+              obj(attempt_id=UUID_TEXT, report=REPORT), CHECKPOINT, "drive.checkpoint", True),
+    Operation("arthexis_drive_inspect", drives.inspect, obj(drive_id=UUID_TEXT),
+              obj(**ATTEMPT["properties"], drive_id=UUID_TEXT, context_current=BOOLEAN,
+                  handoff_expired=BOOLEAN, chat_status=choice(("unknown",))), "drive.inspect"),
+    Operation("arthexis_drive_history", drives.history,
+              obj(drive_id=UUID_TEXT, after_sequence=SEQUENCE,
+                  limit={"type": "integer", "minimum": 1, "maximum": 3}),
+              obj(drive_id=UUID_TEXT, attempts=array(ATTEMPT, 3), next_cursor=NULL_ID),
+              "drive.history"),
+    Operation("arthexis_drive_abandon", drives.abandon,
+              obj(attempt_id=UUID_TEXT, reason=text(240), command_id=UUID_TEXT),
+              ABANDONMENT, "drive.abandon", True),
+)
+BY_NAME = {operation.name: operation for operation in OPERATIONS}
+
+
+def call(*, actor, operation, arguments):
+    """Dispatch only typed, owner-admitted operations; validate before committing."""
+    if type(operation) is not str or operation not in BY_NAME:
+        raise ConfigurationError("Unknown drive operation.")
+    op = BY_NAME[operation]
+    canonical_json(arguments)
+    _validate(arguments, op.inputs)
+    values = dict(arguments)
+    for key in ("command_id", "drive_id", "attempt_id"):
+        if key in values:
+            values[key] = UUID(contract._uuid(values[key]))
+    with transaction.atomic():
+        result = op.handler(actor=actor, **values)
+        canonical_json(result)
+        _validate(result, op.outputs)
+        return result
