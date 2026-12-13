@@ -72,13 +72,12 @@ def search(*, actor, query):
 def view(request):
     from django.http import HttpResponseBadRequest, HttpResponseNotAllowed
     from arthexis.admin_site import render_operation
+    from arthexis.navigation_query import navigation_query
 
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
-    if set(request.GET) - {"q"} or len(request.GET.getlist("q")) > 1:
-        return HttpResponseBadRequest("Invalid search.")
-    term = request.GET.get("q", "")
     try:
+        term = navigation_query(request.GET, {"q"}).get("q", "")
         data = search(actor=request.user, query=term)
     except ConfigurationError:
         return HttpResponseBadRequest("Invalid search.")
