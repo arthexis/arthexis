@@ -13,6 +13,7 @@ from apps.workflows import designer
 from arthexis.workbench_inbox import CATEGORIES, MAX_ID, inbox
 from arthexis.workbench_packages import packages, package_detail
 from arthexis.workbench_workflows import SCOPES, workflows, workflow_detail
+from arthexis.workbench_infrastructure import SCOPES as INFRASTRUCTURE_SCOPES, infrastructure, deployment_detail
 
 from .context import KINDS, check_context, export_context
 from .skills import get_skill, skill_catalog
@@ -108,6 +109,13 @@ _OPERATIONS = (
               "workflow.monitor", "admin:workbench-workflows", workflows),
     Operation("arthexis_workbench_workflow_detail", "Read verified local workflow diagram and history.",
               {"instance_id": POSITIVE}, "workflow.monitor", "admin:workflow-monitor", workflow_detail),
+    Operation("arthexis_workbench_infrastructure", "List local node registry or simulated deployment plans.",
+              {"scope": {"type": "string", "enum": list(INFRASTRUCTURE_SCOPES)},
+               "after_id": {"type": "integer", "minimum": 0, "maximum": MAX_ID}},
+              "workbench.infrastructure.list", "admin:workbench-infrastructure", infrastructure),
+    Operation("arthexis_workbench_deployment_detail", "Read exact simulated deployment evidence.",
+              {"plan_id": POSITIVE}, "workbench.infrastructure.detail",
+              "admin:workbench-deployment-detail", deployment_detail),
 )
 _BY_NAME = {operation.name: operation for operation in _OPERATIONS}
 
