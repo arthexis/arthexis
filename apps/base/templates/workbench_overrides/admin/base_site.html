@@ -1,0 +1,20 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.wb-mobile-navigation { display: none; }
+@media (max-width: 767px) {
+    .wb-mobile-navigation { display: block; width: 100%; margin-top: .5rem; }
+    .wb-mobile-navigation summary { cursor: pointer; padding: .5rem; }
+    .wb-mobile-navigation .module { color: var(--body-fg); background: var(--body-bg); }
+    .wb-mobile-navigation a { color: var(--link-fg); }
+}
+</style>
+{% endblock %}
+{% block nav-global %}{{ block.super }}
+{% if has_permission %}
+<details class="wb-mobile-navigation">
+  <summary>Workbench navigation</summary>
+  {% include "admin/workbench_navigation.html" %}
+</details>
+{% endif %}
+{% endblock %}
