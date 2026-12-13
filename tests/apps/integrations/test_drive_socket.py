@@ -66,3 +66,15 @@ def test_reject_wrong_peer_revision_or_identity(uid, hello):
         a.sendall(json.dumps(hello).encode()+b"\n")
         with pytest.raises(PermissionDenied):
             accept_provider(b,src,relay_uid=uid,revision=REV)
+
+def test_socket_preserves_explicit_tool_rejection():
+    from apps.integrations.management.commands.drive_provider import socket_result
+    error = {"jsonrpc": "2.0", "id": 3, "error": {"code": -32001, "message": "Authority unavailable."}}
+    response = socket_result({"method": "tools/call"}, error)
+    assert response["id"] == 3
+    assert response["result"]["isError"] is True
+    assert json.loads(response["result"]["content"][0]["text"]) == error["error"]
+    assert "structuredContent" not in response["result"]
+    assert socket_result({"method": "tools/list"}, error) == error
+    success = {"jsonrpc": "2.0", "id": 3, "result": {"isError": False}}
+    assert socket_result({"method": "tools/call"}, success) == success
