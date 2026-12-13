@@ -7,7 +7,7 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from arthexis.reconciliation.source import inspect_source
+from arthexis.reconciliation.source import inspect_source, technical_inventory
 from arthexis.reconciliation.workspace import verify_fixture_source
 
 REPORT_FORMAT = "arthexis-migration-report-v2"
@@ -142,6 +142,16 @@ def verify_reconciliation(fixture_path: Path) -> VerificationResult:
 
     reconciliation_result = reconciliation.get("reconciliation", {})
     historical_gaps = reconciliation_result.get("historical_gaps", [])
+    # The source remains authoritative. A successful commercial import is
+    # not a verified handoff of populated technical evidence.
+    deferred = technical_inventory(inspect_source(source_database))
+    if "deferred_technical" in reconciliation_result:
+        check("deferred technical inventory", reconciliation_result["deferred_technical"] == deferred,
+              "source counts must match the commercial reconciliation receipt")
+    check("external technical custody", not deferred,
+          "populated technical tables require verified CSMS/Reports custody before cutover"
+          if deferred else "no populated technical tables in source")
+
     accepted_gap_resources = {
         gap.get("resource")
         for gap in historical_gaps
@@ -161,6 +171,10 @@ def verify_reconciliation(fixture_path: Path) -> VerificationResult:
             warnings.append(
                 f"No destination count verifier is registered for imported resource {resource}."
             )
+            continue
+        if table.startswith(("ocpp_", "cards_")):
+            # Old receipts cannot claim success against the retired target.
+            check(f"retained count {resource}", False, "technical custody requires separate verification")
             continue
         actual = _count_rows(destination, table)
         check(

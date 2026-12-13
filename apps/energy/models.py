@@ -14,7 +14,6 @@ class EnergyTariff(models.Model):
 class CustomerAccount(models.Model):
     key = models.SlugField(max_length=80, unique=True)
     name = models.CharField(max_length=160)
-    ocpp_id_tag = models.CharField(max_length=20, blank=True)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

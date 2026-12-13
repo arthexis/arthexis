@@ -108,18 +108,18 @@ def test_reconcile_fixture_creates_fresh_v2_output_without_mutating_source(
         generation = connection.execute(
             "SELECT generation FROM base_schemageneration"
         ).fetchone()[0]
-        cards = connection.execute(
-            "SELECT COUNT(*) FROM cards_cardcredential"
+        tariffs = connection.execute(
+            "SELECT COUNT(*) FROM energy_energytariff"
         ).fetchone()[0]
     assert generation == 2
-    assert cards == 1
+    assert tariffs == 1
 
     receipt = json.loads(
         (fixture / "reconciliation.json").read_text(encoding="utf-8")
     )
     assert receipt["status"] == "success"
     assert receipt["destination_database"]["classification"] == "v2"
-    assert receipt["reconciliation"]["imported"]["card_credentials"] == 1
+    assert receipt["reconciliation"]["imported"]["energy_tariffs"] == 1
     assert receipt["resource_policy"]["batch_size"] == 1
     assert receipt["resource_usage"]["elapsed_seconds"] >= 0
     assert destination_from_fixture == destination
@@ -161,3 +161,25 @@ def test_reconciliation_failure_receipt_preserves_diagnostics_without_source_mut
     assert payload["error"]["type"] == "RuntimeError"
     assert "synthetic reconciliation failure" in payload["error"]["message"]
     assert _sha256(fixture.database_path) == source_sha
+
+
+@pytest.mark.reconciliation_e2e
+def test_technical_history_remains_in_source_and_blocks_cutover(tmp_path):
+    from arthexis.reconciliation.verification import verify_reconciliation
+
+    fixture = _fixture(tmp_path)
+    before = _sha256(fixture.database_path)
+    result = _run_reconciliation(fixture.path, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert _sha256(fixture.database_path) == before
+    receipt = json.loads((fixture.path / "reconciliation.json").read_text())
+    assert receipt["reconciliation"]["deferred_technical"] == {"core_rfid": 1}
+    with sqlite3.connect(fixture.path / "reconciled.sqlite3") as db:
+        assert db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'cards_%' AND type='table'").fetchall() == []
+    verification = verify_reconciliation(fixture.path)
+    assert verification.decision == "NO-GO"
+    assert any("external technical custody" in failure for failure in verification.report["failures"])
+    # Removing the deferred count from a receipt cannot authorize cutover.
+    receipt["reconciliation"].pop("deferred_technical")
+    (fixture.path / "reconciliation.json").write_text(json.dumps(receipt))
+    assert verify_reconciliation(fixture.path).decision == "NO-GO"

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "arthexis"
 version = "2.0.15"
-description = "Field-safe EV charging operations and OCPP services"
+description = "Owner-governed software and commercial operations"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -42,7 +42,6 @@ cache_dir = "/var/lib/gway/cache"
 [tool.gway.scopes.arthexis-read]
 operations = [
     "survey",
-    "arthexis.fleet",
     "energy.customeraccount.all",
     "energy.customeraccount.filter",
     "energy.energytariff.all",

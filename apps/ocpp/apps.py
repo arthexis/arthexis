@@ -2,9 +2,6 @@ from django.apps import AppConfig
 
 
 class OcppConfig(AppConfig):
+    """Migration graph compatibility only; no runtime models."""
+
     name = "apps.ocpp"
-
-    def ready(self) -> None:
-        from apps.ocpp.subscribers import register_subscribers
-
-        register_subscribers()

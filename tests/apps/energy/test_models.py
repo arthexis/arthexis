@@ -86,7 +86,7 @@ def test_account_defaults_describe_an_active_empty_account() -> None:
     )
 
     selected.refresh_from_db()
-    assert selected.ocpp_id_tag == ""
+    assert not hasattr(selected, "ocpp_id_tag")
     assert selected.balance_kwh == Decimal("0.0000")
     assert selected.active
     assert selected.user is None

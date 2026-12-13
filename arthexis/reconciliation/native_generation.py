@@ -11,7 +11,8 @@ from apps.configuration.codec import ConfigurationError, digest, loads
 from apps.workflows.graph import status_for
 from .generation import KINDS, TABLES, _reference, _shape
 
-NATIVE_MAPPING = "native-fixture-2-to-2-v3"
+LEGACY_NATIVE_MAPPING = "native-fixture-2-to-2-v3"
+NATIVE_MAPPING = "native-fixture-2-to-2-v4"
 NATIVE_KINDS = KINDS + ("node", "extension", "group", "token", "settlement", "attribution",
                         "execution_event", "release", "publication", "repository", "issue", "demand", "pull", "domain", "tariff", "account", "ledger", "card", "authorization", "prior_import", "prior_reference", "auxiliary", "source")
 NATIVE_TABLES = {**TABLES, **{"migration_" + kind: ("id", "document") for kind in NATIVE_KINDS if kind not in KINDS}}
