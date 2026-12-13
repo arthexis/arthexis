@@ -17,6 +17,15 @@ from apps.recovery.restore import _empty, _insert_revision, restore_locally
 from arthexis.reconciliation import generation
 from arthexis.reconciliation.native_generation import LEGACY_NATIVE_MAPPING, NATIVE_MAPPING
 
+# Preserve prior accepted plans, but never rehydrate OCPP for a new plan.
+ARCHIVE_MAPPINGS = {NATIVE_MAPPING, generation.MAPPING, generation.EXTENDED_MAPPING}
+PRIOR_MAPPINGS = {
+    NATIVE_MAPPING: LEGACY_NATIVE_MAPPING,
+    generation.MAPPING: generation.LEGACY_MAPPING,
+    generation.EXTENDED_MAPPING: generation.LEGACY_EXTENDED_MAPPING,
+}
+
+
 
 def _target(source):
     if connection.vendor != "sqlite":
@@ -83,7 +92,7 @@ def _verify(row, report, rows):
         raise ConfigurationError("Restored records differ from source mapping.")
     from .native_generation import verify_native
 
-    verify_native(rows, archive_only=row.mapping == NATIVE_MAPPING)
+    verify_native(rows, archive_only=row.mapping in ARCHIVE_MAPPINGS)
     from .generation_energy import verify_energy
 
     verify_energy(rows)
@@ -122,8 +131,8 @@ def apply_locally(*, owner_id, source, expected_sha256, expected_plan_digest, co
                 raise ConfigurationError("Original migration operator epoch required.")
             # The accepted v3 mapping had native OCPP projections. Reconcile
             # it against the original immutable report, not the v4 plan.
-            if prior.mapping == LEGACY_NATIVE_MAPPING and report["mapping"] == NATIVE_MAPPING:
-                report = {**report, "mapping": LEGACY_NATIVE_MAPPING}
+            if prior.mapping == PRIOR_MAPPINGS.get(report["mapping"]):
+                report = {**report, "mapping": prior.mapping}
             if digest(report) != expected_plan_digest or prior.plan_digest != expected_plan_digest:
                 raise ConfigurationError("Exact accepted dry-run plan required.")
             return _verify(prior, report, rows)
@@ -147,7 +156,7 @@ def apply_locally(*, owner_id, source, expected_sha256, expected_plan_digest, co
         from .generation_energy import restore_energy
 
         restore_energy(rows)
-        if report["mapping"] != NATIVE_MAPPING:
+        if report["mapping"] not in ARCHIVE_MAPPINGS:
             restore_ocpp(rows)
         event = publish(event_type="recovery.generation.imported", producer="recovery",
                         payload={"source_sha256": expected_sha256, "plan_digest": expected_plan_digest})

@@ -72,7 +72,7 @@ def test_generation_rehearsal(tmp_path):
         fingerprint = _hash(path)
         report, _, _ = inspect(path, fingerprint)
         assert report["counts"]["record"] == 1 and report["uncertain_references"] == 1
-        assert report["counts"]["ocpp"] == 5 and report["mapping"] == "normalized-fixture-1-to-2-v3"
+        assert report["counts"]["ocpp"] == 5 and report["mapping"] == "normalized-fixture-1-to-2-v5"
         assert _hash(path) == fingerprint
         path.with_suffix(".sha").write_text(fingerprint, encoding="ascii")
     """
@@ -131,11 +131,13 @@ def test_generation_rehearsal(tmp_path):
         assert HistoricalReference.objects.get(kind="execution").document["state"] == "uncertain"
         assert not WorkflowInstance.objects.exists() and not ActionIntent.objects.exists()
         assert RecoveryState.objects.get().mode == "restored"
-        assert not Charger.objects.get().active
-        session = OcppTransaction.objects.get(pk=40)
-        assert session.historical and session.recovery_state == "unresolved" and session.meter_stop is None
-        assert MeterValue.objects.get(pk=50).transaction_id == session.pk
-        assert session.account_id == 12 and not session.id_tag
+        from django.apps import apps
+        assert not any(model.objects.exists() for model in apps.get_app_config("ocpp").get_models())
+        session = HistoricalReference.objects.get(kind="ocpp", source_id=4).document["data"]
+        meter = HistoricalReference.objects.get(kind="ocpp", source_id=5).document["data"]
+        assert session["recovery_state"] == "unresolved" and session["meter_stop"] is None
+        assert meter["transaction"] == 40 and meter["value"] == "0.0000"
+        assert session["account"] == 12 and "id_tag" not in session
         assert not CustomerAccount.objects.get(pk=12).active and LedgerEntry.objects.get(pk=13).amount_mxn is None
         assert HistoricalReference.objects.get(kind="card", source_id=14).document["account_id"] == 12
         assert not CardCredential.objects.exists()
@@ -157,7 +159,22 @@ def test_generation_rehearsal(tmp_path):
         assert GenerationImport.objects.count() == 1
         assert _hash(path) == fingerprint
     """
-    for name, script in (("source", source), ("destination", destination)):
+    # Recreate an accepted v3 receipt in a disposable target and verify
+    # both old-plan reconciliation and rejection of a replacement v5 plan.
+    legacy = destination.split('        reject(lambda: target.apply_locally')[0] + """
+        from arthexis.reconciliation import generation
+        with patch.object(generation, "EXTENDED_MAPPING", generation.LEGACY_EXTENDED_MAPPING):
+            old_report, _, _ = inspect(path, fingerprint)
+            old_args = {**args, "expected_plan_digest": digest(old_report)}
+            prior = target.apply_locally(**old_args)
+        assert OcppTransaction.objects.count() == 1
+        assert target.apply_locally(**old_args).pk == prior.pk
+        reject(lambda: target.apply_locally(**args))
+        prior.refresh_from_db()
+        assert prior.report == old_report
+        assert prior.plan_digest == digest(old_report)
+    """
+    for name, script in (("source", source), ("destination", destination), ("legacy", legacy)):
         directory = tmp_path / name
         directory.mkdir()
         env = {**common, "ARTHEXIS_DATA_DIR": str(directory),

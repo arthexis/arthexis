@@ -88,9 +88,10 @@ accounts and exact ledger values remain native; the session reference retains
 the original account association without importing credentials. Existing
 accepted v3 receipts remain verifiable against their original report and
 native evidence; their digests are not rewritten. A new v4 plan cannot
-replace an accepted v3 receipt. The older normalized generation-1 fixture
-and legacy 1.x importer still require separate conversion; they are not
-accepted as the final architecture. Source custody and complete successor
+replace an accepted v3 receipt. The normalized generation-1 v4/v5 fixture mappings now also retain OCPP
+only as historical references. Prior v2/v3 plans remain verifiable using
+the original reports. The raw 1.x importer still requires a separate
+commercial mapping; it is not the final architecture. Source custody and complete successor
 coverage must be verified before physical schema removal.
 
 Remaining limitations: a future major version still needs its own
@@ -163,4 +164,17 @@ reject tampered ancestry and exercise subsequent migration and recursive
 export. Current mapping remains a fixture contract, not a new major
 generation or actual authority cutover.
 
-The extended normalized generation-1 format (`normalized-fixture-1-to-2-v3`) adds explicit tariff/account/ledger/card/authorization tables to the earlier v2 contract. Both source formats remain recognized; account-associated sessions require the extended account mapping. The generation-1 rehearsal now verifies financial identities and historical session links as well as unknown meter values.
+The normalized generation-1 source formats keep the original exact table shapes. New plans use `normalized-fixture-1-to-2-v4` (base) or `normalized-fixture-1-to-2-v5` (extended financial evidence). Existing accepted v2/v3 receipts retain their original plan digests and native evidence verification. Unknown meter values and original account links remain historical, never active protocol records.
+
+### Raw legacy reconciliation boundary (#737)
+
+Raw legacy reconciliation now imports only commercial energy records and
+the existing unrelated topology/sigil records. It never creates card
+credentials, authorization attempts, charger assets, sessions, meters or
+protocol metadata, and does not copy account OCPP tags. The receipt records
+populated technical tables as deferred counts; their source-scoped identity,
+relationships, and exact values remain in the original verified capture.
+This is not a successful external transfer. Rehearsal/cutover verification
+checks the source independently and remains NO-GO for populated technical
+tables until a separate verified CSMS/Reports custody contract is implemented.
+Prior accepted historical receipt files are not modified.

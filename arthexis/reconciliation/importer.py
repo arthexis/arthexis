@@ -11,9 +11,8 @@ from typing import Any
 
 from django.db import transaction
 from django.utils.text import slugify
-from django.utils.timezone import now
 
-from arthexis.reconciliation.source import LegacySource, inspect_source
+from arthexis.reconciliation.source import LegacySource, inspect_source, technical_inventory
 
 
 def _first(row: dict[str, Any], *names: str, default: Any = "") -> Any:
@@ -57,6 +56,7 @@ class ReconciliationReport:
     imported: dict[str, int] = field(default_factory=dict)
     skipped: dict[str, str] = field(default_factory=dict)
     historical_gaps: list[dict[str, str]] = field(default_factory=list)
+    deferred_technical: dict[str, int] = field(default_factory=dict)
 
     def count(self, name: str, amount: int = 1) -> None:
         self.imported[name] = self.imported.get(name, 0) + amount
@@ -88,6 +88,7 @@ class ReconciliationReport:
             "imported": self.imported,
             "skipped": self.skipped,
             "historical_gaps": self.historical_gaps,
+            "deferred_technical": self.deferred_technical,
         }
 
 
@@ -95,8 +96,6 @@ class _Importer:
     def __init__(self, source: LegacySource, report: ReconciliationReport) -> None:
         self.source, self.report = source, report
         self.accounts: dict[Any, object] = {}
-        self.cards_by_value: dict[str, object] = {}
-        self.cards_by_legacy_id: dict[Any, object] = {}
         self.chargers: dict[Any, object] = {}
         self.connectors: dict[tuple[Any, Any], object] = {}
         self.transactions: dict[Any, object] = {}
@@ -112,44 +111,6 @@ class _Importer:
                 evidence="No candidate legacy source table exists in the captured database.",
             )
         return rows
-
-    def cards(self) -> None:
-        from apps.cards.models import AuthorizationAttempt, CardCredential
-
-        for row in self._rows("card_credentials", "core_rfid"):
-            raw = _first(row, "rfid", "uid", default="")
-            if not raw:
-                continue
-            legacy_id = _first(row, "id", "pk", default=raw)
-            # The legacy RFID value was the credential presented to chargers.
-            # Preserve it as the OCPP-facing tag while keeping external_id
-            # pseudonymous for reconciliation receipts and administrative views.
-            ocpp_id_tag = str(_first(row, "ocpp_id_tag", default=raw))[:128]
-            card, _ = CardCredential.objects.update_or_create(
-                external_id=_stable("legacy-card", raw),
-                defaults={
-                    "label": str(_first(row, "custom_label", "generated_label"))[:120],
-                    "ocpp_id_tag": ocpp_id_tag,
-                    "active": _bool(_first(row, "active", default=True)),
-                },
-            )
-            self.cards_by_value[str(raw)] = card
-            self.cards_by_legacy_id[legacy_id] = card
-            self.report.count("card_credentials")
-        for row in self._rows("authorization_attempts", "cards_rfidattempt"):
-            raw = _first(row, "rfid", "presented_id", default="")
-            if not raw:
-                continue
-            accepted = str(_first(row, "status", default="")).lower() == "accepted"
-            AuthorizationAttempt.objects.get_or_create(
-                presented_id=_stable("legacy-presentation", raw),
-                reason=str(_first(row, "reason", "status", default="legacy"))[:240],
-                defaults={
-                    "card": self.cards_by_value.get(str(raw)),
-                    "accepted": accepted,
-                },
-            )
-            self.report.count("authorization_attempts")
 
     def tariffs_and_accounts(self) -> None:
         from apps.energy.models import CustomerAccount, EnergyTariff
@@ -172,7 +133,6 @@ class _Importer:
                 key=_key("account", legacy_id),
                 defaults={
                     "name": name,
-                    "ocpp_id_tag": str(_first(row, "ocpp_id_tag", default=""))[:20],
                     "tariff": tariffs.get(_first(row, "energy_tariff_id", "tariff_id")),
                     "balance_kwh": _decimal(_first(row, "balance_kw", "balance_kwh")),
                     "active": _bool(_first(row, "active", default=True)),
@@ -180,53 +140,6 @@ class _Importer:
             )
             self.accounts[legacy_id] = account
             self.report.count("customer_accounts")
-
-        self._link_cards_to_accounts()
-
-
-    def _link_cards_to_accounts(self) -> None:
-        """Restore deterministic legacy RFID-to-energy-account relationships."""
-        found, rows = self.source.rows(
-            "core_account_rfid",
-            "core_account_rfids",
-            "core_account_cards",
-            "core_customeraccount_rfid",
-        )
-        if found is not None:
-            for row in rows:
-                card = self.cards_by_legacy_id.get(
-                    _first(row, "rfid_id", "card_id", "credential_id")
-                )
-                account = self.accounts.get(
-                    _first(row, "account_id", "customer_account_id")
-                )
-                if card is not None and account is not None:
-                    card.account = account
-                    card.save(update_fields=("account",))
-                    self.report.count("card_account_links")
-            return
-
-        # Some legacy schemas stored the relationship directly on core_rfid.
-        _, card_rows = self.source.rows("core_rfid")
-        linked = 0
-        for row in card_rows:
-            account_id = _first(
-                row,
-                "account_id",
-                "customer_account_id",
-                "energy_account_id",
-                default=None,
-            )
-            if account_id is None:
-                continue
-            card = self.cards_by_legacy_id.get(_first(row, "id", "pk"))
-            account = self.accounts.get(account_id)
-            if card is not None and account is not None:
-                card.account = account
-                card.save(update_fields=("account",))
-                linked += 1
-        if linked:
-            self.report.count("card_account_links", linked)
 
     def ledger(self) -> None:
         from apps.energy.models import LedgerEntry
@@ -309,6 +222,7 @@ class _Importer:
                 self.report.count("sigil_roots")
 
     def ocpp_assets(self) -> None:
+        """Former normalized fixture adapter; not used by raw reconciliation."""
         from apps.ocpp.models import Charger, Connector, StationModel
 
         models: dict[Any, object] = {}
@@ -364,82 +278,16 @@ class _Importer:
                 self.connectors[(charger_id, number)] = connector
                 self.report.count("connectors")
 
-    def sessions(self) -> None:
-        from apps.ocpp.models import MeterValue, OcppTransaction
-
-        for row in self._rows("ocpp_transactions", "ocpp_transaction"):
-            legacy_id = _first(row, "id", "pk")
-            charger_id = _first(row, "charger_id", "charge_point_id")
-            charger = self.chargers.get(charger_id)
-            if charger is None:
-                self.report.skipped["ocpp_transactions"] = "charger dependency absent"
-                self.report.gap(
-                    "ocpp_transactions",
-                    classification="source-incomplete",
-                    reason="charger dependency absent",
-                    evidence=(
-                        "Legacy transaction references a charger that is absent from "
-                        "the captured source/imported legacy charger set."
-                    ),
-                )
-                continue
-            remote_id = str(
-                _first(row, "transaction_id", "remote_id", default=legacy_id)
-            )[:80]
-            target, _ = OcppTransaction.objects.update_or_create(
-                remote_id=remote_id,
-                defaults={
-                    "charger": charger,
-                    "connector": self.connectors.get(
-                        (charger_id, _first(row, "connector_id"))
-                    ),
-                    "account": self.accounts.get(_first(row, "account_id")),
-                    "id_tag": str(_first(row, "id_tag", "idTag", default=""))[:20],
-                    "started_at": _first(
-                        row, "started_at", "start_time", default=now()
-                    ),
-                    "stopped_at": _first(row, "stopped_at", "stop_time", default=None),
-                    "meter_start": _decimal(_first(row, "meter_start", default=0)),
-                    "meter_stop": _decimal(_first(row, "meter_stop", default=0)),
-                },
-            )
-            self.transactions[legacy_id] = target
-            self.report.count("ocpp_transactions")
-        for row in self._rows("meter_values", "ocpp_metervalue"):
-            target = self.transactions.get(_first(row, "transaction_id"))
-            if target is not None:
-                MeterValue.objects.get_or_create(
-                    transaction=target,
-                    sampled_at=_first(row, "timestamp", "sampled_at", default=now()),
-                    measurand=str(
-                        _first(
-                            row, "measurand", default="Energy.Active.Import.Register"
-                        )
-                    )[:60],
-                    defaults={
-                        "value": _decimal(_first(row, "value", default=0)),
-                        "unit": str(_first(row, "unit", default="Wh"))[:12],
-                        "multiplier": int(_first(row, "multiplier", default=0)),
-                    },
-                )
-                self.report.count("meter_values")
-
     def run(self) -> None:
-        self.cards()
         self.tariffs_and_accounts()
         self.ledger()
         self.topology()
-        self.ocpp_assets()
-        self.sessions()
-        from arthexis.reconciliation.ocpp import import_ocpp_records
-
-        import_ocpp_records(self)
 
 
 def reconcile(
     source_path: Path, *, dry_run: bool = False, batch_size: int = 250
 ) -> ReconciliationReport:
-    """Reconcile supported 1.x logical records without changing the source."""
+    """Reconcile commercial 1.x records; never restore technical authority."""
     inspection = inspect_source(source_path)
     if inspection.classification != "legacy":
         raise ValueError(
@@ -451,6 +299,7 @@ def reconcile(
         source_sha256=inspection.sha256,
         source_size=inspection.size,
         dry_run=dry_run,
+        deferred_technical=technical_inventory(inspection),
     )
     with LegacySource(source_path, batch_size=batch_size) as source:
         source.validate()
