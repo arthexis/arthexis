@@ -748,3 +748,20 @@ class InventoryImport(ImmutableModel):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     owner_epoch = models.PositiveBigIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class CurrentFocus(models.Model):
+    """Singleton owner declaration; replacement, not a portfolio history."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    version = models.PositiveIntegerField(default=1)
+    document = models.JSONField(default=list)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    command_id = models.UUIDField()
+    request_digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id=1), name="demand_current_focus_singleton"),
+        ]
