@@ -25,9 +25,10 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .blocked{fill:#fce8
 <p id="operational" role="status" data-state="{{ snapshot.operational.state }}">{% if snapshot.operational.state == "blocked" %}Blocked — external attempt failed{% elif snapshot.operational.state == "ready_for_retry" %}Ready for retry — correction reviewed{% else %}{{ snapshot.operational.state }}{% endif %}</p></section>
 <section><h2>Failure history and recovery</h2>
 <p id="failure-count">{{ snapshot.operational.failure_count }} failed attempts · {{ snapshot.operational.recovered_count }} corrections reviewed</p>
+<p id="retry-slots">{% for slot in snapshot.operational.retry_slots %}Retry attempt #{{ slot.execution_id }}: use retry_of={{ slot.recovery_id }} in the next task observation. {% endfor %}</p>
 <ul id="failure-causes">{% for row in snapshot.operational.by_cause %}<li>{{ row.cause }}: {{ row.count }}</li>{% endfor %}</ul>
 <div id="failure-history">{% for row in snapshot.operational.failures %}
-<details><summary>{{ row.step }} · attempt #{{ row.execution_id }} · {{ row.cause }}</summary>
+<details data-failure="{{ row.execution_id }}"><summary>{{ row.step }} · attempt #{{ row.execution_id }} · {{ row.cause }}</summary>
 <p>{{ row.failed_at }} · {{ row.receipt_sha256 }} · exit {{ row.exit_code }}</p>
 {% if row.recovery %}<p>Correction: {{ row.recovery.correction }} · {{ row.recovery.reference }} · {{ row.recovery.reviewed_at }}</p>{% endif %}
 </details>{% empty %}<p>No failed attempts recorded.</p>{% endfor %}</div>
@@ -60,7 +61,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .blocked{fill:#fce8
 <div id="external-executions">
 {% for task in snapshot.external_executions %}
 <details data-task="{{ task.id }}"><summary>{{ task.step }} · {{ task.node }} · {{ task.last_observed.state|default:"unknown" }} · {{ task.freshness }}</summary>
-<p>{{ task.repository }} · {{ task.task_id }} · {{ task.provenance }}</p>
+<p>{{ task.repository }} · {{ task.task_id }} · {{ task.provenance }}{% if task.retry_of %} · retry of correction #{{ task.retry_of }}{% endif %}</p>
 {% for row in task.history %}<pre>{{ row.document }} — {{ row.digest }} — received {{ row.received_at }}</pre>{% endfor %}
 </details>
 {% empty %}<p>No external observations recorded.</p>{% endfor %}
@@ -153,10 +154,11 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .blocked{fill:#fce8
     el("subject").textContent = "Subject version "+s.subject_version;
     const op=s.operational, status=el("operational");
     status.dataset.state=op.state;
-    const labels={blocked:"Blocked — external attempt failed",ready_for_retry:"Ready for retry — correction reviewed",in_progress:"External attempt in progress",unknown:"External state unknown or stale",verified_success:"Successful attempt recorded",waiting:"Waiting for evidence"};
+    const labels={blocked:"Blocked — external attempt failed",ready_for_retry:"Ready for retry — correction reviewed",in_progress:"External attempt in progress",unknown:"External state unknown or stale",verified_success:"Successful attempt recorded",cancelled_attempt:"External attempt cancelled — review workflow",waiting:"Waiting for evidence"};
     status.textContent=labels[op.state]||op.state;
     el("failure-count").textContent=op.failure_count+" failed attempts · "+op.recovered_count+" corrections reviewed";
     list("failure-causes",op.by_cause.map(row=>row.cause+": "+row.count));
+    el("retry-slots").textContent=op.retry_slots.map(slot=>"Retry attempt #"+slot.execution_id+": use retry_of="+slot.recovery_id+" in the next task observation.").join(" ");
     const history=el("failure-history"), openFailures=new Set([...history.querySelectorAll("details[open]")].map(n=>n.dataset.failure));
     const failureNodes=op.failures.map(row=>{
       const details=document.createElement("details"), summary=document.createElement("summary"), p=document.createElement("p");
@@ -195,7 +197,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .blocked{fill:#fce8
       details.dataset.task = String(task.id); details.open = open.has(details.dataset.task);
       summary.textContent = task.step+" · "+task.node+" · "+(task.last_observed?.state || "unknown")+" · "+task.freshness;
       const p = document.createElement("p");
-      p.textContent = task.repository+" · "+task.task_id+" · "+task.provenance;
+      p.textContent = task.repository+" · "+task.task_id+" · "+task.provenance+(task.retry_of?" · retry of correction #"+task.retry_of:"");
       details.append(summary,p);
       task.history.forEach(row => {
         const pre = document.createElement("pre");

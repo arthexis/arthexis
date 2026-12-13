@@ -53,19 +53,36 @@ def summarize(instance, tasks=None):
     current = [task for task in tasks if task["occurrence"] == instance.version]
     current_failures = [row for row in failures if row["occurrence"] == instance.version]
     unresolved = [row for row in current_failures if row["recovery"] is None]
-    # Explicit corrections do not assert success. Every corrected failed lane
-    # needs a distinct later successful task from that same repository/node.
-    pending = []
-    for row in current_failures:
-        if row["recovery"] is None:
-            continue
-        corrected = _stamp(row["recovery"]["reviewed_at"])
-        if not any(task["id"] != row["execution_id"] and task["repository"] == row["repository"]
-                   and task["node"] == row["node"] and (task["last_observed"] or {}).get("state") == "succeeded"
-                   and _stamp(task["last_observed"]["source_time"]) >= corrected for task in current):
-            pending.append(row)
+    # A retry is explicitly associated with one correction. Follow its chain
+    # through successive failures instead of treating a different successful
+    # task on the same node as a replacement.
+    replacements = {task["retry_of"]: task for task in current if task["retry_of"] is not None}
+    failures_by_task = {row["execution_id"]: row for row in current_failures}
+    def resolved(row):
+        seen = set()
+        while row["recovery"] is not None:
+            recovery = row["recovery"]
+            if recovery["id"] in seen:
+                raise WorkflowConflict("Retry chain conflicts.")
+            seen.add(recovery["id"])
+            task = replacements.get(recovery["id"])
+            if task is None:
+                return False
+            last = task["last_observed"] or {}
+            if (task["repository"] != row["repository"] or task["node"] != row["node"]
+                    or (last and _stamp(last["source_time"]) < _stamp(recovery["reviewed_at"]))):
+                raise WorkflowConflict("Retry identity conflicts.")
+            if last.get("state") == "succeeded":
+                return True
+            if last.get("state") != "failed":
+                return False
+            row = failures_by_task[task["id"]]
+        return False
+
+    pending = [row for row in current_failures if row["recovery"] is not None and not resolved(row)]
     ongoing = [task for task in current if (task["last_observed"] or {}).get("state")
-               not in ("failed", "succeeded")]
+               not in ("failed", "succeeded", "cancelled")]
+    cancelled = any((task["last_observed"] or {}).get("state") == "cancelled" for task in current)
     if instance.status != "active":
         state = instance.status
     elif unresolved:
@@ -77,6 +94,8 @@ def summarize(instance, tasks=None):
         state = "in_progress"
     elif pending:
         state = "ready_for_retry"
+    elif cancelled:
+        state = "cancelled_attempt"
     elif current:
         state = "verified_success"
     else:
@@ -87,13 +106,15 @@ def summarize(instance, tasks=None):
             "recovered_count": sum(row["recovery"] is not None for row in failures),
             "by_cause": [{"cause": cause, "count": count} for cause, count in sorted(causes.items())],
             "unresolved": [row["execution_id"] for row in unresolved],
-            "awaiting_retry": [row["execution_id"] for row in pending]}
+            "awaiting_retry": [row["execution_id"] for row in pending],
+            "retry_slots": [{"recovery_id": row["recovery"]["id"], "execution_id": row["execution_id"]}
+                            for row in pending if row["recovery"]["id"] not in replacements]}
 
 
 def require_route_ready(instance):
     """Only observed occurrences are gated. Cancellation remains separate."""
     state = summarize(instance)["state"]
-    if state in ("blocked", "ready_for_retry", "in_progress", "unknown"):
+    if state in ("blocked", "ready_for_retry", "in_progress", "unknown", "cancelled_attempt"):
         raise WorkflowConflict("External attempt unresolved; review recovery and successful retry evidence.")
 
 

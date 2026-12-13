@@ -53,7 +53,8 @@ def _stamp(value):
 def validate(document, *, now=None):
     """Closed scalar schema; no raw logs, paths, credentials, or arbitrary text."""
     _require(len(canonical_json(document)) <= 4096)
-    _require(type(document) is dict and document.keys() == {
+    _require(type(document) is dict)
+    _require(document.keys() - {"retry_of"} == {
         "schema_version", "provenance", "provider", "node", "task_id",
         "repository_id", "repository", "captured_at", "source_time", "availability",
         "state", "stage", "reason", "diagnostic", "receipt_sha256", "exit_code",
@@ -64,6 +65,8 @@ def validate(document, *, now=None):
     _require(type(document["node"]) is str and NODE.fullmatch(document["node"])
              and type(document["task_id"]) is str and TASK.fullmatch(document["task_id"]))
     positive(document["repository_id"])
+    if "retry_of" in document:
+        positive(document["retry_of"])
     from apps.demand.contracts import repository_name
 
     repository_name(document["repository"])
@@ -102,7 +105,7 @@ def validate(document, *, now=None):
     return captured, source
 
 
-def normalize_task_status(*, status, node, task_id, repository_id, repository, captured_at, diagnostic=""):
+def normalize_task_status(*, status, node, task_id, repository_id, repository, captured_at, diagnostic="", retry_of=None):
     """Normalize a task_status reply obtained outside Arthexis by the owner.
 
     This verifies producer receipt consistency, not transport authenticity.
@@ -150,6 +153,8 @@ def normalize_task_status(*, status, node, task_id, repository_id, repository, c
                 "state": state, "stage": status.get("stage"), "reason": reason, "diagnostic": diagnostic,
                 "receipt_sha256": proof_hash, "exit_code": exit_code, "cleanup_verified": cleanup,
                 "metrics": metrics}
+    if retry_of is not None:
+        document["retry_of"] = retry_of
     validate(document)
     return document
 
@@ -191,6 +196,21 @@ def _check(*, instance_id, occurrence, document):
                                                 task_id=document["task_id"]).first()
     if binding is not None and (binding.occurrence_id != transition.pk or binding.repository_id != repo.pk):
         raise WorkflowConflict("External task already bound to another identity.")
+    from .models import FailureRecovery
+
+    retry = None
+    if "retry_of" in document:
+        retry = FailureRecovery.objects.select_related("failure__execution").filter(pk=document["retry_of"]).first()
+        if (retry is None or retry.failure.execution.occurrence_id != transition.pk
+                or retry.failure.execution.repository_id != repo.pk
+                or retry.failure.execution.node != document["node"]
+                or retry.failure.execution.task_id == document["task_id"]
+                or (source is not None and source < retry.created_at)
+                or captured < retry.created_at
+                or ExternalExecution.objects.filter(retry_of=retry).exclude(pk=binding.pk if binding else None).exists()):
+            raise WorkflowConflict("Retry must match an unused reviewed correction and occur after it.")
+    if binding is not None and binding.retry_of_id != (retry.pk if retry else None):
+        raise WorkflowConflict("External retry association cannot change.")
     fingerprint = digest(document)
     prior = None
     if binding is None:
@@ -246,7 +266,7 @@ def commit(*, actor, instance_id, occurrence, document, expected_digest):
         if binding is None:
             binding = ExternalExecution.objects.create(occurrence=transition, repository=repo,
                 provider=PROVIDER, node=document["node"], task_id=document["task_id"],
-                actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
+                retry_of_id=document.get("retry_of"), actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
         tail = binding.observations.order_by("-sequence").first()
         row = ExecutionObservation.objects.create(execution=binding, sequence=tail.sequence + 1 if tail else 1,
             document=document, digest=fingerprint, actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
@@ -279,7 +299,7 @@ def projection(instance):
             validate(doc)
             if (digest(doc) != row.digest or doc["provider"] != binding.provider or doc["node"] != binding.node
                     or doc["task_id"] != binding.task_id or doc["repository_id"] != binding.repository.external_id
-                    or doc["repository"] != binding.repository.name):
+                    or doc["repository"] != binding.repository.name or doc.get("retry_of") != binding.retry_of_id):
                 raise WorkflowConflict("External evidence integrity mismatch.")
         latest = rows[0].document
         freshness = latest["availability"]
@@ -290,6 +310,7 @@ def projection(instance):
         results.append({"id": binding.pk, "occurrence": binding.occurrence.sequence,
                         "step": binding.occurrence.target_step, "provider": binding.provider, "node": binding.node,
                         "task_id": binding.task_id, "repository": binding.repository.name, "sequence": count,
+                        "retry_of": binding.retry_of_id,
                         "freshness": freshness, "provenance": PROVENANCE,
                         "last_observed": last.document if last else None,
                         "history": [{"sequence": row.sequence, "document": row.document, "digest": row.digest,

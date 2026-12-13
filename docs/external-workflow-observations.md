@@ -55,7 +55,12 @@ correction history are exposed in the existing workflow detail projection.
 A correction is an immutable owner-reviewed record (category and optional
 commit/issue reference); it neither edits the failure nor launches a task.
 Non-failure routing is fenced until unresolved failures are reviewed and a
-distinct successful attempt from the same repository/node has a source time
-after the correction. Unresolved or stale ongoing attempts cannot advance.
+distinct successful retry explicitly linked to the correction has a source time
+after the correction. Set optional `retry_of` in the observation document (the
+numeric recovery ID, not the failed execution ID); the normalizer supports it.
+A retry that fails has its own failure and correction, and its eventual
+successful successor satisfies the full chain. An unrelated success cannot
+clear the original failure. A cancelled attempt stays unresolved; a terminal
+failure route or an explicit cancellation route may be used. Unresolved or stale ongoing attempts cannot advance.
 Explicit terminal failure routes remain available. The first failure cause is
 historical, not silently rewritten if a later observation adds a diagnosis.

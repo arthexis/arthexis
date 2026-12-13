@@ -251,6 +251,8 @@ class ExternalExecution(ImmutableModel):
     provider = models.CharField(max_length=32)
     node = models.CharField(max_length=80)
     task_id = models.CharField(max_length=128)
+    retry_of = models.OneToOneField("FailureRecovery", null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="replacement")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     owner_epoch = models.PositiveBigIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
