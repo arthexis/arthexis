@@ -1,0 +1,17 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'admin:demand_portfoliosnapshot_changelist' %}">Portfolio snapshots</a> &rsaquo; Current focus</div>
+{% endblock %}
+{% block content %}
+{% if not focus_map.selection.current_epoch %}<p>Previous owner epoch; replace the declaration before it can be used.</p>{% endif %}
+{% include "demand/components/quadrant_map.html" with map_label=focus_map.map_label regions=focus_map.regions region_labels=focus_map.region_labels points=focus_map.points only %}
+{% for menu in focus_map.menus %}
+<details><summary>{{ menu.label }}</summary>
+<ul>{% for link in menu.links %}<li><a href="{{ link.href }}">{{ link.label }}</a></li>{% endfor %}</ul>
+</details>
+{% endfor %}
+<h2>Replace current selection</h2>
+<p>Owner preview only. Public visibility is not established here. Use local repository IDs, a polarity (daga, hilo, velo, copa), integer weight 1–100, explicit public boolean and an active linked demand ID or null.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Replace selection</button></form>
+<p><a href="{% url 'admin:demand_portfoliosnapshot_map' %}">Investment map</a></p>
+{% endblock %}
