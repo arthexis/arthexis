@@ -50,3 +50,43 @@ def test_catalog_activity(client):
     assert b"https://github.com/example/repo-11/pull/123" in response.content
     assert "no-store" in response["Cache-Control"]
     assert client.get(url, {"after_id":-1}).status_code == 400
+
+
+def test_receipt_projection_and_sidebar(client):
+    from apps.demand.repository_deployment import ingest as import_receipts
+    from apps.demand.models import RepositoryDeployment
+
+    owner = get_user_model().objects.create_superuser(username="receipt-owner")
+    bootstrap_owner(actor=owner)
+    repo = Repository.objects.create(provider="github-inventory-v1", external_id=44,
+        name="arthexis/arthexis", enabled=False, status="inventory-only")
+    revise(actor=owner, key="core", expected_revision=0, command_id=uuid4(), name="Core",
+           lifecycle="active", metadata={}, components=[{"key":"core","repository_id":repo.pk}])
+    revise(actor=owner, key="legacy", expected_revision=0, command_id=uuid4(), name="Legacy",
+           lifecycle="retired", metadata={}, components=[])
+    now = timezone.now()
+    success = {"application":"arthexis", "external_id":44, "target":"ocpp-abb-1",
+               "request_id":uuid4().hex, "revision":"b"*40, "state":"succeeded",
+               "exit_code":0, "finished_at":(now-timedelta(hours=2)).isoformat(),
+               "declaration_sha256":"c"*64}
+    failure = {**success, "request_id":uuid4().hex, "state":"failed", "exit_code":4,
+               "finished_at":(now-timedelta(hours=1)).isoformat()}
+    assert import_receipts(actor=owner, rows=[success, failure])["created"] == 2
+    assert import_receipts(actor=owner, rows=[success, failure])["created"] == 0
+    with pytest.raises(ConfigurationError):
+        import_receipts(actor=owner, rows=[{**success, "revision":"e"*40}])
+    assert RepositoryDeployment.objects.count() == 2
+    client.force_login(owner)
+    url = reverse("admin:workbench-products")
+    response = client.get(url, {"deployment":"failed", "sort":"deploy"})
+    assert response.status_code == 200
+    assert [r["key"] for r in response.context["page"]] == ["core"]
+    row = response.context["page"][0]
+    assert row["last_deploy"] == success and row["last_attempt"] == failure
+    assert b"Latest attempt failed" in response.content
+    assert b"Filters and sort" in response.content
+    assert client.get(url, {"lifecycle":"retired"}).context["page"][0]["key"] == "legacy"
+    assert not list(client.get(url, {"work":"none"}).context["page"])
+    assert not list(client.get(url, {"q":"not-found"}).context["page"])
+    assert client.get(url, {"sort":"invalid"}).status_code == 400
+    assert client.get(url+"?q=a&q=b").status_code == 400
