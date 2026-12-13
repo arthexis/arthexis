@@ -102,7 +102,7 @@ ROOT_URLCONF = "arthexis.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "apps/base/templates/workbench_overrides"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
