@@ -60,7 +60,10 @@ class ArthexisAdminSite(AdminSite):
 
         from arthexis.workbench_infrastructure import view as infrastructure_view, detail_view as deployment_detail_view
 
+        from arthexis.workbench_search import view as search_view
+
         operations = [
+            ("search/", search_view, "workbench-search"),
             ("infrastructure/", infrastructure_view, "workbench-infrastructure"),
             ("infrastructure/plans/<int:plan_id>/", deployment_detail_view, "workbench-deployment-detail"),
             ("workflows/", workflow_index, "workbench-workflows"),
