@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import timedelta, timezone as datetime_timezone
 from uuid import uuid4
 
 import pytest
@@ -48,6 +48,9 @@ def test_catalog_activity(client):
     assert response.status_code == 200
     assert b"Partial" in response.content and b"No activity snapshot" in response.content
     assert b"https://github.com/example/repo-11/pull/123" in response.content
+    assert b'<details class="wb-product-toggle"><summary' in response.content
+    assert b'<tr class="wb-repo-row"><td colspan="9">' in response.content
+    assert "repositories — inspect activity".encode() not in response.content
     assert "no-store" in response["Cache-Control"]
     assert client.get(url, {"after_id":-1}).status_code == 400
 
@@ -64,7 +67,7 @@ def test_receipt_projection_and_sidebar(client):
            lifecycle="active", metadata={}, components=[{"key":"core","repository_id":repo.pk}])
     revise(actor=owner, key="legacy", expected_revision=0, command_id=uuid4(), name="Legacy",
            lifecycle="retired", metadata={}, components=[])
-    now = timezone.now()
+    now = timezone.now().astimezone(datetime_timezone(timedelta(hours=-6))).replace(microsecond=123456)
     success = {"application":"arthexis", "external_id":44, "target":"ocpp-abb-1",
                "request_id":uuid4().hex, "revision":"b"*40, "state":"succeeded",
                "exit_code":0, "finished_at":(now-timedelta(hours=2)).isoformat(),
@@ -91,6 +94,11 @@ def test_receipt_projection_and_sidebar(client):
     row = response.context["page"][0]
     assert row["last_deploy"] == success and row["last_attempt"] == failure
     assert b"Latest attempt failed" in response.content
+    assert b"Deploy target" in response.content and b"Deploy coverage" in response.content
+    assert (now-timedelta(hours=2)).astimezone(datetime_timezone.utc).strftime("%Y-%m-%d %H:%M:%S").encode() in response.content
+    assert (now-timedelta(hours=1)).astimezone(datetime_timezone.utc).strftime("%Y-%m-%d %H:%M:%S").encode() in response.content
+    assert success["finished_at"].encode() not in response.content
+    assert failure["finished_at"].encode() not in response.content
     assert b"Filters and sort" in response.content
     assert client.get(url, {"lifecycle":"retired"}).context["page"][0]["key"] == "legacy"
     assert not list(client.get(url, {"work":"none"}).context["page"])
