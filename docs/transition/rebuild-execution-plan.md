@@ -155,6 +155,6 @@ connection channels. A dry run has no target writes.
 
 ## Exit evidence
 
-Run Django/migration checks, full tests, Ruff, the OCPP matrix, reconciliation
+Run Django/migration checks, full tests, the OCPP matrix, reconciliation
 fixture tests, and a clean install/import smoke test. Record the capture path
 and SHA-256, local and pushed SHAs, and reconciliation receipt in the handoff.

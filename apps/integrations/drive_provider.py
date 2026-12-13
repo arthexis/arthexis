@@ -1,0 +1,96 @@
+"""Candidate GWay provider; not registered or deployed."""
+import re
+
+from django.core.exceptions import PermissionDenied
+
+from apps.configuration.codec import ConfigurationError
+from apps.demand import drive_operations
+from apps.governance.models import ExternalAccount, OwnerState
+from apps.governance.services import local_operation
+
+
+def declarations():
+    """Discover static tools without accessing owner data."""
+    return [{
+        "name": op.name, "description": op.permission,
+        "inputSchema": op.declaration()["input_schema"],
+        "outputSchema": op.declaration()["result_schema"],
+        "annotations": {"readOnlyHint": not op.write, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    } for op in drive_operations.OPERATIONS]
+
+
+def invoke(*, principal, scope, name, arguments):
+    """Resolve a relay-supplied subject using the existing owner association.
+
+    Trust the fixed GWay ingress, not caller arguments. This is not isolation
+    from already-authorized node shell operators.
+    """
+    if (type(principal) is not str or not re.fullmatch(r"[0-9a-f]{24}", principal)
+            or scope not in ("read", "execute")):
+        raise PermissionDenied("Verified GWay admission required.")
+    if type(name) is not str or name not in drive_operations.BY_NAME:
+        raise ConfigurationError("Unknown Drive operation.")
+    if drive_operations.BY_NAME[name].write and scope != "execute":
+        raise PermissionDenied("Execute scope required.")
+    state = OwnerState.objects.select_related("owner").filter(pk=1).first()
+    if state is None:
+        raise PermissionDenied("Owner unavailable.")
+    with local_operation(actor=state.owner, operation="mcp.drive", resource="integration") as auth:
+        if not ExternalAccount.objects.filter(
+            owner_epoch=auth.owner_epoch, provider="gway-remote", subject=principal,
+            revoked_at__isnull=True,
+        ).exists():
+            raise PermissionDenied("GWay account not associated.")
+        return drive_operations.call(actor=state.owner, operation=name, arguments=arguments)
+
+
+class DriveProvider:
+    """Fixed line-oriented MCP adapter; identity never comes from requests."""
+    def __init__(self, principal, scope):
+        self.principal = principal
+        self.scope = scope
+        self.initialized = False
+
+    def handle(self, request):
+        from apps.configuration.codec import canonical_json
+        from apps.governance.services import GovernanceConflict
+
+        request_id = None
+        try:
+            canonical_json(request)
+            if (type(request) is not dict or request.get("jsonrpc") != "2.0"
+                    or request.keys() - {"jsonrpc", "id", "method", "params"}):
+                raise ConfigurationError("Invalid request.")
+            if "id" not in request:
+                return None
+            request_id = request["id"]
+            if type(request_id) not in (int, str):
+                request_id = None
+                raise ConfigurationError("Invalid request identity.")
+            method, params = request.get("method"), request.get("params", {})
+            if type(params) is not dict:
+                raise ConfigurationError("Invalid parameters.")
+            if method == "initialize" and not self.initialized:
+                self.initialized = True
+                result = {"protocolVersion": "2025-03-26", "capabilities": {"tools": {}},
+                          "serverInfo": {"name": "arthexis-drive", "version": "1"}}
+            elif self.initialized and method == "tools/list" and not params:
+                result = {"tools": declarations()}
+            elif self.initialized and method == "ping" and not params:
+                result = {}
+            elif self.initialized and method == "tools/call" and set(params) == {"name", "arguments"}:
+                value = invoke(principal=self.principal, scope=self.scope, name=params["name"],
+                               arguments=params["arguments"])
+                result = {"content": [{"type": "text", "text": canonical_json(value)}],
+                          "structuredContent": value, "isError": False}
+            else:
+                raise ConfigurationError("Invalid method or parameters.")
+            return {"jsonrpc": "2.0", "id": request_id, "result": result}
+        except PermissionDenied:
+            code, message = -32001, "Authority unavailable."
+        except GovernanceConflict:
+            code, message = -32002, "Concurrent state change."
+        except ConfigurationError:
+            code, message = -32602, "Invalid or unavailable operation."
+        return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
