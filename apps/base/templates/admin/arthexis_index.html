@@ -25,7 +25,8 @@
     <section class="wb-card">
       <h3>Reserved workstreams</h3>
       <div class="wb-number">{{ snapshot.reserved }} / {{ snapshot.limit }}</div>
-      <a href="{% url 'admin:demand-workspace' %}">Manage workstreams</a>
+      <a href="{% url 'admin:workbench-inbox' %}">Open work inbox</a>
+      <br><a href="{% url 'admin:demand-workspace' %}">Manage workstreams</a>
     </section>
     <section class="wb-card">
       <h3>Available capacity</h3>

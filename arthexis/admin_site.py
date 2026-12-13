@@ -52,7 +52,10 @@ class ArthexisAdminSite(AdminSite):
         from apps.integrations.views import context_export
         from apps.workflows import designer_views, monitor_views
 
+        from arthexis.workbench_inbox import view as workbench_inbox
+
         operations = [
+            ("inbox/", workbench_inbox, "workbench-inbox"),
             ("capabilities/", inventory, "capability-inventory"),
             ("mail/", providers, "mail-providers"),
             ("workspace/", dashboard, "demand-workspace"),
