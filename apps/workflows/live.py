@@ -149,7 +149,11 @@ def _preview(parent, operation, outcome, auth):
     elif operation == "route":
         if group or node["kind"] not in ("wait", "decision"):
             raise definitions.WorkflowConflict("Explicit root route unavailable.")
-        edge_for(parent.revision.graph, parent.step, outcome, parent.subject.values)
+        target = edge_for(parent.revision.graph, parent.step, outcome, parent.subject.values)
+        if status_for(parent.revision.graph, target) != "failure":
+            from .failure_recovery import require_route_ready
+
+            require_route_ready(parent)
     elif operation != "cancel":
         raise ConfigurationError("Unknown advanced command.")
     if operation != "route" and outcome != "":
