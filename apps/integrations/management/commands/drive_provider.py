@@ -8,6 +8,22 @@ from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.integrations.drive_provider import DriveProvider
 
 
+def socket_result(request, response):
+    """Represent a rejected typed tool call as an MCP tool error.
+
+    Protocol/discovery errors still use JSON-RPC errors. Never claim that a
+    transport interruption is a rejected command or retry it automatically.
+    """
+    if (type(request) is dict and request.get("method") == "tools/call"
+            and type(response) is dict and "error" in response):
+        error = response["error"]
+        return {"jsonrpc": "2.0", "id": response["id"], "result": {
+            "isError": True,
+            "content": [{"type": "text", "text": canonical_json(error)}],
+        }}
+    return response
+
+
 class Command(BaseCommand):
     help = "Serve the candidate fixed Drive MCP provider over stdio."
     requires_system_checks = []
@@ -27,7 +43,10 @@ class Command(BaseCommand):
             if not line or len(line) > 65536 or not line.endswith(b"\n"):
                 return
             try:
-                response = provider.handle(loads(line.decode("utf-8")))
+                request = loads(line.decode("utf-8"))
+                response = provider.handle(request)
+                if options["private_socket"]:
+                    response = socket_result(request, response)
             except (ConfigurationError, UnicodeError):
                 response = {"jsonrpc": "2.0", "id": None, "error": {
                     "code": -32700, "message": "Invalid request."}}
