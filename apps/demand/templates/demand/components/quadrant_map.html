@@ -1,0 +1,28 @@
+{% load l10n %}
+{% localize off %}
+<svg viewBox="0 0 600 390" width="100%" style="max-width:800px" role="group" aria-label="{{ map_label }}">
+<rect x="50" y="40" width="500" height="300" fill="none" stroke="currentColor"/>
+<path d="M{{ regions.cx }} 40 V340 M50 {{ regions.cy }} H550" stroke="currentColor" stroke-dasharray="4 4" opacity=".4"/>
+{% if x_label %}<text x="300" y="375" text-anchor="middle" fill="currentColor">{{ x_label }}</text>{% endif %}
+{% if y_label %}<text x="15" y="190" transform="rotate(-90 15 190)" text-anchor="middle" fill="currentColor">{{ y_label }}</text>{% endif %}
+{% for region in region_labels %}
+<text x="{{ region.cx }}" y="{{ region.cy }}" text-anchor="middle" fill="currentColor" font-size="22">{{ region.label }}</text>
+{% endfor %}
+{% for line in trail_edges %}
+<line x1="{{ line.x1 }}" y1="{{ line.y1 }}" x2="{{ line.x2 }}" y2="{{ line.y2 }}" stroke="#688c50" stroke-width="2" stroke-dasharray="5 3"/>
+{% endfor %}
+{% for point in trail_points %}
+<circle cx="{{ point.cx }}" cy="{{ point.cy }}" r="4" fill="#688c50"><title>{{ point.title }}</title></circle>
+{% endfor %}
+{% for point in points %}
+{% if point.href %}<a href="{{ point.href }}" aria-label="{{ point.label }}">{% else %}<g>{% endif %}
+{% if point.square %}
+<rect x="{{ point.left }}" y="{{ point.top }}" width="{{ point.diameter }}" height="{{ point.diameter }}" fill="{{ point.color }}" {% if point.size_unknown %}stroke="currentColor" stroke-dasharray="3 2"{% endif %}><title>{{ point.title|default:point.label }}</title></rect>
+{% else %}
+<circle cx="{{ point.cx }}" cy="{{ point.cy }}" r="{{ point.radius }}" fill="{{ point.color }}" {% if point.size_unknown %}stroke="currentColor" stroke-dasharray="3 2"{% endif %}><title>{{ point.title|default:point.label }}</title></circle>
+{% endif %}
+<text x="{{ point.cx }}" y="{{ point.cy }}" dy="{{ point.label_dy|default:'-12' }}" font-size="11" fill="currentColor" text-anchor="middle">{{ point.label }}</text>
+{% if point.href %}</a>{% else %}</g>{% endif %}
+{% endfor %}
+</svg>
+{% endlocalize %}
