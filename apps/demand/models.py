@@ -737,3 +737,14 @@ class FeedbackErasure(ImmutableModel):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     owner_epoch = models.PositiveBigIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class InventoryImport(ImmutableModel):
+    """Owner-imported snapshot; never authenticated provider evidence."""
+
+    digest = models.CharField(max_length=64, unique=True)
+    document = models.JSONField()
+    counts = models.JSONField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
