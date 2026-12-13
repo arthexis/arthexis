@@ -167,3 +167,33 @@ def test_admin_preview_csrf_and_drilldown(pilot, django_user_model):
     assert b"owner-attested-agentops-v1" in res.content and b"gway-001" in res.content
     assert b"private/path" not in res.content
     assert "no-store" in res["Cache-Control"]
+
+
+def test_normalize_producer_receipt_and_identity(pilot):
+    import hashlib
+    import json
+
+    doc = pilot[2]
+    receipt = {"task_id": doc["task_id"], "repository": doc["repository"], "state": "failed",
+               "workspace_digest": "c"*64, "request_digest": "d"*64, "cleanup_verified": True,
+               "error": "compute_exit_nonzero", "exit_code": 1}
+    raw = {"operation": "compute", "task_id": doc["task_id"], "compute_repository": doc["repository"],
+           "state": "failed", "stage": "failed", "updated_at": (timezone.now()-timedelta(seconds=2)).timestamp(),
+           "compute_workspace": "c"*64, "error": "compute_exit_nonzero", "compute_receipt": receipt,
+           "compute_receipt_sha256": hashlib.sha256(json.dumps(receipt, sort_keys=True).encode()).hexdigest(),
+           "target": "/private/workspace", "policy": {"worker_cpu_percent": 100}, "launch_attempts": 1}
+    kw = {k: doc[k] for k in ("node", "task_id", "repository_id", "repository")}
+    kw["captured_at"] = stamp(timezone.now())
+    result = external.normalize_task_status(status=raw, **kw)
+    assert result["receipt_sha256"] == raw["compute_receipt_sha256"] and result["exit_code"] == 1
+    assert "/private" not in canonical_json(result)
+    for change in ({"compute_receipt_sha256": "0"*64}, {"task_id": "f"*32},
+                   {"compute_repository": "example/other"}, {"updated_at": float("inf")},
+                   {"compute_receipt": receipt | {"cleanup_verified": False}}):
+        with pytest.raises(ConfigurationError):
+            external.normalize_task_status(status=raw | change, **kw)
+    # A failure before the executable starts may have no exit code.
+    proof = {k: v for k, v in receipt.items() if k != "exit_code"}
+    raw.update(compute_receipt=proof,
+               compute_receipt_sha256=hashlib.sha256(json.dumps(proof, sort_keys=True).encode()).hexdigest())
+    assert external.normalize_task_status(status=raw, **kw)["exit_code"] is None

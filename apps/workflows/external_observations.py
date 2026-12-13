@@ -1,7 +1,10 @@
 """Bounded owner-attested evidence, with no provider client or execution authority."""
 
+import hashlib
+import json
+import math
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone as utc_timezone
 
 from django.utils import timezone
 
@@ -90,12 +93,65 @@ def validate(document, *, now=None):
     code = document["exit_code"]
     cleanup = document["cleanup_verified"]
     if state in TERMINAL:
-        _require(type(receipt) is str and HEX.fullmatch(receipt) and type(code) is int
-                 and -255 <= code <= 255 and type(cleanup) is bool)
+        _require(type(receipt) is str and HEX.fullmatch(receipt)
+                 and (code is None or (type(code) is int and -255 <= code <= 255))
+                 and cleanup is True)
         _require((state == "succeeded") == (code == 0))
     else:
         _require(receipt is None and code is None and cleanup is None and document["diagnostic"] == "")
     return captured, source
+
+
+def normalize_task_status(*, status, node, task_id, repository_id, repository, captured_at, diagnostic=""):
+    """Normalize a task_status reply obtained outside Arthexis by the owner.
+
+    This verifies producer receipt consistency, not transport authenticity.
+    No raw status, provider paths, or arbitrary messages are persisted.
+    """
+    _require(type(status) is dict and status.get("operation") == "compute"
+             and status.get("task_id") == task_id and status.get("compute_repository") == repository)
+    state = status.get("state")
+    _require(type(state) is str and state in STATES)
+    updated = status.get("updated_at")
+    _require(type(updated) in (int, float) and math.isfinite(updated) and 0 <= updated <= 253402300799)
+    source_time = datetime.fromtimestamp(updated, tz=utc_timezone.utc).isoformat().replace("+00:00", "Z")
+    policy = status.get("policy", {})
+    _require(type(policy) is dict)
+    metrics = {key: status[key] if key in status else policy[key]
+               for key in METRICS if key in status or key in policy}
+    reason = status.get("error") or ("resource_pressure" if state == "waiting_resources" else "")
+    _require(type(reason) is str)
+    reason = reason if reason in REASONS else "unknown"
+    proof_hash = None
+    exit_code = None
+    cleanup = None
+    if state in TERMINAL:
+        proof = status.get("compute_receipt")
+        _require(type(proof) is dict and proof.get("task_id") == task_id
+                 and proof.get("repository") == repository and proof.get("state") == state
+                 and proof.get("error") == status.get("error") and proof.get("cleanup_verified") is True
+                 and proof.get("workspace_digest") == status.get("compute_workspace")
+                 and type(proof.get("workspace_digest")) is str and HEX.fullmatch(proof["workspace_digest"])
+                 and type(proof.get("request_digest")) is str and HEX.fullmatch(proof["request_digest"]))
+        try:
+            raw = json.dumps(proof, sort_keys=True, allow_nan=False).encode()
+        except (TypeError, ValueError) as exc:
+            raise ConfigurationError("Invalid producer receipt.") from exc
+        _require(len(raw) <= 8192)
+        proof_hash = hashlib.sha256(raw).hexdigest()
+        _require(proof_hash == status.get("compute_receipt_sha256"))
+        exit_code = proof.get("exit_code")
+        cleanup = True
+    else:
+        _require(status.get("compute_receipt") is None and status.get("compute_receipt_sha256") is None)
+    document = {"schema_version": 1, "provenance": PROVENANCE, "provider": PROVIDER,
+                "node": node, "task_id": task_id, "repository_id": repository_id, "repository": repository,
+                "captured_at": captured_at, "source_time": source_time, "availability": "observed",
+                "state": state, "stage": status.get("stage"), "reason": reason, "diagnostic": diagnostic,
+                "receipt_sha256": proof_hash, "exit_code": exit_code, "cleanup_verified": cleanup,
+                "metrics": metrics}
+    validate(document)
+    return document
 
 
 def _check(*, instance_id, occurrence, document):
@@ -227,8 +283,10 @@ def projection(instance):
                 raise WorkflowConflict("External evidence integrity mismatch.")
         latest = rows[0].document
         freshness = latest["availability"]
-        if freshness == "observed":
-            freshness = "stale" if timezone.now() - _stamp(latest["captured_at"]) > FRESHNESS else "current"
+        if timezone.now() - _stamp(latest["captured_at"]) > FRESHNESS:
+            freshness = "stale"
+        elif freshness == "observed":
+            freshness = "current"
         results.append({"id": binding.pk, "occurrence": binding.occurrence.sequence,
                         "step": binding.occurrence.target_step, "provider": binding.provider, "node": binding.node,
                         "task_id": binding.task_id, "repository": binding.repository.name, "sequence": count,

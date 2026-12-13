@@ -31,3 +31,14 @@ bounded collection, producer timestamp/receipt verification, and generation
 migration mapping. Until then native generation export fails closed on populated
 external observation tables rather than dropping them. Ordinary SQLite
 migrations retain records. No automatic dispatch, retry, merge or TV deployment.
+
+
+For a real AgentOps compute task, obtain task_status using the existing
+authenticated read-only GWay tool outside Arthexis, then call
+`normalize_task_status(status=..., node=..., task_id=..., repository_id=...,
+repository=..., captured_at=...)`. The helper verifies task/repository identity,
+producer receipt hash using the AgentOps encoding, cleanup evidence, and
+timestamps, and discards all non-allowlisted fields. It is not an authentication
+mechanism: the owner confirms provenance and the normalized document before
+import. Failed/cancelled tasks may lack a process exit code (e.g. preflight).
+An old unavailable capture is stale too, while its availability remains in history.
