@@ -1,0 +1,41 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.wb-package table {width:100%}
+.wb-package .scroll {overflow-x:auto}
+.wb-package .sha {overflow-wrap:anywhere;min-width:12rem}
+.wb-package section {margin:1.5rem 0}
+</style>
+{% endblock %}
+{% block content %}
+<div class="wb-package">
+<p><a href="{% url 'admin:workbench-packages' %}">Development packages</a> / #{{ snapshot.package_id }}</p>
+<p>Request <a href="{% url 'admin:context-export' 'demand' snapshot.evidence.demand_id %}">#{{ snapshot.evidence.demand_id }}</a> &middot; Package version {{ snapshot.version }}</p>
+<p>Local decision: {{ snapshot.decision|default_if_none:"None" }}{% if snapshot.decision_current %} (current){% elif snapshot.decision %} (historical or stale){% endif %}. {% if snapshot.merged %}All linked observed pulls merged.{% else %}Merge evidence incomplete.{% endif %}</p>
+<p>Neither local acceptance nor merge evidence confirms deployment, runtime acceptance, or provider authority.</p>
+<section><h2>Evidence blockers</h2>
+<ul>{% for blocker in snapshot.blockers %}<li>{{ blocker }}</li>{% empty %}<li>No recorded blockers in the canonical preview.</li>{% endfor %}</ul>
+</section>
+<section><h2>Package lines and exact PR evidence</h2>
+{% for line in snapshot.evidence.lines %}
+<h3>Line #{{ line.id }} &middot; Record version {{ line.record_version }}</h3>
+<div class="scroll"><table><thead><tr><th scope="col">Repository / pull</th><th scope="col">Recorded state</th><th scope="col">Exact revisions</th><th scope="col">Observation</th></tr></thead><tbody>
+{% for pull in line.pulls %}
+<tr><td>{{ pull.repository_name }} #{{ pull.number }}<br>Local pull #{{ pull.id }}</td><td>{{ pull.state }}</td>
+<td class="sha">Head: {{ pull.head }}<br>Base: {{ pull.base }}{% if pull.merge_commit %}<br>Merge: {{ pull.merge_commit }}{% endif %}</td>
+<td>#{{ pull.observation }}<br>{{ pull.observed_at }}</td></tr>
+{% empty %}<tr><td colspan="4">No observed pull evidence for this line.</td></tr>{% endfor %}
+</tbody></table></div>
+{% empty %}<p>No package lines.</p>{% endfor %}
+</section>
+<section><h2>Frozen deployment plan references</h2>
+<p>Latest 20 references only. A plan is not an applied deployment.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Plan</th><th scope="col">Digest</th><th scope="col">Owner epoch</th></tr></thead><tbody>
+{% for plan in snapshot.deployment_plans %}<tr><td>#{{ plan.id }}</td><td class="sha">{{ plan.digest }}</td><td>{{ plan.owner_epoch }}</td></tr>
+{% empty %}<tr><td colspan="3">No frozen plans recorded.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if snapshot.more_deployment_plans %}<p>Older plans exist outside this preview.</p>{% endif %}
+<p><a href="{% url 'admin:workbench-inbox' %}?category=approvals">Authorization review</a> &middot; <a href="{% url 'admin:capability-inventory' %}">Review available operations</a></p>
+</section>
+</div>
+{% endblock %}
