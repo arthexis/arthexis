@@ -12,9 +12,16 @@ class Command(BaseCommand):
     help = "Serve the candidate fixed Drive MCP provider over stdio."
     requires_system_checks = []
 
+    def add_arguments(self, parser):
+        parser.add_argument("--private-socket", action="store_true")
+
     def handle(self, *args, **options):
-        provider = DriveProvider(os.environ.get("GWAY_PROVIDER_PRINCIPAL"),
-                                 os.environ.get("GWAY_PROVIDER_SCOPE"))
+        if options["private_socket"]:
+            from apps.integrations.drive_socket import production_provider
+            provider = production_provider(sys.stdin.buffer)
+        else:
+            provider = DriveProvider(os.environ.get("GWAY_PROVIDER_PRINCIPAL"),
+                                     os.environ.get("GWAY_PROVIDER_SCOPE"))
         while True:
             line = sys.stdin.buffer.readline(65537)
             if not line or len(line) > 65536 or not line.endswith(b"\n"):

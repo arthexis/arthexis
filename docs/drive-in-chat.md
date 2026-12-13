@@ -24,8 +24,7 @@ or authorization to change source, release, deploy, or spend.
 The v1 bootstrap pins catalog and declaration digests, not verified artifact
 baselines, executable gate sets, or resource policies. Those real bindings,
 workspace conflict exclusion, authorization for work, controlled workflow
-transitions, live MCP admission, the Admin adapter, and the ChatGPT launch/clipboard
-integration remain subsequent slices. A handoff with changed pins must be
+transitions and live MCP acceptance remain subsequent slices. A handoff with changed pins must be
 inspected and explicitly resolved before starting another attempt.
 
 
@@ -91,10 +90,28 @@ association check and shared domain call; caller-supplied identities are not
 accepted. Account revocation and owner recovery invalidate access. No new
 credential, grant or interactive approval is introduced.
 
-This is an unregistered candidate. GWay's reviewed owner-bound provider list
-does not currently include Arthexis; enable the fixed source on both sides
+This is an unregistered candidate. Companion GWay PR #1034 enables the
+owner-bound source on both sides
 before any live installation, bind the actual owner principal through existing
 governance, and verify the exact manifest and deployment target. Never register
 it as a legacy source. The fixed relay environment is trusted only at the
 existing authenticated ingress, not as protection from authorized node shell
 operators. No production account association is created by this PR.
+
+## Canonical production database
+
+Production Arthexis runs on ocpp-abb-1 under the private arthexis service
+identity. The fixed, revision-pinned bridge uses /run/arthexis-drive.sock
+and the existing relay account. The socket service checks Linux peer UID
+and the active release revision; it admits only the seven typed Drive
+operations and uses the same /var/lib/arthexis/db.sqlite3 as Admin. No
+database copy, widened database mode, external listener or additional
+credentials are required. The relay account is already trusted at the
+node-operator boundary; the socket is not isolation from that account.
+Only a valid current owner account association permits invocation.
+
+GWay #1034 stages the socket units and the exact manifest with the existing
+ABB application release after guarded migration and health acceptance.
+The units are stopped with arthexis.service and reject activation-pending
+or revision-mismatched requests. Live deployment, real principal association
+and ChatGPT Plus acceptance remain separate from local tests.
