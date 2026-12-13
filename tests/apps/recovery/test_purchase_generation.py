@@ -10,7 +10,8 @@ import pytest
 pytestmark = pytest.mark.reconciliation_e2e
 
 
-def test_purchase_archive_roundtrip(tmp_path):
+@pytest.mark.parametrize("with_reversal", [False, True])
+def test_purchase_archive_roundtrip(tmp_path, with_reversal):
     script = """
         import django
         django.setup()
@@ -26,7 +27,11 @@ def test_purchase_archive_roundtrip(tmp_path):
         from django.core.management import call_command
         from django.db import connection
         from apps.configuration.codec import ConfigurationError, digest
-        from apps.energy import purchases
+        from apps.energy import purchases, reversals, payment_evidence
+        from apps.energy.models import EnergyReversalReceipt
+        from django.utils import timezone
+        from tests.apps.energy.test_payment_evidence import KEY, signed
+        from arthexis.reconciliation.generation_reversal import entries as reversal_entries
         from apps.energy.models import CustomerAccount, EnergyTariff, LedgerEntry, EnergyPurchaseReceipt
         from apps.governance.services import bootstrap_owner, GovernanceConflict
         from apps.governance.models import OwnerState
@@ -38,6 +43,8 @@ def test_purchase_archive_roundtrip(tmp_path):
 
         root = Path(os.environ["FIXTURE_ROOT"])
         index = int(os.environ["FIXTURE_INDEX"])
+        with_reversal = os.environ["FIXTURE_REVERSAL"] == "1"
+        mapping = "native-fixture-2-to-2-v6" if with_reversal else "native-fixture-2-to-2-v5"
         call_command("migrate", verbosity=0, interactive=False)
         owner = get_user_model().objects.create_superuser(username="owner-" + str(index))
         bootstrap_owner(actor=owner)
@@ -46,15 +53,31 @@ def test_purchase_archive_roundtrip(tmp_path):
             services.bootstrap_locally(owner_id=owner.pk)
             tariff = EnergyTariff.objects.create(code="fixture", price_mxn_per_kwh=Decimal("5"))
             account = CustomerAccount.objects.create(key="fixture", name="Fixture", tariff=tariff)
-            purchases.record(actor=owner, account_id=account.pk, tariff_id=tariff.pk,
+            purchase = purchases.record(actor=owner, account_id=account.pk, tariff_id=tariff.pk,
                 price_units=50000, energy_units=200000, amount_cents=10000,
                 provider="fixture", merchant="merchant-1", payment_id="payment-1",
                 evidence_digest="a"*64, command_id=uuid4())
+            if with_reversal:
+                settings.ENERGY_PAYMENT_EVIDENCE_FIXTURE_ENABLED = True
+                settings.ENERGY_PAYMENT_EVIDENCE_FIXTURE_KEYS = {("fixture", "merchant-1"): KEY}
+                statement = dict(provider="fixture", merchant="merchant-1", payment_id="payment-1",
+                    purchase_binding=payment_evidence.purchase_binding(purchase), currency="MXN",
+                    status="partially_reversed", observed_at=int(timezone.now().timestamp()),
+                    captured_cents=10000, refunded_cents=2000, charged_back_cents=0)
+                first = reversals.record(actor=owner, purchase_id=purchase["receipt_id"],
+                    expected_previous_id=None, statement=statement, signature=signed(statement), command_id=uuid4())
+                statement = {**statement, "status": "reversed", "charged_back_cents": 8000,
+                             "observed_at": statement["observed_at"]+1}
+                reversals.record(actor=owner, purchase_id=purchase["receipt_id"],
+                    expected_previous_id=first["receipt_id"], statement=statement,
+                    signature=signed(statement), command_id=uuid4())
         else:
             path = root / f"normalized-{index-1}.sqlite3"
             report, archive, rows = inspect(path, _hash(path))
-            assert report["mapping"] == "native-fixture-2-to-2-v5"
+            assert report["mapping"] == mapping
             original = entries(rows)[0]
+            original_reversals = reversal_entries(rows)
+            assert len(original_reversals) == (2 if with_reversal else 0)
             for mode in ("missing", "amount", "duplicate"):
                 bad = deepcopy(rows)
                 purchase_id = next(k for k, v in bad["auxiliary"].items() if v == original)
@@ -78,7 +101,13 @@ def test_purchase_archive_roundtrip(tmp_path):
             assert HistoricalReference.objects.filter(kind="auxiliary", document=original).count() == 1
             account = CustomerAccount.objects.get()
             assert not account.active and account.balance_kwh == Decimal("20.0000")
-            assert LedgerEntry.objects.get().amount_mxn == Decimal("100.00")
+            assert not EnergyReversalReceipt.objects.exists()
+            assert LedgerEntry.objects.get(source=purchases.SOURCE).amount_mxn == Decimal("100.00")
+            if with_reversal:
+                assert list(LedgerEntry.objects.filter(source=reversals.SOURCE).order_by("pk")
+                            .values_list("amount_mxn", flat=True)) == [Decimal("-20"), Decimal("-80")]
+                for item in original_reversals:
+                    assert HistoricalReference.objects.filter(kind="auxiliary", document=item).count() == 1
             try:
                 purchases.record(actor=owner, account_id=account.pk, tariff_id=account.tariff_id,
                     price_units=50000, energy_units=200000, amount_cents=10000,
@@ -95,7 +124,7 @@ def test_purchase_archive_roundtrip(tmp_path):
                 connection.connection.backup(target)
             result = export_native(path, _hash(path), root / f"normalized-{index}.sqlite3",
                                    confirm_disposable_fixture=True)
-            assert result["mapping"] == "native-fixture-2-to-2-v5"
+            assert result["mapping"] == mapping
             report, archive, rows = inspect(root / f"normalized-{index}.sqlite3", result["source_sha256"])
             evidence = entries(rows)
             assert len(evidence) == 1
@@ -103,13 +132,14 @@ def test_purchase_archive_roundtrip(tmp_path):
                 assert evidence[0]["data"]["origin_namespace"] == str(OwnerState.objects.get().context_namespace)
             else:
                 assert evidence[0] == original
+                assert reversal_entries(rows) == original_reversals
     """
     for index in range(3):
         directory = tmp_path / str(index)
         directory.mkdir()
         env = {**os.environ, "DJANGO_SETTINGS_MODULE": "arthexis.settings",
                "ARTHEXIS_DATA_DIR": str(directory), "ARTHEXIS_DATABASE_PATH": str(directory / "db.sqlite3"),
-               "FIXTURE_ROOT": str(tmp_path), "FIXTURE_INDEX": str(index)}
+               "FIXTURE_ROOT": str(tmp_path), "FIXTURE_INDEX": str(index), "FIXTURE_REVERSAL": str(int(with_reversal))}
         result = subprocess.run([sys.executable, "-c", textwrap.dedent(script)],
                                 cwd=Path(__file__).resolve().parents[3], env=env,
                                 capture_output=True, text=True, timeout=120)

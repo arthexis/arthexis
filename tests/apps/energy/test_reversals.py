@@ -128,7 +128,7 @@ def test_rollback_and_recovery_fence(posted, monkeypatch):
     reversals.record(**posted)
     with pytest.raises(ConfigurationError, match="reversal-aware"):
         verify_energy({})
-    with pytest.raises(ConfigurationError, match="reversal-aware"):
+    with pytest.raises(ConfigurationError, match="Reversal receipt and ledger"):
         validate({"ledger": {1: {"source": reversals.SOURCE}}})
 
 
@@ -137,3 +137,51 @@ def test_disabled(posted):
         with pytest.raises(ConfigurationError, match="disabled"):
             reversals.record(**posted)
     assert LedgerEntry.objects.count() == 1
+
+
+def test_archived_compensation_chain(posted):
+    from copy import deepcopy
+    from apps.governance.models import OwnerState
+    from apps.energy.models import EnergyPurchaseReceipt
+    from arthexis.reconciliation.generation_purchase import TABLE as PURCHASE_TABLE, validate
+    from arthexis.reconciliation.generation_reversal import TABLE as REVERSAL_TABLE
+
+    first = reversals.record(**posted)
+    args = revised(posted, status="reversed", charged_back_cents=8000,
+                   observed_at=posted["statement"]["observed_at"]+1)
+    args.update(command_id=uuid4(), expected_previous_id=first["receipt_id"])
+    reversals.record(**args)
+    origin = str(OwnerState.objects.get().context_namespace)
+    purchase = EnergyPurchaseReceipt.objects.get()
+    rows = {"account": {purchase.account_id: {}},
+            "tariff": {purchase.document["tariff_id"]: {}}, "ledger": {}, "auxiliary": {}}
+    for ledger in LedgerEntry.objects.all():
+        rows["ledger"][ledger.pk] = dict(account_id=ledger.account_id, source=ledger.source,
+            external_reference=ledger.external_reference, delta_kwh=format(ledger.delta_kwh, ".4f"),
+            amount_mxn=format(ledger.amount_mxn, ".2f"))
+    def evidence(row, table, **links):
+        data = dict(ledger_id=row.ledger_id, actor_id=row.actor_id, owner_epoch=row.owner_epoch,
+                    command_id=str(row.command_id), document=row.document, digest=row.digest,
+                    created_at=row.created_at.isoformat(), origin_namespace=origin, **links)
+        return dict(table=table, id=row.pk, data=data)
+    rows["auxiliary"][1] = evidence(purchase, PURCHASE_TABLE, payment_key=purchase.payment_key,
+                                     account_id=purchase.account_id)
+    for i, row in enumerate(EnergyReversalReceipt.objects.order_by("pk"), start=2):
+        rows["auxiliary"][i] = evidence(row, REVERSAL_TABLE, purchase_id=row.purchase_id,
+                                         previous_id=row.previous_id)
+    validate(rows, namespace=origin)
+    for mode in ("missing", "duplicate", "wrong_previous", "wrong_ledger", "foreign_origin"):
+        bad = deepcopy(rows)
+        if mode == "missing":
+            del bad["auxiliary"][2]
+        elif mode == "duplicate":
+            bad["auxiliary"][4] = deepcopy(bad["auxiliary"][3])
+        elif mode == "wrong_previous":
+            bad["auxiliary"][3]["data"]["previous_id"] = None
+        elif mode == "wrong_ledger":
+            ledger_id = bad["auxiliary"][3]["data"]["ledger_id"]
+            bad["ledger"][ledger_id]["amount_mxn"] = "-79.00"
+        else:
+            bad["auxiliary"][3]["data"]["origin_namespace"] = str(uuid4())
+        with pytest.raises(ConfigurationError):
+            validate(bad, namespace=origin)

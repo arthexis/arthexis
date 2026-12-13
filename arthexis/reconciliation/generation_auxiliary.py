@@ -58,9 +58,10 @@ def extract(extractor, time):
 def validate(rows, chargers):
     seen, timeline, operations, sigils = set(), set(), set(), set()
     from .generation_purchase import TABLE as PURCHASE_TABLE
+    from .generation_reversal import TABLE as REVERSAL_TABLE
 
     for item in rows.get("auxiliary", {}).values():
-        if isinstance(item, dict) and item.get("table") == PURCHASE_TABLE:
+        if isinstance(item, dict) and item.get("table") in (PURCHASE_TABLE, REVERSAL_TABLE):
             continue  # Validated against the financial ledger by generation_purchase.
         _shape(item, "table id data")
         table, pk = item["table"], item["id"]

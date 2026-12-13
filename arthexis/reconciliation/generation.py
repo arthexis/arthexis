@@ -231,7 +231,7 @@ def inspect(source, expected_sha256):
     try:
         with frozen_source(source, expected_sha256) as connection:
             tables = dict(connection.execute("SELECT name, type FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"))
-            from .native_generation import NATIVE_MAPPING, PURCHASE_NATIVE_MAPPING, NATIVE_TABLES, NATIVE_KINDS, validate_history
+            from .native_generation import NATIVE_MAPPING, PURCHASE_NATIVE_MAPPING, REVERSAL_NATIVE_MAPPING, NATIVE_TABLES, NATIVE_KINDS, validate_history
 
             native = tables == {name: "table" for name in NATIVE_TABLES}
             extended = tables == {name: "table" for name in EXTENDED_TABLES}
@@ -265,9 +265,11 @@ def inspect(source, expected_sha256):
 
     if not native:
         validate_purchases(rows)
+    from .generation_reversal import entries as reversal_entries
+
     counts = {kind: len(items) for kind, items in rows.items()}
     fingerprints = {kind: digest([[pk, digest(row)] for pk, row in items.items()]) for kind, items in rows.items()}
-    report = {"mapping": (PURCHASE_NATIVE_MAPPING if purchase_entries(rows) else NATIVE_MAPPING) if native else EXTENDED_MAPPING if extended else MAPPING, "source_generation": source_generation, "target_generation": TARGET_GENERATION,
+    report = {"mapping": (REVERSAL_NATIVE_MAPPING if reversal_entries(rows) else PURCHASE_NATIVE_MAPPING if purchase_entries(rows) else NATIVE_MAPPING) if native else EXTENDED_MAPPING if extended else MAPPING, "source_generation": source_generation, "target_generation": TARGET_GENERATION,
               "source_sha256": expected_sha256, "archive_digest": archive["digest"],
               "release_digest": archive["source"]["release_digest"], "source_namespace": archive["source"]["namespace"],
               "counts": counts, "digests": fingerprints,

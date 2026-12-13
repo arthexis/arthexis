@@ -52,8 +52,6 @@ def extract(extractor, time, namespace):
 def validate(rows, *, namespace=None):
     payments, commands, ledgers, identities = set(), set(), set(), set()
     evidence = entries(rows)
-    if any(row["source"] == "energy.reversal.v1" for row in rows.get("ledger", {}).values()):
-        raise ConfigurationError("Reversal ledger requires reversal-aware recovery.")
     inherited = []
     for ref in rows.get("prior_reference", {}).values():
         if ref["kind"] == "auxiliary":
@@ -102,3 +100,7 @@ def validate(rows, *, namespace=None):
         ledgers.add(data["ledger_id"])
     _check(ledgers == {pk for pk, row in rows.get("ledger", {}).items() if row["source"] == SOURCE})
     _check(all(item in evidence for item in inherited))
+
+    from .generation_reversal import validate as validate_reversals
+
+    validate_reversals(rows, namespace=namespace)

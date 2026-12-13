@@ -156,8 +156,36 @@ or spendable cash. Before activation, allocation and any resulting
 liability need actual consumption evidence and a commercial policy.
 
 The record operation remains disabled by default and shares the existing
-owner approval boundary in Admin and MCP fixtures. Until reversal-aware
-archival recovery is implemented, populated reversal receipt tables and
-reserved reversal ledger rows reject normalized capture/import rather
-than silently dropping evidence. Preserve original database backups.
+owner approval boundary in Admin and MCP fixtures. Reversal-aware archival recovery preserves compensating receipts and
+reserved ledger rows without reactivating refund authority. Preserve
+original database backups.
 No live payment provider or automatic spending is enabled.
+
+
+### Reversal custody and consumption boundary
+
+Native recovery v6 applies only when reversal evidence is present; v4
+and purchase-only v5 retain their exact historical plan identities.
+Every reversal must link the original purchase namespace, its original
+receipt and previous reversal digest, a uniquely identified command,
+and one negative-MXN, zero-kWh ledger movement. Validate the cumulative
+posted amounts, chronological chain and original price again offline.
+Restore all financial movements with inactive accounts and immutable
+historical references, not live purchase or reversal receipts. Missing,
+duplicated, inconsistent or unlinked evidence is rejected. The same
+evidence is carried forward through validated historical lineage. This
+does not prove payment-provider settlement or authorize a cutover.
+
+Consumption integration must use the Reports provider boundary, not a
+copy of OCPP protocol entities. Reviewed Reports main
+5bf43f8a15517a84cbf22c6f3d39bbfc0fc69152:
+the read-only /api/v1/transactions endpoint exposes paginated warehouse
+transactions, and the warehouse identifies records by source, charger
+and transaction identity. This is not a commercial account or purchase
+allocation contract. The next slice needs a stable opaque source-scoped
+session reference, finalized exact energy, evidence revision/freshness,
+and independently authorized account attribution, then an explicit
+allocation policy across credit purchases. Missing attribution or
+consumption evidence is unresolved, never zero. No raw RFID, protocol
+payload, charger model, live provider access or automatic debit is
+introduced by this increment.

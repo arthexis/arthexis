@@ -366,6 +366,9 @@ def export_native(source, expected_sha256, destination, *, confirm_disposable_fi
             from .generation_purchase import extract as extract_purchases
 
             extract_purchases(extractor, _time, archive["source"]["namespace"])
+            from .generation_reversal import extract as extract_reversals
+
+            extract_reversals(extractor, _time, archive["source"]["namespace"])
             rows = extractor.finish(expected_sha256, archive)
     except (sqlite3.DatabaseError, KeyError, ValueError, TypeError, InvalidOperation) as exc:
         raise ConfigurationError("Native source rejected by explicit mapping.") from exc
