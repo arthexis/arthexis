@@ -78,3 +78,23 @@ implementation under the same Drive with the previous checkpoint intact.
 The deployment stages do not grant deployment authority. Native release
 evidence, actual gate and resource policy pins, and a second live product
 pilot remain to be integrated.
+
+## GWay owner-bound provider candidate
+
+The fixed `manage.py drive_provider` stdio entrypoint implements the seven
+Drive tools. Static discovery does not require a principal or read the database.
+Every tool invocation requires the relay-provided GWAY_PROVIDER_PRINCIPAL
+(24 lowercase hex digits) and GWAY_PROVIDER_SCOPE (read/execute); writes require
+execute. Existing ExternalAccount association (provider gway-remote, exact
+subject) must be active in the current owner epoch. Governance serializes the
+association check and shared domain call; caller-supplied identities are not
+accepted. Account revocation and owner recovery invalidate access. No new
+credential, grant or interactive approval is introduced.
+
+This is an unregistered candidate. GWay's reviewed owner-bound provider list
+does not currently include Arthexis; enable the fixed source on both sides
+before any live installation, bind the actual owner principal through existing
+governance, and verify the exact manifest and deployment target. Never register
+it as a legacy source. The fixed relay environment is trusted only at the
+existing authenticated ingress, not as protection from authorized node shell
+operators. No production account association is created by this PR.
