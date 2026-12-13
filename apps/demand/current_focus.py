@@ -7,7 +7,7 @@ from apps.governance.models import OwnerState
 from apps.governance.services import GovernanceConflict, authorize, local_operation
 
 from .models import CurrentFocus, IssueLink, PackagePull, Repository, Reservation
-from .tetradic_focus import MAX_FOCUS, SUITS, FocusSelection, _valid_name, public_focus_context
+from .tetradic_focus import MAX_FOCUS, SUITS, FocusSelection, _valid_name, focus_geometry, public_focus_context
 
 
 def _positive(value):
@@ -132,3 +132,39 @@ def public_context(*, evidence, now):
         for item in items if item["public"] and item["provider"] == "github"
     ]
     return public_focus_context(selections, evidence, now=now)
+
+
+def owner_context(*, actor):
+    """Private projection with contextual repository links; never cache publicly."""
+    auth = authorize(actor=actor, operation="focus.inspect", resource="focus")
+    row = CurrentFocus.objects.filter(pk=1).first()
+    entries = _current_entries(row) if row and row.owner_epoch == auth.owner_epoch else []
+    # Use local registry IDs for layout, not cross-provider external IDs.
+    selections = [
+        FocusSelection(item["repository_id"], item["full_name"], item["polarity"], item["weight"])
+        for item in entries
+    ]
+    context = focus_geometry(selections)
+    by_url = {point["href"]: point for point in context["points"]}
+    menus = []
+    for item in entries:
+        # Only known GitHub namespaces receive GitHub links.
+        url = "https://github.com/" + item["full_name"]
+        if item["provider"] != "github":
+            for point in context["points"]:
+                if point.get("href") == url:
+                    point.pop("href", None)
+            continue
+        if url not in by_url:
+            continue
+        menus.append({
+            "label": item["full_name"],
+            "links": [
+                {"label": label, "href": url + suffix}
+                for label, suffix in (
+                    ("GitHub", ""), ("Issues", "/issues"), ("Pull requests", "/pulls"),
+                    ("Actions", "/actions"), ("Releases", "/releases"),
+                )
+            ],
+        })
+    return {**context, "menus": menus, "selection": _view(row, auth.owner_epoch)}
