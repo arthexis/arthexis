@@ -95,13 +95,6 @@ class Extractor:
                 raise ConfigurationError("Retired OCPP table remains.")
         elif protocol_tables != set(LEGACY_OCPP_COLUMNS):
             raise ConfigurationError("Legacy OCPP table inventory differs.")
-        # Do not export a credit ledger without its authoritative receipt.
-        if "energy_energypurchasereceipt" in self.tables and self.connection.execute(
-                "SELECT 1 FROM energy_energypurchasereceipt LIMIT 1").fetchone():
-            raise ConfigurationError("Purchase receipt recovery is not implemented; preserve original capture.")
-        if self.connection.execute(
-                "SELECT 1 FROM energy_ledgerentry WHERE source='energy.purchase.v1' LIMIT 1").fetchone():
-            raise ConfigurationError("Purchase ledger requires receipt-aware recovery.")
         self.used = set()
         self.rows = {kind: {} for kind in NATIVE_KINDS}
 
@@ -370,6 +363,9 @@ def export_native(source, expected_sha256, destination, *, confirm_disposable_fi
             from .generation_lineage import extract as extract_lineage
 
             extract_lineage(extractor, _time)
+            from .generation_purchase import extract as extract_purchases
+
+            extract_purchases(extractor, _time, archive["source"]["namespace"])
             rows = extractor.finish(expected_sha256, archive)
     except (sqlite3.DatabaseError, KeyError, ValueError, TypeError, InvalidOperation) as exc:
         raise ConfigurationError("Native source rejected by explicit mapping.") from exc

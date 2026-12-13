@@ -11,8 +11,9 @@ from .restore import _insert_revision
 
 def restore_energy(rows):
     data = validate(rows)
-    if any(item["source"] == "energy.purchase.v1" for item in data["ledger"].values()):
-        raise ConfigurationError("Purchase ledger requires receipt-aware recovery.")
+    from arthexis.reconciliation.generation_purchase import validate as validate_purchases
+
+    validate_purchases(rows)
     for pk, item in data["tariff"].items():
         _insert_revision(EnergyTariff, pk=pk, **{**item, "active": False})
     for pk, item in data["account"].items():
@@ -25,7 +26,7 @@ def restore_energy(rows):
 
 def verify_energy(rows):
     if EnergyPurchaseReceipt.objects.exists():
-        raise ConfigurationError("Purchase receipt requires receipt-aware recovery.")
+        raise ConfigurationError("Purchase receipt requires archival recovery; native target receipt is unexpected.")
     with connection.cursor() as cursor:
         if any(name.startswith("cards_") for name in connection.introspection.table_names(cursor)):
             raise ConfigurationError("Retired credential schema remains.")
@@ -33,6 +34,9 @@ def verify_energy(rows):
         if "ocpp_id_tag" in {field.name for field in fields}:
             raise ConfigurationError("Retired protocol tag remains.")
     data = validate(rows)
+    from arthexis.reconciliation.generation_purchase import validate as validate_purchases
+
+    validate_purchases(rows)
     for kind, model in (("tariff", EnergyTariff), ("account", CustomerAccount), ("ledger", LedgerEntry)):
         actual = {}
         for obj in model.objects.all():

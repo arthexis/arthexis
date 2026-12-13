@@ -13,6 +13,7 @@ from .generation import KINDS, TABLES, _reference, _shape
 
 LEGACY_NATIVE_MAPPING = "native-fixture-2-to-2-v3"
 NATIVE_MAPPING = "native-fixture-2-to-2-v4"
+PURCHASE_NATIVE_MAPPING = "native-fixture-2-to-2-v5"
 NATIVE_KINDS = KINDS + ("node", "extension", "group", "token", "settlement", "attribution",
                         "execution_event", "release", "publication", "repository", "issue", "demand", "pull", "domain", "tariff", "account", "ledger", "card", "authorization", "prior_import", "prior_reference", "auxiliary", "source")
 NATIVE_TABLES = {**TABLES, **{"migration_" + kind: ("id", "document") for kind in NATIVE_KINDS if kind not in KINDS}}
@@ -355,6 +356,9 @@ def validate_history(archive, rows):
     from .generation_auxiliary import validate as validate_auxiliary
 
     validate_auxiliary(rows, ocpp["charger"])
+    from .generation_purchase import validate as validate_purchases
+
+    validate_purchases(rows, namespace=archive["source"]["namespace"])
     for charger in ocpp["charger"].values():
         if charger["node"] is not None:
             _reference(charger["node"], rows["node"])

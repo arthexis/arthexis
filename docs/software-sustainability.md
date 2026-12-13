@@ -80,8 +80,23 @@ ENERGY_PURCHASE_FIXTURE_ENABLED is false by default and is enabled only by
 test overrides. Do not enable it in production. No provider API, checkout,
 payment credential, webhook, refund, invoice payment or automatic funding
 is implemented. A digest supplied by an owner is not proof of settlement.
-Receipt-aware offline recovery is not implemented yet: populated receipt
-tables and reserved purchase ledger entries block normalized export/restore
-instead of silently omitting evidence. Preserve the original capture.
+Receipt-aware offline archival recovery is described below. Preserve the
+original capture; do not treat the rehearsal as a live financial cutover.
 Production activation requires verified provider identity and settlement,
 refund and chargeback handling, receipt-aware recovery and reconciliation.
+
+### Offline purchase custody
+
+Native captures containing purchase evidence use native-fixture-2-to-2-v5.
+Captures without purchases retain v4; existing accepted plans and their
+digests are not rewritten. Every reserved purchase ledger row must match
+one immutable receipt, including exact monetary and energy quantities,
+provider-scoped payment key, original command, actor, epoch and namespace.
+Missing, duplicate or inconsistent evidence rejects the capture. Recovery
+preserves the receipt as a historical reference and restores the account
+and ledger inactive, not a live receipt or an active payment authority.
+Subsequent exports carry the same original evidence through verified
+receipt lineage. A restored payment key prevents issuing the same credit
+again. This is archival recovery, not a production financial cutover or
+proof of a bank settlement. The fixture remains disabled; external
+payment verification and refunds still require implementation.

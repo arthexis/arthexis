@@ -111,7 +111,7 @@ def test_admin_mcp_approval_parity(purchase):
 
 @override_settings(ENERGY_PURCHASE_FIXTURE_ENABLED=True)
 def test_atomic_rollback_and_recovery_fence(purchase, monkeypatch):
-    from apps.recovery.generation_energy import restore_energy, verify_energy
+    from apps.recovery.generation_energy import verify_energy
     from apps.energy.models import EnergyPurchaseReceipt
 
     manager = EnergyPurchaseReceipt.objects
@@ -125,5 +125,5 @@ def test_atomic_rollback_and_recovery_fence(purchase, monkeypatch):
     assert CustomerAccount.objects.get(pk=purchase["account_id"]).balance_kwh == 0
     monkeypatch.setattr(manager, "create", original_create)
     purchases.record(**purchase)
-    with pytest.raises(ConfigurationError, match="receipt-aware"):
+    with pytest.raises(ConfigurationError, match="archival recovery"):
         verify_energy({})
