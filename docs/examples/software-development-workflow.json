@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "subject": {"definition": "work", "revision": 1},
+  "start": "design",
+  "steps": {
+    "design": {"kind": "decision", "edges": {"reviewed": {"target": "implementation"}}},
+    "implementation": {"kind": "wait", "edges": {"ready-for-refinement": {"target": "refinement"}}},
+    "refinement": {"kind": "decision", "edges": {"ready-for-review": {"target": "ci-review"}}},
+    "ci-review": {"kind": "decision", "edges": {"reviewed": {"target": "release-planning"}, "stop": {"target": "failed"}}},
+    "release-planning": {"kind": "decision", "edges": {"plan-reviewed": {"target": "deployment"}, "stop": {"target": "failed"}}},
+    "deployment": {"kind": "wait", "edges": {"deployment-observed": {"target": "health-review"}, "recovery-needed": {"target": "recovery"}}},
+    "health-review": {"kind": "decision", "edges": {"accepted": {"target": "done"}, "recovery-needed": {"target": "recovery"}}},
+    "recovery": {"kind": "decision", "edges": {"recovery-reviewed": {"target": "failed"}}},
+    "done": {"kind": "terminal", "result": "success"},
+    "failed": {"kind": "terminal", "result": "failure"}
+  }
+}

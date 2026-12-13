@@ -1,0 +1,50 @@
+"""Candidate GWay trusted-principal adapter acceptance."""
+from uuid import uuid4
+
+import pytest
+
+from apps.demand.models import DriveAttempt
+from apps.governance.services import link_account, recover_owner_locally, revoke_account
+from apps.integrations.drive_provider import DriveProvider
+from tests.apps.demand.test_drives import context, checkpoint
+from tests.apps.integrations.test_context import _initialize
+from tests.apps.integrations.test_drive_fixture import rpc, call
+from tests.apps.workflows.test_services import setup
+
+pytestmark = pytest.mark.django_db
+PRINCIPAL = "a" * 24
+
+
+def provider(principal=PRINCIPAL, scope="execute"):
+    instance = DriveProvider(principal, scope)
+    assert "result" in _initialize(instance)
+    return instance
+
+
+def test_owner_bound_candidate(setup, django_user_model):
+    ctx, started = context(setup, "arthexis")
+    owner = ctx["actor"]
+    args = {k: v for k, v in ctx.items() if k != "actor"}
+    assert rpc(provider(), "preview", args)["error"]["code"] == -32001
+    account = link_account(actor=owner, provider="gway-remote", subject=PRINCIPAL)
+    assert rpc(provider(None), "preview", args)["error"]["code"] == -32001
+    assert rpc(provider("b"*24), "preview", args)["error"]["code"] == -32001
+    read = provider(scope="read")
+    preview = call(read, "preview", args)
+    command = {**args, "expected_context_digest": preview["context_digest"],
+               "expected_sequence": 0, "command_id": str(uuid4()), "ttl_seconds": 600}
+    assert rpc(read, "prepare", command)["error"]["code"] == -32001
+    write = provider()
+    assert rpc(write, "prepare", {**command, "principal": PRINCIPAL})["error"]["code"] == -32602
+    assert DriveAttempt.objects.count() == 0
+    first = call(write, "prepare", command)
+    assert call(write, "prepare", command) == first
+    saved = call(write, "checkpoint", {"attempt_id": first["handoff"]["attempt_id"],
+                                      "report": checkpoint(ctx, first, started.pk)["report"]})
+    assert call(read, "inspect", {"drive_id": first["drive_id"]})["checkpoint"] == saved
+    revoke_account(actor=owner, account_id=account.pk, expected_version=1)
+    assert rpc(write, "inspect", {"drive_id": first["drive_id"]})["error"]["code"] == -32001
+    other = django_user_model.objects.create_superuser(username="successor")
+    recover_owner_locally(owner_id=other.pk, expected_epoch=1)
+    assert rpc(write, "preview", args)["error"]["code"] == -32001
+    assert DriveAttempt.objects.count() == 1
