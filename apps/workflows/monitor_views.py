@@ -73,3 +73,38 @@ def workflow_command(request, instance_id):
         return redirect("admin:workflow-monitor", instance_id=instance_id)
     except (ConfigurationError, GovernanceConflict):
         return HttpResponse("Workflow command rejected; refresh and reconcile.", status=409)
+
+
+class ObservationForm(forms.Form):
+    occurrence = forms.IntegerField(min_value=1, max_value=2**53 - 1)
+    document = forms.CharField(max_length=4096, widget=forms.Textarea)
+    expected_digest = forms.CharField(max_length=64, required=False)
+
+
+@never_cache
+@csrf_protect
+@require_POST
+def external_observation(request, instance_id):
+    """Explicit owner preview/commit of a normalized attested snapshot."""
+    from apps.configuration.codec import canonical_json, loads
+
+    from . import external_observations as external
+
+    authorize(actor=request.user, operation="workflow.external.import", resource=f"workflow-instance:{instance_id}")
+    phase = request.POST.get("phase")
+    form = ObservationForm(request.POST)
+    if phase not in ("preview", "commit") or not form.is_valid():
+        return HttpResponseBadRequest("Invalid observation form.")
+    try:
+        args = {"actor": request.user, "instance_id": instance_id,
+                "occurrence": form.cleaned_data["occurrence"], "document": loads(form.cleaned_data["document"])}
+        if phase == "preview":
+            view = external.preview(**args)
+            return render_operation(request, "workflows/observation.html", {
+                "instance_id": instance_id, "occurrence": args["occurrence"],
+                "document": canonical_json(args["document"]), "preview": view,
+            })
+        external.commit(**args, expected_digest=form.cleaned_data["expected_digest"])
+        return redirect("admin:workflow-monitor", instance_id=instance_id)
+    except (ConfigurationError, GovernanceConflict):
+        return HttpResponse("External observation rejected; refresh and reconcile.", status=409)
