@@ -1,0 +1,15 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{% url 'admin:workbench-infrastructure' %}?scope=plans">Deployment plans</a> / #{{ snapshot.id }}</p>
+<p>Simulated evidence only. No actual host, Ansible execution or GWay admission is verified.</p>
+<p>Package <a href="{% url 'admin:workbench-package-detail' snapshot.preview.arguments.package_id %}">#{{ snapshot.preview.arguments.package_id }}</a> · {{ snapshot.preview.arguments.phase }} · {{ snapshot.preview.arguments.operation }}</p>
+<p>Frozen digest: <code style="overflow-wrap:anywhere">{{ snapshot.digest }}</code></p>
+<p>Plan evidence current: {{ snapshot.current|yesno:"Yes,No" }} · Approval recorded: {{ snapshot.approved|yesno:"Yes,No" }} · Approval current: {{ snapshot.approval_current|yesno:"Yes,No" }}</p>
+<p>Apply unavailable. Frozen observations do not establish present runtime health.</p>
+<h2>Frozen target evidence</h2>
+<div style="overflow-x:auto"><table><thead><tr><th>Target / observation</th><th>Desired / source</th><th>Staged / activated</th><th>Installation / runtime</th></tr></thead>
+<tbody>{% for target in snapshot.preview.targets %}<tr><td>{{ target.target }}<br>{{ target.observation.status }} at freeze</td><td>{{ target.desired_revision }}<br>{{ target.current.source_revision|default_if_none:"Unknown" }}</td><td>{{ target.current.staged_revision|default_if_none:"Unknown" }}<br>{{ target.current.activated_revision|default_if_none:"Unknown" }}</td><td>{{ target.current.installation_state }}<br>{{ target.current.runtime_state }}</td></tr>{% endfor %}</tbody></table></div>
+<h2>Recorded decisions</h2>
+<table><thead><tr><th>Decision</th><th>Execution reference</th><th>Owner epoch</th></tr></thead><tbody>{% for row in snapshot.decisions %}<tr><td>#{{ row.id }} {{ row.kind }}</td><td>#{{ row.execution_id }}</td><td>{{ row.owner_epoch }}</td></tr>{% empty %}<tr><td colspan="3">No recorded decisions.</td></tr>{% endfor %}</tbody></table>
+{% if snapshot.more_decisions %}<p>Older decisions exist outside this preview.</p>{% endif %}
+{% endblock %}
