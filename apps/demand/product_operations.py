@@ -8,6 +8,8 @@ from django.db import transaction
 from apps.configuration.codec import ConfigurationError, canonical_json
 
 from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope, feedback
+from . import portfolio_sustainability, portfolio_energy_funding, portfolio_financial_evidence
+from apps.energy import purchases, payment_evidence, reversals, consumption, allocation
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -55,6 +57,7 @@ class ProductOperation:
                                 else "admin:demand_portfoliopolicy_operations" if self.name.startswith("arthexis_portfolio_scope_")
                                 else "admin:demand_portfoliosnapshot_operations" if self.name.startswith("arthexis_portfolio_")
                                 else "admin:demand_feedbackcohort_operations" if self.name.startswith("arthexis_feedback_")
+                                else "admin:energy_energypurchasereceipt_operations" if self.name.startswith("arthexis_energy_")
                                 else "admin:demand_product_operations"),
                 "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
                 "availability": "local_adapter_unregistered_mcp"}
@@ -306,7 +309,105 @@ FEEDBACK_OPERATIONS = (
     ProductOperation("arthexis_feedback_erase_text", "feedback.erase",
         {"receipt_pk": ID, "command_id": COMMAND}, feedback.erase_text, True),
 )
-ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS + FEEDBACK_OPERATIONS
+SUSTAINABILITY_AMOUNT = {"type": ["integer", "null"], "minimum": 0, "maximum": portfolio_sustainability.MAX_CENTS}
+PORTFOLIO_OPERATIONS += (
+    ProductOperation("arthexis_portfolio_sustainability_preview", "portfolio.sustainability.preview", {
+        "snapshot_id": ID,
+        "cash": _object(dict.fromkeys(portfolio_sustainability.CASH_FIELDS, SUSTAINABILITY_AMOUNT)),
+        "infrastructure": {"type": "array", "minItems": 1, "maxItems": 100, "items": _object({
+            "reference": {"type": "string", "maxLength": 120},
+            "category": {"type": "string", "enum": list(portfolio_sustainability.CATEGORIES)},
+            "unpaid_cents": SUSTAINABILITY_AMOUNT,
+        })},
+    }, portfolio_sustainability.preview),
+)
+PORTFOLIO_OPERATIONS += (
+    ProductOperation("arthexis_portfolio_energy_funding_preview", "portfolio.energy_funding.preview", {
+        "snapshot_id": ID,
+        "cash": _object(dict.fromkeys(portfolio_energy_funding.CASH_FIELDS, SUSTAINABILITY_AMOUNT)),
+        "account_costs": {"type": "array", "maxItems": 100, "items": _object({
+            "account_id": ID, "cost_reference": {"type": "string", "maxLength": 120},
+            "supply_price_units": {**SUSTAINABILITY_AMOUNT, "maximum": purchases.MAX_PRICE},
+            "unpaid_supply_cents": SUSTAINABILITY_AMOUNT,
+        })},
+        "infrastructure": PORTFOLIO_OPERATIONS[-1].properties["infrastructure"],
+    }, portfolio_energy_funding.preview),
+)
+FINANCIAL_STATEMENT = _object({
+    **{field: {"type": "string", "maxLength": 120} for field in
+       ("provider", "pool", "reference")},
+    "namespace": {"type": "string", "maxLength": 36},
+    **{field: {"type": "string", "maxLength": 64} for field in
+       ("snapshot_digest", "payload_digest")},
+    "currency": {"type": "string", "enum": ["MXN"]},
+    "as_of": ID, "observed_at": ID,
+})
+PORTFOLIO_OPERATIONS += (
+    ProductOperation("arthexis_portfolio_financial_evidence_preview", "portfolio.financial_evidence.preview", {
+        **PORTFOLIO_OPERATIONS[-1].properties,
+        "cash_statement": FINANCIAL_STATEMENT, "cost_statement": FINANCIAL_STATEMENT,
+        "cash_signature": {"type": "string", "maxLength": 64},
+        "cost_signature": {"type": "string", "maxLength": 64},
+    }, portfolio_financial_evidence.preview),
+)
+ENERGY_OPERATIONS = (
+    ProductOperation("arthexis_energy_purchase_record", "energy.purchase.record", {
+        "account_id": ID, "tariff_id": ID,
+        "price_units": {**ID, "maximum": purchases.MAX_PRICE},
+        "energy_units": {**ID, "maximum": purchases.MAX_UNITS},
+        "amount_cents": {**ID, "maximum": purchases.MAX_UNITS},
+        **{field: {"type": "string", "maxLength": 120} for field in ("provider", "merchant", "payment_id")},
+        "evidence_digest": {"type": "string", "maxLength": 64},
+        "command_id": COMMAND,
+    }, purchases.record, True),
+    ProductOperation("arthexis_energy_purchase_inspect", "energy.purchase.inspect",
+                     {"receipt_id": ID}, purchases.inspect),
+    ProductOperation("arthexis_energy_payment_reconcile", "energy.payment.reconcile", {
+        "receipt_id": ID, "signature": {"type": "string", "maxLength": 64},
+        "statement": _object({
+            **{field: {"type": "string", "maxLength": 120} for field in payment_evidence.IDENTITY_FIELDS},
+            "purchase_binding": {"type": "string", "maxLength": 64},
+            "currency": {"type": "string", "enum": ["MXN"]},
+            "status": {"type": "string", "enum": list(payment_evidence.STATUSES)},
+            "observed_at": ID,
+            **{field: {**CURSOR, "maximum": purchases.MAX_UNITS} for field in payment_evidence.AMOUNTS},
+        }),
+    }, payment_evidence.reconcile),
+)
+ENERGY_OPERATIONS += (
+    ProductOperation("arthexis_energy_reversal_record", "energy.reversal.record", {
+        "purchase_id": ID, "expected_previous_id": NULL_ID, "command_id": COMMAND,
+        **{key: value for key, value in ENERGY_OPERATIONS[-1].properties.items() if key != "receipt_id"},
+    }, reversals.record, True),
+    ProductOperation("arthexis_energy_reversal_inspect", "energy.reversal.inspect",
+                     {"receipt_id": ID}, reversals.inspect),
+)
+ENERGY_OPERATIONS += (
+    ProductOperation("arthexis_energy_consumption_record", "energy.consumption.record", {
+        "command_id": COMMAND,
+        "report_signature": {"type": "string", "maxLength": 64},
+        "attribution_signature": {"type": "string", "maxLength": 64},
+        "report": _object({
+            "source": {"type": "string", "maxLength": 120},
+            **{field: {"type": "string", "maxLength": 64} for field in ("session_ref", "revision")},
+            "status": {"type": "string", "enum": ["finalized"]},
+            "energy_units": {**CURSOR, "maximum": purchases.MAX_UNITS},
+            "ended_at": ID, "observed_at": ID,
+        }),
+        "attribution": _object({
+            **{field: {"type": "string", "maxLength": 120} for field in ("authority", "account_key")},
+            "report_digest": {"type": "string", "maxLength": 64},
+            "account_id": ID, "namespace": {"type": "string", "maxLength": 36}, "observed_at": ID,
+        }),
+    }, consumption.record, True),
+    ProductOperation("arthexis_energy_consumption_inspect", "energy.consumption.inspect",
+                     {"receipt_id": ID}, consumption.inspect),
+)
+ENERGY_OPERATIONS += (
+    ProductOperation("arthexis_energy_allocation_preview", "energy.allocation.preview",
+                     {"account_id": ID}, allocation.preview),
+)
+ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS + FEEDBACK_OPERATIONS + ENERGY_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
 
 

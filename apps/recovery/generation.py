@@ -15,10 +15,10 @@ from apps.recovery import services
 from apps.recovery.models import GenerationImport, HistoricalReference
 from apps.recovery.restore import _empty, _insert_revision, restore_locally
 from arthexis.reconciliation import generation
-from arthexis.reconciliation.native_generation import LEGACY_NATIVE_MAPPING, NATIVE_MAPPING
+from arthexis.reconciliation.native_generation import LEGACY_NATIVE_MAPPING, NATIVE_MAPPING, PURCHASE_NATIVE_MAPPING, REVERSAL_NATIVE_MAPPING, CONSUMPTION_NATIVE_MAPPING
 
 # Preserve prior accepted plans, but never rehydrate OCPP for a new plan.
-ARCHIVE_MAPPINGS = {NATIVE_MAPPING, generation.MAPPING, generation.EXTENDED_MAPPING}
+ARCHIVE_MAPPINGS = {NATIVE_MAPPING, PURCHASE_NATIVE_MAPPING, REVERSAL_NATIVE_MAPPING, CONSUMPTION_NATIVE_MAPPING, generation.MAPPING, generation.EXTENDED_MAPPING}
 PRIOR_MAPPINGS = {
     NATIVE_MAPPING: LEGACY_NATIVE_MAPPING,
     generation.MAPPING: generation.LEGACY_MAPPING,
