@@ -9,7 +9,7 @@ from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
 from apps.workflows import models as workflows
 
-from . import changes, models
+from . import changes, models, github_work, work_admission
 from .change_fixtures import blockers, validate
 from .products import _int, _key
 from .services import FRESHNESS_WINDOW
@@ -128,6 +128,12 @@ def replace(*, actor, key, revision, expected_link_revision, links, reason, comm
         current = _latest_links(row)
         if expected_link_revision != (current.number if current else 0):
             raise GovernanceConflict("Strategic links changed.")
+        affected = work_admission.linked_repositories(document)
+        if models.RepositoryRetirement.objects.filter(repository_id__in=affected).exists() or models.Repository.objects.filter(
+                pk__in=affected, status="retired").exists():
+            raise GovernanceConflict("Retiring work cannot acquire new strategic references.")
+        github_work.evidence(work_admission.strategy_scope(key, revision, document, expected_link_revision),
+                             key=f"dispatch:{command_id}")
         prerequisites = []
         for entry in document:
             kind, pk = entry["kind"], entry["target_id"]
@@ -175,6 +181,9 @@ def _pull_state(observation):
             or payload["id"] != pull.external_id or payload["number"] != pull.number
             or payload["repository_id"] != pull.repository.external_id):
         raise GovernanceConflict("Pull evidence integrity mismatch.")
+    if pull.repository.provider == github_work.PROVIDER:
+        # Compact live metadata is not an authenticated check/merge observation.
+        return "unavailable"
     if (observation.result != "current" or pull.latest_id != observation.pk or pull.conflict
             or not pull.repository.enabled):
         return "superseded_or_unavailable"
@@ -371,6 +380,8 @@ def accept(*, actor, key, revision, link_revision, verifications, expected_diges
                     or prior.owner_epoch != auth.owner_epoch):
                 raise GovernanceConflict("Strategic acceptance command conflicts.")
             return _decision_view(prior)
+        github_work.evidence(work_admission.strategy_scope(key, revision, link_revision=link_revision),
+                             key=f"dispatch:{command_id}")
         row, link_set = _exact_set(key, revision, link_revision)
         evidence = _evidence(row, link_set, verifications, set(), [MAX_GRAPH])
         if expected_digest != digest(evidence):

@@ -1,0 +1,75 @@
+"""Resolve current live work references, not historical receipts or fixture authority."""
+from . import github_work, models
+
+
+def _add(scope, rows, kind):
+    for repo, native in rows:
+        scope.setdefault(repo, {"issues": set(), "pulls": set()})[kind].add(native)
+
+
+def _demand_issues(scope, ids):
+    _add(scope, models.IssueLink.objects.filter(demand_id__in=ids)
+         .values_list("issue__repository_id", "issue__external_id"), "issues")
+
+
+def linked_repositories(links):
+    scope = {}
+    for kind, model, repo, native, category in (
+            ("issue", models.Issue, "repository_id", "external_id", "issues"),
+            ("pull", models.PullRequest, "repository_id", "external_id", "pulls"),
+            ("pull_observation", models.PullObservation, "pull__repository_id", "pull__external_id", "pulls")):
+        ids = {entry["target_id"] for entry in links if entry["kind"] == kind}
+        _add(scope, model.objects.filter(pk__in=ids).values_list(repo, native), category)
+    packages = {entry["target_id"] for entry in links if entry["kind"] == "package"}
+    slices = {entry["target_id"] for entry in links if entry["kind"] == "slice"}
+    _add(scope, models.PackagePull.objects.filter(line__package_id__in=packages)
+         .values_list("pull__repository_id", "pull__external_id"), "pulls")
+    _add(scope, models.PackagePull.objects.filter(line_id__in=slices)
+         .values_list("pull__repository_id", "pull__external_id"), "pulls")
+    demands = {entry["target_id"] for entry in links if entry["kind"] == "demand"}
+    demands.update(models.Package.objects.filter(pk__in=packages).values_list("demand_id", flat=True))
+    _demand_issues(scope, demands)
+    return scope
+
+
+def strategy_scope(key, revision, links=(), link_revision=None):
+    """Include the exact replaced link set, so retry scope does not move."""
+    rows = models.StrategicLinkSet.objects.filter(revision__item__key=key, revision__number=revision)
+    if link_revision is not None:
+        rows = rows.filter(number=link_revision)
+    prior = rows.order_by("-number").first()
+    existing = list(prior.links.values("kind", "target_id")) if prior else []
+    return linked_repositories([*existing, *links])
+
+
+def demand_scope(demand_id):
+    scope = {}
+    _demand_issues(scope, [demand_id])
+    return scope
+
+
+def issue_scope(issue_id, demand_id=None):
+    scope = demand_scope(demand_id) if demand_id else {}
+    _add(scope, models.Issue.objects.filter(pk=issue_id).values_list("repository_id", "external_id"), "issues")
+    return scope
+
+
+def operation_scope(operation, arguments):
+    if operation == "arthexis_strategy_links_replace":
+        return strategy_scope(arguments["key"], arguments["revision"], arguments["links"],
+                              arguments["expected_link_revision"])
+    if operation == "arthexis_strategy_accept":
+        return strategy_scope(arguments["key"], arguments["revision"], link_revision=arguments["link_revision"])
+    if operation == "arthexis_feedback_triage":
+        return issue_scope(arguments["issue_id"], arguments["demand_id"])
+    return {}
+
+
+def prepare(actor, operation, arguments, phase):
+    github_work.prepare(actor=actor, repository_ids=operation_scope(operation, arguments),
+                        key=f"{phase}:{arguments['command_id']}")
+
+
+def evidence(operation, arguments, *, phase=None):
+    key = f"{phase}:{arguments['command_id']}" if phase else None
+    return github_work.evidence(operation_scope(operation, arguments), key=key)
