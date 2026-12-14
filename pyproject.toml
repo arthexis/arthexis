@@ -17,6 +17,7 @@ dependencies = [
     "channels_redis==4.3.0",
     "daphne==4.2.3",
     "websockets>=15,<17",
+    "tomli>=2; python_version < \"3.11\"",
 ]
 
 [project.optional-dependencies]
@@ -24,7 +25,6 @@ dev = [
     "pytest>=8",
     "pytest-django>=4.8",
     "pytest-xdist>=3.6",
-    "tomli>=2; python_version < \"3.11\"",
 ]
 
 [project.scripts]
