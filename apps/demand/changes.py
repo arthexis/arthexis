@@ -127,6 +127,8 @@ def link_pull(*, actor, package_id, expected_version, line_id, pull_id):
         if (line is None or pull is None or line.pull_links.count() >= MAX_LINKS
                 or PackagePull.objects.filter(line__package=package).count() >= MAX_PACKAGE_LINKS):
             raise DemandConflict("Line or scoped pull unavailable.")
+        if pull.repository.provider != PROVIDER:
+            raise DemandConflict("Live pull linking requires an authenticated work adapter.")
         if line.pull_links.filter(pull=pull).exists():
             raise DemandConflict("Pull already linked.")
         link = PackagePull.objects.create(line=line, pull=pull)
@@ -156,6 +158,10 @@ def _evidence(package):
             pull = link.pull
             latest = pull.latest
             prefix = f"pull:{pull.pk}:"
+            if pull.repository.provider != PROVIDER:
+                reasons.append(prefix + "live-authoritative-evidence-unavailable")
+                merged = False
+                continue
             if latest is None:
                 reasons.append(prefix + "unavailable")
                 merged = False

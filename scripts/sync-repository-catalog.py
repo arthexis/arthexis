@@ -9,6 +9,7 @@ import shlex
 import socket
 import subprocess
 import sys
+import time
 
 ROOT = Path("/var/lib/gway-mcp-deploy")
 SSH = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
@@ -44,12 +45,30 @@ def remote(args, payload=None, timeout=60):
     return json.loads(result.stdout)
 
 
-def sync(owner_id, epoch, *, state=None):
+def sync(owner_id, epoch, *, state=None, work_repository=None, pending_only=False):
     if socket.gethostname().split(".")[0] != "gway-001":
         raise ValueError("Wrong collector host.")
     flags = ["--owner-id",str(owner_id),"--owner-epoch",str(epoch),"--confirm-local-operator"]
     prefix = ["sudo","-n","-u","arthexis","env","ARTHEXIS_DATA_DIR=/var/lib/arthexis",
               "/opt/arthexis/current/.venv/bin/python","/opt/arthexis/current/manage.py"]
+    if work_repository is not None:
+        import runpy
+        retirement = runpy.run_path(str(Path(__file__).with_name("retire-repository.py")))
+        result = retirement["refresh_work"](remote, prefix, flags, work_repository)
+        print("GitHub work refresh:", result, flush=True)
+        return
+    import runpy
+    retirement = runpy.run_path(str(Path(__file__).with_name("retire-repository.py")))
+    pending = remote(prefix + ["repository_work", "pending"] + flags)
+    if type(pending) is not list or len(pending) > 8 or any(type(i) is not int or i <= 0 for i in pending):
+        raise ValueError("Invalid work refresh queue.")
+    for repository_id in pending:
+        try:
+            retirement["refresh_work"](remote, prefix, flags, repository_id)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            print("Scoped GitHub work refresh unavailable.", file=sys.stderr)
+    if pending_only:
+        return
     manifest = remote(prefix + ["repository_activity","--manifest"] + flags)
     if manifest["owner_epoch"] != epoch:
         raise ValueError("Owner epoch changed.")
@@ -95,6 +114,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--owner-id",type=int)
     parser.add_argument("--owner-epoch",type=int)
+    parser.add_argument("--scheduled", action="store_true", help="Serve pending refreshes; full catalog at most hourly")
+    parser.add_argument("--work-repository", type=int, help="Refresh only this GitHub repository ID; no deletion")
     parser.add_argument("--receipts",choices=["gway-001","ocpp-abb-1"])
     args = parser.parse_args()
     try:
@@ -108,7 +129,14 @@ def main():
         state.mkdir(mode=0o700,parents=True,exist_ok=True)
         with (state/"refresh.lock").open("a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            sync(args.owner_id,args.owner_epoch,state=state)
+            marker = state / "last-full"
+            pending_only = False
+            if args.scheduled and marker.is_file():
+                pending_only = 0 <= time.time() - marker.stat().st_mtime < 3600
+            sync(args.owner_id,args.owner_epoch,state=state,work_repository=args.work_repository,
+                 pending_only=pending_only)
+            if args.scheduled and not pending_only and args.work_repository is None:
+                marker.touch()
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
         print("Catalog refresh failed; previous observations retained.",file=sys.stderr)
         return 1

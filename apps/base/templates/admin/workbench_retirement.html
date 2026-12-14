@@ -9,11 +9,13 @@
 {% if attempt.state == "queued" %}<p>Awaiting the authorized retirement-enabled catalog collector.</p>{% elif attempt.state == "uncertain" %}<p>Awaiting verified deletion receipt. No automatic repeat deletion.</p>{% endif %}
 {% elif plan %}
 {% for blocker in plan.blockers %}<p>{{ blocker }}</p>{% endfor %}
+{% if refresh_id %}<p><a href="?refresh={{ refresh_id|urlencode }}">Check requested GitHub refresh</a> · <a href="?">Request a new review</a></p>{% endif %}
 <p>Current product revisions affected: {{ plan.products|length }}. Historical records remain.</p>
 {% if plan.eligible and not targets %}
 <form method="post">{% csrf_token %}
 <input type="hidden" name="phase" value="confirm">
 <input type="hidden" name="digest" value="{{ plan.digest }}">
+<input type="hidden" name="refresh_id" value="{{ refresh_id }}">
 <p>Deleting the GitHub repository is permanent. Type its exact name to authorize deletion and catalog retirement by the existing collector.</p>
 <label for="confirmation">Repository name</label>
 <input id="confirmation" name="confirmation" maxlength="200" required>

@@ -27,13 +27,13 @@ Disable with systemctl --user disable --now arthexis-catalog-sync.timer.
 Scope: catalog-linked repositories (maximum 200), terminal receipts on
 gway-001 and ocpp-abb-1 (maximum 2000 files per node), known application mappings.
 Other targets and providers remain unknown until an evidence adapter is added.
-The timer runs hourly with up to two minutes of jitter. The UI retains the
+The existing timer polls for requested work refreshes every minute with up to ten seconds of jitter; full catalog scans remain hourly. The UI retains the
 existing 24-hour stale threshold. Observation history grows with each capture;
 review storage before increasing cadence.
 
 ## Repository retirement (explicit operator opt-in)
 
-Install the third script, `retire-repository.py`, alongside the two existing
+Install `retire-repository.py` and `github-work.py` alongside the two existing
 collector scripts from the same accepted revision. The ordinary catalog timer
 remains read-only with respect to GitHub unless the local operator explicitly
 sets `ARTHEXIS_RETIREMENT_ENABLED=1` in the existing private environment file.
@@ -61,3 +61,25 @@ request requires review; removing the opt-in is not cancellation. Do not
 enable the opt-in until the accepted Arthexis revision and matching collector
 scripts are installed and the owner authorizes live retirement. No live
 repository deletion is necessary for fixture acceptance.
+
+## Current GitHub work projection
+
+Install all four collector scripts from the same accepted revision. The existing
+owner-local collector can refresh a single repository without deletion:
+
+    python3 sync-repository-catalog.py --owner-id <id> --owner-epoch <epoch> --work-repository <github-numeric-id>
+
+This uses the existing GitHub login and SSH boundary. It reads complete bounded
+open issue and PR membership, checks repository identity and combined open count,
+and explicitly reads tracked open issues missing from the open list and selected closed issues or PRs. It does
+not infer closure from absence or retain bodies, comments, diffs or review text.
+The existing issue projection changes only on explicit source observations;
+unchanged rows do not append history. One current cache row holds compact PR identities, state and exact head/base revisions, capture time, membership digest and the current scoped refresh request. Closed history is not scanned; selected closed work is fetched only when needed. Over-budget, changed or
+incomplete scope fails closed. No fleet scan or unrelated GitHub reads occur
+in scoped mode. Network calls occur outside database transactions.
+
+The retirement preview requests a new scoped capture through the existing collector; the collector performs
+another authenticated refresh after owner confirmation and immediately checks
+live open work before DELETE. If the membership changed or an open issue/PR
+appeared, stop and review. GitHub does not offer an atomic compare-and-delete;
+concurrent changes after the last read remain a residual risk. Workbench queues the refresh rather than invoking GitHub from ABB, where credentials are deliberately absent. Check the requested refresh before confirming. The shared owner-approval boundary requests separate preview and dispatch captures for strategic work associations and feedback triage; reservation acquisition refreshes its linked current work. Unchanged work preserves the approval digest; changed work requires a new reviewed command. A pending request is not an approval, and an incomplete or stale request cannot execute. Other local operations on immutable historical receipts do not need a current GitHub read. Fixture-only issue/pull linking, package approvals and check evidence remain fixture-only until a live authenticated evidence adapter exists. The compact cache never grants that authority.
