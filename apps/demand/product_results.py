@@ -26,9 +26,15 @@ def page(name, item):
     return obj(**{name: array(item, 100), "next_cursor": NULL_ID})
 
 
+COMPONENT = obj(key=STRING, repository_id=ID,
+                role={"type": "string", "enum": ["core", "supporting", "optional"]},
+                purpose={"type": "string", "maxLength": 240})
+COMPONENT["required"] = ["key", "repository_id"]
+
+
 PRODUCT = obj(product_id=ID, key=STRING, revision=ID, name=STRING, lifecycle=STRING,
               metadata={"type": "object"}, metadata_schema_id=NULL_ID,
-              components=array(obj(key=STRING, repository_id=ID)), digest=HASH, owner_epoch=ID)
+              components=array(COMPONENT), digest=HASH, owner_epoch=ID)
 ARTIFACT = obj(id=ID, component_id=ID, **{"component__key": STRING}, key=STRING,
                sha256=HASH, source_revision=SHA, package_decision_id=ID, pull_observation_id=ID)
 RELEASE = obj(release_id=ID, product_id=ID, product_revision_id=ID, version=STRING,

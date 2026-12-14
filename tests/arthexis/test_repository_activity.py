@@ -23,8 +23,9 @@ def test_catalog_activity(client):
         name=f"example/repo-{i}", enabled=False, status="inventory-only") for i in (11, 22)]
     revise(actor=owner, key="example", expected_revision=0, command_id=uuid4(), name="Example",
            lifecycle="active", metadata={}, components=[
-               {"key":"first","repository_id":a.pk}, {"key":"second","repository_id":b.pk},
-               {"key":"alias","repository_id":a.pk}])
+               {"key":"first","repository_id":a.pk,"role":"core","purpose":"Primary service"},
+               {"key":"second","repository_id":b.pk,"role":"optional","purpose":"Optional peripheral"},
+               {"key":"alias","repository_id":a.pk,"role":"supporting","purpose":"Shared interface"}])
     row = {"external_id":11,"name":a.name,"captured_at":timezone.now().isoformat(),
            "default_branch":"main","main_exists":True,"open_prs":4,"open_issues":7,
            "last_merge":(timezone.now()-timedelta(days=1)).isoformat(),
@@ -36,6 +37,8 @@ def test_catalog_activity(client):
         ingest(actor=owner, rows=[{**row,"open_prs":5}])
     result = catalog(actor=owner)["products"][0]
     assert result["total"] == 2 and result["coverage"] == 1
+    assert [r["name"] for r in result["repositories"]] == [a.name, b.name]
+    assert [c["role"] for c in result["repositories"][0]["classifications"]] == ["supporting", "core"]
     assert result["open_prs"] == 4 and result["open_issues"] == 7 and not result["complete"]
     assert result["last_merge"] == row["last_merge"]
     url = reverse("admin:workbench-products")
@@ -47,6 +50,8 @@ def test_catalog_activity(client):
     response = client.get(url)
     assert response.status_code == 200
     assert b"Partial" in response.content and b"No activity snapshot" in response.content
+    assert b"Primary service" in response.content and b"Shared interface" in response.content
+    assert b"Optional peripheral" in response.content and b"Optional" in response.content
     assert b"https://github.com/example/repo-11/pull/123" in response.content
     assert b'<details class="wb-product-toggle"><summary' in response.content
     assert b'<tr class="wb-repo-row"><td colspan="9">' in response.content
@@ -94,6 +99,7 @@ def test_receipt_projection_and_sidebar(client):
     row = response.context["page"][0]
     assert row["last_deploy"] == success and row["last_attempt"] == failure
     assert b"Latest attempt failed" in response.content
+    assert b"Unclassified" in response.content
     assert b"Deploy target" in response.content and b"Deploy coverage" in response.content
     assert (now-timedelta(hours=2)).astimezone(datetime_timezone.utc).strftime("%Y-%m-%d %H:%M:%S").encode() in response.content
     assert (now-timedelta(hours=1)).astimezone(datetime_timezone.utc).strftime("%Y-%m-%d %H:%M:%S").encode() in response.content
