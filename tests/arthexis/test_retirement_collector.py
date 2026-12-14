@@ -24,7 +24,7 @@ class GitHubFixture:
             self.present = False
             return 204, None
         return (200, {"id": 124 if self.replacement else 123,
-                      "full_name": JOB["name"], "permissions": {"admin": True}}) if self.present else (404, None)
+                      "full_name": JOB["name"], "permissions": {"admin": True}, "open_issues_count": 0}) if self.present else (404, None)
 
 
 def test_delete_fixture_and_verify():
@@ -98,7 +98,12 @@ def test_live_open_pull_blocks_deletion():
     def opened(method, path):
         if "/pulls?state=open" in path:
             return 200, [{"id": 700, "number": 8, "state": "open", "base": {"repo": {"id": 123}}}]
-        return original(method, path)
+        if "/issues?state=open" in path:
+            return 200, [{"id": 701, "number": 8, "state": "open", "pull_request": {}}]
+        status, data = original(method, path)
+        if path.startswith(("repositories/", "repos/")) and data is not None:
+            data["open_issues_count"] = 1
+        return status, data
     client.call = opened
     with pytest.raises(ValueError, match="Open GitHub work"):
         provider["delete"](client, JOB)
