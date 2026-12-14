@@ -28,7 +28,7 @@ def row(state, age):
 
 def snapshot(repo, rows, pulls=None):
     return {"id": repo.external_id, "name": repo.name, "captured_at": timezone.now().isoformat(),
-            "issues": rows, "open_pulls": pulls or [], "refresh_id": None}
+            "issues": rows, "pulls": pulls or [], "refresh_id": None}
 
 
 def apply(work, rows, pulls=None):
@@ -47,7 +47,7 @@ def test_close_and_reopen_preserve_observations(work):
     assert apply(work, [closed])["changed"] == 1
     assert apply(work, [closed])["changed"] == 0
     assert Observation.objects.count() == 2
-    assert github_work.scope(actor=owner, repository_id=101)["tracked"] == [{"id": 501, "number": 1}]
+    assert github_work.scope(actor=owner, repository_id=101)["tracked"] == []
     assert apply(work, [reopened])["open_issues"] == 1
     assert list(Observation.objects.order_by("pk").values_list("payload", flat=True)) == [
         opened, closed, reopened]
@@ -66,17 +66,26 @@ def test_older_state_cannot_overwrite(work):
         apply(work, [row("closed", 60)])
 
 
+def pull(number=2, head="a"*40):
+    return {"id": 999, "number": number, "state": "open", "head": head, "base": "b"*40,
+            "updated_at": row("open", 20)["updated_at"]}
+
+
 def test_reject_duplicate_work_number(work):
     with pytest.raises(ConfigurationError, match="pull identity"):
-        apply(work, [row("open", 30)], [{"id": 999, "number": 1}])
+        apply(work, [row("open", 30)], [pull(number=1)])
     assert Observation.objects.count() == 0
 
 
 def test_open_pull_membership_is_returned(work):
-    assert apply(work, [], [{"id": 999, "number": 2}])["open_pulls"] == 1
+    item = pull()
+    assert apply(work, [], [item])["open_pulls"] == 1
     _, repo = work
     cache = github_work.require_current(repo)
-    assert cache.open_pulls == [{"id": 999, "number": 2}]
+    assert cache.open_pulls == [item]
+    changed = {**item, "head": "c"*40}
+    apply(work, [], [changed])
+    assert github_work.require_current(repo).membership_digest != cache.membership_digest
     assert RepositoryWorkCache.objects.count() == 1
     apply(work, [])
     assert RepositoryWorkCache.objects.count() == 1

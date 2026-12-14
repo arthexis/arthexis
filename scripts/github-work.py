@@ -55,6 +55,14 @@ def _issue(row, scope):
             "title": row["title"], "state": row["state"], "updated_at": row["updated_at"]}
 
 
+def _pull(row, scope):
+    if row["base"]["repo"]["id"] != scope["id"] or row["state"] not in ("open", "closed"):
+        raise ValueError("Pull outside current scope")
+    return {"id": row["id"], "number": row["number"],
+            "state": "merged" if row.get("merged_at") else row["state"],
+            "head": row["head"]["sha"], "base": row["base"]["sha"], "updated_at": row["updated_at"]}
+
+
 def collect(client, scope):
     """Complete open set plus explicit reads for tracked issues absent from it."""
     count = _identity(client, scope)
@@ -73,12 +81,15 @@ def collect(client, scope):
         else:
             item = _issue(row, scope)
             issues[item["number"]] = item
-    pulls = []
+    pulls = {}
     for row in _pages(client, base + "/pulls?state=open&sort=created&direction=asc"):
         if row["state"] != "open" or row["base"]["repo"]["id"] != scope["id"]:
             raise ValueError("Pull outside current scope")
-        pulls.append({"id": row["id"], "number": row["number"]})
-    if listed_pulls != {row["number"] for row in pulls} or len(listed_numbers) != count:
+        item = _pull(row, scope)
+        if item["number"] in pulls or item["state"] != "open":
+            raise ValueError("Pull membership changed")
+        pulls[item["number"]] = item
+    if listed_pulls != set(pulls) or len(listed_numbers) != count:
         raise ValueError("Incomplete or changed open work membership")
     for tracked in scope["tracked"]:
         number = tracked["number"]
@@ -91,14 +102,25 @@ def collect(client, scope):
             issues[number] = row
         if issues[number]["id"] != tracked["id"]:
             raise ValueError("Tracked issue identity changed")
+    for tracked in scope.get("tracked_pulls", []):
+        number = tracked["number"]
+        if type(number) is not int or number <= 0:
+            raise ValueError("Invalid tracked pull number")
+        if number not in pulls:
+            item = _pull(_get(client, f"{base}/pulls/{number}"), scope)
+            if item["number"] != number:
+                raise ValueError("Tracked pull number changed")
+            pulls[number] = item
+        if pulls[number]["id"] != tracked["id"]:
+            raise ValueError("Tracked pull identity changed")
     if len(issues) + len(pulls) > MAX_WORK:
         raise ValueError("Work scope exceeds budget")
     if _identity(client, scope) != count:
         raise ValueError("Open work count changed during capture")
-    if sum(row["state"] == "open" for row in issues.values()) + len(pulls) != count:
+    if sum(row["state"] == "open" for row in issues.values()) + sum(row["state"] == "open" for row in pulls.values()) != count:
         raise ValueError("Open work changed during tracked reads")
     return {"id": scope["id"], "name": scope["name"],
             "captured_at": datetime.now(timezone.utc).isoformat(),
             "refresh_id": scope.get("refresh_id"),
             "issues": sorted(issues.values(), key=lambda row: row["number"]),
-            "open_pulls": sorted(pulls, key=lambda row: row["number"])}
+            "pulls": sorted(pulls.values(), key=lambda row: row["number"])}

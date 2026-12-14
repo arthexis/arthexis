@@ -80,7 +80,7 @@ def delete(client, job):
                 or data.get("permissions", {}).get("admin") is not True):
             raise ValueError("Repository identity or authority changed")
     live = work_provider()["collect"](client, {**job, "tracked": []})
-    if live["issues"] or live["open_pulls"]:
+    if live["issues"] or live["pulls"]:
         raise ValueError("Open GitHub work blocks retirement")
     code, _ = client.call("DELETE", f'repos/{job["name"]}')
     if code != 204:

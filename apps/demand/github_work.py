@@ -5,6 +5,7 @@ inventory and fixture observations never grant live GitHub authority.
 """
 from datetime import timedelta
 from uuid import uuid4
+import re
 
 from apps.configuration.codec import ConfigurationError, digest
 from django.db.models import F, Q
@@ -13,7 +14,7 @@ from django.utils import timezone
 from apps.governance.services import local_operation
 
 from .contracts import issue_payload, positive
-from .models import Issue, Observation, Repository, RepositoryWorkCache
+from .models import Issue, Observation, PullRequest, Repository, RepositoryWorkCache
 from .repository_activity import _date
 
 MAX_WORK = 200
@@ -34,23 +35,32 @@ class WorkRefreshPending(ConfigurationError):
     """Scoped source refresh is queued; retry the same reviewed command."""
 
 
-def request_refresh(*, actor, repository_id, key=""):
+def request_refresh(*, actor, repository_id, key="", issues=(), pulls=()):
     """Request fresh evidence without networking inside a DB transaction."""
+    issues, pulls = sorted(set(issues)), sorted(set(pulls))
+    if len(issues) + len(pulls) > MAX_WORK or any(positive(i) != i for i in issues + pulls):
+        raise ConfigurationError("Selected work exceeds budget.")
     if type(key) is not str or len(key) > 100:
         raise ConfigurationError("Invalid work request key.")
     with local_operation(actor=actor, operation="github.work.request", resource=f"github:{repository_id}") as auth:
         repo = Repository.objects.get(pk=repository_id, provider=PROVIDER)
         if repo.status == "retired":
             raise ConfigurationError("Repository retired.")
+        if (Issue.objects.filter(repository=repo, external_id__in=issues).count() != len(issues)
+                or PullRequest.objects.filter(repository=repo, external_id__in=pulls).count() != len(pulls)):
+            raise ConfigurationError("Selected work identity changed.")
         cache, _ = RepositoryWorkCache.objects.get_or_create(repository=repo)
         done = cache.captured_at is not None and cache.requested_at is not None and cache.captured_at >= cache.requested_at
         if (cache.refresh_id is None or cache.owner_epoch != auth.owner_epoch
-                or cache.request_key != key or done and (not key or timezone.now() - cache.captured_at > MAX_AGE)):
+                or cache.request_key != key or cache.selected_issues != issues or cache.selected_pulls != pulls
+                or done and (not key or timezone.now() - cache.captured_at > MAX_AGE)):
             cache.refresh_id = uuid4()
             cache.request_key = key
+            cache.selected_issues = issues
+            cache.selected_pulls = pulls
             cache.requested_at = timezone.now()
             cache.owner_epoch = auth.owner_epoch
-            cache.save(update_fields=["refresh_id", "request_key", "requested_at", "owner_epoch"])
+            cache.save(update_fields=["refresh_id", "request_key", "requested_at", "owner_epoch", "selected_issues", "selected_pulls"])
         return str(cache.refresh_id)
 
 
@@ -59,19 +69,26 @@ def scope(*, actor, repository_id):
         repo = Repository.objects.get(provider=PROVIDER, external_id=positive(repository_id))
         if repo.status == "retired":
             raise ConfigurationError("Repository retired.")
-        tracked = list(Issue.objects.filter(repository=repo).order_by("number")
+        cache = RepositoryWorkCache.objects.filter(repository=repo, owner_epoch=auth.owner_epoch).first()
+        selected = cache.selected_issues if cache else []
+        tracked = list(Issue.objects.filter(repository=repo).filter(Q(state="open") | Q(external_id__in=selected)).order_by("number")
                        .values("external_id", "number")[:MAX_WORK + 1])
         if len(tracked) > MAX_WORK:
             raise ConfigurationError("Tracked work exceeds budget.")
-        cache = RepositoryWorkCache.objects.filter(repository=repo, owner_epoch=auth.owner_epoch).first()
+        pull_ids = cache.selected_pulls if cache else []
+        tracked_pulls = list(PullRequest.objects.filter(repository=repo, external_id__in=pull_ids)
+                             .values("external_id", "number").order_by("number"))
+        if len(tracked_pulls) != len(pull_ids):
+            raise ConfigurationError("Selected pull identity changed.")
         return {"id": repo.external_id, "name": repo.name,
                 "refresh_id": str(cache.refresh_id) if cache and cache.refresh_id else None,
-                "tracked": [{"id": row["external_id"], "number": row["number"]} for row in tracked]}
+                "tracked": [{"id": row["external_id"], "number": row["number"]} for row in tracked],
+                "tracked_pulls": [{"id": row["external_id"], "number": row["number"]} for row in tracked_pulls]}
 
 
 def reconcile(*, actor, repository_id, document):
     """Update current issue projections; keep immutable prior observations."""
-    if type(document) is not dict or set(document) != {"id", "name", "captured_at", "issues", "open_pulls", "refresh_id"}:
+    if type(document) is not dict or set(document) != {"id", "name", "captured_at", "issues", "pulls", "refresh_id"}:
         raise ConfigurationError("Invalid work snapshot.")
     if document["id"] != positive(repository_id):
         raise ConfigurationError("Repository identity changed.")
@@ -79,7 +96,7 @@ def reconcile(*, actor, repository_id, document):
     now = timezone.now()
     if captured > now or now - captured > MAX_AGE:
         raise ConfigurationError("Work capture expired.")
-    rows, pulls = document["issues"], document["open_pulls"]
+    rows, pulls = document["issues"], document["pulls"]
     if type(rows) is not list or type(pulls) is not list or len(rows) + len(pulls) > MAX_WORK:
         raise ConfigurationError("Invalid work budget.")
     identities, numbers = set(), set()
@@ -92,8 +109,11 @@ def reconcile(*, actor, repository_id, document):
         numbers.add(row["number"])
     pull_ids = set()
     for row in pulls:
-        if type(row) is not dict or set(row) != {"id", "number"}:
+        if type(row) is not dict or set(row) != {"id", "number", "state", "head", "base", "updated_at"}:
             raise ConfigurationError("Invalid pull identity.")
+        if (row["state"] not in ("open", "closed", "merged") or _date(row["updated_at"]) > captured
+                or any(type(row[k]) is not str or not re.fullmatch(r"[0-9a-f]{40}", row[k]) for k in ("head", "base"))):
+            raise ConfigurationError("Invalid pull revision.")
         ident, number = positive(row["id"]), positive(row["number"])
         if ident in pull_ids or number in numbers:
             raise ConfigurationError("Conflicting pull identity.")
@@ -109,7 +129,15 @@ def reconcile(*, actor, repository_id, document):
             raise ConfigurationError("Work refresh request changed.")
         if prior is not None and prior.captured_at is not None and captured <= prior.captured_at:
             raise ConfigurationError("Out-of-order work capture.")
-        tracked = set(Issue.objects.filter(repository=repo).values_list("external_id", flat=True))
+        selected = prior.selected_issues if expected else []
+        selected_pulls = prior.selected_pulls if expected else []
+        tracked = set(Issue.objects.filter(repository=repo).filter(
+            Q(state="open") | Q(external_id__in=selected)).values_list("external_id", flat=True))
+        if not set(selected).issubset(tracked) or not set(selected_pulls).issubset(pull_ids):
+            raise ConfigurationError("Selected work missing.")
+        for pull in PullRequest.objects.filter(repository=repo, external_id__in=selected_pulls):
+            if not any(row["id"] == pull.external_id and row["number"] == pull.number for row in pulls):
+                raise ConfigurationError("Selected pull identity changed.")
         if not tracked.issubset(identities):
             raise ConfigurationError("Missing explicit observation of tracked issue.")
         created = changed = 0
@@ -142,15 +170,19 @@ def reconcile(*, actor, repository_id, document):
                 changed += 1
             Observation.objects.create(issue=issue, repository=repo, source="github-live",
                 result="current", payload=row, payload_digest=fingerprint)
-        known_rows = sorted(rows, key=lambda row: row["number"])
-        pulls = sorted(pulls, key=lambda row: row["number"])
-        membership = digest({"repository_id": repository_id, "issues": known_rows, "open_pulls": pulls})
-        RepositoryWorkCache.objects.update_or_create(repository=repo, defaults={
-            "captured_at": captured, "membership_digest": membership, "open_pulls": pulls,
-            "owner_epoch": auth.owner_epoch})
+        known_rows = sorted((row for row in rows if row["state"] == "open" or row["id"] in selected),
+                            key=lambda row: row["number"])
+        pulls = sorted((row for row in pulls if row["state"] == "open" or row["id"] in selected_pulls),
+                       key=lambda row: row["number"])
+        membership = digest({"repository_id": repository_id, "issues": known_rows, "pulls": pulls})
+        defaults = {"captured_at": captured, "membership_digest": membership, "pulls": pulls,
+                    "owner_epoch": auth.owner_epoch}
+        if not expected:
+            defaults.update(refresh_id=None, request_key="", requested_at=None, selected_issues=[], selected_pulls=[])
+        RepositoryWorkCache.objects.update_or_create(repository=repo, defaults=defaults)
         return {"created": created, "changed": changed, "membership_digest": membership,
                 "open_issues": sum(row["state"] == "open" for row in rows),
-                "open_pulls": len(pulls)}
+                "open_pulls": sum(row["state"] == "open" for row in pulls)}
 
 
 def current(repository):
@@ -158,16 +190,19 @@ def current(repository):
     cache = RepositoryWorkCache.objects.filter(repository=repository).first()
     if cache is None or cache.captured_at is None:
         return None
-    rows = list(Issue.objects.filter(repository=repository).order_by("number")[:MAX_WORK + 1])
-    if len(rows) + len(cache.open_pulls) > MAX_WORK:
+    rows = list(Issue.objects.filter(repository=repository).filter(
+        Q(state="open") | Q(external_id__in=cache.selected_issues)).order_by("number")[:MAX_WORK + 1])
+    if len(rows) + len(cache.pulls) > MAX_WORK:
         raise ConfigurationError("Work scope exceeds budget.")
     issues = [{"id": row.external_id, "repository_id": repository.external_id,
                "number": row.number, "title": row.title, "state": row.state,
                "updated_at": row.remote_updated_at.isoformat().replace("+00:00", "Z")}
               for row in rows]
     fingerprint = digest({"repository_id": repository.external_id, "issues": issues,
-                          "open_pulls": cache.open_pulls})
-    if fingerprint != cache.membership_digest or any(row.conflict for row in rows):
+                          "pulls": cache.pulls})
+    if (fingerprint != cache.membership_digest or any(row.conflict for row in rows)
+            or not set(cache.selected_issues).issubset({row.external_id for row in rows})
+            or not set(cache.selected_pulls).issubset({row["id"] for row in cache.pulls})):
         raise ConfigurationError("Work cache membership changed; refresh required.")
     return cache
 
@@ -187,11 +222,17 @@ def require_current(repository, expected_digest=None, *, refresh_id=None, key=No
     return cache
 
 
+def _selection(repository_ids, repo):
+    if type(repository_ids) is dict:
+        return repository_ids[repo.pk]
+    return {"issues": (), "pulls": ()}
+
+
 def prepare(*, actor, repository_ids, key):
     """Queue all affected scopes before entering a write transaction."""
     pending = False
     for repo in Repository.objects.filter(pk__in=set(repository_ids), provider=PROVIDER).order_by("pk"):
-        ticket = request_refresh(actor=actor, repository_id=repo.pk, key=key)
+        ticket = request_refresh(actor=actor, repository_id=repo.pk, key=key, **_selection(repository_ids, repo))
         try:
             require_current(repo, refresh_id=ticket, key=key)
         except ConfigurationError:
@@ -202,5 +243,12 @@ def prepare(*, actor, repository_ids, key):
 
 def evidence(repository_ids, *, key=None):
     """Bind exact current work digests within the owner-governed transaction."""
-    return [{"repository_id": repo.pk, "digest": require_current(repo, key=key).membership_digest}
-            for repo in Repository.objects.filter(pk__in=set(repository_ids), provider=PROVIDER).order_by("pk")]
+    result = []
+    for repo in Repository.objects.filter(pk__in=set(repository_ids), provider=PROVIDER).order_by("pk"):
+        cache = require_current(repo, key=key)
+        selected = _selection(repository_ids, repo)
+        if (cache.selected_issues != sorted(set(selected["issues"]))
+                or cache.selected_pulls != sorted(set(selected["pulls"]))):
+            raise ConfigurationError("Work selection changed; refresh required.")
+        result.append({"repository_id": repo.pk, "digest": cache.membership_digest})
+    return result

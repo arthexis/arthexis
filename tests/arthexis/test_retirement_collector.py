@@ -97,7 +97,8 @@ def test_live_open_pull_blocks_deletion():
     original = client.call
     def opened(method, path):
         if "/pulls?state=open" in path:
-            return 200, [{"id": 700, "number": 8, "state": "open", "base": {"repo": {"id": 123}}}]
+            return 200, [{"id": 700, "number": 8, "state": "open", "base": {"repo": {"id": 123}, "sha": "b"*40},
+                          "head": {"sha": "a"*40}, "updated_at": "2026-01-01T00:00:00Z"}]
         if "/issues?state=open" in path:
             return 200, [{"id": 701, "number": 8, "state": "open", "pull_request": {}}]
         status, data = original(method, path)

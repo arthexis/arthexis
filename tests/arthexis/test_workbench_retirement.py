@@ -17,7 +17,7 @@ def refresh(owner, repo, pulls=None):
     request = scope(actor=owner, repository_id=repo.external_id)["refresh_id"]
     return reconcile(actor=owner, repository_id=repo.external_id, document={
         "id": repo.external_id, "name": repo.name, "captured_at": timezone.now().isoformat(),
-        "issues": [], "open_pulls": pulls or [], "refresh_id": request})
+        "issues": [], "pulls": pulls or [], "refresh_id": request})
 
 
 def test_retirement_owner_confirmation_and_collector(catalog):

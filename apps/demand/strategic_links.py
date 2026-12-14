@@ -128,7 +128,8 @@ def replace(*, actor, key, revision, expected_link_revision, links, reason, comm
         current = _latest_links(row)
         if expected_link_revision != (current.number if current else 0):
             raise GovernanceConflict("Strategic links changed.")
-        github_work.evidence(work_admission.strategy_scope(key, revision, document), key=f"dispatch:{command_id}")
+        github_work.evidence(work_admission.strategy_scope(key, revision, document, expected_link_revision),
+                             key=f"dispatch:{command_id}")
         prerequisites = []
         for entry in document:
             kind, pk = entry["kind"], entry["target_id"]
@@ -375,6 +376,8 @@ def accept(*, actor, key, revision, link_revision, verifications, expected_diges
                     or prior.owner_epoch != auth.owner_epoch):
                 raise GovernanceConflict("Strategic acceptance command conflicts.")
             return _decision_view(prior)
+        github_work.evidence(work_admission.strategy_scope(key, revision, link_revision=link_revision),
+                             key=f"dispatch:{command_id}")
         row, link_set = _exact_set(key, revision, link_revision)
         evidence = _evidence(row, link_set, verifications, set(), [MAX_GRAPH])
         if expected_digest != digest(evidence):

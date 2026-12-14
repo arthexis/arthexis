@@ -32,13 +32,13 @@ def _validated(operation, arguments):
     return command
 
 
-def _binding(auth, operation, arguments):
+def _binding(auth, operation, arguments, *, phase=None):
     command = _validated(operation, arguments)
     namespace = OwnerState.objects.get(pk=1).context_namespace
     binding = {"operation": operation, "arguments": arguments,
                "actor_id": auth.actor_id, "owner_epoch": auth.owner_epoch,
                "namespace": str(namespace)}
-    work = work_admission.evidence(operation, arguments)
+    work = work_admission.evidence(operation, arguments, phase=phase)
     if work:
         binding["work"] = work
     fingerprint = digest(binding)
@@ -50,7 +50,7 @@ def preview(*, actor, operation, arguments):
     _validated(operation, arguments)
     work_admission.prepare(actor, operation, arguments, "preview")
     with local_operation(actor=actor, operation="product.approval.preview", resource="products") as auth:
-        _, _, fingerprint = _binding(auth, operation, arguments)
+        _, _, fingerprint = _binding(auth, operation, arguments, phase="preview")
         return {"operation": operation, "arguments": arguments, "approval_digest": fingerprint,
                 "owner_epoch": auth.owner_epoch}
 
@@ -95,7 +95,7 @@ def execute(*, actor, operation, arguments, approval_id=None):
             raise PermissionDenied("Exact current owner approval required.")
     work_admission.prepare(actor, operation, arguments, "dispatch")
     with local_operation(actor=actor, operation="product.approval.execute", resource="products") as auth:
-        command, namespace, fingerprint = _binding(auth, operation, arguments)
+        command, namespace, fingerprint = _binding(auth, operation, arguments, phase="dispatch")
         row = ProductOperationApproval.objects.filter(pk=approval_id).first()
         if (row is None or row.command_id != command or row.operation != operation
                 or row.arguments_digest != fingerprint or row.actor_id != auth.actor_id
