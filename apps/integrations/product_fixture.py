@@ -98,3 +98,8 @@ class FeedbackFixtureProvider(ProductFixtureProvider):
 
     operations = product_operations.FEEDBACK_OPERATIONS
     capability = "feedback"
+
+class EnergyFixtureProvider(ProductFixtureProvider):
+    """Explicit local purchase fixture; never a live payment adapter."""
+    operations = product_operations.ENERGY_OPERATIONS
+    capability = "energy"

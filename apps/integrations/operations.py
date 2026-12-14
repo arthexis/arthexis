@@ -5,6 +5,7 @@ each handler still uses the same owner-admitted domain service as its manual
 counterpart. No transport, provider or write capability is activated here.
 """
 
+import hashlib
 from copy import deepcopy
 from dataclasses import dataclass
 
@@ -64,12 +65,20 @@ def _skill(*, actor, **args):
     return get_skill(**args)
 
 
+CATALOG_MAX_NODES = 8192
+
+
+def catalog_json(value):
+    """Larger structural budget only for code-generated tool manifests."""
+    return canonical_json(value, max_nodes=CATALOG_MAX_NODES)
+
+
 def operation_catalog(*, extra=()):
     """Generate the manifest for an explicit closed fixture operation set."""
     operations = [operation.contract() for operation in _OPERATIONS] + list(extra)
     payload = {"schema_version": CATALOG_VERSION, "operations": operations,
                "complete": False, "live_provider": False}
-    return {**payload, "digest": digest(payload)}
+    return {**payload, "digest": hashlib.sha256(catalog_json(payload).encode("utf-8")).hexdigest()}
 
 
 def _catalog(*, actor):

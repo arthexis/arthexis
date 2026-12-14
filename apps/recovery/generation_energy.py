@@ -3,7 +3,7 @@
 from django.db import connection
 
 from apps.configuration.codec import ConfigurationError
-from apps.energy.models import CustomerAccount, EnergyTariff, LedgerEntry
+from apps.energy.models import CustomerAccount, EnergyTariff, LedgerEntry, EnergyPurchaseReceipt, EnergyReversalReceipt, EnergyConsumptionReceipt
 from arthexis.reconciliation.generation_energy import validate
 
 from .restore import _insert_revision
@@ -11,6 +11,9 @@ from .restore import _insert_revision
 
 def restore_energy(rows):
     data = validate(rows)
+    from arthexis.reconciliation.generation_purchase import validate as validate_purchases
+
+    validate_purchases(rows)
     for pk, item in data["tariff"].items():
         _insert_revision(EnergyTariff, pk=pk, **{**item, "active": False})
     for pk, item in data["account"].items():
@@ -22,6 +25,12 @@ def restore_energy(rows):
 
 
 def verify_energy(rows):
+    if EnergyConsumptionReceipt.objects.exists():
+        raise ConfigurationError("Consumption receipt requires consumption-aware recovery.")
+    if EnergyReversalReceipt.objects.exists():
+        raise ConfigurationError("Reversal receipt requires reversal-aware recovery.")
+    if EnergyPurchaseReceipt.objects.exists():
+        raise ConfigurationError("Purchase receipt requires archival recovery; native target receipt is unexpected.")
     with connection.cursor() as cursor:
         if any(name.startswith("cards_") for name in connection.introspection.table_names(cursor)):
             raise ConfigurationError("Retired credential schema remains.")
@@ -29,6 +38,9 @@ def verify_energy(rows):
         if "ocpp_id_tag" in {field.name for field in fields}:
             raise ConfigurationError("Retired protocol tag remains.")
     data = validate(rows)
+    from arthexis.reconciliation.generation_purchase import validate as validate_purchases
+
+    validate_purchases(rows)
     for kind, model in (("tariff", EnergyTariff), ("account", CustomerAccount), ("ledger", LedgerEntry)):
         actual = {}
         for obj in model.objects.all():

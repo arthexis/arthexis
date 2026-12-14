@@ -11,6 +11,7 @@ from django.views.decorators.http import require_http_methods
 
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
+from apps.integrations.operations import catalog_json
 
 from . import dependency_graph, portfolio, portfolio_scope, product_approval, product_operations
 from .models import DependencySnapshot, FeedbackCohort, PortfolioCensusPage, PortfolioPolicy, PortfolioSnapshot, Product, StrategicItem
@@ -112,7 +113,7 @@ class ProductAdmin(admin.ModelAdmin):
         response = render(request, "admin/demand/product/operations.html", {
             **self.admin_site.each_context(request), "title": self.catalog_title, "catalog_label": self.catalog_label,
             "changelist_url_name": self.changelist_url_name,
-            "form": form, "result": result, "catalog": canonical_json(product_operations.catalog(self.catalog_operations)),
+            "form": form, "result": result, "catalog": catalog_json(product_operations.catalog(self.catalog_operations)),
         }, status=status)
         return response
 
