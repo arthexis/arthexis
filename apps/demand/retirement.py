@@ -15,7 +15,7 @@ MAX_AGE = timedelta(minutes=5)
 
 
 def _plan(repository, inventory):
-    if repository.provider != "github-inventory-v1" or repository.enabled:
+    if repository.provider != "github-inventory-v1" or repository.enabled or repository.status == "retired":
         raise ConfigurationError("Retirement requires an inventory repository.")
     if type(inventory) is not dict or inventory.keys() != {"captured_at", "nodes"}:
         raise ConfigurationError("Invalid deployment inventory.")
@@ -63,7 +63,8 @@ def _plan(repository, inventory):
     doc = {"repository": repository.name, "external_id": repository.external_id,
            "version": repository.version, "status": repository.status,
            "products": list(revisions.order_by("pk").values("pk", "product_id", "number", "digest")),
-           "tracked_nodes": sorted(tracked), "inventory_digest": digest(inventory),
+           "tracked_nodes": sorted(tracked), "observed_nodes": sorted(seen),
+           "inventory_digest": digest(inventory),
            "blockers": sorted(blockers)}
     return {**doc, "digest": digest(doc), "eligible": not blockers,
             "provider_authority": False}

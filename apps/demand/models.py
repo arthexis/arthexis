@@ -848,3 +848,17 @@ class DriveAbandonment(ImmutableModel):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     owner_epoch = models.PositiveBigIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class RepositoryRetirement(models.Model):
+    """Durable intent before an external effect; uncertainty is never retried blindly."""
+    command_id = models.UUIDField(unique=True)
+    repository = models.OneToOneField(Repository, on_delete=models.PROTECT)
+    plan = models.JSONField()
+    digest = models.CharField(max_length=64)
+    state = models.CharField(max_length=16, default="uncertain")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    receipt = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)

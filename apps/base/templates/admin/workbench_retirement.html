@@ -1,0 +1,9 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h2>{{ repository.name }}</h2>
+<p>GitHub ID: {{ repository.external_id }} · Registry status: {{ repository.status }}</p>
+{% if attempt %}<p>Retirement: {{ attempt.state }} · {{ attempt.command_id }}</p>{% endif %}
+<p>Retirement is unavailable until a live provider can verify complete fleet inventory and exclude concurrent deployment. Historical receipts are not proof of absence.</p>
+<button type="button" disabled>Retire repository</button>
+<p><a href="{% url 'admin:workbench-products' %}">Return to product catalog</a></p>
+{% endblock %}
