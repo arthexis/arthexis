@@ -8,6 +8,7 @@ from django.utils.dateparse import parse_datetime
 from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import local_operation
 from .models import ProductRevision, ProductComponent, Repository, RepositoryActivity, RepositoryDeployment
+from .products import COMPONENT_ROLES
 
 FIELDS = {"external_id", "name", "captured_at", "default_branch", "main_exists",
           "open_prs", "open_issues", "last_merge", "last_merge_pr", "merge_complete"}
@@ -76,7 +77,7 @@ def catalog(*, actor):
         components = ProductComponent.objects.filter(revision__in=revisions[:200]).select_related("repository")
         groups = {}
         for component in components:
-            groups.setdefault(component.revision_id, {})[component.repository_id] = component.repository
+            groups.setdefault(component.revision_id, {}).setdefault(component.repository_id, []).append(component)
         ids = {pk for repos in groups.values() for pk in repos}
         tail = RepositoryActivity.objects.filter(repository_id=OuterRef("repository_id")).order_by("-captured_at", "-pk")
         snapshots = {r.repository_id:r for r in RepositoryActivity.objects.filter(
@@ -94,11 +95,18 @@ def catalog(*, actor):
         now = timezone.now()
         for rev in revisions[:200]:
             rows = []
-            for repo in sorted(groups.get(rev.pk, {}).values(), key=lambda r:r.name.lower()):
+            for aliases in groups.get(rev.pk, {}).values():
+                aliases.sort(key=lambda c: c.key)
+                repo = aliases[0].repository
                 item = snapshots.get(repo.pk)
+                classifications = [{"key": c.key, "role": c.role, "purpose": c.purpose} for c in aliases]
+                rank = min((COMPONENT_ROLES.index(c.role) if c.role in COMPONENT_ROLES else len(COMPONENT_ROLES))
+                           for c in aliases)
                 rows.append({"name":repo.name, "data":item.document if item else None,
+                             "classifications": classifications, "role_rank": rank,
                              "stale":bool(item and now-item.captured_at > FRESHNESS),
                              "deployment":deployments.get(repo.pk), "attempt":attempts.get(repo.pk)})
+            rows.sort(key=lambda r: (r["role_rank"], r["name"].lower()))
             known = [r for r in rows if r["data"]]
             merges = [r["data"]["last_merge"] for r in known if r["data"]["last_merge"]]
             successful = [r["deployment"] for r in rows if r["deployment"]]

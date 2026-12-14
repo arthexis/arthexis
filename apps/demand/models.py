@@ -246,6 +246,8 @@ class ProductComponent(ImmutableModel):
     revision = models.ForeignKey(ProductRevision, on_delete=models.PROTECT, related_name="components")
     key = models.SlugField(max_length=80)
     repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    role = models.CharField(max_length=16, blank=True, default="")
+    purpose = models.CharField(max_length=240, blank=True, default="")
 
     class Meta:
         constraints = [models.UniqueConstraint(
