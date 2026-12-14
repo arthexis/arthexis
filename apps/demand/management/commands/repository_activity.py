@@ -36,10 +36,12 @@ class Command(BaseCommand):
                     revisions = ProductRevision.objects.filter(id=Subquery(latest.values("id")[:1]))
                     repositories = list(Repository.objects.filter(
                         productcomponent__revision__in=revisions, provider="github-inventory-v1",
-                        enabled=False).exclude(repositoryretirement__state__in=("uncertain", "completed")).distinct().order_by("name").values("name", "external_id")[:201])
+                        enabled=False).exclude(repositoryretirement__state="completed").distinct().order_by("name").values("name", "external_id")[:201])
                     if len(repositories) > 200:
                         raise ConfigurationError("Catalog scope exceeds sync bounds or is empty.")
-                    result = {"repositories": repositories, "owner_epoch": auth.owner_epoch}
+                    uncertain = set(Repository.objects.filter(repositoryretirement__state="uncertain").values_list("external_id", flat=True))
+                    result = {"repositories": repositories, "owner_epoch": auth.owner_epoch,
+                              "activity_repositories": [r for r in repositories if r["external_id"] not in uncertain]}
                 else:
                     result = ingest(actor=state.owner, rows=rows)
         except (ConfigurationError, GovernanceConflict, PermissionDenied, OwnerState.DoesNotExist) as exc:

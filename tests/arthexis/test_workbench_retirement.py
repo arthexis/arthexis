@@ -38,3 +38,21 @@ def test_retirement_owner_confirmation_and_collector(catalog):
     assert complete(actor=owner, command_id=row.command_id, receipt=receipt)["state"] == "completed"
     repo.refresh_from_db()
     assert repo.status == "retired"
+
+
+def test_assignment_appearing_after_confirmation_blocks_claim(catalog):
+    from django.utils import timezone
+    from apps.demand.models import RepositoryDeployment
+    from apps.demand.retirement_queue import plan, request
+
+    owner, repo = catalog
+    repo.name = "arthexis/disposable"
+    repo.save(update_fields=["name"])
+    row = request(actor=owner, repository_id=repo.pk, expected_digest=plan(repo)["digest"],
+                  confirmation=repo.name)
+    RepositoryDeployment.objects.create(repository=repo,target="first",request_id="a"*32,
+        finished_at=timezone.now(),succeeded=True,document={},digest="b"*64,actor=owner,owner_epoch=1)
+    with pytest.raises(GovernanceConflict):
+        claim(actor=owner, command_id=row.command_id)
+    row.refresh_from_db()
+    assert row.state == "queued"

@@ -57,3 +57,26 @@ def test_lost_callback_reconciles_without_redelete(tmp_path):
     state["fail"] = False
     provider["process"](remote, [], [], tmp_path, client_factory=lambda: client)
     assert client.deletes == 1
+
+
+def test_lost_delete_response_is_not_retried(tmp_path):
+    client = GitHubFixture()
+    original = client.call
+    def interrupted(method, path):
+        value = original(method, path)
+        if method == "DELETE":
+            raise OSError("lost response")
+        return value
+    client.call = interrupted
+    state = {"phase": "queued"}
+    def remote(args, payload=None):
+        if "pending" in args:
+            return [{"command_id": JOB["command_id"], "state": state["phase"]}]
+        if "claim" in args:
+            state["phase"] = "uncertain"
+            return JOB
+        raise AssertionError("No verified receipt")
+    with pytest.raises(OSError):
+        provider["process"](remote, [], [], tmp_path, client_factory=lambda: client)
+    provider["process"](remote, [], [], tmp_path, client_factory=lambda: client)
+    assert client.deletes == 1

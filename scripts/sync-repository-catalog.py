@@ -72,9 +72,11 @@ def sync(owner_id, epoch, *, state=None):
         manifest = remote(prefix + ["repository_activity", "--manifest"] + flags)
         if manifest["owner_epoch"] != epoch:
             raise ValueError("Owner epoch changed.")
-        ids = {r["name"]:r["external_id"] for r in manifest["repositories"]}
+        ids = {r["name"]:r["external_id"] for r in manifest["activity_repositories"]}
         if len(ids) > 200 or not all(re.fullmatch(r"arthexis/[A-Za-z0-9_.-]+",n) for n in ids):
             raise ValueError("Unexpected catalog scope.")
+    else:
+        ids = {r["name"]:r["external_id"] for r in manifest["activity_repositories"]}
     if not ids:
         print("CATALOG_SYNC_OK",flush=True)
         return
