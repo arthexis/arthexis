@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand
 
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.integrations.drive_provider import DriveProvider
+from apps.integrations.operations import catalog_json
 
 
 def socket_result(request, response):
@@ -42,6 +43,7 @@ class Command(BaseCommand):
             line = sys.stdin.buffer.readline(65537)
             if not line or len(line) > 65536 or not line.endswith(b"\n"):
                 return
+            request = None
             try:
                 request = loads(line.decode("utf-8"))
                 response = provider.handle(request)
@@ -51,5 +53,11 @@ class Command(BaseCommand):
                 response = {"jsonrpc": "2.0", "id": None, "error": {
                     "code": -32700, "message": "Invalid request."}}
             if response is not None:
-                self.stdout.write(canonical_json(response))
+                # Only the static, code-generated discovery catalog needs the
+                # existing larger manifest budget. Keep all requests and tool
+                # results under the ordinary canonical JSON limits.
+                encode = (catalog_json if type(request) is dict
+                          and request.get("method") == "tools/list"
+                          and "result" in response else canonical_json)
+                self.stdout.write(encode(response))
                 self.stdout.flush()
