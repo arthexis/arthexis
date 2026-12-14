@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -28,7 +29,7 @@ class GitHub:
             "X-GitHub-Api-Version": "2022-11-28"})
         try:
             with self.opener.open(req, timeout=20) as response:
-                return response.status, json.loads(response.read(262145)) if response.status == 200 else None
+                return response.status, json.loads(response.read(4194305)) if response.status == 200 else None
         except HTTPError as exc:
             return exc.code, None
 
@@ -54,6 +55,22 @@ def verify_absent(client, job):
             and client.call("GET", f'repos/{job["name"]}')[0] == 404)
 
 
+def work_provider():
+    return runpy.run_path(str(Path(__file__).with_name("github-work.py")))
+
+
+def refresh_work(remote, prefix, flags, repository_id, *, client_factory=GitHub):
+    base = prefix + ["repository_work"]
+    suffix = ["--repository-id", str(repository_id)] + flags
+    scope = remote(base + ["scope"] + suffix)
+    if scope["id"] != repository_id:
+        raise ValueError("Work scope identity changed")
+    client = client_factory()
+    owner(client)
+    document = work_provider()["collect"](client, scope)
+    return remote(base + ["refresh"] + suffix, json.dumps(document))
+
+
 def delete(client, job):
     validate(job)
     owner(client)
@@ -62,6 +79,9 @@ def delete(client, job):
         if (code != 200 or data.get("id") != job["id"] or data.get("full_name") != job["name"]
                 or data.get("permissions", {}).get("admin") is not True):
             raise ValueError("Repository identity or authority changed")
+    live = work_provider()["collect"](client, {**job, "tracked": []})
+    if live["issues"] or live["pulls"]:
+        raise ValueError("Open GitHub work blocks retirement")
     code, _ = client.call("DELETE", f'repos/{job["name"]}')
     if code != 204:
         raise ValueError("Deletion not confirmed")
@@ -113,9 +133,13 @@ def process(remote, prefix, flags, state, *, client_factory=GitHub):
         elif item["state"] == "queued":
             client = client_factory()
             owner(client)
+            refreshed = refresh_work(remote, prefix, flags, item["id"], client_factory=client_factory)
+            if refreshed["open_issues"] or refreshed["open_pulls"]:
+                raise ValueError("Open GitHub work blocks retirement")
             job = remote(base + ["claim"] + suffix)
             validate(job)
-            if job["command_id"] != command_id:
+            if (job["command_id"] != command_id or job["id"] != item["id"]
+                    or job["name"] != item["name"]):
                 raise ValueError("Retirement claim mismatch")
             receipt = delete(client, job)
             save(path, receipt)

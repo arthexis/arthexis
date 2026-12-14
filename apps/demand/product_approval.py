@@ -12,9 +12,10 @@ from apps.governance.services import GovernanceConflict, local_operation
 
 from . import product_operations as operations
 from .models import ProductOperationApproval
+from . import work_admission
 
 
-def _binding(auth, operation, arguments):
+def _validated(operation, arguments):
     if type(operation) is not str or operation not in operations._BY_NAME:
         raise ConfigurationError("Unknown product operation.")
     op = operations._BY_NAME[operation]
@@ -28,17 +29,28 @@ def _binding(auth, operation, arguments):
         raise ConfigurationError("Invalid command UUID.") from exc
     if str(command) != arguments["command_id"]:
         raise ConfigurationError("Canonical command UUID required.")
+    return command
+
+
+def _binding(auth, operation, arguments, *, phase=None):
+    command = _validated(operation, arguments)
     namespace = OwnerState.objects.get(pk=1).context_namespace
-    fingerprint = digest({"operation": operation, "arguments": arguments,
-                          "actor_id": auth.actor_id, "owner_epoch": auth.owner_epoch,
-                          "namespace": str(namespace)})
+    binding = {"operation": operation, "arguments": arguments,
+               "actor_id": auth.actor_id, "owner_epoch": auth.owner_epoch,
+               "namespace": str(namespace)}
+    work = work_admission.evidence(operation, arguments, phase=phase)
+    if work:
+        binding["work"] = work
+    fingerprint = digest(binding)
     return command, namespace, fingerprint
 
 
 def preview(*, actor, operation, arguments):
     """Exact approval preview. No approval or domain mutation is created."""
+    _validated(operation, arguments)
+    work_admission.prepare(actor, operation, arguments, "preview")
     with local_operation(actor=actor, operation="product.approval.preview", resource="products") as auth:
-        _, _, fingerprint = _binding(auth, operation, arguments)
+        _, _, fingerprint = _binding(auth, operation, arguments, phase="preview")
         return {"operation": operation, "arguments": arguments, "approval_digest": fingerprint,
                 "owner_epoch": auth.owner_epoch}
 
@@ -73,8 +85,17 @@ def execute(*, actor, operation, arguments, approval_id=None):
         return operations.call(actor=actor, operation=operation, arguments=arguments)
     if type(approval_id) is not int or not 1 <= approval_id <= 2**53 - 1:
         raise PermissionDenied("Exact owner approval required.")
+    command = _validated(operation, arguments)
+    with local_operation(actor=actor, operation="product.approval.prepare", resource="products") as auth:
+        row = ProductOperationApproval.objects.filter(pk=approval_id).first()
+        if (row is None or row.command_id != command or row.operation != operation
+                or row.actor_id != auth.actor_id or row.owner_epoch != auth.owner_epoch
+                or row.namespace != OwnerState.objects.get(pk=1).context_namespace
+                or row.expires_at <= timezone.now()):
+            raise PermissionDenied("Exact current owner approval required.")
+    work_admission.prepare(actor, operation, arguments, "dispatch")
     with local_operation(actor=actor, operation="product.approval.execute", resource="products") as auth:
-        command, namespace, fingerprint = _binding(auth, operation, arguments)
+        command, namespace, fingerprint = _binding(auth, operation, arguments, phase="dispatch")
         row = ProductOperationApproval.objects.filter(pk=approval_id).first()
         if (row is None or row.command_id != command or row.operation != operation
                 or row.arguments_digest != fingerprint or row.actor_id != auth.actor_id

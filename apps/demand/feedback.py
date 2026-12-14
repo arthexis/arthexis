@@ -257,6 +257,9 @@ def triage(*, actor, cohort_id, expected_number, reviewed_through_id, status, de
             raise GovernanceConflict("Triage revision changed.")
         if reviewed_through_id != cohort.receipts.order_by("-pk").values_list("pk", flat=True).first():
             raise GovernanceConflict("Feedback membership changed; review new reports.")
+        from . import github_work, work_admission
+
+        github_work.evidence(work_admission.issue_scope(issue_id, demand_id), key=f"dispatch:{command_id}")
         if issue_id is not None and not Issue.objects.filter(pk=issue_id,
                 repository_id=cohort.component.repository_id, repository__enabled=True).exists():
             raise ConfigurationError("Issue outside reviewed component repository.")

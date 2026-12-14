@@ -207,6 +207,10 @@ def reserve(*, actor, demand_id, expected_version, command_id, override_reason="
     if not isinstance(command_id, UUID):
         raise ConfigurationError("Command ID must be a UUID.")
     reason = _reason(override_reason)
+    from . import github_work, work_admission
+
+    github_work.prepare(actor=actor, repository_ids=work_admission.demand_scope(demand_id),
+                        key=f"reserve:{command_id}")
     with local_operation(actor=actor, operation="workspace.reserve", resource=f"demand:{demand_id}") as auth:
         fingerprint = digest({"demand": demand_id, "version": expected_version,
                               "reason": reason, "actor": auth.actor_id, "epoch": auth.owner_epoch})
@@ -215,6 +219,7 @@ def reserve(*, actor, demand_id, expected_version, command_id, override_reason="
             if prior.request_digest != fingerprint:
                 raise DemandConflict("Command ID reused for different intent.")
             return prior
+        github_work.evidence(work_admission.demand_scope(demand_id), key=f"reserve:{command_id}")
         policy = _claim(expected_version)
         item = _demand(demand_id)
         entry = WorkspaceEntry.objects.filter(demand=item).select_related("workflow").first()

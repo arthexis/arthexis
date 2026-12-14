@@ -14,6 +14,7 @@ from apps.governance.services import GovernanceConflict, authorize
 from apps.integrations.operations import catalog_json
 
 from . import dependency_graph, portfolio, portfolio_scope, product_approval, product_operations
+from .github_work import WorkRefreshPending
 from .models import DependencySnapshot, FeedbackCohort, PortfolioCensusPage, PortfolioPolicy, PortfolioSnapshot, Product, StrategicItem
 
 
@@ -101,6 +102,9 @@ class ProductAdmin(admin.ModelAdmin):
                     else:
                         result = canonical_json(product_approval.execute(
                             actor=request.user, operation=op.name, arguments=arguments))
+                except WorkRefreshPending:
+                    form.add_error("arguments", "Scoped GitHub refresh requested. Retry the same command after the collector runs.")
+                    status = 409
                 except ConfigurationError:
                     form.add_error("arguments", "Invalid or unavailable catalog evidence.")
                     status = 400
