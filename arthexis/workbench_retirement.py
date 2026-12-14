@@ -41,7 +41,8 @@ def view(request, repository_id):
             if request.POST.get("phase") != "confirm" or not refresh_id or not plan or not plan["eligible"]:
                 raise ConfigurationError("Invalid retirement phase.")
             retirement_queue.request(actor=request.user, repository_id=repo.pk,
-                expected_digest=request.POST.get("digest"), confirmation=request.POST.get("confirmation"))
+                expected_digest=request.POST.get("digest"), confirmation=request.POST.get("confirmation"),
+                refresh_id=refresh_id)
             return redirect("admin:workbench-retirement", repository_id=repo.pk)
         except (ConfigurationError, GovernanceConflict):
             status, error = 409, "Retirement blocked or plan changed. Review before retrying."

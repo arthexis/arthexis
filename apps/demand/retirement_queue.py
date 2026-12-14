@@ -28,10 +28,12 @@ def plan(repository):
     return {**result, "digest": digest(result)}
 
 
-def request(*, actor, repository_id, expected_digest, confirmation):
+def request(*, actor, repository_id, expected_digest, confirmation, refresh_id=None):
     with local_operation(actor=actor, operation="repository.retirement.queue",
                          resource=f"repository:{repository_id}") as auth:
         repo = Repository.objects.get(pk=repository_id)
+        if refresh_id is not None:
+            require_current(repo, refresh_id=refresh_id)
         reviewed = plan(repo)
         if not re.fullmatch(r"arthexis/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", repo.name):
             raise ConfigurationError("Repository outside collector scope.")

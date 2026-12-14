@@ -122,3 +122,19 @@ def test_failed_live_read_blocks_deletion():
     with pytest.raises(ValueError, match="GitHub work read failed"):
         provider["delete"](client, JOB)
     assert client.deletes == 0
+
+
+def test_incomplete_work_membership_blocks_deletion():
+    client = GitHubFixture()
+    original = client.call
+
+    def incomplete(method, path):
+        status, data = original(method, path)
+        if path.startswith(("repositories/", "repos/")) and isinstance(data, dict):
+            data["open_issues_count"] = 1
+        return status, data
+
+    client.call = incomplete
+    with pytest.raises(ValueError, match="Incomplete or changed open work"):
+        provider["delete"](client, JOB)
+    assert client.deletes == 0

@@ -8,7 +8,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.demand import github_work
 from apps.demand.models import Repository
 from apps.governance.models import OwnerState
-from apps.governance.services import GovernanceConflict, local_operation
+from apps.governance.services import GovernanceConflict, authorize, local_operation
 
 
 class Command(BaseCommand):
@@ -24,13 +24,17 @@ class Command(BaseCommand):
             raise CommandError("Local operator confirmation required.")
         try:
             state = OwnerState.objects.get(pk=1)
+            if opts["phase"] == "pending" and opts["repository_id"] is None:
+                auth = authorize(actor=state.owner, operation="github.work.collect", resource="catalog")
+                if (auth.actor_id, auth.owner_epoch) != (opts["owner_id"], opts["owner_epoch"]):
+                    raise PermissionDenied("Owner changed.")
+                self.stdout.write(canonical_json(github_work.pending_refresh(actor=state.owner)))
+                return
             with local_operation(actor=state.owner, operation="github.work.collect", resource="catalog") as auth:
                 if (auth.actor_id, auth.owner_epoch) != (opts["owner_id"], opts["owner_epoch"]):
                     raise PermissionDenied("Owner changed.")
                 kwargs = {"actor": state.owner, "repository_id": opts["repository_id"]}
-                if opts["phase"] == "pending" and opts["repository_id"] is None:
-                    result = github_work.pending_refresh(actor=state.owner)
-                elif opts["phase"] == "scope" and opts["repository_id"] is not None:
+                if opts["phase"] == "scope" and opts["repository_id"] is not None:
                     result = github_work.scope(**kwargs)
                 elif opts["phase"] == "refresh" and opts["repository_id"] is not None:
                     payload = sys.stdin.read(131073)

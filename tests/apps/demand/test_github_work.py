@@ -158,3 +158,40 @@ def test_selected_closed_issue_is_refreshed_but_other_history_is_not(work):
     github_work.reconcile(actor=owner, repository_id=101, document=document)
     assert github_work.evidence({repo.pk: {"issues": [501], "pulls": []}}, key="review")
     assert Observation.objects.count() == 1
+
+
+def test_changed_work_invalidates_review_digest(work):
+    from uuid import uuid4
+
+    from django.core.exceptions import PermissionDenied
+
+    from apps.demand import product_approval, strategy
+    from apps.demand.models import Issue, StrategicLinkSet
+    from tests.apps.demand.test_strategy import _args
+
+    owner, repo = work
+    item = row("open", 60)
+    apply(work, [item])
+    root = strategy.revise(**_args(owner, "changed-initiative", "initiative"))
+    args = {"key": "changed-initiative", "revision": root["number"], "expected_link_revision": 0,
+            "links": [{"kind": "issue", "target_id": Issue.objects.get(repository=repo).pk}],
+            "reason": "Review current work", "command_id": str(uuid4())}
+    operation = "arthexis_strategy_links_replace"
+
+    def fulfill(rows):
+        document = snapshot(repo, rows)
+        document["refresh_id"] = github_work.scope(actor=owner, repository_id=101)["refresh_id"]
+        github_work.reconcile(actor=owner, repository_id=101, document=document)
+
+    with pytest.raises(github_work.WorkRefreshPending):
+        product_approval.preview(actor=owner, operation=operation, arguments=args)
+    fulfill([item])
+    preview = product_approval.preview(actor=owner, operation=operation, arguments=args)
+    approval = product_approval.approve(actor=owner, operation=operation, arguments=args,
+                                       expected_digest=preview["approval_digest"])
+    with pytest.raises(github_work.WorkRefreshPending):
+        product_approval.execute(actor=owner, operation=operation, arguments=args, approval_id=approval)
+    fulfill([row("closed", 10)])
+    with pytest.raises(PermissionDenied):
+        product_approval.execute(actor=owner, operation=operation, arguments=args, approval_id=approval)
+    assert not StrategicLinkSet.objects.exists()

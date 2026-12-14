@@ -11,10 +11,10 @@ from apps.configuration.codec import ConfigurationError, digest
 from django.db.models import F, Q
 from django.utils import timezone
 
-from apps.governance.services import local_operation
+from apps.governance.services import authorize, local_operation
 
 from .contracts import issue_payload, positive
-from .models import Issue, Observation, PullRequest, Repository, RepositoryWorkCache
+from .models import Issue, Observation, PullRequest, Repository, RepositoryRetirement, RepositoryWorkCache
 from .repository_activity import _date
 
 MAX_WORK = 200
@@ -24,11 +24,11 @@ PROVIDER = "github-inventory-v1"
 
 def pending_refresh(*, actor):
     """Bounded owner-local requests; one mutable row per repository."""
-    with local_operation(actor=actor, operation="github.work.pending", resource="catalog") as auth:
-        rows = RepositoryWorkCache.objects.filter(owner_epoch=auth.owner_epoch,
-            requested_at__isnull=False).exclude(repository__status="retired").filter(
-            Q(captured_at__isnull=True) | Q(captured_at__lt=F("requested_at")))
-        return list(rows.order_by("requested_at", "pk").values_list("repository__external_id", flat=True)[:8])
+    auth = authorize(actor=actor, operation="github.work.pending", resource="catalog")
+    rows = RepositoryWorkCache.objects.filter(owner_epoch=auth.owner_epoch,
+        requested_at__isnull=False).exclude(repository__status="retired").filter(
+        Q(captured_at__isnull=True) | Q(captured_at__lt=F("requested_at")))
+    return list(rows.order_by("requested_at", "pk").values_list("repository__external_id", flat=True)[:8])
 
 
 class WorkRefreshPending(ConfigurationError):
@@ -44,16 +44,22 @@ def request_refresh(*, actor, repository_id, key="", issues=(), pulls=()):
         raise ConfigurationError("Invalid work request key.")
     with local_operation(actor=actor, operation="github.work.request", resource=f"github:{repository_id}") as auth:
         repo = Repository.objects.get(pk=repository_id, provider=PROVIDER)
-        if repo.status == "retired":
-            raise ConfigurationError("Repository retired.")
+        if repo.status == "retired" or RepositoryRetirement.objects.filter(repository=repo).exists():
+            raise ConfigurationError("Repository retiring or retired.")
         if (Issue.objects.filter(repository=repo, external_id__in=issues).count() != len(issues)
                 or PullRequest.objects.filter(repository=repo, external_id__in=pulls).count() != len(pulls)):
             raise ConfigurationError("Selected work identity changed.")
         cache, _ = RepositoryWorkCache.objects.get_or_create(repository=repo)
         done = cache.captured_at is not None and cache.requested_at is not None and cache.captured_at >= cache.requested_at
+        invalid = False
+        if done:
+            try:
+                invalid = current(repo) is None
+            except ConfigurationError:
+                invalid = True
         if (cache.refresh_id is None or cache.owner_epoch != auth.owner_epoch
                 or cache.request_key != key or cache.selected_issues != issues or cache.selected_pulls != pulls
-                or done and (not key or timezone.now() - cache.captured_at > MAX_AGE)):
+                or done and (invalid or not key or timezone.now() - cache.captured_at > MAX_AGE)):
             cache.refresh_id = uuid4()
             cache.request_key = key
             cache.selected_issues = issues
