@@ -173,7 +173,7 @@ def test_changed_work_invalidates_review_digest(work):
     item = row("open", 60)
     apply(work, [item])
     root = strategy.revise(**_args(owner, "changed-initiative", "initiative"))
-    args = {"key": "changed-initiative", "revision": root["number"], "expected_link_revision": 0,
+    args = {"key": "changed-initiative", "revision": root["revision"], "expected_link_revision": 0,
             "links": [{"kind": "issue", "target_id": Issue.objects.get(repository=repo).pk}],
             "reason": "Review current work", "command_id": str(uuid4())}
     operation = "arthexis_strategy_links_replace"
