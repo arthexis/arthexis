@@ -871,5 +871,6 @@ class RepositoryWorkCache(models.Model):
     membership_digest = models.CharField(max_length=64, default="")
     open_pulls = models.JSONField(default=list)
     refresh_id = models.UUIDField(null=True, blank=True)
+    request_key = models.CharField(max_length=100, default="")
     requested_at = models.DateTimeField(null=True, blank=True)
     owner_epoch = models.PositiveBigIntegerField(null=True, blank=True)

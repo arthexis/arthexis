@@ -30,19 +30,27 @@ def pending_refresh(*, actor):
         return list(rows.order_by("requested_at", "pk").values_list("repository__external_id", flat=True)[:8])
 
 
-def request_refresh(*, actor, repository_id):
+class WorkRefreshPending(ConfigurationError):
+    """Scoped source refresh is queued; retry the same reviewed command."""
+
+
+def request_refresh(*, actor, repository_id, key=""):
     """Request fresh evidence without networking inside a DB transaction."""
+    if type(key) is not str or len(key) > 100:
+        raise ConfigurationError("Invalid work request key.")
     with local_operation(actor=actor, operation="github.work.request", resource=f"github:{repository_id}") as auth:
         repo = Repository.objects.get(pk=repository_id, provider=PROVIDER)
         if repo.status == "retired":
             raise ConfigurationError("Repository retired.")
         cache, _ = RepositoryWorkCache.objects.get_or_create(repository=repo)
+        done = cache.captured_at is not None and cache.requested_at is not None and cache.captured_at >= cache.requested_at
         if (cache.refresh_id is None or cache.owner_epoch != auth.owner_epoch
-                or cache.captured_at is not None and cache.captured_at >= cache.requested_at):
+                or cache.request_key != key or done and (not key or timezone.now() - cache.captured_at > MAX_AGE)):
             cache.refresh_id = uuid4()
+            cache.request_key = key
             cache.requested_at = timezone.now()
             cache.owner_epoch = auth.owner_epoch
-            cache.save(update_fields=["refresh_id", "requested_at", "owner_epoch"])
+            cache.save(update_fields=["refresh_id", "request_key", "requested_at", "owner_epoch"])
         return str(cache.refresh_id)
 
 
@@ -164,7 +172,7 @@ def current(repository):
     return cache
 
 
-def require_current(repository, expected_digest=None, *, refresh_id=None):
+def require_current(repository, expected_digest=None, *, refresh_id=None, key=None):
     cache = current(repository)
     now = timezone.now()
     from apps.governance.models import OwnerState
@@ -172,7 +180,27 @@ def require_current(repository, expected_digest=None, *, refresh_id=None):
     if (cache is None or cache.owner_epoch != OwnerState.objects.get(pk=1).epoch
             or cache.requested_at is not None and cache.captured_at < cache.requested_at
             or refresh_id is not None and str(cache.refresh_id) != refresh_id
+            or key is not None and cache.request_key != key
             or cache.captured_at > now or now - cache.captured_at > MAX_AGE
             or expected_digest is not None and cache.membership_digest != expected_digest):
         raise ConfigurationError("Fresh scoped work refresh required.")
     return cache
+
+
+def prepare(*, actor, repository_ids, key):
+    """Queue all affected scopes before entering a write transaction."""
+    pending = False
+    for repo in Repository.objects.filter(pk__in=set(repository_ids), provider=PROVIDER).order_by("pk"):
+        ticket = request_refresh(actor=actor, repository_id=repo.pk, key=key)
+        try:
+            require_current(repo, refresh_id=ticket, key=key)
+        except ConfigurationError:
+            pending = True
+    if pending:
+        raise WorkRefreshPending("Scoped GitHub refresh requested; retry the same command.")
+
+
+def evidence(repository_ids, *, key=None):
+    """Bind exact current work digests within the owner-governed transaction."""
+    return [{"repository_id": repo.pk, "digest": require_current(repo, key=key).membership_digest}
+            for repo in Repository.objects.filter(pk__in=set(repository_ids), provider=PROVIDER).order_by("pk")]

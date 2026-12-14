@@ -156,6 +156,10 @@ def _evidence(package):
             pull = link.pull
             latest = pull.latest
             prefix = f"pull:{pull.pk}:"
+            if pull.repository.provider != PROVIDER:
+                reasons.append(prefix + "live-authoritative-evidence-unavailable")
+                merged = False
+                continue
             if latest is None:
                 reasons.append(prefix + "unavailable")
                 merged = False

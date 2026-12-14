@@ -13,6 +13,7 @@ class Migration(migrations.Migration):
                 ("membership_digest", models.CharField(default="", max_length=64)),
                 ("open_pulls", models.JSONField(default=list)),
                 ("refresh_id", models.UUIDField(blank=True, null=True)),
+                ("request_key", models.CharField(default="", max_length=100)),
                 ("requested_at", models.DateTimeField(blank=True, null=True)),
                 ("owner_epoch", models.PositiveBigIntegerField(blank=True, null=True)),
                 ("repository", models.OneToOneField(on_delete=django.db.models.deletion.PROTECT,
