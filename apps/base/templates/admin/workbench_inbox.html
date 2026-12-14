@@ -22,8 +22,14 @@
 <p>Reserved: {{ snapshot.capacity.reserved }} / {{ snapshot.capacity.limit }}; available: {{ snapshot.capacity.available }}. Ordered by ID, not priority.</p>
 <table><thead><tr><th scope="col">Request</th><th scope="col">Workflow</th><th scope="col">Coordination</th><th scope="col">Blockers</th></tr></thead><tbody>
 {% for row in snapshot.rows %}
-<tr><td><a href="{% url 'admin:context-export' 'demand' row.id %}">#{{ row.id }}</a> {{ row.kind }}</td>
-<td>{% if row.workflow_id %}<a href="{% url 'admin:workflow-monitor' row.workflow_id %}">{{ row.workflow_status }}</a>{% else %}{{ row.workflow_status }}{% endif %} {{ row.step|default_if_none:"" }}</td>
+<tr><td>
+<a href="{% url 'admin:context-export' 'demand' row.id %}">{% if row.title %}{{ row.title }}{% else %}{{ row.kind|capfirst }} #{{ row.id }}{% endif %}</a>
+{% if row.title %}<div>{{ row.kind|capfirst }} #{{ row.id }}</div>{% endif %}
+</td>
+<td>
+{% if row.workflow_id %}<a href="{% url 'admin:workflow-monitor' row.workflow_id %}">{{ row.workflow_definition|default:"Workflow" }} #{{ row.workflow_id }}</a>{% endif %}
+<div>{{ row.workflow_status }}{% if row.step %} · {{ row.step }}{% endif %}</div>
+</td>
 <td>{% if row.complete %}Verified complete{% elif row.reservation_id %}Reserved #{{ row.reservation_id }}{% elif row.ready %}Ready for local reservation{% else %}Not reserved{% endif %}</td>
 <td>{{ row.blockers|join:", "|default:"No recorded blockers" }}</td></tr>
 {% empty %}<tr><td colspan="4">No local requests on this page.</td></tr>{% endfor %}
