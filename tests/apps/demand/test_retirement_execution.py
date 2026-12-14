@@ -101,3 +101,16 @@ def test_fresh_provider_gate(catalog, change):
     with pytest.raises(GovernanceConflict):
         service.execute(**options)
     assert provider.deletes == 0 and not RepositoryRetirement.objects.exists()
+
+
+def test_unconfirmed_delete_cannot_finalize(catalog):
+    owner, repo = catalog
+    provider = DisposableProvider(repo)
+    options = args(catalog,provider)
+    provider.verify_deleted = lambda identity: {**identity, "deleted": False}
+    with pytest.raises(GovernanceConflict):
+        service.execute(**options)
+    repo.refresh_from_db()
+    assert repo.status == "inventory-only"
+    assert RepositoryRetirement.objects.get().state == "uncertain"
+    assert products.describe(actor=owner,key="application")["components"]
