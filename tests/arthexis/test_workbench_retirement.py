@@ -3,11 +3,19 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.demand.models import RepositoryRetirement
+from apps.demand.github_work import reconcile
+from django.utils import timezone
 from apps.demand.retirement_queue import claim, complete
 from apps.governance.services import GovernanceConflict
 from tests.apps.demand.test_retirement import catalog
 
 pytestmark = pytest.mark.django_db
+
+
+def refresh(owner, repo, pulls=None):
+    return reconcile(actor=owner, repository_id=repo.external_id, document={
+        "id": repo.external_id, "name": repo.name, "captured_at": timezone.now().isoformat(),
+        "issues": [], "open_pulls": pulls or []})
 
 
 def test_retirement_owner_confirmation_and_collector(catalog):
@@ -18,6 +26,8 @@ def test_retirement_owner_confirmation_and_collector(catalog):
     url = reverse("admin:workbench-retirement", args=[repo.pk])
     assert client.get(url).status_code == 403
     client.force_login(owner)
+    assert not client.get(url).context["plan"]["eligible"]
+    refresh(owner, repo)
     response = client.get(url)
     assert response.status_code == 200
     assert b"Retire repository" in response.content
@@ -30,6 +40,9 @@ def test_retirement_owner_confirmation_and_collector(catalog):
     assert client.post(url, payload).status_code == 302
     row = RepositoryRetirement.objects.get()
     assert row.state == "queued"
+    with pytest.raises(GovernanceConflict, match="Refresh GitHub work"):
+        claim(actor=owner, command_id=row.command_id)
+    refresh(owner, repo)
     job = claim(actor=owner, command_id=row.command_id)
     with pytest.raises(GovernanceConflict):
         claim(actor=owner, command_id=row.command_id)
@@ -41,15 +54,16 @@ def test_retirement_owner_confirmation_and_collector(catalog):
 
 
 def test_assignment_appearing_after_confirmation_blocks_claim(catalog):
-    from django.utils import timezone
     from apps.demand.models import RepositoryDeployment
     from apps.demand.retirement_queue import plan, request
 
     owner, repo = catalog
     repo.name = "arthexis/disposable"
     repo.save(update_fields=["name"])
+    refresh(owner, repo)
     row = request(actor=owner, repository_id=repo.pk, expected_digest=plan(repo)["digest"],
                   confirmation=repo.name)
+    refresh(owner, repo)
     RepositoryDeployment.objects.create(repository=repo,target="first",request_id="a"*32,
         finished_at=timezone.now(),succeeded=True,document={},digest="b"*64,actor=owner,owner_epoch=1)
     with pytest.raises(GovernanceConflict):
