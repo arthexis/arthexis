@@ -1,10 +1,10 @@
-"""Candidate GWay provider; not registered or deployed."""
+"""Owner-bound Arthexis provider over the fixed GWay relay."""
 import re
 
 from django.core.exceptions import PermissionDenied
 
 from apps.configuration.codec import ConfigurationError
-from apps.demand import drive_operations, financial_relay
+from apps.demand import drive_operations, financial_relay, product_operations
 from apps.demand.product_operations import _validate
 from apps.demand.product_results import obj, ID, HASH, STRING, BOOLEAN, nullable
 from apps.governance.models import ExternalAccount, OwnerState
@@ -29,7 +29,9 @@ FINANCIAL_VERIFY = drive_operations.Operation(
     obj(source_request_id={"type": "string", "maxLength": 32}),
     FINANCIAL_REVIEW.outputs, "portfolio.financial_relay.verify", True,
 )
-LIVE_OPERATIONS = (*drive_operations.OPERATIONS, FINANCIAL_REVIEW, FINANCIAL_VERIFY)
+DEPENDENCY_BY_NAME = {op.name: op for op in product_operations.DEPENDENCY_OPERATIONS}
+LIVE_OPERATIONS = (*drive_operations.OPERATIONS, FINANCIAL_REVIEW, FINANCIAL_VERIFY,
+                   *product_operations.DEPENDENCY_OPERATIONS)
 LIVE_BY_NAME = {op.name: op for op in LIVE_OPERATIONS}
 
 
@@ -54,7 +56,7 @@ def invoke(*, principal, scope, name, arguments):
             or scope not in ("read", "execute")):
         raise PermissionDenied("Verified GWay admission required.")
     if type(name) is not str or name not in LIVE_BY_NAME:
-        raise ConfigurationError("Unknown Drive operation.")
+        raise ConfigurationError("Unknown Arthexis operation.")
     if LIVE_BY_NAME[name].write and scope != "execute":
         raise PermissionDenied("Execute scope required.")
     state = OwnerState.objects.select_related("owner").filter(pk=1).first()
@@ -78,6 +80,8 @@ def invoke(*, principal, scope, name, arguments):
             result = financial_relay.verify_gateway_receipt(actor=state.owner, **arguments)
             _validate(result, FINANCIAL_VERIFY.outputs)
             return result
+        if name in DEPENDENCY_BY_NAME:
+            return product_operations.call(actor=state.owner, operation=name, arguments=arguments)
         return drive_operations.call(actor=state.owner, operation=name, arguments=arguments)
 
 
