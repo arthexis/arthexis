@@ -11,7 +11,7 @@ from apps.governance.services import GovernanceConflict, local_operation
 from .change_fixtures import _sha, validate
 from .models import (
     IssueLink, PackageDecision, Product, ProductRelease, ProductRevision, PullObservation,
-    ReleaseArtifact, ReleaseInstallation,
+    ReleaseArtifact, ReleaseInstallation, RepositoryRetirement,
 )
 from .products import _int, _key
 
@@ -150,6 +150,9 @@ def link_installation(*, actor, artifact_id, plan_id, target, command_id):
         plan = DeploymentPlan.objects.filter(pk=plan_id).first()
         if artifact is None or plan is None:
             raise ConfigurationError("Unknown artifact or plan.")
+        if (artifact.component.repository.status == "retired"
+                or RepositoryRetirement.objects.filter(repository=artifact.component.repository).exists()):
+            raise GovernanceConflict("Retiring or retired repository cannot receive new installation assignments.")
         preview = plan.document["preview"]
         args = preview["arguments"]
         if (digest(preview) != plan.digest or digest(plan.document["variables"]) != preview["variables_digest"]
