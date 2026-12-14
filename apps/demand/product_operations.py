@@ -42,12 +42,20 @@ class ProductOperation:
     properties: dict
     handler: object
     write: bool = False
+    optional: tuple = ()
+
+    def input_schema(self):
+        from copy import deepcopy
+
+        schema = _object(deepcopy(self.properties))
+        schema["required"] = [key for key in self.properties if key not in self.optional]
+        return schema
 
     def declaration(self):
         from copy import deepcopy
 
         return {"id": self.name, "permission": self.permission,
-                "input_schema": _object(deepcopy(self.properties)),
+                "input_schema": self.input_schema(),
                 "result_schema": deepcopy(RESULTS[self.name]),
                 "effect": "local_write" if self.write else "read_with_local_audit",
                 "principal": "verified_current_owner",
@@ -133,8 +141,8 @@ STRATEGIC_OPERATIONS = (
     ProductOperation("arthexis_strategy_links_inspect", "strategy.links.inspect",
                      {**STRATEGIC_REF, "link_revision": NULL_ID}, strategic_links.inspect),
     ProductOperation("arthexis_strategy_acceptance_preview", "strategy.acceptance.preview",
-                     {**STRATEGIC_REF, "link_revision": ID, "verifications": VERIFICATIONS},
-                     strategic_links.acceptance_preview),
+                     {**STRATEGIC_REF, "link_revision": ID, "verifications": VERIFICATIONS, "command_id": COMMAND},
+                     strategic_links.acceptance_preview, optional=("command_id",)),
     ProductOperation("arthexis_strategy_accept", "strategy.acceptance.record",
                      {**STRATEGIC_REF, "link_revision": ID, "verifications": VERIFICATIONS,
                       "expected_digest": {"type": "string", "maxLength": 64}, "command_id": COMMAND},
@@ -451,7 +459,7 @@ def call(*, actor, operation, arguments):
         raise ConfigurationError("Unknown product operation.")
     op = _BY_NAME[operation]
     canonical_json(arguments)
-    _validate(arguments, _object(op.properties))
+    _validate(arguments, op.input_schema())
     values = dict(arguments)
     if "command_id" in values:
         try:
@@ -461,6 +469,12 @@ def call(*, actor, operation, arguments):
         if str(command) != values["command_id"]:
             raise ConfigurationError("Canonical command UUID required.")
         values["command_id"] = command
+    if op.handler is strategic_links.acceptance_preview:
+        # A pending refresh must commit before the caller retries this preview.
+        result = op.handler(actor=actor, **values)
+        canonical_json(result)
+        _validate(result, RESULTS[op.name])
+        return result
     with transaction.atomic():
         result = op.handler(actor=actor, **values)
         canonical_json(result)
