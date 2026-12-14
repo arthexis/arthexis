@@ -1,0 +1,28 @@
+"""Confirmed local owner read of native Odoo accounting evidence."""
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
+from django.core.management.base import BaseCommand, CommandError
+
+from apps.configuration.codec import ConfigurationError, canonical_json
+from apps.demand.accounting_evidence import read, KINDS
+from apps.governance.services import GovernanceConflict
+
+
+class Command(BaseCommand):
+    def add_arguments(self, parser):
+        for name in ("owner-id", "owner-epoch", "company-id"):
+            parser.add_argument("--" + name, type=int, required=True)
+        parser.add_argument("--confirm-local-operator", action="store_true")
+        parser.add_argument("--kind", choices=KINDS, required=True)
+        parser.add_argument("--limit", type=int, default=20)
+
+    def handle(self, *args, **options):
+        if not options["confirm_local_operator"]:
+            raise CommandError("Confirmed local operator required.")
+        try:
+            actor = get_user_model().objects.get(pk=options["owner_id"])
+            result = read(actor=actor, **{key: options[key] for key in
+                          ("owner_epoch", "company_id", "kind", "limit")})
+            self.stdout.write(canonical_json(result))
+        except (ConfigurationError, GovernanceConflict, PermissionDenied, get_user_model().DoesNotExist) as exc:
+            raise CommandError("Accounting evidence unavailable or unauthorized.") from exc

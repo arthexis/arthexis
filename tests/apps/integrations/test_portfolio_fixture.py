@@ -108,3 +108,14 @@ def test_portfolio_manual_approval_and_fixture_parity(django_user_model):
     assert rpc(name, {**changed, "approval_id": approval})["error"]["code"] == -32001
     region = rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"]
     assert region["document"] == args["document"]
+
+
+def test_generated_catalog_budget_does_not_expand_configuration_limit():
+    from apps.configuration.codec import ConfigurationError, canonical_json
+    from apps.integrations.operations import catalog_json
+    payload = [0] * 4096
+    with pytest.raises(ConfigurationError):
+        canonical_json(payload)
+    assert json.loads(catalog_json(payload)) == payload
+    with pytest.raises(ConfigurationError):
+        catalog_json([0] * 8192)

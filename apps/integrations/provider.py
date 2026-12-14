@@ -10,7 +10,7 @@ from apps.configuration.codec import ConfigurationError, canonical_json
 from apps.governance.models import OwnerState
 from apps.governance.services import GovernanceConflict, local_operation
 
-from .operations import call, declarations
+from .operations import catalog_json, call, declarations
 
 PROTOCOL_VERSION = "2025-06-18"
 
@@ -112,7 +112,8 @@ class FixtureProvider:
                     result = {"tools": self._declarations()}
                 elif method == "tools/call" and params.keys() == {"name", "arguments"}:
                     data = self._dispatch(actor, params["name"], params["arguments"])
-                    result = {"content": [{"type": "text", "text": canonical_json(data)}],
+                    encoded = catalog_json(data) if params["name"] == "arthexis_operation_catalog" else canonical_json(data)
+                    result = {"content": [{"type": "text", "text": encoded}],
                               "structuredContent": data, "isError": False}
                 else:
                     return _error(request_id, -32601, "Method unavailable.")
