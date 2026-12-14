@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import local_operation
+from .github_work import current
 from .models import (Issue, ProductRevision, ReleaseInstallation, Repository,
                      RepositoryDeployment, Reservation, StrategicLink)
 from .repository_activity import _date
@@ -51,6 +52,9 @@ def _plan(repository, inventory):
         blockers.append("missing tracked system: " + node)
     if Issue.objects.filter(repository=repository, state="open").exists():
         blockers.append("open tracked issues")
+    work_cache = current(repository)
+    if work_cache is not None and work_cache.open_pulls:
+        blockers.append("open GitHub pull requests")
     if Reservation.objects.filter(released_at__isnull=True,
             demand__issue_links__issue__repository=repository).exists():
         blockers.append("active reservations")
@@ -67,6 +71,8 @@ def _plan(repository, inventory):
            "tracked_nodes": sorted(tracked), "observed_nodes": sorted(seen & tracked),
            "inventory_digest": digest(inventory),
            "blockers": sorted(blockers)}
+    if work_cache is not None:
+        doc["work_digest"] = work_cache.membership_digest
     return {**doc, "digest": digest(doc), "eligible": not blockers,
             "provider_authority": False}
 
