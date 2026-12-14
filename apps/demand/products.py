@@ -12,6 +12,7 @@ from .models import Product, ProductComponent, ProductRevision, Repository
 
 KEY = re.compile(r"[a-z][a-z0-9_-]{0,79}")
 LIFECYCLES = {"planned", "active", "maintenance", "retired"}
+COMPONENT_ROLES = ("core", "supporting", "optional")
 MAX_ID = 2**53 - 1
 
 
@@ -36,26 +37,40 @@ def _document(name, lifecycle, components, metadata):
         raise ConfigurationError("Provide bounded component mappings.")
     normalized = {}
     for item in components:
-        if type(item) is not dict or item.keys() != {"key", "repository_id"}:
+        if type(item) is not dict or item.keys() not in (
+                {"key", "repository_id"}, {"key", "repository_id", "role", "purpose"}):
             raise ConfigurationError("Invalid component mapping.")
         key = _key(item["key"])
         if key in normalized:
             raise ConfigurationError("Duplicate component key.")
-        normalized[key] = _int(item["repository_id"])
+        component = {"key": key, "repository_id": _int(item["repository_id"])}
+        if "role" in item:
+            role, purpose = item["role"], item["purpose"]
+            if (type(role) is not str or role not in COMPONENT_ROLES
+                    or type(purpose) is not str or not purpose.strip() or len(purpose) > 240):
+                raise ConfigurationError("Invalid component role or purpose.")
+            component.update(role=role, purpose=purpose.strip())
+        normalized[key] = component
     if type(metadata) is not dict:
         raise ConfigurationError("Catalog metadata must be an object.")
     return {
         "name": name.strip(), "lifecycle": lifecycle, "metadata": metadata,
-        "components": [{"key": k, "repository_id": v} for k, v in sorted(normalized.items())],
+        "components": [normalized[k] for k in sorted(normalized)],
     }
 
 
 def _describe(revision):
+    components = []
+    for row in revision.components.order_by("key"):
+        item = {"key": row.key, "repository_id": row.repository_id}
+        if row.role:
+            item.update(role=row.role, purpose=row.purpose)
+        components.append(item)
     return {
         "product_id": revision.product_id, "key": revision.product.key,
         "revision": revision.number, "name": revision.name,
         "lifecycle": revision.lifecycle, "metadata": revision.metadata, "metadata_schema_id": revision.metadata_schema_id,
-        "components": list(revision.components.order_by("key").values("key", "repository_id")),
+        "components": components,
         "digest": revision.digest, "owner_epoch": revision.owner_epoch,
     }
 

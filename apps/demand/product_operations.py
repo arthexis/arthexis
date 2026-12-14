@@ -23,6 +23,12 @@ def _object(properties):
             "required": list(properties), "additionalProperties": False}
 
 
+COMPONENT = _object({"key": KEY, "repository_id": ID,
+                     "role": {"type": "string", "enum": list(products.COMPONENT_ROLES)},
+                     "purpose": {"type": "string", "maxLength": 240}})
+COMPONENT["required"] = ["key", "repository_id"]
+
+
 def _installation_link(**kwargs):
     return {"installation_id": releases.link_installation(**kwargs)}
 
@@ -63,7 +69,7 @@ OPERATIONS = (
                      {"key": KEY, "expected_revision": {**CURSOR, "maximum": 2**31 - 2},
                       "command_id": COMMAND, "name": {"type": "string", "maxLength": 160},
                       "lifecycle": {"type": "string", "enum": ["planned", "active", "maintenance", "retired"]},
-                      "components": {"type": "array", "maxItems": 200, "items": _object({"key": KEY, "repository_id": ID})},
+                      "components": {"type": "array", "maxItems": 200, "items": COMPONENT},
                       "metadata": {"type": "object"}, "metadata_schema_id": NULL_ID}, products.revise, True),
     ProductOperation("arthexis_release_list", "product.release.list",
                      {"key": KEY, "after_id": CURSOR, "limit": LIMIT}, releases.list_releases),
@@ -326,10 +332,11 @@ def _validate(value, schema):
     if "enum" in schema and value not in schema["enum"]:
         raise ConfigurationError("Unsupported product operation value.")
     if "properties" in schema:
-        if value.keys() != schema["properties"].keys():
+        properties = schema["properties"]
+        if not set(schema.get("required", properties)) <= value.keys() <= properties.keys():
             raise ConfigurationError("Invalid product operation object fields.")
-        for key, child in schema["properties"].items():
-            _validate(value[key], child)
+        for key in value:
+            _validate(value[key], properties[key])
     if "items" in schema:
         if not schema.get("minItems", 0) <= len(value) <= schema["maxItems"]:
             raise ConfigurationError("Invalid product operation array size.")
