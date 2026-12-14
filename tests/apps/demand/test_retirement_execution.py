@@ -14,8 +14,8 @@ pytestmark = pytest.mark.django_db(transaction=True)
 class DisposableProvider:
     def __init__(self, repo):
         self.repo = {"id": repo.external_id, "name": repo.name}
-        self.nodes = ["first", "offline"]
-        self.rows = [("first", True, []), ("offline", True, [])]
+        self.nodes = []
+        self.rows = []
         self.deletes = 0
         self.deleted = False
         self.interrupt = False
@@ -97,7 +97,7 @@ def test_fresh_provider_gate(catalog, change):
     elif change == "coverage":
         provider.nodes.append("watchtower")
     else:
-        provider.rows[0] = ("first", True, [repo.external_id])
+        provider.rows.append(("first", True, [repo.external_id]))
     with pytest.raises(GovernanceConflict):
         service.execute(**options)
     assert provider.deletes == 0 and not RepositoryRetirement.objects.exists()

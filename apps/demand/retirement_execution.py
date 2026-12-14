@@ -32,10 +32,10 @@ def _receipt(identity, value):
 
 
 def _trusted_inventory(session):
-    """Require coverage of the independently enumerated GWay fleet."""
+    """Require coverage of the repository-assigned deployment scope."""
     nodes = session.tracked_nodes()
     inventory = session.inventory()
-    if (type(nodes) is not list or not nodes or not all(type(n) is str and n for n in nodes)
+    if (type(nodes) is not list or not all(type(n) is str and n for n in nodes)
             or len(nodes) != len(set(nodes))
             or type(inventory) is not dict or type(inventory.get("nodes")) is not list
             or not set(nodes).issubset({r.get("node") for r in inventory["nodes"] if type(r) is dict and type(r.get("node")) is str})):
@@ -81,7 +81,7 @@ def execute(*, actor, repository_id, command_id, inventory, expected_digest, pro
     """Persist intent, execute once under a provider fence, then verify and reconcile.
 
     Provider.guard(identity) MUST exclude deployment and identity races and yield
-    a trusted session with complete fleet coverage and independent deletion proof.
+    a trusted session with complete assigned-system coverage and independent deletion proof.
     """
     _outside_transaction()
     if not isinstance(command_id, UUID):

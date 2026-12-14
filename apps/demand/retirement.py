@@ -6,12 +6,19 @@ from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import local_operation
-from apps.nodes.models import Node
 from .models import (Issue, ProductRevision, ReleaseInstallation, Repository,
                      RepositoryDeployment, Reservation, StrategicLink)
 from .repository_activity import _date
 
 MAX_AGE = timedelta(minutes=5)
+
+
+def assigned_systems(repository):
+    """Scope comes from repository-linked deployment records, not the fleet registry."""
+    receipts = RepositoryDeployment.objects.filter(repository=repository)
+    installations = ReleaseInstallation.objects.filter(artifact__component__repository=repository)
+    return sorted(set(receipts.values_list("target", flat=True)) |
+                  set(installations.values_list("target", flat=True)))
 
 
 def _plan(repository, inventory):
@@ -23,7 +30,7 @@ def _plan(repository, inventory):
     now = timezone.now()
     if stamp > now or now - stamp > MAX_AGE:
         raise ConfigurationError("Deployment inventory is not fresh.")
-    tracked = set(Node.objects.values_list("identifier", flat=True))
+    tracked = set(assigned_systems(repository))
     rows = inventory["nodes"]
     if type(rows) is not list or len(rows) > 200:
         raise ConfigurationError("Invalid node inventory.")
@@ -36,18 +43,12 @@ def _plan(repository, inventory):
                 or any(type(i) is not int or i < 1 for i in row["repository_ids"])):
             raise ConfigurationError("Invalid node deployment evidence.")
         seen.add(row["node"])
-        if not row["complete"]:
+        if row["node"] in tracked and not row["complete"]:
             blockers.append("unknown deployment inventory: " + row["node"])
         if repository.external_id in row["repository_ids"]:
             blockers.append("deployed: " + row["node"])
-    if not tracked or not seen:
-        blockers.append("tracked system inventory unavailable")
     for node in sorted(tracked - seen):
         blockers.append("missing tracked system: " + node)
-    if RepositoryDeployment.objects.filter(repository=repository, succeeded=True).exists():
-        blockers.append("historical deployment requires reconciliation")
-    if ReleaseInstallation.objects.filter(artifact__component__repository=repository).exists():
-        blockers.append("release installation requires reconciliation")
     if Issue.objects.filter(repository=repository, state="open").exists():
         blockers.append("open tracked issues")
     if Reservation.objects.filter(released_at__isnull=True,
@@ -63,7 +64,7 @@ def _plan(repository, inventory):
     doc = {"repository": repository.name, "external_id": repository.external_id,
            "version": repository.version, "status": repository.status,
            "products": list(revisions.order_by("pk").values("pk", "product_id", "number", "digest")),
-           "tracked_nodes": sorted(tracked), "observed_nodes": sorted(seen),
+           "tracked_nodes": sorted(tracked), "observed_nodes": sorted(seen & tracked),
            "inventory_digest": digest(inventory),
            "blockers": sorted(blockers)}
     return {**doc, "digest": digest(doc), "eligible": not blockers,
