@@ -52,7 +52,11 @@ def _plan(repository, inventory):
         blockers.append("missing tracked system: " + node)
     if Issue.objects.filter(repository=repository, state="open").exists():
         blockers.append("open tracked issues")
-    work_cache = current(repository)
+    try:
+        work_cache = current(repository)
+    except ConfigurationError:
+        work_cache = None
+        blockers.append("GitHub work cache changed; refresh required")
     if work_cache is not None and work_cache.open_pulls:
         blockers.append("open GitHub pull requests")
     if Reservation.objects.filter(released_at__isnull=True,
