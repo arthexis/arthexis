@@ -1,0 +1,23 @@
+{% extends "admin/base_site.html" %}
+{% load workbench %}
+{% block content %}
+<p><a href="{% url 'admin:workbench-products' %}">Product catalog</a> / {{ revision.name }}</p>
+<h2>{{ revision.name }} — revision {{ revision.number }}</h2>
+<p>{{ revision.lifecycle|capfirst }} · {{ repository_count }} repositories</p>
+<h3>Composition</h3>
+<table><thead><tr><th>Component / repository</th><th>Role</th><th>Purpose</th><th>Dependency coverage</th><th>Source revision</th></tr></thead>
+<tbody>{% for row in rows %}<tr><th>{{ row.component.key }}<br><a href="https://github.com/{{ row.component.repository.name }}">{{ row.component.repository.name }}</a></th>
+<td>{{ row.component.role|default:"Unclassified"|capfirst }}</td><td>{{ row.component.purpose|default:"—" }}</td>
+<td>{{ row.coverage.status|capfirst }}{% if row.coverage.extraction %}<br>{{ row.coverage.extraction.reason }}{% endif %}</td>
+<td>{% if row.coverage.extraction.source_revision %}<a href="https://github.com/{{ row.component.repository.name }}/commit/{{ row.coverage.extraction.source_revision }}">{{ row.coverage.extraction.source_revision|slice:":12" }}</a>{% else %}—{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5">No components.</td></tr>{% endfor %}</tbody></table>
+<h3>Dependencies</h3>
+{% if snapshot %}
+<p>Snapshot {{ snapshot.number }} · captured {{ snapshot.created_at|date:"Y-m-d H:i:s" }} · {{ coverage_count }}/{{ repository_count }} repositories with extraction evidence. Confidence is assessed at capture time.</p>
+<p>Consumer → supplier. Composition membership is not a dependency. Missing or partial evidence does not establish absence of dependencies.</p>
+<table><thead><tr><th>Consumer</th><th>Supplier</th><th>Kind</th><th>Confidence</th><th>Evidence</th></tr></thead><tbody>
+{% for edge in relationships %}<tr><td>{{ edge.consumer }}</td><td>{{ edge.supplier }}{% if edge.external %} (cross-product){% endif %}</td><td>{{ edge.kind }}</td><td>{{ edge.confidence }}</td><td>{{ edge.evidence.locator }}<br>{{ edge.evidence.source_revision|default:"—" }}</td></tr>
+{% empty %}<tr><td colspan="5">No dependency relationships captured for these repositories.</td></tr>{% endfor %}</tbody></table>
+{% else %}<p>No dependency snapshot captured yet.</p>{% endif %}
+<h3>Deployment</h3><p>Repository deployment receipts remain available in the <a href="{% url 'admin:workbench-products' %}">product catalog</a>. Target-specific installation and runtime integration is a separate stage.</p>
+{% endblock %}
