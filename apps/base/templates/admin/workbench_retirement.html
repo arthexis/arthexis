@@ -2,10 +2,24 @@
 {% block content %}
 <h2>{{ repository.name }}</h2>
 <p>GitHub ID: {{ repository.external_id }} · Registry status: {{ repository.status }}</p>
-{% if attempt %}<p>Retirement: {{ attempt.state }} · {{ attempt.command_id }}</p>{% endif %}
 <p>Assigned deployment systems: {% for target in targets %}{{ target }}{% if not forloop.last %}, {% endif %}{% empty %}None recorded{% endfor %}.</p>
-<p>Only systems associated with this repository require deployment verification. Unrelated enrolled nodes are not checked.</p>
-<p>Live deletion is unavailable until an authorized provider is connected. Historical receipts are not proof of current installation or absence.</p>
-<button type="button" disabled>Retire repository</button>
+{% if error %}<p class="errornote">{{ error }}</p>{% endif %}
+{% if attempt %}
+<p>Retirement: {{ attempt.state }} · {{ attempt.command_id }}</p>
+{% if attempt.state == "queued" %}<p>Awaiting the authorized retirement-enabled catalog collector.</p>{% elif attempt.state == "uncertain" %}<p>Awaiting verified deletion receipt. No automatic repeat deletion.</p>{% endif %}
+{% elif plan %}
+{% for blocker in plan.blockers %}<p>{{ blocker }}</p>{% endfor %}
+<p>Current product revisions affected: {{ plan.products|length }}. Historical records remain.</p>
+{% if plan.eligible and not targets %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="phase" value="confirm">
+<input type="hidden" name="digest" value="{{ plan.digest }}">
+<p>Deleting the GitHub repository is permanent. Type its exact name to authorize deletion and catalog retirement by the existing collector.</p>
+<label for="confirmation">Repository name</label>
+<input id="confirmation" name="confirmation" maxlength="200" required>
+<button type="submit">Retire repository</button>
+</form>
+{% else %}<button type="button" disabled>Retire repository</button>{% endif %}
+{% endif %}
 <p><a href="{% url 'admin:workbench-products' %}">Return to product catalog</a></p>
 {% endblock %}

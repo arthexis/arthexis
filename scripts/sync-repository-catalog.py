@@ -44,7 +44,7 @@ def remote(args, payload=None, timeout=60):
     return json.loads(result.stdout)
 
 
-def sync(owner_id, epoch):
+def sync(owner_id, epoch, *, state=None):
     if socket.gethostname().split(".")[0] != "gway-001":
         raise ValueError("Wrong collector host.")
     flags = ["--owner-id",str(owner_id),"--owner-epoch",str(epoch),"--confirm-local-operator"]
@@ -54,20 +54,35 @@ def sync(owner_id, epoch):
     if manifest["owner_epoch"] != epoch:
         raise ValueError("Owner epoch changed.")
     ids = {r["name"]:r["external_id"] for r in manifest["repositories"]}
-    if not 1 <= len(ids) <= 200 or not all(re.fullmatch(r"arthexis/[A-Za-z0-9_.-]+",n) for n in ids):
+    if len(ids) > 200 or not all(re.fullmatch(r"arthexis/[A-Za-z0-9_.-]+",n) for n in ids):
         raise ValueError("Unexpected catalog scope.")
     remote_rows = remote(["python3","-","--receipts","ocpp-abb-1"],Path(__file__).read_text())
     rows = receipts("gway-001") + remote_rows
     mapped = [{**r,"external_id":ids[APPLICATIONS[r["application"]]]} for r in rows
               if APPLICATIONS[r["application"]] in ids]
+    for i in range(0,len(mapped),100):
+        result = remote(prefix+["repository_deployment"]+flags,json.dumps(mapped[i:i+100]))
+        print("Deployment receipts:",result,flush=True)
+    if os.environ.get("ARTHEXIS_RETIREMENT_ENABLED") == "1":
+        import runpy
+        if state is None:
+            raise ValueError("Retirement journal unavailable.")
+        retirement = runpy.run_path(str(Path(__file__).with_name("retire-repository.py")))
+        retirement["process"](remote, prefix, flags, state)
+        manifest = remote(prefix + ["repository_activity", "--manifest"] + flags)
+        if manifest["owner_epoch"] != epoch:
+            raise ValueError("Owner epoch changed.")
+        ids = {r["name"]:r["external_id"] for r in manifest["repositories"]}
+        if len(ids) > 200 or not all(re.fullmatch(r"arthexis/[A-Za-z0-9_.-]+",n) for n in ids):
+            raise ValueError("Unexpected catalog scope.")
+    if not ids:
+        print("CATALOG_SYNC_OK",flush=True)
+        return
     activity = json.loads(subprocess.run(
         [sys.executable,str(Path(__file__).with_name("collect-repository-activity.py")),*ids],
         capture_output=True,text=True,check=True,timeout=180).stdout)
     if {r["name"]:r["external_id"] for r in activity} != ids or len(activity)!=len(ids):
         raise ValueError("GitHub identities changed.")
-    for i in range(0,len(mapped),100):
-        result = remote(prefix+["repository_deployment"]+flags,json.dumps(mapped[i:i+100]))
-        print("Deployment receipts:",result,flush=True)
     for i in range(0,len(activity),100):
         result = remote(prefix+["repository_activity"]+flags,json.dumps(activity[i:i+100]))
         print("Repository activity:",result,flush=True)
@@ -91,7 +106,7 @@ def main():
         state.mkdir(mode=0o700,parents=True,exist_ok=True)
         with (state/"refresh.lock").open("a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            sync(args.owner_id,args.owner_epoch)
+            sync(args.owner_id,args.owner_epoch,state=state)
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
         print("Catalog refresh failed; previous observations retained.",file=sys.stderr)
         return 1

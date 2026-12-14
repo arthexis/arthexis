@@ -36,8 +36,8 @@ class Command(BaseCommand):
                     revisions = ProductRevision.objects.filter(id=Subquery(latest.values("id")[:1]))
                     repositories = list(Repository.objects.filter(
                         productcomponent__revision__in=revisions, provider="github-inventory-v1",
-                        enabled=False).distinct().order_by("name").values("name", "external_id")[:201])
-                    if not repositories or len(repositories) > 200:
+                        enabled=False).exclude(repositoryretirement__state__in=("uncertain", "completed")).distinct().order_by("name").values("name", "external_id")[:201])
+                    if len(repositories) > 200:
                         raise ConfigurationError("Catalog scope exceeds sync bounds or is empty.")
                     result = {"repositories": repositories, "owner_epoch": auth.owner_epoch}
                 else:
