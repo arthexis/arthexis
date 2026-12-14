@@ -31,8 +31,8 @@ class Command(BaseCommand):
                 if opts["phase"] == "scope":
                     result = github_work.scope(**kwargs)
                 else:
-                    payload = sys.stdin.read(524289)
-                    if len(payload) > 524288:
+                    payload = sys.stdin.read(131073)
+                    if len(payload) > 131072:
                         raise ConfigurationError("Work snapshot exceeds input budget.")
                     result = github_work.reconcile(**kwargs, document=loads(payload))
         except (ConfigurationError, GovernanceConflict, PermissionDenied,
