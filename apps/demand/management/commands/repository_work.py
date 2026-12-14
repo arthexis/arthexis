@@ -13,8 +13,8 @@ from apps.governance.services import GovernanceConflict, local_operation
 
 class Command(BaseCommand):
     def add_arguments(self, parser):
-        parser.add_argument("phase", choices=["scope", "refresh"])
-        parser.add_argument("--repository-id", type=int, required=True)
+        parser.add_argument("phase", choices=["pending", "scope", "refresh"])
+        parser.add_argument("--repository-id", type=int)
         parser.add_argument("--owner-id", type=int, required=True)
         parser.add_argument("--owner-epoch", type=int, required=True)
         parser.add_argument("--confirm-local-operator", action="store_true")
@@ -28,13 +28,17 @@ class Command(BaseCommand):
                 if (auth.actor_id, auth.owner_epoch) != (opts["owner_id"], opts["owner_epoch"]):
                     raise PermissionDenied("Owner changed.")
                 kwargs = {"actor": state.owner, "repository_id": opts["repository_id"]}
-                if opts["phase"] == "scope":
+                if opts["phase"] == "pending" and opts["repository_id"] is None:
+                    result = github_work.pending_refresh(actor=state.owner)
+                elif opts["phase"] == "scope" and opts["repository_id"] is not None:
                     result = github_work.scope(**kwargs)
-                else:
+                elif opts["phase"] == "refresh" and opts["repository_id"] is not None:
                     payload = sys.stdin.read(131073)
                     if len(payload) > 131072:
                         raise ConfigurationError("Work snapshot exceeds input budget.")
                     result = github_work.reconcile(**kwargs, document=loads(payload))
+                else:
+                    raise ConfigurationError("Invalid work phase.")
         except (ConfigurationError, GovernanceConflict, PermissionDenied,
                 OwnerState.DoesNotExist, Repository.DoesNotExist) as exc:
             raise CommandError("Work refresh rejected.") from exc

@@ -13,9 +13,11 @@ pytestmark = pytest.mark.django_db
 
 
 def refresh(owner, repo, pulls=None):
+    from apps.demand.github_work import scope
+    request = scope(actor=owner, repository_id=repo.external_id)["refresh_id"]
     return reconcile(actor=owner, repository_id=repo.external_id, document={
         "id": repo.external_id, "name": repo.name, "captured_at": timezone.now().isoformat(),
-        "issues": [], "open_pulls": pulls or []})
+        "issues": [], "open_pulls": pulls or [], "refresh_id": request})
 
 
 def test_retirement_owner_confirmation_and_collector(catalog):
@@ -26,14 +28,16 @@ def test_retirement_owner_confirmation_and_collector(catalog):
     url = reverse("admin:workbench-retirement", args=[repo.pk])
     assert client.get(url).status_code == 403
     client.force_login(owner)
-    assert not client.get(url).context["plan"]["eligible"]
+    pending = client.get(url)
+    assert not pending.context["plan"]["eligible"]
+    request_id = pending.context["refresh_id"]
     refresh(owner, repo)
-    response = client.get(url)
+    response = client.get(url, {"refresh": request_id})
     assert response.status_code == 200
     assert b"Retire repository" in response.content
     assert url.encode() in client.get(reverse("admin:workbench-products")).content
     payload = {"phase": "confirm", "digest": response.context["plan"]["digest"],
-               "confirmation": repo.name}
+               "confirmation": repo.name, "refresh_id": request_id}
     assert client.post(url, payload).status_code == 403
     payload["csrfmiddlewaretoken"] = client.cookies["csrftoken"].value
     assert client.post(url, {**payload, "confirmation": "wrong"}).status_code == 409

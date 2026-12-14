@@ -28,7 +28,7 @@ def row(state, age):
 
 def snapshot(repo, rows, pulls=None):
     return {"id": repo.external_id, "name": repo.name, "captured_at": timezone.now().isoformat(),
-            "issues": rows, "open_pulls": pulls or []}
+            "issues": rows, "open_pulls": pulls or [], "refresh_id": None}
 
 
 def apply(work, rows, pulls=None):
@@ -47,7 +47,7 @@ def test_close_and_reopen_preserve_observations(work):
     assert apply(work, [closed])["changed"] == 1
     assert apply(work, [closed])["changed"] == 0
     assert Observation.objects.count() == 2
-    assert github_work.scope(actor=owner, repository_id=101)["tracked"] == []
+    assert github_work.scope(actor=owner, repository_id=101)["tracked"] == [{"id": 501, "number": 1}]
     assert apply(work, [reopened])["open_issues"] == 1
     assert list(Observation.objects.order_by("pk").values_list("payload", flat=True)) == [
         opened, closed, reopened]
@@ -81,3 +81,20 @@ def test_open_pull_membership_is_returned(work):
     apply(work, [])
     assert RepositoryWorkCache.objects.count() == 1
     assert github_work.require_current(repo).open_pulls == []
+
+
+def test_requested_refresh_is_bound_and_coalesces(work):
+    owner, repo = work
+    request = github_work.request_refresh(actor=owner, repository_id=repo.pk)
+    assert github_work.request_refresh(actor=owner, repository_id=repo.pk) == request
+    assert github_work.pending_refresh(actor=owner) == [101]
+    with pytest.raises(ConfigurationError, match="request changed"):
+        apply(work, [])
+    payload = snapshot(repo, [])
+    payload["refresh_id"] = request
+    github_work.reconcile(actor=owner, repository_id=101, document=payload)
+    assert github_work.pending_refresh(actor=owner) == []
+    assert github_work.require_current(repo, refresh_id=request)
+    assert github_work.request_refresh(actor=owner, repository_id=repo.pk) != request
+    with pytest.raises(ConfigurationError, match="Fresh scoped"):
+        github_work.require_current(repo)

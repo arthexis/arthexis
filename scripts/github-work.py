@@ -99,5 +99,6 @@ def collect(client, scope):
         raise ValueError("Open work changed during tracked reads")
     return {"id": scope["id"], "name": scope["name"],
             "captured_at": datetime.now(timezone.utc).isoformat(),
+            "refresh_id": scope.get("refresh_id"),
             "issues": sorted(issues.values(), key=lambda row: row["number"]),
             "open_pulls": sorted(pulls, key=lambda row: row["number"])}

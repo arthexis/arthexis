@@ -4,8 +4,10 @@ The caller must be the existing trusted owner-local collector. Imported
 inventory and fixture observations never grant live GitHub authority.
 """
 from datetime import timedelta
+from uuid import uuid4
 
 from apps.configuration.codec import ConfigurationError, digest
+from django.db.models import F, Q
 from django.utils import timezone
 
 from apps.governance.services import local_operation
@@ -19,22 +21,49 @@ MAX_AGE = timedelta(minutes=5)
 PROVIDER = "github-inventory-v1"
 
 
+def pending_refresh(*, actor):
+    """Bounded owner-local requests; one mutable row per repository."""
+    with local_operation(actor=actor, operation="github.work.pending", resource="catalog") as auth:
+        rows = RepositoryWorkCache.objects.filter(owner_epoch=auth.owner_epoch,
+            requested_at__isnull=False).exclude(repository__status="retired").filter(
+            Q(captured_at__isnull=True) | Q(captured_at__lt=F("requested_at")))
+        return list(rows.order_by("requested_at", "pk").values_list("repository__external_id", flat=True)[:8])
+
+
+def request_refresh(*, actor, repository_id):
+    """Request fresh evidence without networking inside a DB transaction."""
+    with local_operation(actor=actor, operation="github.work.request", resource=f"github:{repository_id}") as auth:
+        repo = Repository.objects.get(pk=repository_id, provider=PROVIDER)
+        if repo.status == "retired":
+            raise ConfigurationError("Repository retired.")
+        cache, _ = RepositoryWorkCache.objects.get_or_create(repository=repo)
+        if (cache.refresh_id is None or cache.owner_epoch != auth.owner_epoch
+                or cache.captured_at is not None and cache.captured_at >= cache.requested_at):
+            cache.refresh_id = uuid4()
+            cache.requested_at = timezone.now()
+            cache.owner_epoch = auth.owner_epoch
+            cache.save(update_fields=["refresh_id", "requested_at", "owner_epoch"])
+        return str(cache.refresh_id)
+
+
 def scope(*, actor, repository_id):
-    with local_operation(actor=actor, operation="github.work.scope", resource=f"github:{repository_id}"):
+    with local_operation(actor=actor, operation="github.work.scope", resource=f"github:{repository_id}") as auth:
         repo = Repository.objects.get(provider=PROVIDER, external_id=positive(repository_id))
         if repo.status == "retired":
             raise ConfigurationError("Repository retired.")
-        tracked = list(Issue.objects.filter(repository=repo, state="open").order_by("number")
+        tracked = list(Issue.objects.filter(repository=repo).order_by("number")
                        .values("external_id", "number")[:MAX_WORK + 1])
         if len(tracked) > MAX_WORK:
             raise ConfigurationError("Tracked work exceeds budget.")
+        cache = RepositoryWorkCache.objects.filter(repository=repo, owner_epoch=auth.owner_epoch).first()
         return {"id": repo.external_id, "name": repo.name,
+                "refresh_id": str(cache.refresh_id) if cache and cache.refresh_id else None,
                 "tracked": [{"id": row["external_id"], "number": row["number"]} for row in tracked]}
 
 
 def reconcile(*, actor, repository_id, document):
     """Update current issue projections; keep immutable prior observations."""
-    if type(document) is not dict or set(document) != {"id", "name", "captured_at", "issues", "open_pulls"}:
+    if type(document) is not dict or set(document) != {"id", "name", "captured_at", "issues", "open_pulls", "refresh_id"}:
         raise ConfigurationError("Invalid work snapshot.")
     if document["id"] != positive(repository_id):
         raise ConfigurationError("Repository identity changed.")
@@ -62,16 +91,19 @@ def reconcile(*, actor, repository_id, document):
             raise ConfigurationError("Conflicting pull identity.")
         pull_ids.add(ident)
         numbers.add(number)
-    with local_operation(actor=actor, operation="github.work.reconcile", resource=f"github:{repository_id}"):
+    with local_operation(actor=actor, operation="github.work.reconcile", resource=f"github:{repository_id}") as auth:
         repo = Repository.objects.get(provider=PROVIDER, external_id=repository_id, name=document["name"])
         if repo.status == "retired":
             raise ConfigurationError("Repository retired.")
         prior = RepositoryWorkCache.objects.filter(repository=repo).first()
-        if prior is not None and captured <= prior.captured_at:
+        expected = str(prior.refresh_id) if prior and prior.owner_epoch == auth.owner_epoch and prior.refresh_id else None
+        if document["refresh_id"] != expected or (expected and captured < prior.requested_at):
+            raise ConfigurationError("Work refresh request changed.")
+        if prior is not None and prior.captured_at is not None and captured <= prior.captured_at:
             raise ConfigurationError("Out-of-order work capture.")
-        tracked = set(Issue.objects.filter(repository=repo, state="open").values_list("external_id", flat=True))
+        tracked = set(Issue.objects.filter(repository=repo).values_list("external_id", flat=True))
         if not tracked.issubset(identities):
-            raise ConfigurationError("Missing explicit observation of tracked open issue.")
+            raise ConfigurationError("Missing explicit observation of tracked issue.")
         created = changed = 0
         for row in rows:
             stamp = issue_payload(row)
@@ -102,11 +134,12 @@ def reconcile(*, actor, repository_id, document):
                 changed += 1
             Observation.objects.create(issue=issue, repository=repo, source="github-live",
                 result="current", payload=row, payload_digest=fingerprint)
-        open_rows = sorted((row for row in rows if row["state"] == "open"), key=lambda row: row["number"])
+        known_rows = sorted(rows, key=lambda row: row["number"])
         pulls = sorted(pulls, key=lambda row: row["number"])
-        membership = digest({"repository_id": repository_id, "issues": open_rows, "open_pulls": pulls})
+        membership = digest({"repository_id": repository_id, "issues": known_rows, "open_pulls": pulls})
         RepositoryWorkCache.objects.update_or_create(repository=repo, defaults={
-            "captured_at": captured, "membership_digest": membership, "open_pulls": pulls})
+            "captured_at": captured, "membership_digest": membership, "open_pulls": pulls,
+            "owner_epoch": auth.owner_epoch})
         return {"created": created, "changed": changed, "membership_digest": membership,
                 "open_issues": sum(row["state"] == "open" for row in rows),
                 "open_pulls": len(pulls)}
@@ -115,9 +148,9 @@ def reconcile(*, actor, repository_id, document):
 def current(repository):
     """Return compact current membership; callers may not use age alone as write authority."""
     cache = RepositoryWorkCache.objects.filter(repository=repository).first()
-    if cache is None:
+    if cache is None or cache.captured_at is None:
         return None
-    rows = list(Issue.objects.filter(repository=repository, state="open").order_by("number")[:MAX_WORK + 1])
+    rows = list(Issue.objects.filter(repository=repository).order_by("number")[:MAX_WORK + 1])
     if len(rows) + len(cache.open_pulls) > MAX_WORK:
         raise ConfigurationError("Work scope exceeds budget.")
     issues = [{"id": row.external_id, "repository_id": repository.external_id,
@@ -131,10 +164,15 @@ def current(repository):
     return cache
 
 
-def require_current(repository, expected_digest=None):
+def require_current(repository, expected_digest=None, *, refresh_id=None):
     cache = current(repository)
     now = timezone.now()
-    if (cache is None or cache.captured_at > now or now - cache.captured_at > MAX_AGE
+    from apps.governance.models import OwnerState
+
+    if (cache is None or cache.owner_epoch != OwnerState.objects.get(pk=1).epoch
+            or cache.requested_at is not None and cache.captured_at < cache.requested_at
+            or refresh_id is not None and str(cache.refresh_id) != refresh_id
+            or cache.captured_at > now or now - cache.captured_at > MAX_AGE
             or expected_digest is not None and cache.membership_digest != expected_digest):
         raise ConfigurationError("Fresh scoped work refresh required.")
     return cache
