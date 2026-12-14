@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 import re
 
-MAX_WORK = 1000
+MAX_WORK = 200
 PAGE = 50
 
 
