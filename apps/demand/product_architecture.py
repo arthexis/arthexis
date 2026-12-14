@@ -7,7 +7,9 @@ from arthexis.admin_site import render_operation
 from arthexis.navigation_query import navigation_query
 
 from . import dependency_graph as graph
-from .models import ProductRevision, DependencySnapshot
+from .models import ProductRevision, DependencySnapshot, ReleaseInstallation
+from .repository_deployment import target_receipts
+from .architecture_diagram import diagram
 from .products import COMPONENT_ROLES
 
 
@@ -37,13 +39,25 @@ def architecture(*, actor, key):
                     if not (a.startswith("repository:") and b.startswith("repository:") and (a in keys or b in keys)):
                         continue
                     relationships.append({"consumer": by_key[a]["observation"]["name"],
-                        "supplier": by_key[b]["observation"]["name"], "kind": edge["kind"],
+                        "supplier": by_key[b]["observation"]["name"],
+                        "consumer_key": a, "supplier_key": b, "kind": edge["kind"],
                         "external": a not in keys or b not in keys, "evidence": edge["evidence"],
                         "confidence": ("stale or unavailable", "inferred", "declared", "owner confirmed")[
                             graph._strength(edge, by_key, snapshot.created_at, snapshot.freshness_days)]})
         rows = [{"component": c, "coverage": coverage.get(f"repository:{c.repository_id}", {"status":"missing"})}
                 for c in components]
+        repo_ids = {c.repository_id for c in components}
+        receipts = target_receipts(actor=actor, repository_ids=repo_ids)
+        # Release intentions retain their original product revision, including historical ones.
+        installations = list(ReleaseInstallation.objects.filter(artifact__release__product_id=revision.product_id)
+                             .select_related("artifact__component__repository", "artifact__release__revision")
+                             .order_by("target", "artifact_id", "pk")[:201])
         return {"revision": revision, "rows": rows, "snapshot": latest,
+                "diagram": diagram(relationships, keys),
+                "deployments": receipts,
+                "unobserved_repositories": sorted({c.repository.name for c in components
+                    if c.repository_id not in {r["repository_id"] for r in receipts}}),
+                "installations": installations[:200], "installations_truncated": len(installations)>200,
                 "relationships": relationships,
                 "repository_count": len(keys), "coverage_count": sum(
                     bool(coverage.get(k, {}).get("extraction")) for k in keys)}
