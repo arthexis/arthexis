@@ -287,7 +287,9 @@ def dashboard(*, actor, after_id=0, repository_after_id=0, limit=25, repository_
         repos = list(Repository.objects.filter(pk__gt=repository_after_id).order_by("pk")[:limit + 1])
         rows = []
         for item in items[:limit]:
-            entry = WorkspaceEntry.objects.filter(demand=item).select_related("workflow__revision").first()
+            entry = WorkspaceEntry.objects.filter(demand=item).select_related(
+                "workflow__revision__definition",
+            ).first()
             workflow = entry.workflow if entry else None
             blockers = _blockers(item, workflow)
             reservation = Reservation.objects.filter(demand=item, released_at__isnull=True).first()
@@ -296,8 +298,11 @@ def dashboard(*, actor, after_id=0, repository_after_id=0, limit=25, repository_
             history = [] if workflow is None else list(Transition.objects.filter(instance=workflow).values(
                 "sequence", "target_step", "outcome", "status",
             ).order_by("sequence")[:128])
+            title = item.record.values.get("title")
             rows.append({
                 "id": item.pk, "kind": item.kind, "record_id": item.record_id,
+                "title": title.strip() if isinstance(title, str) else "",
+                "workflow_definition": workflow.revision.definition.key if workflow else None,
                 "workflow_id": workflow.pk if workflow else None, "step": workflow.step if workflow else None,
                 "workflow_candidates": [] if workflow else list(WorkflowInstance.objects.filter(subject_id=item.record_id, parent_token__isnull=True).order_by("pk").values_list("pk", flat=True)[:MAX_PAGE]),
                 "workflow_status": workflow.status if workflow else "unselected",
