@@ -15,9 +15,31 @@
 {% if snapshot %}
 <p>Snapshot {{ snapshot.number }} · captured {{ snapshot.created_at|date:"Y-m-d H:i:s" }} · {{ coverage_count }}/{{ repository_count }} repositories with extraction evidence. Confidence is assessed at capture time.</p>
 <p>Consumer → supplier. Composition membership is not a dependency. Missing or partial evidence does not establish absence of dependencies.</p>
+{% if diagram.available %}
+<div style="overflow-x:auto">
+<svg role="img" aria-label="Directed repository relationships. Complete evidence follows in the table." viewBox="0 0 840 {{ diagram.height }}" width="100%" style="min-width:640px;max-width:1100px">
+<defs><marker id="architecture-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="currentColor"/></marker></defs>
+<text x="12" y="24" fill="currentColor">Consumer</text><text x="568" y="24" fill="currentColor">Supplier / target</text>
+{% for link in diagram.links %}<path d="{{ link.path }}" fill="none" stroke="{% if link.deployment %}#608cb2{% else %}currentColor{% endif %}" stroke-opacity=".8" {% if link.weak %}stroke-dasharray="3 4"{% endif %} marker-end="url(#architecture-arrow)"><title>{{ link.title }}</title></path>{% endfor %}
+{% for node in diagram.nodes %}<g transform="translate({{ node.x }} {{ node.y }})"><rect width="260" height="28" rx="4" fill="var(--body-bg)" stroke="currentColor" {% if node.external %}stroke-dasharray="4 3"{% endif %}/><text x="8" y="18" fill="currentColor" font-size="12">{{ node.name|truncatechars:36 }}</text><title>{{ node.name }}{% if node.external %} (outside product){% endif %}</title></g>{% endfor %}
+</svg></div>
+<p>Blue: deployment relationship. Dashed edges: inferred or unavailable evidence. Dashed nodes: outside this product. Repositories may occur in both lanes.</p>
+{% elif diagram.too_large %}<p>Relationship diagram exceeds the display budget; the full evidence table is shown instead.</p>{% endif %}
 <table><thead><tr><th>Consumer</th><th>Supplier</th><th>Kind</th><th>Confidence</th><th>Evidence</th></tr></thead><tbody>
 {% for edge in relationships %}<tr><td>{{ edge.consumer }}</td><td>{{ edge.supplier }}{% if edge.external %} (cross-product){% endif %}</td><td>{{ edge.kind }}</td><td>{{ edge.confidence }}</td><td>{{ edge.evidence.locator }}<br>{{ edge.evidence.source_revision|default:"—" }}</td></tr>
 {% empty %}<tr><td colspan="5">No dependency relationships captured for these repositories.</td></tr>{% endfor %}</tbody></table>
 {% else %}<p>No dependency snapshot captured yet.</p>{% endif %}
-<h3>Deployment</h3><p>Repository deployment receipts remain available in the <a href="{% url 'admin:workbench-products' %}">product catalog</a>. Target-specific installation and runtime integration is a separate stage.</p>
+<h3>Deployment evidence by target</h3>
+<p>Latest terminal attempt and last successful receipt per component repository and target. Neither a success receipt nor a release intention establishes current runtime health.</p>
+<table><thead><tr><th>Repository</th><th>Target</th><th>Last successful deployment (UTC)</th><th>Latest attempt (UTC)</th></tr></thead><tbody>
+{% for row in deployments %}<tr><th>{{ row.repository }}</th><td>{{ row.target }}</td>
+<td>{% if row.success %}{{ row.success.finished_at|utc_seconds }} · <a href="https://github.com/{{ row.repository }}/commit/{{ row.success.revision }}">{{ row.success.revision|slice:":12" }}</a><br>Receipt {{ row.success.request_id }}{% else %}No successful receipt{% endif %}</td>
+<td>{{ row.attempt.state|capfirst }} · {{ row.attempt.finished_at|utc_seconds }} · <a href="https://github.com/{{ row.repository }}/commit/{{ row.attempt.revision }}">{{ row.attempt.revision|slice:":12" }}</a><br>Receipt {{ row.attempt.request_id }}</td></tr>
+{% empty %}<tr><td colspan="4">No terminal deployment receipts recorded for this product.</td></tr>{% endfor %}</tbody></table>
+{% if unobserved_repositories %}<p>No imported receipt: {{ unobserved_repositories|join:", " }}. Installation status unknown.</p>{% endif %}
+<h3>Declared release installations</h3><p>Intentions retain their original product revision. Current runtime state is not inferred.</p>
+<table><thead><tr><th>Repository</th><th>Product revision / release</th><th>Target</th><th>Intended source</th><th>Plan</th></tr></thead><tbody>
+{% for item in installations %}<tr><td>{{ item.artifact.component.repository.name }}</td><td>{{ item.artifact.release.revision.number }} / {{ item.artifact.release.version }}</td><td>{{ item.target }}</td><td>{{ item.artifact.source_revision|slice:":12" }}</td><td><a href="{% url 'admin:workbench-deployment-detail' item.plan_id %}">Plan {{ item.plan_id }}</a></td></tr>
+{% empty %}<tr><td colspan="5">No release installation declarations.</td></tr>{% endfor %}</tbody></table>
+{% if installations_truncated %}<p>Showing the first 200 declarations; use <a href="{% url 'admin:demand_product_operations' %}">product operations</a> for complete history.</p>{% endif %}
 {% endblock %}
