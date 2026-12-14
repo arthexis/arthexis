@@ -6,7 +6,7 @@ from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError, digest
-from apps.governance.services import GovernanceConflict, local_operation
+from apps.governance.services import GovernanceConflict, authorize, local_operation
 from apps.workflows import models as workflows
 
 from . import changes, models, github_work, work_admission
@@ -356,14 +356,32 @@ def _exact_set(key, revision, link_revision):
     return row, link_set
 
 
-def acceptance_preview(*, actor, key, revision, link_revision, verifications):
+def _review_digest(evidence, work):
+    return digest({"evidence": evidence, "github_work": work}) if work else digest(evidence)
+
+
+def acceptance_preview(*, actor, key, revision, link_revision, verifications, command_id=None):
+    """Preview acceptance against the linked GitHub work refreshed for this request."""
     _key(key)
     _int(revision)
     _int(link_revision)
-    with local_operation(actor=actor, operation="strategy.acceptance.preview", resource=f"strategy:{key}"):
+    resource = f"strategy:{key}"
+    authorize(actor=actor, operation="strategy.acceptance.preview", resource=resource)
+    scope = work_admission.strategy_scope(key, revision, link_revision=link_revision)
+    live = models.Repository.objects.filter(pk__in=scope, provider=github_work.PROVIDER).exists()
+    if live:
+        _uuid(command_id)
+    refresh_key = f"strategy-acceptance-preview:{command_id}" if command_id is not None else None
+    if live:
+        github_work.prepare(actor=actor, repository_ids=scope, key=refresh_key)
+    with local_operation(actor=actor, operation="strategy.acceptance.preview", resource=resource):
         row, link_set = _exact_set(key, revision, link_revision)
+        current = work_admission.strategy_scope(key, revision, link_revision=link_revision)
+        if current != scope:
+            raise GovernanceConflict("Preview work scope changed; refresh.")
+        work = github_work.evidence(current, key=refresh_key)
         evidence = _evidence(row, link_set, verifications, set(), [MAX_GRAPH])
-        return {"evidence": evidence, "evidence_digest": digest(evidence)}
+        return {"evidence": evidence, "evidence_digest": _review_digest(evidence, work)}
 
 
 def accept(*, actor, key, revision, link_revision, verifications, expected_digest, command_id):
@@ -380,14 +398,14 @@ def accept(*, actor, key, revision, link_revision, verifications, expected_diges
                     or prior.owner_epoch != auth.owner_epoch):
                 raise GovernanceConflict("Strategic acceptance command conflicts.")
             return _decision_view(prior)
-        github_work.evidence(work_admission.strategy_scope(key, revision, link_revision=link_revision),
-                             key=f"dispatch:{command_id}")
+        work = github_work.evidence(work_admission.strategy_scope(key, revision, link_revision=link_revision),
+                                    key=f"dispatch:{command_id}")
         row, link_set = _exact_set(key, revision, link_revision)
         evidence = _evidence(row, link_set, verifications, set(), [MAX_GRAPH])
-        if expected_digest != digest(evidence):
+        if expected_digest != _review_digest(evidence, work):
             raise GovernanceConflict("Acceptance evidence changed; refresh.")
         return _decision_view(models.StrategicAcceptance.objects.create(
-            link_set=link_set, command_id=command_id, evidence=evidence, evidence_digest=expected_digest,
+            link_set=link_set, command_id=command_id, evidence=evidence, evidence_digest=digest(evidence),
             request_digest=fingerprint, actor_id=auth.actor_id, owner_epoch=auth.owner_epoch,
         ))
 
