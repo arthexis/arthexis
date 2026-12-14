@@ -2,12 +2,19 @@
 
 ## Purpose
 
-Arthexis Constellation is a Django-based personal software management and
-commercial operations workspace. It owns customer accounts, tariffs,
+Arthexis Constellation is a Django-based, language-model-operable software
+development control plane for synchronizing, coordinating and tracking multiple
+projects. Owner-governed human and model operations share typed service contracts.
+Commercial activities sustain the infrastructure rather than define the platform.
+Energy sales are one such mechanism: Arthexis owns customer accounts, tariffs,
 energy balances and ledger records, not the charging protocol.
+
+See [software-first sustainability](docs/software-sustainability.md) for the
+funding boundary and implementation roadmap.
 
 ## Suite Features
 
+- Multi-project portfolio, dependency tracking, demand, work estimates and coordination.
 - Owner-governed software development, configuration, workflows and integrations.
 - Commercial energy accounts and settlement records.
 - Durable history and explicit operational receipts.

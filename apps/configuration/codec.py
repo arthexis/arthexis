@@ -66,13 +66,13 @@ def _check_size(text):
         raise ConfigurationError("Configuration exceeds the byte limit.")
 
 
-def _check_tree(value):
+def _check_tree(value, *, max_nodes=MAX_NODES):
     nodes = 0
 
     def visit(item, depth):
         nonlocal nodes
         nodes += 1
-        if nodes > MAX_NODES or depth > MAX_DEPTH:
+        if nodes > max_nodes or depth > MAX_DEPTH:
             raise ConfigurationError("Configuration exceeds structural limits.")
         if type(item) is dict:
             for key, child in item.items():
@@ -92,9 +92,9 @@ def _check_tree(value):
     visit(value, 0)
 
 
-def canonical_json(value):
+def canonical_json(value, *, max_nodes=MAX_NODES):
     """Return the v1 canonical UTF-8 representation as text."""
-    _check_tree(value)
+    _check_tree(value, max_nodes=max_nodes)
     result = json.dumps(
         value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
     )
