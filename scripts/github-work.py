@@ -17,10 +17,18 @@ def _identity(client, scope):
     if (type(scope["id"]) is not int or not 0 < scope["id"] < 2**53
             or not re.fullmatch(r"arthexis/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", scope["name"])):
         raise ValueError("Invalid repository scope")
+    counts = set()
     for path in (f'repositories/{scope["id"]}', f'repos/{scope["name"]}'):
         data = _get(client, path)
         if data.get("id") != scope["id"] or data.get("full_name") != scope["name"]:
             raise ValueError("Repository identity changed")
+        count = data.get("open_issues_count")
+        if type(count) is not int or not 0 <= count <= MAX_WORK:
+            raise ValueError("Open work count unavailable or exceeds budget")
+        counts.add(count)
+    if len(counts) != 1:
+        raise ValueError("Open work count changed")
+    return counts.pop()
 
 
 def _pages(client, path):
@@ -49,13 +57,20 @@ def _issue(row, scope):
 
 def collect(client, scope):
     """Complete open set plus explicit reads for tracked issues absent from it."""
-    _identity(client, scope)
+    count = _identity(client, scope)
     base = "repos/" + scope["name"]
     issues = {}
+    listed_pulls = set()
+    listed_numbers = set()
     for row in _pages(client, base + "/issues?state=open&sort=created&direction=asc"):
         if row["state"] != "open":
             raise ValueError("Open work changed during pagination")
-        if "pull_request" not in row:
+        if row["number"] in listed_numbers:
+            raise ValueError("Duplicate work number")
+        listed_numbers.add(row["number"])
+        if "pull_request" in row:
+            listed_pulls.add(row["number"])
+        else:
             item = _issue(row, scope)
             issues[item["number"]] = item
     pulls = []
@@ -63,6 +78,8 @@ def collect(client, scope):
         if row["state"] != "open" or row["base"]["repo"]["id"] != scope["id"]:
             raise ValueError("Pull outside current scope")
         pulls.append({"id": row["id"], "number": row["number"]})
+    if listed_pulls != {row["number"] for row in pulls} or len(listed_numbers) != count:
+        raise ValueError("Incomplete or changed open work membership")
     for tracked in scope["tracked"]:
         number = tracked["number"]
         if type(number) is not int or number <= 0:
@@ -76,7 +93,10 @@ def collect(client, scope):
             raise ValueError("Tracked issue identity changed")
     if len(issues) + len(pulls) > MAX_WORK:
         raise ValueError("Work scope exceeds budget")
-    _identity(client, scope)
+    if _identity(client, scope) != count:
+        raise ValueError("Open work count changed during capture")
+    if sum(row["state"] == "open" for row in issues.values()) + len(pulls) != count:
+        raise ValueError("Open work changed during tracked reads")
     return {"id": scope["id"], "name": scope["name"],
             "captured_at": datetime.now(timezone.utc).isoformat(),
             "issues": sorted(issues.values(), key=lambda row: row["number"]),
