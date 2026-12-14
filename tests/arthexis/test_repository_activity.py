@@ -129,7 +129,14 @@ def test_catalog_sync_manifest():
     out = io.StringIO()
     options = {"owner_id":owner.pk,"owner_epoch":1,"confirm_local_operator":True,"manifest":True}
     call_command("repository_activity", stdout=out, **options)
-    assert json.loads(out.getvalue()) == {"repositories":[{"name":linked.name,"external_id":55}],"owner_epoch":1}
+    rows = [{"name":linked.name,"external_id":55}]
+    assert json.loads(out.getvalue()) == {"repositories":rows,"activity_repositories":rows,"owner_epoch":1}
+    from apps.demand.models import RepositoryRetirement
+    RepositoryRetirement.objects.create(repository=linked, command_id=uuid4(),
+        actor=owner, owner_epoch=1, plan={}, digest="a"*64, state="uncertain")
+    out = io.StringIO()
+    call_command("repository_activity", stdout=out, **options)
+    assert json.loads(out.getvalue()) == {"repositories":rows,"activity_repositories":[],"owner_epoch":1}
     with pytest.raises(CommandError):
         call_command("repository_activity", **{**options,"owner_epoch":2})
     with pytest.raises(CommandError):

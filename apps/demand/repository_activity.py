@@ -102,7 +102,7 @@ def catalog(*, actor):
                 classifications = [{"key": c.key, "role": c.role, "purpose": c.purpose} for c in aliases]
                 rank = min((COMPONENT_ROLES.index(c.role) if c.role in COMPONENT_ROLES else len(COMPONENT_ROLES))
                            for c in aliases)
-                rows.append({"name":repo.name, "data":item.document if item else None,
+                rows.append({"repository_id":repo.pk, "retirement_available":repo.provider=="github-inventory-v1", "name":repo.name, "data":item.document if item else None,
                              "classifications": classifications, "role_rank": rank,
                              "stale":bool(item and now-item.captured_at > FRESHNESS),
                              "deployment":deployments.get(repo.pk), "attempt":attempts.get(repo.pk)})
