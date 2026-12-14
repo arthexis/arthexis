@@ -21,7 +21,8 @@ def setup(django_user_model):
     owner = django_user_model.objects.create_superuser(username="workspace-owner")
     bootstrap_owner(actor=owner)
     schema = config.create_definition(actor=owner, key="request",
-        document={"schema_version": 1, "kind": "record", "fields": []})
+        document={"schema_version": 1, "kind": "record",
+                  "fields": [{"id": "title", "type": "string"}]})
     schema = config.review_draft(actor=owner, definition_id=schema.pk, expected_version=1)
     schema = config.publish_draft(actor=owner, definition_id=schema.pk, expected_version=schema.version)
     graph = {"schema_version": 1, "subject": {"definition": "request", "revision": 1},
@@ -39,9 +40,10 @@ def version(owner):
     return workspace.dashboard(actor=owner)["version"]
 
 
-def make_request(setup):
+def make_request(setup, *, title=None):
     owner, schema, revision = setup
-    record = config.create_record(actor=owner, revision_id=schema.pk, values={}, relations={})
+    values = {} if title is None else {"title": title}
+    record = config.create_record(actor=owner, revision_id=schema.pk, values=values, relations={})
     item = demand.create_demand(actor=owner, record_id=record.pk, kind="request")
     started = workflows.start(actor=owner, revision_id=revision.pk, subject_id=record.pk,
                              expected_subject_version=record.version, command_id=uuid4())

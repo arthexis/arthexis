@@ -27,7 +27,8 @@ def inbox(*, actor, category, after_id):
         authorize(actor=actor, operation="workbench.inbox.read", resource="workspace")
         snapshot = workspace.dashboard(actor=actor, after_id=after_id, limit=PAGE_SIZE)
         rows = [{
-            "id": item["id"], "kind": item["kind"], "workflow_id": item["workflow_id"],
+            "id": item["id"], "kind": item["kind"], "title": item["title"],
+            "workflow_id": item["workflow_id"], "workflow_definition": item["workflow_definition"],
             "workflow_status": item["workflow_status"], "step": item["step"],
             "reservation_id": item["reservation_id"], "ready": item["ready"],
             "complete": item["complete"], "blockers": item["blockers"],
