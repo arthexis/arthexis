@@ -80,3 +80,28 @@ def test_socket_preserves_explicit_tool_rejection():
     assert socket_result({"method": "tools/list"}, error) == error
     success = {"jsonrpc": "2.0", "id": 3, "result": {"isError": False}}
     assert socket_result({"method": "tools/call"}, success) == success
+
+
+def test_production_command_serializes_full_discovery(monkeypatch):
+    """Exercise the actual stdio encoder, not json.dumps in the socket fixture."""
+    from types import SimpleNamespace
+    from apps.configuration.codec import ConfigurationError, canonical_json
+    from apps.integrations.management.commands.drive_provider import Command
+
+    requests = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+        {"jsonrpc": "2.0", "id": 3, "method": "ping"},
+    ]
+    stdin = io.BytesIO(b"".join(json.dumps(r).encode() + b"\n" for r in requests))
+    stdout = io.StringIO()
+    monkeypatch.setattr("sys.stdin", SimpleNamespace(buffer=stdin))
+    monkeypatch.delenv("GWAY_PROVIDER_PRINCIPAL", raising=False)
+    monkeypatch.delenv("GWAY_PROVIDER_SCOPE", raising=False)
+    Command(stdout=stdout).handle(private_socket=False)
+    init, listing, ping = map(json.loads, stdout.getvalue().splitlines())
+    assert init["id"] == 1 and ping == {"jsonrpc": "2.0", "id": 3, "result": {}}
+    assert len(listing["result"]["tools"]) == 17
+    assert len(stdout.getvalue().splitlines()[1].encode()) < 128 * 1024
+    with pytest.raises(ConfigurationError, match="structural limits"):
+        canonical_json(listing)
