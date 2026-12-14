@@ -862,3 +862,11 @@ class RepositoryRetirement(models.Model):
     receipt = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+
+
+class RepositoryWorkCache(models.Model):
+    """Current coverage and open pull identities, not historical decision evidence."""
+    repository = models.OneToOneField(Repository, on_delete=models.PROTECT)
+    captured_at = models.DateTimeField()
+    membership_digest = models.CharField(max_length=64)
+    open_pulls = models.JSONField(default=list)
