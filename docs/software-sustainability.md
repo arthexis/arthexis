@@ -407,3 +407,27 @@ seven-tool legacy catalog during the guarded upgrade. The canonical
 Arthexis socket remains AF_UNIX-only. After deployment, perform a
 fresh real source read and relay its complete canonical result under
 the actual authenticated owner; verify its audit digest on ABB.
+
+### Gateway-owned source receipt verification
+
+arthexis_financial_evidence_verify accepts only the source request ID
+in the public tool schema and requires gway:execute because it reads an
+owned execution receipt. Watchtower verifies the original exact fixed
+financial CLI command on gway-001 and reads the correlated complete,
+fresh successful receipt through its existing authenticated result
+path. It alone inserts the normalized canonical observation in the
+private owner-bound request to ABB. Arbitrary command output and
+caller-supplied documents cannot take that public path. The existing
+review operation remains explicitly owner_relayed and unverified.
+
+The receiver checks the same observation invariants and records a
+distinct portfolio.financial_relay.verify audit event under the current
+owner epoch. gateway_owned_receipt / origin_verified denotes trusted
+gateway receipt provenance, not independently complete books, bank
+settlement, or supplier liability allocation. Both aggregate balances
+remain null, spending_authorized false. No financial write or new
+credentials are involved. The trusted Watchtower/relay administrative
+boundary remains unchanged; the receiver is not a defense against
+already-authorized infrastructure shell administrators.
+
+Requires companion GWay #1040 and guarded receiver/gateway rollout.

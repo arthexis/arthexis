@@ -24,7 +24,12 @@ FINANCIAL_REVIEW = drive_operations.Operation(
         spending_authorized=BOOLEAN, digest=HASH),
     "portfolio.financial_relay.review",
 )
-LIVE_OPERATIONS = (*drive_operations.OPERATIONS, FINANCIAL_REVIEW)
+FINANCIAL_VERIFY = drive_operations.Operation(
+    "arthexis_financial_evidence_verify", financial_relay.verify_gateway_receipt,
+    obj(source_request_id={"type": "string", "maxLength": 32}),
+    FINANCIAL_REVIEW.outputs, "portfolio.financial_relay.verify", True,
+)
+LIVE_OPERATIONS = (*drive_operations.OPERATIONS, FINANCIAL_REVIEW, FINANCIAL_VERIFY)
 LIVE_BY_NAME = {op.name: op for op in LIVE_OPERATIONS}
 
 
@@ -65,6 +70,13 @@ def invoke(*, principal, scope, name, arguments):
             _validate(arguments, FINANCIAL_REVIEW.inputs)
             result = financial_relay.review(actor=state.owner, **arguments)
             _validate(result, FINANCIAL_REVIEW.outputs)
+            return result
+        if name == FINANCIAL_VERIFY.name:
+            # Public callers supply only the request ID. The authenticated
+            # Watchtower gateway inserts the resolved observation in transit.
+            _validate(arguments, FINANCIAL_REVIEW.inputs)
+            result = financial_relay.verify_gateway_receipt(actor=state.owner, **arguments)
+            _validate(result, FINANCIAL_VERIFY.outputs)
             return result
         return drive_operations.call(actor=state.owner, operation=name, arguments=arguments)
 

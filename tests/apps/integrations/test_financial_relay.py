@@ -86,3 +86,25 @@ def test_accounting_document(owner):
     result = rpc(document)["result"]["structuredContent"]
     assert result["record_count"] == 0 and result["settled_unspent_cash_cents"] is None
     assert rpc(seal({**document, "settled_unspent_cash_cents": 0}))["error"]["code"] == -32602
+
+
+def test_gateway_receipt_requires_execute_and_internal_document(owner):
+    link_account(actor=owner, provider="gway-remote", subject=PRINCIPAL)
+    name = "arthexis_financial_evidence_verify"
+    document = invoice_document()
+    def invoke(scope, args, principal=PRINCIPAL):
+        provider = DriveProvider(principal, scope)
+        _initialize(provider)
+        return provider.handle(dict(jsonrpc="2.0", id=2, method="tools/call",
+                                    params=dict(name=name, arguments=args)))
+    args = dict(source_request_id=RID, document_json=canonical_json(document))
+    assert invoke("read", args)["error"]["code"] == -32001
+    assert invoke("execute", args, "d"*24)["error"]["code"] == -32001
+    assert invoke("execute", dict(source_request_id=RID))["error"]["code"] == -32602
+    result = invoke("execute", args)["result"]["structuredContent"]
+    assert result["origin_verified"] and result["provenance"] == "gateway_owned_receipt"
+    assert not result["spending_authorized"] and not result["completeness_verified"]
+    assert result["settled_unspent_cash_cents"] is None
+    assert GovernanceEvent.objects.filter(operation="portfolio.financial_relay.verify",
+        resource="financial:gway-001:" + RID + ":" + document["digest"]).count() == 1
+    assert rpc(document)["result"]["structuredContent"]["origin_verified"] is False

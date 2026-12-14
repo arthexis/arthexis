@@ -88,20 +88,30 @@ def validate(document, now):
 
 def review(*, actor, source_request_id, document_json):
     """Audit an owner-supplied bounded observation, never certify the receipt."""
+    return _review(actor=actor, source_request_id=source_request_id, document_json=document_json, verified=False)
+
+
+def verify_gateway_receipt(*, actor, source_request_id, document_json):
+    """Private receiver only: the trusted gateway has resolved an owned receipt."""
+    return _review(actor=actor, source_request_id=source_request_id, document_json=document_json, verified=True)
+
+
+def _review(*, actor, source_request_id, document_json, verified):
     require(identifier(source_request_id, size=32) and type(document_json) is str
             and document_json.isascii() and len(document_json) <= MAX_DOCUMENT)
     document = loads(document_json)
     require(canonical_json(document) == document_json)
     kind, rows = validate(document, int(timezone.now().timestamp()))
     resource = "financial:gway-001:" + source_request_id + ":" + document["digest"]
-    with local_operation(actor=actor, operation="portfolio.financial_relay.review", resource=resource) as auth:
-        result = dict(version=1, provenance="owner_relayed", claimed_source_node="gway-001",
+    operation = "portfolio.financial_relay.verify" if verified else "portfolio.financial_relay.review"
+    with local_operation(actor=actor, operation=operation, resource=resource) as auth:
+        result = dict(version=1, provenance="gateway_owned_receipt" if verified else "owner_relayed", claimed_source_node="gway-001",
                       source_request_id=source_request_id, source_digest=document["digest"],
                       owner_epoch=auth.owner_epoch,
                       owner_namespace=str(OwnerState.objects.get(pk=1).context_namespace),
                       provider=document["provider"], company_id=document["company_id"], kind=kind,
                       observed_at=document["observed_at"], record_count=len(rows),
-                      origin_verified=False, completeness_verified=False,
+                      origin_verified=verified, completeness_verified=False,
                       outstanding_payables_cents=None, settled_unspent_cash_cents=None,
                       spending_authorized=False)
         return {**result, "digest": digest(result)}
