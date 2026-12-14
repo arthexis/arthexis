@@ -67,3 +67,25 @@ def ingest(*, actor, rows):
                 digest=fingerprint, actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
             created += 1
     return {"receipts": len(seen), "created": created}
+
+
+def target_receipts(*, actor, repository_ids):
+    """Latest terminal attempt and success per repository/target, not current state."""
+    from django.db.models import OuterRef, Subquery
+
+    with local_operation(actor=actor, operation="repository.activity.list", resource="catalog"):
+        query = RepositoryDeployment.objects.filter(repository_id__in=repository_ids)
+        partition = query.filter(repository_id=OuterRef("repository_id"), target=OuterRef("target"))
+        tail = partition.order_by("-finished_at", "-pk")
+        successful = partition.filter(succeeded=True).order_by("-finished_at", "-pk")
+        attempts = list(query.filter(pk=Subquery(tail.values("pk")[:1]))
+                        .select_related("repository").order_by("repository__name", "target"))
+        successes = {r.pk:r for r in query.filter(pk=Subquery(successful.values("pk")[:1]))}
+        result = []
+        by_target = {(r.repository_id,r.target):r for r in successes.values()}
+        for row in attempts:
+            success = by_target.get((row.repository_id,row.target))
+            result.append({"repository_id":row.repository_id, "repository":row.repository.name,
+                           "target":row.target, "attempt":row.document,
+                           "success":success.document if success else None})
+        return result
