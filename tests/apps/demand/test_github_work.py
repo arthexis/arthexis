@@ -5,9 +5,8 @@ from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError
 from apps.demand import github_work
-from apps.demand.models import Observation
+from apps.demand.models import Observation, Repository, RepositoryWorkCache
 from apps.governance.services import bootstrap_owner
-from apps.demand.models import Repository
 
 pytestmark = pytest.mark.django_db
 
@@ -75,3 +74,10 @@ def test_reject_duplicate_work_number(work):
 
 def test_open_pull_membership_is_returned(work):
     assert apply(work, [], [{"id": 999, "number": 2}])["open_pulls"] == 1
+    _, repo = work
+    cache = github_work.require_current(repo)
+    assert cache.open_pulls == [{"id": 999, "number": 2}]
+    assert RepositoryWorkCache.objects.count() == 1
+    apply(work, [])
+    assert RepositoryWorkCache.objects.count() == 1
+    assert github_work.require_current(repo).open_pulls == []
