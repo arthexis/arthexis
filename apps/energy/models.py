@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.db import models
 
+from apps.configuration.models import ImmutableModel
+
 
 class EnergyTariff(models.Model):
     code = models.SlugField(max_length=60, unique=True)
@@ -51,3 +53,43 @@ class LedgerEntry(models.Model):
 
     class Meta:
         ordering = ("-occurred_at",)
+
+class EnergyPurchaseReceipt(ImmutableModel):
+    """Owner-attested settled payment linked to exactly one issued credit."""
+
+    payment_key = models.CharField(max_length=64, unique=True)
+    command_id = models.UUIDField(unique=True)
+    account = models.ForeignKey(CustomerAccount, on_delete=models.PROTECT)
+    ledger = models.OneToOneField(LedgerEntry, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    owner_epoch = models.PositiveBigIntegerField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class EnergyReversalReceipt(ImmutableModel):
+    """Posted monetary reversal; energy allocation remains unresolved."""
+
+    purchase = models.ForeignKey(EnergyPurchaseReceipt, on_delete=models.PROTECT, related_name="reversals")
+    ledger = models.OneToOneField(LedgerEntry, on_delete=models.PROTECT)
+    previous = models.OneToOneField("self", null=True, on_delete=models.PROTECT)
+    command_id = models.UUIDField(unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    owner_epoch = models.PositiveBigIntegerField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class EnergyConsumptionReceipt(ImmutableModel):
+    """Finalized consumption and commercial attribution; no credit debit."""
+
+    session_key = models.CharField(max_length=64, unique=True)
+    command_id = models.UUIDField(unique=True)
+    account = models.ForeignKey(CustomerAccount, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    owner_epoch = models.PositiveBigIntegerField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)

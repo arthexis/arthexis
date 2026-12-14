@@ -4,9 +4,33 @@ import re
 from django.core.exceptions import PermissionDenied
 
 from apps.configuration.codec import ConfigurationError
-from apps.demand import drive_operations
+from apps.demand import drive_operations, financial_relay
+from apps.demand.product_operations import _validate
+from apps.demand.product_results import obj, ID, HASH, STRING, BOOLEAN, nullable
 from apps.governance.models import ExternalAccount, OwnerState
 from apps.governance.services import local_operation
+
+
+FINANCIAL_REVIEW = drive_operations.Operation(
+    "arthexis_financial_evidence_review", financial_relay.review,
+    obj(source_request_id={"type": "string", "maxLength": 32},
+        document_json={"type": "string", "maxLength": financial_relay.MAX_DOCUMENT}),
+    obj(version=ID, provenance=STRING, claimed_source_node=STRING,
+        source_request_id=STRING, source_digest=HASH, owner_epoch=ID,
+        owner_namespace=STRING, provider=STRING, company_id=ID, kind=STRING,
+        observed_at=ID, record_count={"type": "integer", "minimum": 0, "maximum": 5},
+        origin_verified=BOOLEAN, completeness_verified=BOOLEAN,
+        outstanding_payables_cents=nullable(ID), settled_unspent_cash_cents=nullable(ID),
+        spending_authorized=BOOLEAN, digest=HASH),
+    "portfolio.financial_relay.review",
+)
+FINANCIAL_VERIFY = drive_operations.Operation(
+    "arthexis_financial_evidence_verify", financial_relay.verify_gateway_receipt,
+    obj(source_request_id={"type": "string", "maxLength": 32}),
+    FINANCIAL_REVIEW.outputs, "portfolio.financial_relay.verify", True,
+)
+LIVE_OPERATIONS = (*drive_operations.OPERATIONS, FINANCIAL_REVIEW, FINANCIAL_VERIFY)
+LIVE_BY_NAME = {op.name: op for op in LIVE_OPERATIONS}
 
 
 def declarations():
@@ -17,7 +41,7 @@ def declarations():
         "outputSchema": op.declaration()["result_schema"],
         "annotations": {"readOnlyHint": not op.write, "destructiveHint": False,
                         "idempotentHint": True, "openWorldHint": False},
-    } for op in drive_operations.OPERATIONS]
+    } for op in LIVE_OPERATIONS]
 
 
 def invoke(*, principal, scope, name, arguments):
@@ -29,9 +53,9 @@ def invoke(*, principal, scope, name, arguments):
     if (type(principal) is not str or not re.fullmatch(r"[0-9a-f]{24}", principal)
             or scope not in ("read", "execute")):
         raise PermissionDenied("Verified GWay admission required.")
-    if type(name) is not str or name not in drive_operations.BY_NAME:
+    if type(name) is not str or name not in LIVE_BY_NAME:
         raise ConfigurationError("Unknown Drive operation.")
-    if drive_operations.BY_NAME[name].write and scope != "execute":
+    if LIVE_BY_NAME[name].write and scope != "execute":
         raise PermissionDenied("Execute scope required.")
     state = OwnerState.objects.select_related("owner").filter(pk=1).first()
     if state is None:
@@ -42,6 +66,18 @@ def invoke(*, principal, scope, name, arguments):
             revoked_at__isnull=True,
         ).exists():
             raise PermissionDenied("GWay account not associated.")
+        if name == FINANCIAL_REVIEW.name:
+            _validate(arguments, FINANCIAL_REVIEW.inputs)
+            result = financial_relay.review(actor=state.owner, **arguments)
+            _validate(result, FINANCIAL_REVIEW.outputs)
+            return result
+        if name == FINANCIAL_VERIFY.name:
+            # Public callers supply only the request ID. The authenticated
+            # Watchtower gateway inserts the resolved observation in transit.
+            _validate(arguments, FINANCIAL_REVIEW.inputs)
+            result = financial_relay.verify_gateway_receipt(actor=state.owner, **arguments)
+            _validate(result, FINANCIAL_VERIFY.outputs)
+            return result
         return drive_operations.call(actor=state.owner, operation=name, arguments=arguments)
 
 

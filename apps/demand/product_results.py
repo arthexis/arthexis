@@ -241,3 +241,111 @@ RESULTS.update({
     "arthexis_feedback_history": page("revisions", FEEDBACK_TRIAGE),
     "arthexis_feedback_erase_text": obj(receipt_pk=ID, erased=BOOLEAN),
 })
+
+
+SUSTAINABILITY_MONEY = {"type": ["integer", "null"], "minimum": 0, "maximum": 2**53 - 1}
+RESULTS["arthexis_portfolio_sustainability_preview"] = obj(
+    version={"type": "integer", "enum": [1]}, currency={"type": "string", "enum": ["MXN"]},
+    snapshot_id=ID, snapshot_digest=HASH, evidence_verified={"type": "boolean", "enum": [False]},
+    spending_authorized={"type": "boolean", "enum": [False]}, digest=HASH,
+    cash=obj(**dict.fromkeys(("settled_unspent_cash", "energy_delivery_reserve", "refund_reserve",
+                             "other_obligations", "prior_commitments"), SUSTAINABILITY_MONEY)),
+    infrastructure=array(obj(reference=STRING, category=STRING, unpaid_cents=SUSTAINABILITY_MONEY), 100),
+    missing=array(STRING, 105),
+    **dict.fromkeys(("available_cents", "reserve_shortfall_cents", "infrastructure_due_cents",
+                     "funding_ceiling_cents", "funding_gap_cents", "coverage_bp"), SUSTAINABILITY_MONEY),
+)
+
+PURCHASE_RECEIPT = obj(
+    receipt_id=ID, ledger_id=ID, digest=HASH, owner_epoch=ID,
+    payment_provider_verified={"type": "boolean", "enum": [False]},
+    version={"type": "integer", "enum": [1]},
+    currency={"type": "string", "enum": ["MXN"]},
+    account_id=ID, tariff_id=ID, price_units=ID, energy_units=ID, amount_cents=ID,
+    provider=STRING, merchant=STRING, payment_id=STRING, evidence_digest=HASH,
+    verification={"type": "string", "enum": ["owner_attested_settlement"]},
+)
+RESULTS.update({name: PURCHASE_RECEIPT for name in
+                ("arthexis_energy_purchase_record", "arthexis_energy_purchase_inspect")})
+
+RESULTS["arthexis_energy_payment_reconcile"] = obj(
+    version={"type": "integer", "enum": [1]}, receipt_id=ID, receipt_digest=HASH,
+    statement_digest=HASH, digest=HASH, status=STRING,
+    currency={"type": "string", "enum": ["MXN"]}, observed_at=ID,
+    captured_cents=SUSTAINABILITY_MONEY, refunded_cents=SUSTAINABILITY_MONEY,
+    charged_back_cents=SUSTAINABILITY_MONEY, remaining_settled_cents=SUSTAINABILITY_MONEY,
+    nominal_reversed_energy_units=SUSTAINABILITY_MONEY,
+    requires_reconciliation=BOOLEAN,
+    fixture_signature_verified={"type": "boolean", "enum": [True]},
+    payment_provider_verified={"type": "boolean", "enum": [False]},
+    credit_mutation_authorized={"type": "boolean", "enum": [False]},
+    spending_authorized={"type": "boolean", "enum": [False]},
+)
+
+REVERSAL_RECEIPT = obj(
+    receipt_id=ID, ledger_id=ID, digest=HASH, owner_epoch=ID,
+    version={"type": "integer", "enum": [1]}, purchase_id=ID, purchase_digest=HASH,
+    previous_id=NULL_ID, previous_digest=nullable(HASH),
+    statement=obj(provider=STRING, merchant=STRING, payment_id=STRING,
+                  purchase_binding=HASH, currency=STRING, status=STRING,
+                  observed_at=ID, captured_cents=SUSTAINABILITY_MONEY,
+                  refunded_cents=SUSTAINABILITY_MONEY, charged_back_cents=SUSTAINABILITY_MONEY),
+    statement_digest=HASH, refund_delta_cents=SUSTAINABILITY_MONEY,
+    chargeback_delta_cents=SUSTAINABILITY_MONEY, remaining_settled_cents=SUSTAINABILITY_MONEY,
+    nominal_reversed_energy_units=SUSTAINABILITY_MONEY,
+    allocation_status={"type": "string", "enum": ["unresolved"]},
+    payment_provider_verified={"type": "boolean", "enum": [False]},
+)
+RESULTS.update({name: REVERSAL_RECEIPT for name in
+                ("arthexis_energy_reversal_record", "arthexis_energy_reversal_inspect")})
+
+CONSUMPTION_RECEIPT = obj(
+    receipt_id=ID, digest=HASH, owner_epoch=ID, version={"type": "integer", "enum": [1]},
+    report=obj(source=STRING, session_ref=HASH, revision=HASH, status=STRING,
+               energy_units=SUSTAINABILITY_MONEY, ended_at=ID, observed_at=ID),
+    attribution=obj(authority=STRING, report_digest=HASH, account_id=ID,
+                    account_key=STRING, namespace=STRING, observed_at=ID),
+    verification={"type": "string", "enum": ["dual_fixture_authenticated"]},
+    provider_verified={"type": "boolean", "enum": [False]},
+    allocation_status={"type": "string", "enum": ["unresolved"]},
+    credit_mutation_authorized={"type": "boolean", "enum": [False]},
+)
+RESULTS.update({name: CONSUMPTION_RECEIPT for name in
+                ("arthexis_energy_consumption_record", "arthexis_energy_consumption_inspect")})
+
+ALLOCATION_UNITS = SUSTAINABILITY_MONEY
+RESULTS["arthexis_energy_allocation_preview"] = obj(
+    version={"type": "integer", "enum": [1]}, policy=STRING, account_id=ID, digest=HASH,
+    lots=array(obj(purchase_id=ID, purchase_digest=HASH, issued_at=ID,
+                   issued_units=ALLOCATION_UNITS, original_price_units=ID,
+                   reserved_reversal_units=ALLOCATION_UNITS, reversal_digests=array(HASH, 100),
+                   net_posted_cents=SUSTAINABILITY_MONEY, allocated_units=ALLOCATION_UNITS,
+                   blocked_units=ALLOCATION_UNITS, remaining_units=ALLOCATION_UNITS), 100),
+    sessions=array(obj(receipt_id=ID, receipt_digest=HASH, ended_at=ID, energy_units=ALLOCATION_UNITS,
+                       allocations=array(obj(purchase_id=ID, energy_units=ALLOCATION_UNITS), 100),
+                       unallocated_units=ALLOCATION_UNITS), 100),
+    **dict.fromkeys(("issued_units", "allocated_units", "remaining_units", "blocked_units",
+                     "reserved_reversal_units", "unallocated_units", "net_posted_cents",
+                     "remaining_face_value_cents_ceiling", "delivery_reserve_cents",
+                     "spendable_cash_cents"), SUSTAINABILITY_MONEY),
+    coverage_verified={"type": "boolean", "enum": [False]},
+    credit_mutation_authorized={"type": "boolean", "enum": [False]},
+    spending_authorized={"type": "boolean", "enum": [False]},
+)
+
+RESULTS["arthexis_portfolio_energy_funding_preview"] = obj(
+    **RESULTS["arthexis_portfolio_sustainability_preview"]["properties"],
+    account_costs=array(obj(account_id=ID, cost_reference=STRING,
+        supply_price_units=SUSTAINABILITY_MONEY, unpaid_supply_cents=SUSTAINABILITY_MONEY,
+        allocation_digest=HASH, delivery_exposure_units=ALLOCATION_UNITS,
+        unallocated_units=ALLOCATION_UNITS, future_supply_cents=SUSTAINABILITY_MONEY,
+        total_supply_reserve_cents=SUSTAINABILITY_MONEY), 100),
+)
+
+FINANCIAL_STATEMENT = obj(provider=STRING, pool=STRING, reference=STRING, namespace=STRING,
+    snapshot_digest=HASH, payload_digest=HASH, currency=STRING, as_of=ID, observed_at=ID)
+RESULTS["arthexis_portfolio_financial_evidence_preview"] = obj(
+    **RESULTS["arthexis_portfolio_energy_funding_preview"]["properties"],
+    funding_digest=HASH, cash_statement=FINANCIAL_STATEMENT, cost_statement=FINANCIAL_STATEMENT,
+    fixture_signatures_verified={"type": "boolean", "enum": [True]},
+)
