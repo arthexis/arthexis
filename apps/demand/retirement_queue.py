@@ -41,10 +41,11 @@ def request(*, actor, repository_id, expected_digest, confirmation):
 def pending(*, actor):
     with local_operation(actor=actor, operation="repository.retirement.pending",
                          resource="catalog") as auth:
-        return [{"command_id": str(row.command_id), "state": row.state}
+        return [{"command_id": str(row.command_id), "state": row.state,
+                 "id": row.repository.external_id, "name": row.repository.name}
                 for row in RepositoryRetirement.objects.filter(
                     actor_id=auth.actor_id, owner_epoch=auth.owner_epoch,
-                    state__in=("queued", "uncertain")).order_by("pk")[:20]]
+                    state__in=("queued", "uncertain")).select_related("repository").order_by("pk")[:20]]
 
 
 def claim(*, actor, command_id):
