@@ -1,0 +1,134 @@
+"""Operator-side GitHub retirement. Credentials stay in the existing gh account."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+from urllib.error import HTTPError
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+from uuid import UUID
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class GitHub:
+    def __init__(self):
+        self.token = subprocess.run(["gh", "auth", "token", "--hostname", "github.com"],
+            check=True, text=True, capture_output=True, timeout=10).stdout.strip()
+        if not self.token:
+            raise ValueError("GitHub credential unavailable")
+        self.opener = build_opener(NoRedirect())
+
+    def call(self, method, path):
+        req = Request("https://api.github.com/" + path, method=method, headers={
+            "Authorization": "Bearer " + self.token, "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28"})
+        try:
+            with self.opener.open(req, timeout=20) as response:
+                return response.status, json.loads(response.read(262145)) if response.status == 200 else None
+        except HTTPError as exc:
+            return exc.code, None
+
+
+def validate(job):
+    if (type(job) is not dict or set(job) != {"command_id", "name", "id", "digest"}
+            or str(UUID(job["command_id"])) != job["command_id"]
+            or not re.fullmatch(r"arthexis/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", job["name"])
+            or type(job["id"]) is not int or not 0 < job["id"] < 2**53
+            or not re.fullmatch(r"[0-9a-f]{64}", job["digest"])):
+        raise ValueError("Invalid retirement command")
+
+
+def owner(client):
+    code, data = client.call("GET", "user")
+    if code != 200 or data.get("login") != "arthexis":
+        raise ValueError("GitHub owner credential mismatch")
+
+
+def verify_absent(client, job):
+    owner(client)
+    return (client.call("GET", f'repositories/{job["id"]}')[0] == 404
+            and client.call("GET", f'repos/{job["name"]}')[0] == 404)
+
+
+def delete(client, job):
+    validate(job)
+    owner(client)
+    for path in (f'repositories/{job["id"]}', f'repos/{job["name"]}'):
+        code, data = client.call("GET", path)
+        if (code != 200 or data.get("id") != job["id"] or data.get("full_name") != job["name"]
+                or data.get("permissions", {}).get("admin") is not True):
+            raise ValueError("Repository identity or authority changed")
+    code, _ = client.call("DELETE", f'repos/{job["name"]}')
+    if code != 204:
+        raise ValueError("Deletion not confirmed")
+    return {**job, "status": 204, "verified_absent": False}
+
+
+def save(path, value):
+    """Private, durable local receipt; no secret stored."""
+    temp = path.with_suffix(".tmp")
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as stream:
+        json.dump(value, stream, sort_keys=True)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temp, path)
+    fd = os.open(path.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def process(remote, prefix, flags, state, *, client_factory=GitHub):
+    """One bounded queued request per refresh; uncertain requests only reconcile."""
+    state = Path(state) / "retirements"
+    state.mkdir(mode=0o700, exist_ok=True)
+    info = state.lstat()
+    if state.is_symlink() or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise ValueError("Unsafe retirement journal")
+    base = prefix + ["repository_retirement_collect"]
+    pending = remote(base + ["pending"] + flags)
+    if type(pending) is not list or len(pending) > 20:
+        raise ValueError("Invalid retirement queue")
+    for item in pending:
+        command_id = str(UUID(item["command_id"]))
+        if command_id != item["command_id"]:
+            raise ValueError("Invalid retirement command")
+        path = state / (command_id + ".json")
+        suffix = ["--command-id", command_id] + flags
+        if path.exists():
+            if path.is_symlink() or path.stat().st_size > 8192:
+                raise ValueError("Invalid retirement receipt")
+            receipt = json.loads(path.read_text())
+            job = {k: receipt[k] for k in ("command_id", "name", "id", "digest")}
+            validate(job)
+            if (job["command_id"] != command_id or receipt["status"] != 204
+                    or item["state"] != "uncertain"):
+                raise ValueError("Retirement receipt mismatch")
+        elif item["state"] == "queued":
+            client = client_factory()
+            owner(client)
+            job = remote(base + ["claim"] + suffix)
+            validate(job)
+            if job["command_id"] != command_id:
+                raise ValueError("Retirement claim mismatch")
+            receipt = delete(client, job)
+            save(path, receipt)
+        elif item["state"] == "uncertain":
+            # No successful deletion response on disk: never dispatch again.
+            continue
+        else:
+            raise ValueError("Invalid retirement state")
+        if not verify_absent(client_factory(), job):
+            raise ValueError("Repository absence not verified")
+        receipt["verified_absent"] = True
+        save(path, receipt)
+        result = remote(base + ["complete"] + suffix, json.dumps(receipt))
+        if result != {"command_id": command_id, "state": "completed"}:
+            raise ValueError("Retirement reconciliation unconfirmed")
+        return
