@@ -8,7 +8,7 @@ from apps.configuration.models import Revision
 from apps.configuration.schema import validate_values
 from apps.governance.services import GovernanceConflict, local_operation
 
-from .models import Product, ProductComponent, ProductRevision, Repository
+from .models import Product, ProductComponent, ProductRevision, Repository, RepositoryRetirement
 
 KEY = re.compile(r"[a-z][a-z0-9_-]{0,79}")
 LIFECYCLES = {"planned", "active", "maintenance", "retired"}
@@ -113,6 +113,9 @@ def revise(*, actor, key, expected_revision, command_id, name, lifecycle, compon
         ids = {item["repository_id"] for item in doc["components"]}
         if Repository.objects.filter(pk__in=ids).count() != len(ids):
             raise ConfigurationError("Unknown repository; register before linking.")
+        if (Repository.objects.filter(pk__in=ids, status="retired").exists()
+                or RepositoryRetirement.objects.filter(repository_id__in=ids).exists()):
+            raise ConfigurationError("Retiring or retired repository cannot be linked.")
         if product is None:
             product = Product.objects.create(key=key)
         revision = ProductRevision.objects.create(

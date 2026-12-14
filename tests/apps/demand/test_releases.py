@@ -96,3 +96,18 @@ def test_metadata_uses_published_scalar_schema(setup):
     result = products.revise(**args, metadata={"priority": 1})
     assert result["metadata"] == {"priority": 1, "channel": "stable"}
     assert result["metadata_schema_id"] == schema.pk
+
+
+def test_retirement_blocks_new_installation_assignment(setup):
+    from apps.demand.models import RepositoryRetirement
+
+    command, plan = _release(setup)
+    owner = command["actor"]
+    result = releases.declare(**command)
+    repo = Repository.objects.get(external_id=11)
+    RepositoryRetirement.objects.create(repository=repo, command_id=uuid4(),
+        actor=owner, owner_epoch=1, plan={}, digest="a"*64, state="uncertain")
+    with pytest.raises(GovernanceConflict, match="Retiring or retired"):
+        releases.link_installation(actor=owner, artifact_id=result["artifacts"][0]["id"],
+            plan_id=plan.pk, target=CANARY, command_id=uuid4())
+    assert ReleaseInstallation.objects.count() == 0
