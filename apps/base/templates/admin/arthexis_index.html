@@ -41,6 +41,24 @@
       <a href="{% url 'admin:capability-inventory' %}">Review capabilities</a>
     </section>
   </div>
+  <section class="wb-section" aria-labelledby="wb-attention-title">
+    <h2 id="wb-attention-title">Needs attention</h2>
+    <p class="wb-muted">Up to five requests from recorded local evidence. Confirmed blockers come first.</p>
+    {% if snapshot.attention %}
+    <ul>
+      {% for item in snapshot.attention %}
+      <li>
+        {% if item.workflow_id %}<a href="{% url 'admin:workflow-monitor' item.workflow_id %}">{{ item.title }}</a>
+        {% else %}<a href="{% url 'admin:context-export' 'demand' item.id %}">{{ item.title }}</a>{% endif %}
+        <strong>{{ item.status }}</strong>: {{ item.reason }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>No requests need attention based on recorded evidence.</p>
+    {% endif %}
+    <p><a href="{% url 'admin:workbench-inbox' %}">Open work inbox</a></p>
+  </section>
   <section class="wb-section">
     <h2>Demand preview</h2>
     <p class="wb-muted">First five local demand items by ID, not a priority ranking.</p>
