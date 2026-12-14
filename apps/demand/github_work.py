@@ -6,14 +6,15 @@ inventory and fixture observations never grant live GitHub authority.
 from datetime import timedelta
 
 from apps.configuration.codec import ConfigurationError, digest
-from apps.governance.services import local_operation
 from django.utils import timezone
+
+from apps.governance.services import local_operation
 
 from .contracts import issue_payload, positive
 from .models import Issue, Observation, Repository, RepositoryWorkCache
 from .repository_activity import _date
 
-MAX_WORK = 1000
+MAX_WORK = 200
 MAX_AGE = timedelta(minutes=5)
 PROVIDER = "github-inventory-v1"
 
@@ -116,7 +117,9 @@ def current(repository):
     cache = RepositoryWorkCache.objects.filter(repository=repository).first()
     if cache is None:
         return None
-    rows = list(Issue.objects.filter(repository=repository, state="open").order_by("number"))
+    rows = list(Issue.objects.filter(repository=repository, state="open").order_by("number")[:MAX_WORK + 1])
+    if len(rows) + len(cache.open_pulls) > MAX_WORK:
+        raise ConfigurationError("Work scope exceeds budget.")
     issues = [{"id": row.external_id, "repository_id": repository.external_id,
                "number": row.number, "title": row.title, "state": row.state,
                "updated_at": row.remote_updated_at.isoformat().replace("+00:00", "Z")}
