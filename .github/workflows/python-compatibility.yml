@@ -73,11 +73,16 @@ jobs:
           HEAD_SHA: ${{ inputs.head_sha || github.event.pull_request.head.sha || github.sha }}
         run: |
           set -Eeuo pipefail
+          compatibility_changed=false
           workflow_changed=false
           non_workflow_changed=false
           if [[ -n "$BASE_SHA" ]]; then
             while IFS= read -r path; do
               case "$path" in
+                .github/workflows/python-compatibility.yml)
+                  compatibility_changed=true
+                  workflow_changed=true
+                  ;;
                 .github/workflows/*|.github/scripts/*|tests/workflow/*|tests/deploy/*workflow*.py)
                   workflow_changed=true
                   ;;
@@ -91,7 +96,10 @@ jobs:
           workflow_only=false
           mixed_scope=false
           if [[ "$VERSION_PR" != "true" && "$INTEGRATION_PR" != "true" ]]; then
-            if [[ "$workflow_changed" == "true" && "$non_workflow_changed" == "false" ]]; then
+            # Changes to this matrix must exercise every configured version.
+            if [[ "$compatibility_changed" == "true" ]]; then
+              mixed_scope=true
+            elif [[ "$workflow_changed" == "true" && "$non_workflow_changed" == "false" ]]; then
               workflow_only=true
             elif [[ "$workflow_changed" == "true" && "$non_workflow_changed" == "true" ]]; then
               mixed_scope=true

@@ -123,3 +123,28 @@ def test_compatibility_workflow_preserves_test_coverage(tmp_path, version, integ
     suites = {"not workflow and not reconciliation_e2e and not migration": "default",
               "not reconciliation_e2e and not migration": "integration"}
     assert [suites.get(marker, marker) for marker in result.stdout.splitlines()] == expected
+
+
+@pytest.mark.parametrize(("changed", "version_pr", "integration_pr", "matrix", "workflow_only", "mixed"), [
+    (".github/workflows/python-compatibility.yml", "false", "false", ["3.12", "3.13"], "false", "true"),
+    (".github/workflows/python-package.yml", "false", "false", ["3.13"], "true", "false"),
+    (".github/workflows/python-compatibility.yml", "true", "false", ["3.13"], "false", "false"),
+    (".github/workflows/python-package.yml", "false", "true", ["3.12", "3.13"], "false", "false"),
+])
+def test_compatibility_definition_exercises_its_own_matrix(
+    tmp_path, changed, version_pr, integration_pr, matrix, workflow_only, mixed
+):
+    doc = yaml.safe_load((WORKFLOWS / "python-compatibility.yml").read_text())
+    step = doc["jobs"]["classify"]["steps"][-1]
+    stub = tmp_path / "git"
+    stub.write_text('#!/bin/sh\nprintf "%s\\n" "$CHANGED_PATH"\n')
+    stub.chmod(0o700)
+    output = tmp_path / "scope"
+    env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+           "CHANGED_PATH": changed, "VERSION_PR": version_pr, "INTEGRATION_PR": integration_pr,
+           "BASE_SHA": BASE, "HEAD_SHA": HEAD, "GITHUB_OUTPUT": str(output)}
+    result = subprocess.run(["bash", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    scope = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert json.loads(scope["matrix"]) == matrix
+    assert (scope["workflow_only"], scope["mixed_scope"]) == (workflow_only, mixed)
