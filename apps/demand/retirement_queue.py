@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
+from .github_work import require_current
 from .models import Repository, RepositoryRetirement
 from .retirement import _plan
 from .retirement_execution import _finish, _local_plan
@@ -17,13 +18,22 @@ def inventory():
 
 def plan(repository):
     result = _local_plan(_plan(repository, inventory()))
+    try:
+        cache = require_current(repository)
+        if cache.selected_issues or cache.selected_pulls:
+            raise ConfigurationError("Retirement requires the complete open work set without unrelated selection.")
+    except ConfigurationError:
+        result["blockers"] = sorted(set(result["blockers"] + ["fresh GitHub work refresh required"]))
+        result["eligible"] = False
     return {**result, "digest": digest(result)}
 
 
-def request(*, actor, repository_id, expected_digest, confirmation):
+def request(*, actor, repository_id, expected_digest, confirmation, refresh_id=None):
     with local_operation(actor=actor, operation="repository.retirement.queue",
                          resource=f"repository:{repository_id}") as auth:
         repo = Repository.objects.get(pk=repository_id)
+        if refresh_id is not None:
+            require_current(repo, refresh_id=refresh_id)
         reviewed = plan(repo)
         if not re.fullmatch(r"arthexis/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", repo.name):
             raise ConfigurationError("Repository outside collector scope.")
@@ -41,10 +51,11 @@ def request(*, actor, repository_id, expected_digest, confirmation):
 def pending(*, actor):
     with local_operation(actor=actor, operation="repository.retirement.pending",
                          resource="catalog") as auth:
-        return [{"command_id": str(row.command_id), "state": row.state}
+        return [{"command_id": str(row.command_id), "state": row.state,
+                 "id": row.repository.external_id, "name": row.repository.name}
                 for row in RepositoryRetirement.objects.filter(
                     actor_id=auth.actor_id, owner_epoch=auth.owner_epoch,
-                    state__in=("queued", "uncertain")).order_by("pk")[:20]]
+                    state__in=("queued", "uncertain")).select_related("repository").order_by("pk")[:20]]
 
 
 def claim(*, actor, command_id):
@@ -55,6 +66,9 @@ def claim(*, actor, command_id):
         if (row.actor_id != auth.actor_id or row.owner_epoch != auth.owner_epoch
                 or row.state != "queued"):
             raise GovernanceConflict("Retirement not claimable.")
+        cache = require_current(row.repository, row.plan.get("work_digest"))
+        if cache.captured_at < row.created_at:
+            raise GovernanceConflict("Refresh GitHub work after confirmation before claim.")
         reviewed = plan(row.repository)
         if (reviewed["digest"] != row.digest or not reviewed["eligible"]
                 or reviewed["tracked_nodes"]):

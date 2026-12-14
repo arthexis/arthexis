@@ -205,6 +205,9 @@ def link_issue(*, actor, demand_id, issue_id):
         prior = IssueLink.objects.filter(demand=demand, issue=issue).first()
         if prior is not None:
             return prior
+        if issue.repository.provider != PROVIDER:
+            # Inventory identities are not enabled live workflow adapters.
+            raise DemandConflict("Live issue linking requires an authenticated work adapter.")
         link = IssueLink.objects.create(demand=demand, issue=issue)
         publish(event_type="demand.issue.linked", producer="demand",
                 payload={"demand_id": demand.pk, "link_id": link.pk})

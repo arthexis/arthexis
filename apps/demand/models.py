@@ -862,3 +862,21 @@ class RepositoryRetirement(models.Model):
     receipt = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+
+
+class RepositoryWorkCache(models.Model):
+    """Current coverage and open pull identities, not historical decision evidence."""
+    repository = models.OneToOneField(Repository, on_delete=models.PROTECT)
+    captured_at = models.DateTimeField(null=True, blank=True)
+    membership_digest = models.CharField(max_length=64, default="")
+    pulls = models.JSONField(default=list)
+    selected_issues = models.JSONField(default=list)
+    selected_pulls = models.JSONField(default=list)
+    refresh_id = models.UUIDField(null=True, blank=True)
+    request_key = models.CharField(max_length=100, default="")
+    requested_at = models.DateTimeField(null=True, blank=True)
+    owner_epoch = models.PositiveBigIntegerField(null=True, blank=True)
+
+    @property
+    def open_pulls(self):
+        return [row for row in self.pulls if row["state"] == "open"]

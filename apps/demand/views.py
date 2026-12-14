@@ -15,6 +15,7 @@ from apps.configuration.codec import ConfigurationError
 from apps.governance.services import GovernanceConflict, authorize
 
 from . import workspace
+from .github_work import WorkRefreshPending
 
 
 class PageForm(forms.Form):
@@ -81,6 +82,8 @@ def dashboard(request):
             return HttpResponseBadRequest("Invalid workspace operation fields.")
         try:
             service(actor=request.user, **form.cleaned_data)
+        except WorkRefreshPending:
+            return HttpResponse("Scoped GitHub refresh requested. Resubmit this same form after the collector runs.", status=409)
         except (ConfigurationError, GovernanceConflict):
             return HttpResponse("Workspace operation rejected; refresh and review state.", status=409)
         return redirect("admin:demand-workspace")
