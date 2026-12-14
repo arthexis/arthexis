@@ -96,3 +96,30 @@ def test_checkout_jobs_fence_dispatched_head(name):
                 assert gate["name"] == "Fence label-driven CI to its requested commit"
                 assert '[[ "$GITHUB_SHA" == "$EXPECTED_HEAD" ]]' in gate["run"]
                 assert step["with"]["persist-credentials"] is False
+
+
+@pytest.mark.parametrize(("version", "integration", "workflow", "expected"), [
+    ("3.12", "false", "false", ["default", "migration", "reconciliation_e2e"]),
+    ("3.12", "true", "false", ["integration", "migration", "reconciliation_e2e"]),
+    ("3.13", "false", "false", ["default"]),
+    ("3.13", "true", "false", ["integration"]),
+    ("3.13", "false", "true", ["workflow"]),
+])
+def test_compatibility_workflow_preserves_test_coverage(tmp_path, version, integration, workflow, expected):
+    doc = yaml.safe_load((WORKFLOWS / "python-compatibility.yml").read_text())
+    job = doc["jobs"]["tests"]
+    script = next(step["run"] for step in job["steps"] if step.get("id") == "tests")
+    classify = doc["jobs"]["classify"]["steps"][-1]["run"]
+    assert """matrix='["3.12","3.13"]'""" in classify
+    assert doc["jobs"]["compatibility"]["name"] == "python / Python compatibility"
+
+    stub = tmp_path / "python"
+    stub.write_text('#!/bin/sh\nfor arg; do last="$arg"; done\nprintf "%s\\n" "$last"\n')
+    stub.chmod(0o700)
+    env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+           "PYTHON_VERSION": version, "INTEGRATION_PR": integration, "WORKFLOW_PR": workflow}
+    result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    suites = {"not workflow and not reconciliation_e2e and not migration": "default",
+              "not reconciliation_e2e and not migration": "integration"}
+    assert [suites.get(marker, marker) for marker in result.stdout.splitlines()] == expected
