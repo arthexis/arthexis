@@ -128,6 +128,10 @@ def replace(*, actor, key, revision, expected_link_revision, links, reason, comm
         current = _latest_links(row)
         if expected_link_revision != (current.number if current else 0):
             raise GovernanceConflict("Strategic links changed.")
+        affected = work_admission.linked_repositories(document)
+        if models.RepositoryRetirement.objects.filter(repository_id__in=affected).exists() or models.Repository.objects.filter(
+                pk__in=affected, status="retired").exists():
+            raise GovernanceConflict("Retiring work cannot acquire new strategic references.")
         github_work.evidence(work_admission.strategy_scope(key, revision, document, expected_link_revision),
                              key=f"dispatch:{command_id}")
         prerequisites = []

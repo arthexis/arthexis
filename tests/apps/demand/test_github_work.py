@@ -107,3 +107,54 @@ def test_requested_refresh_is_bound_and_coalesces(work):
     assert github_work.request_refresh(actor=owner, repository_id=repo.pk) != request
     with pytest.raises(ConfigurationError, match="Fresh scoped"):
         github_work.require_current(repo)
+
+
+def test_strategy_write_requires_separate_preview_and_dispatch_refresh(work):
+    from uuid import uuid4
+
+    from apps.demand import product_approval, strategy
+    from apps.demand.models import Issue, StrategicLinkSet
+    from tests.apps.demand.test_strategy import _args
+
+    owner, repo = work
+    issue = row("open", 60)
+    apply(work, [issue])
+    root = strategy.revise(**_args(owner, "refresh-initiative", "initiative"))
+    investment = strategy.revise(**_args(owner, "refresh-investment", "investment", root["item_id"]))
+    strategy.revise(**_args(owner, "refresh-feature", "feature", investment["item_id"]))
+    args = {"key": "refresh-feature", "revision": 1, "expected_link_revision": 0,
+            "links": [{"kind": "issue", "target_id": Issue.objects.get(repository=repo).pk}],
+            "reason": "Review current GitHub work", "command_id": str(uuid4())}
+    operation = "arthexis_strategy_links_replace"
+
+    def fulfill(rows):
+        document = snapshot(repo, rows)
+        document["refresh_id"] = github_work.scope(actor=owner, repository_id=101)["refresh_id"]
+        github_work.reconcile(actor=owner, repository_id=101, document=document)
+
+    with pytest.raises(github_work.WorkRefreshPending):
+        product_approval.preview(actor=owner, operation=operation, arguments=args)
+    fulfill([issue])
+    preview = product_approval.preview(actor=owner, operation=operation, arguments=args)
+    approved = product_approval.approve(actor=owner, operation=operation, arguments=args,
+                                       expected_digest=preview["approval_digest"])
+    with pytest.raises(github_work.WorkRefreshPending):
+        product_approval.execute(actor=owner, operation=operation, arguments=args, approval_id=approved)
+    assert not StrategicLinkSet.objects.exists()
+    fulfill([issue])
+    result = product_approval.execute(actor=owner, operation=operation, arguments=args, approval_id=approved)
+    assert result["links"] == args["links"]
+
+
+def test_selected_closed_issue_is_refreshed_but_other_history_is_not(work):
+    owner, repo = work
+    closed = row("closed", 60)
+    apply(work, [closed])
+    assert github_work.scope(actor=owner, repository_id=101)["tracked"] == []
+    ticket = github_work.request_refresh(actor=owner, repository_id=repo.pk, key="review", issues=[501])
+    assert github_work.scope(actor=owner, repository_id=101)["tracked"] == [{"id": 501, "number": 1}]
+    document = snapshot(repo, [closed])
+    document["refresh_id"] = ticket
+    github_work.reconcile(actor=owner, repository_id=101, document=document)
+    assert github_work.evidence({repo.pk: {"issues": [501], "pulls": []}}, key="review")
+    assert Observation.objects.count() == 1

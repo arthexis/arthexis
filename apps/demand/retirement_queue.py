@@ -19,7 +19,9 @@ def inventory():
 def plan(repository):
     result = _local_plan(_plan(repository, inventory()))
     try:
-        require_current(repository)
+        cache = require_current(repository)
+        if cache.selected_issues or cache.selected_pulls:
+            raise ConfigurationError("Retirement requires the complete open work set without unrelated selection.")
     except ConfigurationError:
         result["blockers"] = sorted(set(result["blockers"] + ["fresh GitHub work refresh required"]))
         result["eligible"] = False
