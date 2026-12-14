@@ -181,3 +181,32 @@ def test_static_lockfile_go_and_python_import_adapters(owner):
     assert all(edge["supplier"] == f"repository:{b.pk}" for edge in result["edges"])
     assert next(edge for edge in result["edges"] if edge["kind"] == "import")["evidence"]["confidence"] == "inferred"
     assert result["gaps"] == [{"path": "source.py", "index": 2, "reason": "unresolved_or_ambiguous_identity"}]
+
+
+def test_inventory_only_architecture_evidence(owner, django_user_model):
+    from apps.demand import dependency_extract
+
+    a, b = [Repository.objects.create(provider="github-inventory-v1", external_id=i,
+            name=f"example/repo-{i}", enabled=False, status="inventory-only") for i in (1, 2)]
+    disabled = Repository.objects.create(external_id=3, name="example/disabled", enabled=False)
+    archived = Repository.objects.create(provider="github-inventory-v1", external_id=4,
+        name="example/archived", enabled=False, status="archived")
+    args = dict(actor=owner, repository_id=a.pk, source_revision="a"*40, observed_at=stamp(),
+                files=[{"path": "pyproject.toml", "content": '[project]\ndependencies=["repo @ git+https://github.com/example/repo-2.git@v1"]\n'}])
+    result = dependency_extract.extract(**args)
+    assert result["coverage"]["status"] == "partial"
+    assert result["edges"][0]["supplier"] == f"repository:{b.pk}"
+    assert result["edges"][0]["evidence"]["source_revision"] == "a"*40
+    for blocked in (disabled, archived):
+        with pytest.raises(ConfigurationError):
+            dependency_extract.extract(**{**args, "repository_id": blocked.pk})
+    other = django_user_model.objects.create_superuser(username="architecture-nonowner")
+    with pytest.raises(PermissionDenied):
+        dependency_extract.extract(**{**args, "actor": other})
+    captured = graph.capture(actor=owner, expected_number=0, command_id=uuid4(),
+        coverage=[result["coverage"]], edges=result["edges"])
+    view = graph.confidence_impact(actor=owner, snapshot_id=captured["snapshot_id"],
+        root=f"repository:{a.pk}", direction="upstream")
+    assert view["root_coverage"] == "partial"
+    assert view["items"][0]["confidence"] == "declared"
+    assert not Repository.objects.filter(pk__in=[a.pk,b.pk,disabled.pk,archived.pk], enabled=True).exists()
