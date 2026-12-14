@@ -16,6 +16,7 @@ from apps.governance.services import GovernanceConflict, authorize
 
 from . import live, services
 
+from .models import WorkflowRevision
 from .monitor import snapshot
 
 
@@ -26,7 +27,11 @@ def workflow_monitor(request, instance_id):
         state = snapshot(actor=request.user, instance_id=instance_id)
     except (ConfigurationError, GovernanceConflict):
         return HttpResponse("Workflow monitor unavailable; refresh.", status=409)
-    return render_operation(request, "workflows/monitor.html", {"snapshot": state})
+    definition = WorkflowRevision.objects.filter(pk=state["revision_id"]).values_list(
+        "definition__key", flat=True,
+    ).first()
+    title = f"{definition} #{instance_id} · Workflow" if definition else f"Workflow #{instance_id}"
+    return render_operation(request, "workflows/monitor.html", {"snapshot": state, "title": title})
 
 
 class PreviewForm(forms.Form):
