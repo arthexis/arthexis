@@ -195,3 +195,85 @@ def test_changed_work_invalidates_review_digest(work):
     with pytest.raises(PermissionDenied):
         product_approval.execute(actor=owner, operation=operation, arguments=args, approval_id=approval)
     assert not StrategicLinkSet.objects.exists()
+
+
+@pytest.mark.parametrize("changed", ["issue_reopened", "pull_head_moved"])
+def test_strategic_acceptance_preview_refreshes_and_binds_live_work(work, monkeypatch, changed):
+    from uuid import uuid4
+
+    from apps.demand import product_approval, product_operations, strategic_links, strategy
+    from apps.demand.models import Issue, PullRequest, StrategicAcceptance
+    from apps.governance.services import GovernanceConflict
+    from tests.apps.demand.test_strategy import _args
+
+    owner, repo = work
+    opened = row("open", 60)
+    closed = row("closed", 30)
+    original_pull = pull()
+    PullRequest.objects.create(repository=repo, external_id=original_pull["id"], number=original_pull["number"])
+    apply(work, [opened], [original_pull])
+    apply(work, [closed], [original_pull])
+    root = strategy.revise(**_args(owner, "accept-initiative", "initiative"))
+    investment = strategy.revise(**_args(owner, "accept-investment", "investment", root["item_id"]))
+    strategy.revise(**_args(owner, "accept-feature", "feature", investment["item_id"]))
+    base = {"key": "accept-feature", "revision": 1}
+    link_args = {**base, "expected_link_revision": 0, "reason": "Review linked work",
+                 "command_id": str(uuid4()), "links": [
+                     {"kind": "issue", "target_id": Issue.objects.get(repository=repo).pk},
+                     {"kind": "pull", "target_id": PullRequest.objects.get(repository=repo).pk},
+                 ]}
+    link_operation = "arthexis_strategy_links_replace"
+
+    def fulfill(issue=closed, pr=original_pull):
+        doc = snapshot(repo, [issue], [pr])
+        doc["refresh_id"] = github_work.scope(actor=owner, repository_id=101)["refresh_id"]
+        github_work.reconcile(actor=owner, repository_id=101, document=doc)
+
+    with pytest.raises(github_work.WorkRefreshPending):
+        product_approval.preview(actor=owner, operation=link_operation, arguments=link_args)
+    fulfill()
+    proposal = product_approval.preview(actor=owner, operation=link_operation, arguments=link_args)
+    approved = product_approval.approve(actor=owner, operation=link_operation, arguments=link_args,
+                                       expected_digest=proposal["approval_digest"])
+    with pytest.raises(github_work.WorkRefreshPending):
+        product_approval.execute(actor=owner, operation=link_operation, arguments=link_args, approval_id=approved)
+    fulfill()
+    product_approval.execute(actor=owner, operation=link_operation, arguments=link_args, approval_id=approved)
+
+    # Criterion evidence is independent: only the GitHub work digest can invalidate this preview.
+    monkeypatch.setattr(strategic_links, "_verification", lambda *_: ("a"*64, "simulation_only"))
+    args = {**base, "link_revision": 1, "command_id": str(uuid4()), "verifications": [
+        {"criterion": 0, "kind": "simulation", "evidence_id": 1,
+         "check": "simulation_success", "reason": "Isolate work freshness from criterion verification"},
+    ]}
+    preview_operation = "arthexis_strategy_acceptance_preview"
+    with pytest.raises(github_work.WorkRefreshPending):
+        product_operations.call(actor=owner, operation=preview_operation, arguments=args)
+    assert github_work.pending_refresh(actor=owner) == [101]
+    fulfill()
+    preview = product_operations.call(actor=owner, operation=preview_operation, arguments=args)
+
+    dispatch = {**args, "command_id": str(uuid4()), "expected_digest": preview["evidence_digest"]}
+    accept_operation = "arthexis_strategy_accept"
+    with pytest.raises(github_work.WorkRefreshPending):
+        product_approval.preview(actor=owner, operation=accept_operation, arguments=dispatch)
+    issue = row("open", 10) if changed == "issue_reopened" else closed
+    pr = pull(head="c"*40) if changed == "pull_head_moved" else original_pull
+    fulfill(issue, pr)
+    proposal = product_approval.preview(actor=owner, operation=accept_operation, arguments=dispatch)
+    approved = product_approval.approve(actor=owner, operation=accept_operation, arguments=dispatch,
+                                       expected_digest=proposal["approval_digest"])
+    with pytest.raises(github_work.WorkRefreshPending):
+        product_approval.execute(actor=owner, operation=accept_operation, arguments=dispatch, approval_id=approved)
+    fulfill(issue, pr)
+    with pytest.raises(GovernanceConflict, match="Acceptance evidence changed"):
+        product_approval.execute(actor=owner, operation=accept_operation, arguments=dispatch, approval_id=approved)
+    assert not StrategicAcceptance.objects.exists()
+
+    args["command_id"] = str(uuid4())
+    with pytest.raises(github_work.WorkRefreshPending):
+        product_operations.call(actor=owner, operation=preview_operation, arguments=args)
+    fulfill(issue, pr)
+    refreshed = product_operations.call(actor=owner, operation=preview_operation, arguments=args)
+    assert refreshed["evidence"] == preview["evidence"]
+    assert refreshed["evidence_digest"] != preview["evidence_digest"]

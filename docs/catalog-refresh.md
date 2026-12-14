@@ -83,3 +83,13 @@ another authenticated refresh after owner confirmation and immediately checks
 live open work before DELETE. If the membership changed or an open issue/PR
 appeared, stop and review. GitHub does not offer an atomic compare-and-delete;
 concurrent changes after the last read remain a residual risk. Workbench queues the refresh rather than invoking GitHub from ABB, where credentials are deliberately absent. Check the requested refresh before confirming. The shared owner-approval boundary requests separate preview and dispatch captures for strategic work associations and feedback triage; reservation acquisition refreshes its linked current work. Unchanged work preserves the approval digest; changed work requires a new reviewed command. A pending request is not an approval, and an incomplete or stale request cannot execute. Other local operations on immutable historical receipts do not need a current GitHub read. Fixture-only issue/pull linking, package approvals and check evidence remain fixture-only until a live authenticated evidence adapter exists. The compact cache never grants that authority.
+
+### Strategic acceptance previews
+
+For an acceptance preview with linked live GitHub work, pass a fresh
+`command_id` (UUID) to `arthexis_strategy_acceptance_preview`. If the scoped
+refresh is pending, retry the same call with the same UUID after the existing
+collector runs. Use a new UUID for a new review. The resulting review digest
+includes the scoped work snapshot; dispatch rejects it if a linked issue or PR
+has changed. Fixture-only previews do not require a UUID. A fresh projection
+does not replace exact authenticated PR check or merge evidence.
