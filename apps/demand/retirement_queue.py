@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
+from .github_work import require_current
 from .models import Repository, RepositoryRetirement
 from .retirement import _plan
 from .retirement_execution import _finish, _local_plan
@@ -17,6 +18,11 @@ def inventory():
 
 def plan(repository):
     result = _local_plan(_plan(repository, inventory()))
+    try:
+        require_current(repository)
+    except ConfigurationError:
+        result["blockers"] = sorted(set(result["blockers"] + ["fresh GitHub work refresh required"]))
+        result["eligible"] = False
     return {**result, "digest": digest(result)}
 
 
@@ -56,6 +62,9 @@ def claim(*, actor, command_id):
         if (row.actor_id != auth.actor_id or row.owner_epoch != auth.owner_epoch
                 or row.state != "queued"):
             raise GovernanceConflict("Retirement not claimable.")
+        cache = require_current(row.repository, row.plan.get("work_digest"))
+        if cache.captured_at < row.created_at:
+            raise GovernanceConflict("Refresh GitHub work after confirmation before claim.")
         reviewed = plan(row.repository)
         if (reviewed["digest"] != row.digest or not reviewed["eligible"]
                 or reviewed["tracked_nodes"]):
