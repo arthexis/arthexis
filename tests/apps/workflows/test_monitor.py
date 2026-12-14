@@ -20,7 +20,7 @@ from apps.governance.models import GovernanceEvent
 from apps.governance.services import bootstrap_owner, recover_owner_locally
 from apps.workflows import definitions, executions, monitor, services
 from apps.workflows.definitions import WorkflowConflict
-from apps.workflows.models import ExecutionEvent, WorkflowInstance
+from apps.workflows.models import ExecutionEvent, WorkflowDefinition, WorkflowInstance
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -124,10 +124,22 @@ def test_manual_monitor_access_and_text_alternative(work, settings, django_user_
     response = client.get(url)
     assert response.status_code == 200
     assert b"Text alternative" in response.content and b"step-0" in response.content
+    assert f"<title>flow #{instance_id} · Workflow | Arthexis</title>".encode() in response.content
     assert b"never-render-this" not in response.content
     assert "no-store" in response["Cache-Control"]
     assert client.post(url).status_code == 405
     assert b"Live workflow monitor" in client.get(reverse("admin:demand-workspace")).content
+
+
+def test_monitor_title_without_definition_name(work, client):
+    owner, _, instance_id = work
+    # Deliberately blank legacy identity in the disposable database.
+    WorkflowDefinition.objects.filter(key="flow").update(key="")
+    client.force_login(owner)
+    response = client.get(reverse("admin:workflow-monitor", args=(instance_id,)))
+    assert response.status_code == 200
+    assert f"<title>Workflow #{instance_id} | Arthexis</title>".encode() in response.content
+    assert b"never-render-this" not in response.content
 
 
 def test_two_clients_catchup_and_commit_to_message_latency(work, settings, record_property):
