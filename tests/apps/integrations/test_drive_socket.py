@@ -51,7 +51,7 @@ def test_real_socket_bridge_discovery():
     assert result == [(PRINCIPAL, "read")]
     first, second = map(json.loads, sink.getvalue().splitlines())
     assert first["result"]["protocolVersion"] == "2025-03-26"
-    assert len(second["result"]["tools"]) == 9
+    assert len(second["result"]["tools"]) == 17
     assert any(t["name"] == "arthexis_financial_evidence_review" and t["annotations"]["readOnlyHint"]
                for t in second["result"]["tools"])
 
