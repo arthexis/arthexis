@@ -33,7 +33,7 @@ review storage before increasing cadence.
 
 ## Repository retirement (explicit operator opt-in)
 
-Install the third script, `retire-repository.py`, alongside the two existing
+Install `retire-repository.py` and `github-work.py` alongside the two existing
 collector scripts from the same accepted revision. The ordinary catalog timer
 remains read-only with respect to GitHub unless the local operator explicitly
 sets `ARTHEXIS_RETIREMENT_ENABLED=1` in the existing private environment file.
@@ -61,3 +61,30 @@ request requires review; removing the opt-in is not cancellation. Do not
 enable the opt-in until the accepted Arthexis revision and matching collector
 scripts are installed and the owner authorizes live retirement. No live
 repository deletion is necessary for fixture acceptance.
+
+## Current GitHub work projection
+
+Install all four collector scripts from the same accepted revision. The existing
+owner-local collector can refresh a single repository without deletion:
+
+    python3 sync-repository-catalog.py --owner-id <id> --owner-epoch <epoch> --work-repository <github-numeric-id>
+
+This uses the existing GitHub login and SSH boundary. It reads complete bounded
+open issue and PR membership, checks repository identity and combined open count,
+and explicitly reads tracked open issues missing from the open list. It does
+not infer closure from absence or retain bodies, comments, diffs or review text.
+The existing issue projection changes only on explicit source observations;
+unchanged rows do not append history. One current cache row holds compact open
+PR identities, capture time and membership digest. Over-budget, changed or
+incomplete scope fails closed. No fleet scan or unrelated GitHub reads occur
+in scoped mode. Network calls occur outside database transactions.
+
+The retirement preview requires a recent scoped capture; the collector performs
+another authenticated refresh after owner confirmation and immediately checks
+live open work before DELETE. If the membership changed or an open issue/PR
+appeared, stop and review. GitHub does not offer an atomic compare-and-delete;
+concurrent changes after the last read remain a residual risk. The Workbench
+preview does not itself invoke GitHub from ABB, where credentials are deliberately
+absent. Run the scoped refresh before previewing. Other live issue/PR-dependent
+write paths still need integration with this shared admission mechanism; fixture
+and historical evidence paths retain their original boundaries.
