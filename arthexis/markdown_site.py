@@ -1,9 +1,9 @@
-"""README-rooted Markdown site for trusted operator documentation."""
+"""Explicit documentation-rooted Markdown site for trusted operator documentation."""
 
 import re
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 import markdown
 from django.conf import settings
@@ -11,7 +11,7 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_safe
 
-README_NAME = "README.md"
+HOME_DOCUMENT = "docs/constellation.md"
 MARKDOWN_EXTENSIONS = ("extra", "toc")
 _HEADING_RE = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
 
@@ -33,16 +33,29 @@ def _site_root() -> Path:
     return Path(settings.BASE_DIR).resolve()
 
 
-def _readme(root: Path | None = None) -> Path:
-    return (root or _site_root()) / README_NAME
+def _home_document(root: Path | None = None) -> Path:
+    return (root or _site_root()) / HOME_DOCUMENT
 
 
 def _render_source(source: str) -> str:
     return markdown.markdown(source, extensions=list(MARKDOWN_EXTENSIONS))
 
 
-def _render_source_with_toc(source: str) -> tuple[str, str]:
+class _HomeLinks(markdown.treeprocessors.Treeprocessor):
+    """Keep document-relative links valid when the home is served at /."""
+
+    def run(self, root):
+        for element in root.iter("a"):
+            href = element.get("href", "")
+            parsed = urlsplit(href)
+            if parsed.path and not (parsed.scheme or parsed.netloc or parsed.path.startswith("/")):
+                element.set("href", urljoin("/" + HOME_DOCUMENT, href))
+
+
+def _render_source_with_toc(source: str, *, home: bool = False) -> tuple[str, str]:
     renderer = markdown.Markdown(extensions=list(MARKDOWN_EXTENSIONS))
+    if home:
+        renderer.treeprocessors.register(_HomeLinks(renderer), "home-links", 5)
     return renderer.convert(source), renderer.toc
 
 
@@ -68,15 +81,15 @@ def _markdown_links(document: Path, root: Path) -> set[Path]:
 
 
 def public_markdown_files(root: Path | None = None) -> frozenset[Path]:
-    """Return Markdown files transitively reachable from the root README."""
+    """Return Markdown files transitively reachable from the explicit home document."""
 
     root = (root or _site_root()).resolve()
-    readme = _readme(root)
-    if not readme.is_file():
+    home = _home_document(root)
+    if not home.is_file():
         return frozenset()
 
     public: set[Path] = set()
-    pending = [readme]
+    pending = [home]
     while pending:
         document = pending.pop()
         if document in public:
@@ -105,7 +118,7 @@ def _title_for(source: str, document: Path) -> str:
 
 def _render_document(request: HttpRequest, document: Path) -> HttpResponse:
     source = document.read_text(encoding="utf-8")
-    content, toc = _render_source_with_toc(source)
+    content, toc = _render_source_with_toc(source, home=document == _home_document())
     return render(
         request,
         "base/markdown_site.html",
@@ -119,19 +132,19 @@ def _render_document(request: HttpRequest, document: Path) -> HttpResponse:
 
 @require_safe
 def markdown_home(request: HttpRequest) -> HttpResponse:
-    """Render the repository README as the public site root."""
+    """Render the technical documentation as the site root."""
 
-    readme = _readme()
-    if not readme.is_file():
-        raise Http404("README not found")
-    return _render_document(request, readme)
+    home = _home_document()
+    if not home.is_file():
+        raise Http404("Documentation home not found")
+    return _render_document(request, home)
 
 
 @require_safe
 def markdown_document(request: HttpRequest, document: str) -> HttpResponse:
-    """Render one README-reachable Markdown document."""
+    """Render one home-document-reachable Markdown document."""
 
     target = _resolve_public_document(document)
-    if target == _readme().resolve():
+    if target == _home_document().resolve():
         return redirect("markdown-home")
     return _render_document(request, target)

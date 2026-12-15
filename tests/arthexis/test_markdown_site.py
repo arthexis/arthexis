@@ -6,7 +6,7 @@ from arthexis.markdown_site import public_markdown_files
 
 
 @override_settings(ALLOWED_HOSTS=["testserver"])
-def test_repository_readme_is_public_home() -> None:
+def test_constellation_document_is_public_home() -> None:
     response = Client().get("/")
     content = response.content.decode()
 
@@ -17,6 +17,8 @@ def test_repository_readme_is_public_home() -> None:
         in content
     )
     assert '<a href="/admin/"' not in content
+    assert 'href="/docs/operator-guide.md"' in content
+    assert 'href="/docs/software-sustainability.md"' in content
 
 
 @override_settings(ALLOWED_HOSTS=["testserver"])
@@ -27,14 +29,15 @@ def test_linked_operator_guide_is_public() -> None:
     assert '<h1 id="operator-guide">Operator Guide</h1>' in response.content.decode()
 
 
-def test_only_readme_reachable_markdown_is_exposed(tmp_path: Path) -> None:
+def test_only_home_reachable_markdown_is_exposed(tmp_path: Path) -> None:
     root = tmp_path
-    (root / "README.md").write_text(
-        "# Home\n\n[Guide](docs/guide.md)\n",
-        encoding="utf-8",
-    )
     docs = root / "docs"
     docs.mkdir()
+    (docs / "constellation.md").write_text(
+        "# Home\n\n[Guide](guide.md)\n",
+        encoding="utf-8",
+    )
+    (root / "README.md").write_text("[Secret](secret.md)", encoding="utf-8")
     (docs / "guide.md").write_text(
         "# Guide\n\n[Deep](deep.md)\n",
         encoding="utf-8",
@@ -44,7 +47,8 @@ def test_only_readme_reachable_markdown_is_exposed(tmp_path: Path) -> None:
 
     public = public_markdown_files(root)
 
-    assert root / "README.md" in public
+    assert docs / "constellation.md" in public
+    assert root / "README.md" not in public
     assert docs / "guide.md" in public
     assert docs / "deep.md" in public
     assert root / "secret.md" not in public
@@ -75,3 +79,12 @@ def test_markdown_site_is_dark_first() -> None:
     assert "color-scheme: dark" in content
     assert 'class="site-header"' in content
     assert 'class="markdown-body"' in content
+
+
+@override_settings(ALLOWED_HOSTS=["testserver"])
+def test_document_home_alias_redirects_and_profile_is_not_exposed() -> None:
+    client = Client()
+    response = client.get("/docs/constellation.md")
+    assert response.status_code == 302
+    assert response["Location"] == "/"
+    assert client.get("/README.md").status_code == 404
