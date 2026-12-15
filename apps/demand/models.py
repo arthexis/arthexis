@@ -903,7 +903,29 @@ class GitHubRefreshHint(models.Model):
     number = models.PositiveBigIntegerField()
     received_at = models.DateTimeField(auto_now_add=True)
     processed_at = models.DateTimeField(null=True, blank=True)
+    reconciled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [models.Index(fields=("enrollment", "processed_at", "id"),
                                 name="github_hint_pending")]
+
+class GitHubWebhookLifecycle(models.Model):
+    """Owner-bound lifecycle receipt containing only sanitized metadata."""
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    repository_name = models.CharField(max_length=200)
+    external_id = models.PositiveBigIntegerField()
+    owner_epoch = models.PositiveBigIntegerField()
+    command_id = models.UUIDField(unique=True)
+    action = models.CharField(max_length=8)
+    state = models.CharField(max_length=16, default="pending")
+    code = models.CharField(max_length=48, default="pending")
+    hook_id = models.PositiveBigIntegerField(null=True, blank=True)
+    requested_at = models.DateTimeField(auto_now_add=True)
+    observed_at = models.DateTimeField(null=True, blank=True)
+    verified_delivery = models.UUIDField(null=True, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("repository", "owner_epoch"), condition=models.Q(state="pending"),
+            name="github_webhook_one_pending")]
