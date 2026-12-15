@@ -9,6 +9,47 @@
 <ul>{% for criterion in story.criteria %}<li>{{ criterion }}</li>{% empty %}<li>No criteria recorded.</li>{% endfor %}</ul>
 <h3>Constraints</h3>
 <ul>{% for constraint in story.constraints %}<li>{{ constraint }}</li>{% empty %}<li>No constraints recorded.</li>{% endfor %}</ul>
+{% if refined %}
+<section aria-labelledby="mausoleum-refine-title">
+<h3 id="mausoleum-refine-title">Refine decisions</h3>
+<p>Declare the relevant decision labels explicitly. The <a href="{% url 'admin:workbench-mausoleum' %}">Mausoleum of Legacies</a> offers advisory lessons, not approval or dispatch.</p>
+<form method="post" action="{% url 'admin:demand-mausoleum-refine' story.item_id %}">{% csrf_token %}
+<input type="hidden" name="action" value="proposal">
+<input type="hidden" name="story_revision" value="{{ story.pk }}">
+<input type="hidden" name="expected" value="{{ refined.number }}">
+<p><label for="decision-labels">Decision labels (one per line)</label><br>
+<textarea id="decision-labels" name="labels" rows="3" cols="60">{% for label in refined.labels %}{{ label }}{% if not forloop.last %}&#10;{% endif %}{% endfor %}</textarea></p>
+<p><label for="decision-context">Relevant proposal context</label><br>
+<input id="decision-context" name="context" maxlength="1000" value="{{ refined.context }}" size="60"></p>
+<button type="submit">Save decision context</button>
+</form>
+{% for warning in refined.warnings %}
+{% if warning.disposition == "dismissed" %}
+<p>One applicable lesson dismissed for this decision context.</p>
+{% else %}
+<div style="border-left:3px solid var(--hairline-color); padding-left:1rem; margin:1rem 0">
+<h4>{{ warning.entry.epitaph }}</h4>
+<p>{{ warning.entry.why }}</p>
+<p><strong>Reconsider only if:</strong> {{ warning.entry.reconsider }}</p>
+<p>{% for link in warning.entry.evidence %}<a href="{{ link }}" rel="noopener noreferrer">{{ link }}</a> {% endfor %}</p>
+{% if warning.disposition == "revisit" %}
+<p><strong>Intentional revisit:</strong> {{ warning.reason }}</p>
+{% else %}
+<form method="post" action="{% url 'admin:demand-mausoleum-refine' story.item_id %}">{% csrf_token %}
+<input type="hidden" name="action" value="disposition">
+<input type="hidden" name="story_revision" value="{{ story.pk }}">
+<input type="hidden" name="token" value="{{ warning.dismissal_token }}">
+<label for="reason-{{ forloop.counter }}">Revisit justification</label>
+<input id="reason-{{ forloop.counter }}" name="reason" maxlength="500">
+<button name="disposition" value="revisit" type="submit">Record intentional revisit</button>
+<button name="disposition" value="dismissed" type="submit">Dismiss for this context</button>
+</form>
+{% endif %}
+</div>
+{% endif %}
+{% empty %}<p>No matching curated decisions.</p>{% endfor %}
+</section>
+{% endif %}
 {% for choice in choices %}
 <section><h3>{{ choice.product }} — {{ choice.workflow }}</h3>
 {% if choice.preview.drive_id %}<p><a href="{% url 'admin:demand-drive-inspect' choice.preview.drive_id %}">Inspect existing Drive</a></p>{% endif %}

@@ -8,7 +8,7 @@ from django.views.decorators.http import require_http_methods
 from arthexis.admin_site import render_operation
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
-from . import drive_contract, drive_operations
+from . import drive_contract, drive_operations, mausoleum
 from .models import Drive, StrategicItem
 
 
@@ -40,6 +40,7 @@ def story(request, item_id):
                 "story": revision,
             }, status=409)
     choices = []
+    refined = mausoleum.refine(actor=request.user, story_id=revision.pk) if revision.lifecycle != "archived" else None
     links = revision.link_sets.order_by("-number").first()
     if links:
         for product in revision.product_links.select_related("product_revision"):
@@ -59,7 +60,7 @@ def story(request, item_id):
                     }),
                 })
     return render_operation(request, "demand/drive.html", {
-        "title": "Drive in Chat", "story": revision, "choices": choices,
+        "title": "Drive in Chat", "story": revision, "choices": choices, "refined": refined,
     })
 
 

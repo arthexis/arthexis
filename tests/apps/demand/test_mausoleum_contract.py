@@ -5,6 +5,7 @@ from apps.demand.mausoleum_contract import applicable_warnings
 def entry(key="repo-wide-reservation", priority=1):
     return {"key": key, "aliases": ["only one job per repo"], "priority": priority,
             "epitaph": "Keep duplicate exclusion, not unrelated blocking.",
+            "decision": "Reserve the repository.", "accomplished": "Avoided duplicate work.",
             "why": "Independent work was blocked.", "reconsider": "Shared resource.",
             "evidence": ["https://github.com/arthexis/gway-agent-ops/pull/217"]}
 

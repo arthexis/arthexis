@@ -1,0 +1,28 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Retired decisions, preserved lessons and the conditions for reconsidering them. Evidence is reference material, not execution authority.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<form method="post">{% csrf_token %}
+<button type="submit" name="action" value="seed">Install missing curated epitaphs</button>
+</form>
+{% for row in entries %}
+<section id="{{ row.key }}" style="margin:1.5rem 0; border-bottom:1px solid var(--hairline-color); padding-bottom:1rem">
+<h2>{{ row.document.epitaph }}</h2>
+<p>{{ row.key }} · revision {{ row.number }} · priority {{ row.document.priority }}</p>
+<dl>
+<dt>Decision</dt><dd>{{ row.document.decision }}</dd>
+<dt>What it accomplished</dt><dd>{{ row.document.accomplished }}</dd>
+<dt>Why retired</dt><dd>{{ row.document.why }}</dd>
+<dt>Reconsider only if</dt><dd>{{ row.document.reconsider }}</dd>
+<dt>Decision labels</dt><dd>{{ row.document.aliases|join:", " }}</dd>
+</dl>
+<p>{% for link in row.document.evidence %}<a href="{{ link }}" rel="noopener noreferrer">{{ link }}</a> {% endfor %}</p>
+<a href="?edit={{ row.key|urlencode }}">Curate revision</a>
+</section>
+{% empty %}<p>No curated decisions in this owner epoch.</p>{% endfor %}
+<h2>Curate an epitaph</h2>
+<p>Publish a new revision using the current expected revision, or zero for a new key.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}
+<button type="submit" name="action" value="publish">Publish epitaph</button>
+</form>
+{% endblock %}

@@ -1,0 +1,52 @@
+"""Explicit curated decisions from #804, installed only by the owner."""
+
+
+def entry(key, priority, aliases, epitaph, decision, accomplished, why, reconsider, evidence):
+    return dict(key=key, priority=priority, aliases=aliases, epitaph=epitaph, decision=decision,
+                accomplished=accomplished, why=why, reconsider=reconsider, evidence=evidence)
+
+
+SEEDS = (
+    entry("repo-wide-reservation", 90, ["only one job per repo", "repo-wide locking"],
+          "It prevented duplicate work. It also prevented unrelated work. We kept the first guarantee and buried the second.",
+          "Reserve an entire repository for one assignment.", "Prevented duplicate work.",
+          "Unrelated issues with isolated branches and checkouts blocked one another.",
+          "Demonstrate a shared resource that cannot be isolated at issue or target scope.",
+          ["https://github.com/arthexis/gway-agent-ops/pull/217", "https://github.com/arthexis/gway-remote/pull/1033"]),
+    entry("global-rollout-freeze", 100, ["global freeze", "global drain", "cross-host freeze"],
+          "The Freeze That Froze the Rollout",
+          "Freeze execution across hosts during compatible updates.", "Protected incompatible upgrades.",
+          "A failed thaw stranded admission. Compatible workers can use immutable release pins.",
+          "Prove old and new workers cannot coexist and no narrower resource lock suffices.",
+          ["https://github.com/arthexis/gway-remote/pull/1050"]),
+    entry("premature-startup-verifier", 60, ["rollback on inconclusive startup observation"],
+          "The Verifier That Arrived Too Early",
+          "Roll back on one inconclusive startup observation.", "Checked exact release identity.",
+          "A transient observation mistook a starting process for the wrong release.",
+          "Prove incorrect release or owner, or fail readiness after the bounded startup window.",
+          ["https://github.com/arthexis/gway-remote/pull/1054"]),
+    entry("retire-on-404", 70, ["delete on 404", "retire on failed remote read"],
+          "The 404 That Wasn't a Death Certificate",
+          "Treat a remote 404 as proof that work was deleted.", "Detected some genuinely deleted repositories.",
+          "A missing resource and an inaccessible resource can return the same status.",
+          "Independent evidence confirms retirement and a separate retirement receipt is recorded.",
+          ["https://github.com/arthexis/gway-agent-ops/pull/216"]),
+    entry("stale-approval", 80, ["cached approval", "authorize from stale preview", "webhook-only authorization"],
+          "The Approval That Outlived Its Evidence",
+          "Authorize consequential writes from stale reviewed evidence.", "Reduced repeated reads.",
+          "A reopened issue or changed PR head invalidated the original review.",
+          "Verify the exact authoritative evidence reviewed by the operator and reject changes.",
+          ["https://github.com/arthexis/arthexis/pull/783"]),
+    entry("console-is-protocol-proof", 70, ["persist redirect from http response", "console proves ocpp", "port proves ocpp"],
+          "The Charger That Was Only a Web Page",
+          "Persist charger-network changes based on reachable consoles or ports.",
+          "Identified candidate endpoints.", "TCP and HTTP reachability did not establish OCPP traffic.",
+          "Confirm the intended path with a fresh OCPP session; otherwise roll back.",
+          ["https://github.com/arthexis/ocpp-csms/pull/414"]),
+    entry("orphaned-runtime-compatibility", 50, ["compatibility without consumer", "retain python 3.10"],
+          "The Interpreter That Outlived Its Server",
+          "Keep a compatibility lane without a named supported consumer.",
+          "Preserved migration and reconciliation tests.", "The interpreter outlived its supported environment.",
+          "Identify a supported consumer; otherwise move unique coverage before removing the lane.",
+          ["https://github.com/arthexis/arthexis/pull/786", "https://github.com/arthexis/arthexis/pull/792"]),
+)

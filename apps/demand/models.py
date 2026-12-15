@@ -1021,3 +1021,51 @@ class RepositoryRuntime(ImmutableModel):
     class Meta:
         indexes = [models.Index(fields=("repository", "target", "-observed_at"),
                                 name="demand_repo_runtime_stream")]
+
+
+class MausoleumEpitaph(ImmutableModel):
+    """Curated retired decision, private to its owner epoch."""
+    key = models.SlugField(max_length=80)
+    number = models.PositiveIntegerField()
+    document = models.JSONField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("owner_epoch", "key", "number"),
+                                                name="demand_mausoleum_epitaph_revision")]
+
+
+class MausoleumProposal(ImmutableModel):
+    """Explicit decision labels for one current story revision; not inferred prose."""
+    story = models.ForeignKey(StrategicRevision, on_delete=models.PROTECT)
+    number = models.PositiveIntegerField()
+    labels = models.JSONField()
+    context = models.CharField(max_length=1000, blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("owner_epoch", "story", "number"),
+                                                name="demand_mausoleum_proposal_revision")]
+
+
+class MausoleumDisposition(ImmutableModel):
+    """Advisory disposition bound to exact relevant context and epitaph content."""
+    story = models.ForeignKey(StrategicItem, on_delete=models.PROTECT)
+    token = models.CharField(max_length=64)
+    disposition = models.CharField(max_length=16)
+    reason = models.CharField(max_length=500, blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("owner_epoch", "story", "token"),
+                                    name="demand_mausoleum_disposition_identity"),
+            models.CheckConstraint(condition=models.Q(disposition__in=("dismissed", "revisit")),
+                                   name="demand_mausoleum_disposition_kind"),
+        ]
