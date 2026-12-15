@@ -319,3 +319,16 @@ def test_live_pull_identity_retained_without_check_observation(work):
     with pytest.raises(ConfigurationError, match="Pull identity or number conflict"):
         apply(work, [], [{**item, "id": 1000}])
     assert PullRequest.objects.count() == 1
+
+
+def test_every_product_write_has_explicit_work_admission_classification():
+    from apps.demand import product_operations, work_admission
+
+    live = work_admission.LIVE_WORK_WRITES
+    local = work_admission.LOCAL_OR_HISTORICAL_WRITES
+    assert not live & local
+    assert live | local == {op.name for op in product_operations.ALL_OPERATIONS if op.write}
+    for operation in local:
+        assert work_admission.operation_scope(operation, {}) == {}
+    with pytest.raises(ConfigurationError, match="Unclassified"):
+        work_admission.operation_scope("new_write", {})

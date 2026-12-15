@@ -94,6 +94,9 @@ concurrent changes after the last read remain a residual risk. Workbench queues 
 | Demand issue linking, package pull linking/review/acceptance, controlled workflow dispatch | Fixture-only; compact inventory is not an authenticated check/merge or dispatch adapter. |
 | Workspace release, historical release lineage, Drive checkpoints | Local state or historical evidence only; not live GitHub decisions. |
 
+All owner-approved product writes are explicitly classified in the shared
+work admission module; unclassified operations fail closed. Advisory snapshots
+and immutable release evidence do not establish current GitHub authority.
 Native issue/PR editing or closing and live package approval/dispatch require
 an authenticated adapter before they can be enabled. A current projection
 alone must not expand their authority. The pending work request is not a
