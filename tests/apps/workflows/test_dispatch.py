@@ -86,7 +86,8 @@ def _stamp(seconds=0):
 def _queued(work, action=AGENTOPS, destination="fixture-agentops-coordinated", stamp=None):
     args, _ = work
     actor, instance_id = args["actor"], args["instance_id"]
-    inputs = dispatch.prepare(**args, action=action, frozen_utc=stamp or _stamp(), destination=destination)
+    inputs = dispatch.prepare(**args, action=action, frozen_utc=stamp or _stamp(), destination=destination,
+                              **({"execution_mode": "automatic"} if action == AGENTOPS else {}))
     preview = executions.preview(actor=actor, instance_id=instance_id, action=action, inputs=inputs)
     queue_args = dict(actor=actor, instance_id=instance_id, action=action, inputs=inputs,
                       approval_digest=preview["approval_digest"], command_id=uuid4())
@@ -302,3 +303,24 @@ def test_issue_projection_integrity_before_admission(setup):
         executions.dispatch(actor=owner, execution_id=claimed.pk,
                             expected_version=claimed.version, fence=claimed.fence)
     assert not DispatchFixtureJob.objects.exists()
+
+
+def test_automatic_mode_is_required_for_new_agentops_intents(setup):
+    from apps.workflows.action_registry import specification, validate_inputs
+
+    work = _work(setup)
+    args, _ = work
+    for mode in (None, "manual", "interactive", "unknown", True):
+        with pytest.raises(ConfigurationError):
+            dispatch.prepare(**args, action=AGENTOPS, frozen_utc=_stamp(),
+                             destination="fixture-agentops-coordinated", execution_mode=mode)
+    queued, queue_args = _queued(work)
+    inputs = queue_args["inputs"]
+    assert queued.intent.action_version == 2
+    assert inputs["execution_mode"] == "automatic"
+    legacy = {k: v for k, v in inputs.items() if k != "execution_mode"}
+    assert validate_inputs(specification(AGENTOPS, 1), legacy) == legacy
+    with pytest.raises(ConfigurationError):
+        validate_inputs(specification(AGENTOPS), legacy)
+    with pytest.raises(ConfigurationError):
+        validate_inputs(specification(AGENTOPS), {**inputs, "execution_mode": "manual"})
