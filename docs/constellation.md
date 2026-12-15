@@ -18,6 +18,7 @@ funding boundary and implementation roadmap.
 - Owner-governed software development, configuration, workflows and integrations.
 - Commercial energy accounts and settlement records.
 - Durable history and explicit operational receipts.
+- [ReleaseTrain](release-trains.md) manifests for coordinated multi-repository delivery.
 - Independent infrastructure management through GWay.
 
 ## Operational Capabilities
