@@ -8,7 +8,7 @@ from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
 from apps.workflows.models import ExecutionObservation, Transition, WorkflowInstance
 
-from . import drive_contract as contract, release_train_drive
+from . import drive_contract as contract, release_train_drive, mausoleum
 from .models import (
     Drive, DriveAbandonment, DriveAttempt, DriveCheckpoint, ProductRevision, StrategicRevision,
     StrategicAcceptance,
@@ -48,6 +48,9 @@ def _context(story, product, workflow, epoch):
         raise GovernanceConflict("Workflow is not active.")
     baseline = {"product": product.digest, "links": link_set.digest,
                 "subject_version": workflow.subject.version}
+    warnings = mausoleum.projection(story, epoch)
+    if warnings:
+        baseline["mausoleum"] = digest(warnings)
     binding = release_train_drive.resolve(story, link_set, epoch)
     if binding:
         baseline["release_train_binding"] = binding.digest
@@ -114,7 +117,8 @@ def preview(*, actor, story_revision_id, product_revision_id, workflow_instance_
         return {"pins": pins, "context_digest": digest(pins),
                 "drive_id": str(drive.key) if drive else None,
                 "sequence": latest.sequence if latest else 0,
-                "pending_checkpoint": bool(latest and not _resolved(latest))}
+                "pending_checkpoint": bool(latest and not _resolved(latest)),
+                "mausoleum": mausoleum.projection(story, auth.owner_epoch)}
 
 
 def prepare(*, actor, story_revision_id, product_revision_id, workflow_instance_id,
@@ -314,6 +318,7 @@ def context(*, actor, drive_id, attempt_id, handoff_digest):
                           "constraints": story.constraints},
                 "workflow": {"step": workflow.step, "version": workflow.version},
                 "previous_checkpoint": _receipt(previous) if previous else None,
+                "mausoleum": mausoleum.projection(story, auth.owner_epoch),
                 "execution_authorized": False, "quality_gates_evaluated": False}
 
 

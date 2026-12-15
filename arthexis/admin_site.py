@@ -49,7 +49,7 @@ class ArthexisAdminSite(AdminSite):
         from arthexis.admin_capabilities import inventory
         from arthexis.mail_views import providers
         from apps.demand.views import dashboard
-        from apps.demand import drive_views
+        from apps.demand import drive_views, mausoleum_views
         from apps.integrations.views import context_export
         from apps.workflows import designer_views, monitor_views
 
@@ -84,6 +84,8 @@ class ArthexisAdminSite(AdminSite):
             ("inbox/", workbench_inbox, "workbench-inbox"),
             ("capabilities/", inventory, "capability-inventory"),
             ("mail/", providers, "mail-providers"),
+            ("mausoleum/", mausoleum_views.archive, "workbench-mausoleum"),
+            ("workspace/story/<int:item_id>/refine/", mausoleum_views.refine, "demand-mausoleum-refine"),
             ("workspace/", dashboard, "demand-workspace"),
             ("workspace/story/<int:item_id>/drive/", drive_views.story, "demand-drive-story"),
             ("workspace/drive/<uuid:drive_id>/", drive_views.inspect, "demand-drive-inspect"),

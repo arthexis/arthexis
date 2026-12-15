@@ -44,6 +44,14 @@ ATTEMPT = obj(sequence=ID, handoff=HANDOFF, handoff_digest=HASH,
               checkpoint=nullable(CHECKPOINT), abandonment=nullable(ABANDONMENT))
 
 
+EPITAPH = obj(key=text(80), aliases=array(text(160), 16),
+              priority={"type": "integer", "minimum": 0, "maximum": 100},
+              epitaph=text(1000), decision=text(1000), accomplished=text(1000),
+              why=text(1000), reconsider=text(1000), evidence=array(text(320), 8))
+MAUSOLEUM = array(obj(entry=EPITAPH, dismissal_token=HASH,
+                      disposition=choice(("advisory", "dismissed", "revisit")),
+                      reason=text(500)), 2)
+
 LOCATOR = dict(drive_id=UUID_TEXT, attempt_id=UUID_TEXT, handoff_digest=HASH)
 TRAIN_EVIDENCE = dict(evidence_id=ID, evidence_digest=HASH, inspection_id=ID, inspection_digest=HASH)
 EFFECT_FIELDS = dict(component=text(80), phase=choice(("merge", "deployment")),
@@ -79,7 +87,7 @@ class Operation:
 OPERATIONS = (
     Operation("arthexis_drive_preview", drives.preview, obj(**CONTEXT_IDS),
               obj(pins=PINS, context_digest=HASH, drive_id=nullable(UUID_TEXT),
-                  sequence=SEQUENCE, pending_checkpoint=BOOLEAN), "drive.preview"),
+                  sequence=SEQUENCE, pending_checkpoint=BOOLEAN, mausoleum=MAUSOLEUM), "drive.preview"),
     Operation("arthexis_drive_prepare", drives.prepare,
               obj(**CONTEXT_IDS, expected_context_digest=HASH, expected_sequence=SEQUENCE,
                   command_id=UUID_TEXT, ttl_seconds={"type": "integer", "minimum": 60, "maximum": 86400}),
@@ -93,7 +101,7 @@ OPERATIONS = (
                             criteria=array(text(500), 64), constraints=array(text(500), 64)),
                   workflow=obj(step=text(80), version=ID),
                   previous_checkpoint=nullable(CHECKPOINT), execution_authorized=BOOLEAN,
-                  quality_gates_evaluated=BOOLEAN), "drive.context"),
+                  quality_gates_evaluated=BOOLEAN, mausoleum=MAUSOLEUM), "drive.context"),
     Operation("arthexis_drive_checkpoint", drives.record_checkpoint,
               obj(attempt_id=UUID_TEXT, report=REPORT), CHECKPOINT, "drive.checkpoint", True),
     Operation("arthexis_drive_inspect", drives.inspect, obj(drive_id=UUID_TEXT),
