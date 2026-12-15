@@ -101,3 +101,37 @@ projection/check evidence. It cannot grant execution authority. A historical
 inspection is not a current CI or runtime receipt. Native merge, deployment,
 scoped checkpoint evidence and uncertain-effect reconciliation remain
 separate subsequent increments.
+
+### Continue and reconcile (Drive extension)
+
+The v1 report and handoff schemas are unchanged. Use
+`arthexis_drive_release_train_checkpoint` to save the usual v1 report with
+the exact inspection ID and digest in a separate immutable, scoped record.
+Use `arthexis_drive_release_train_checkpoint_reference` to inspect it later.
+The reference is historical evidence, not a current acceptance verdict.
+
+Use `arthexis_drive_release_train_refresh` to request scoped collection
+through the existing GitHub work collector. A native merge is observed only
+from the exact merged pull identity and frozen head, with a real merge SHA
+(not GitHub's synthetic open-PR merge commit). Older merged projections
+without that SHA need refresh; a changed base after merging does not imply
+that the frozen base was used.
+
+The context's per-component next step distinguishes native merge admission,
+dependency checks, reconciliation and runtime verification. An admitted
+external operation can be correlated using
+`arthexis_drive_release_train_track_effect`. A merge uses the frozen head
+with empty target/request ID. A deployment uses the actual merged revision,
+native target and request ID. No call dispatches either operation. Use the
+existing GitHub exact-head merge and GWay release mechanisms independently
+under their existing authorization; reconcile rather than dispatch again
+when the outcome is unknown.
+
+`arthexis_drive_release_train_reconcile` reads the native GitHub projection
+or existing imported terminal deployment receipt, matching exact identities.
+No receipt or expired source observation means reconciliation is required;
+a terminal failed receipt is not a grant to retry. A successful deployment
+receipt is historical and never proves current runtime activation. Targets
+or providers not covered by the existing collector remain unverified. The
+release train introduces no new deployment executor, permission or runtime
+activation proof.

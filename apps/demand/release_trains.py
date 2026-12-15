@@ -166,7 +166,9 @@ def _assessment(row, ci):
             raise ConfigurationError("Pull projection unavailable.")
         result.update(projection=projection, cache_digest=cache.membership_digest,
                       cache_captured_at=cache.captured_at.isoformat())
-        if (projection["head"], projection["base"]) != (row["head"], row["base"]):
+        if projection["head"] != row["head"] or (
+                projection["base"] != row["base"] and not (
+                    projection["state"] == "merged" and projection.get("merge_commit"))):
             result["source"] = "revision_changed"
         else:
             result["source"] = projection["state"]
@@ -204,7 +206,8 @@ def inspect(*, actor, key, checks=None):
             for dep in row["depends_on"]:
                 if dep["requires"] == "activation":
                     state["blockers"].append("activation_unverified:" + dep["key"])
-                elif result[dep["key"]]["source"] != "merged":
+                elif (result[dep["key"]]["source"] != "merged"
+                      or not (result[dep["key"]]["projection"] or {}).get("merge_commit")):
                     state["blockers"].append("merge_unverified:" + dep["key"])
             result[row["key"]] = state
         entries = list(result.values())

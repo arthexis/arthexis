@@ -329,3 +329,130 @@ def release_train_context(*, actor, drive_id, attempt_id, handoff_digest):
         if binding is None:
             raise ConfigurationError("No release train bound to this handoff.")
         return {"handoff_digest": handoff_digest, **release_train_drive.advisory(binding)}
+
+
+def _release_binding(row, epoch):
+    story, product, workflow = _rows(row.story_revision_id, row.product_revision_id, row.drive.workflow_id)
+    pins, links = _context(story, product, workflow, epoch)
+    if any(row.document.get(key) != value for key, value in pins.items()):
+        raise GovernanceConflict("Drive context changed; refresh.")
+    binding = release_train_drive.resolve(story, links, epoch)
+    if binding is None:
+        raise ConfigurationError("No release train bound to this handoff.")
+    return binding
+
+
+def release_train_checkpoint(*, actor, attempt_id, report, inspection_id, inspection_digest):
+    """Atomically save a v1 checkpoint plus a scoped historical inspection reference."""
+    from .models import ReleaseTrainCheckpointEvidence, ReleaseTrainInspection
+
+    _uuid(attempt_id)
+    _id(inspection_id)
+    contract._digest(inspection_digest)
+    with local_operation(actor=actor, operation="drive.release_train.checkpoint",
+                         resource=f"attempt:{attempt_id}") as auth:
+        row = DriveAttempt.objects.filter(command_id=attempt_id).first()
+        if row is None or (row.actor_id, row.owner_epoch) != (auth.actor_id, auth.owner_epoch):
+            raise GovernanceConflict("Drive attempt unavailable for current owner.")
+        if type(report) is not dict or row.digest != digest(row.document) or report.get("handoff_digest") != row.digest:
+            raise ConfigurationError("Handoff integrity mismatch.")
+        prior = ReleaseTrainCheckpointEvidence.objects.filter(checkpoint__attempt=row).first()
+        if prior:
+            expected = digest({"checkpoint": prior.checkpoint.digest, "binding": prior.binding.digest,
+                               "inspection_id": inspection_id, "inspection_digest": inspection_digest})
+            if (prior.digest != expected or prior.inspection_id != inspection_id
+                    or prior.inspection.digest != inspection_digest
+                    or (prior.actor_id, prior.owner_epoch) != (auth.actor_id, auth.owner_epoch)):
+                raise GovernanceConflict("Checkpoint evidence replay conflicts.")
+            receipt = record_checkpoint(actor=actor, attempt_id=attempt_id, report=report)
+            return {"checkpoint": receipt, "evidence_id": prior.pk, "evidence_digest": prior.digest,
+                    "inspection_id": inspection_id, "inspection_digest": inspection_digest}
+        if _resolved(row):
+            raise GovernanceConflict("Existing handoff outcome cannot be amended.")
+        binding = _release_binding(row, auth.owner_epoch)
+        inspection = ReleaseTrainInspection.objects.filter(pk=inspection_id, train=binding.train,
+            owner_epoch=auth.owner_epoch, actor_id=auth.actor_id).first()
+        if (inspection is None or inspection.digest != inspection_digest
+                or digest(inspection.document) != inspection.digest
+                or inspection.document.get("manifest_digest") != binding.train.digest):
+            raise ConfigurationError("Inspection outside pinned release train.")
+        receipt = record_checkpoint(actor=actor, attempt_id=attempt_id, report=report)
+        fingerprint = digest({"checkpoint": receipt["digest"], "binding": binding.digest,
+                              "inspection_id": inspection_id, "inspection_digest": inspection_digest})
+        evidence = ReleaseTrainCheckpointEvidence.objects.create(checkpoint_id=receipt["checkpoint_id"],
+            binding=binding, inspection=inspection, digest=fingerprint,
+            actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
+        return {"checkpoint": receipt, "evidence_id": evidence.pk, "evidence_digest": fingerprint,
+                "inspection_id": inspection_id, "inspection_digest": inspection_digest}
+
+
+def _active_release_binding(actor, drive_id, attempt_id, handoff_digest, epoch):
+    context(actor=actor, drive_id=drive_id, attempt_id=attempt_id, handoff_digest=handoff_digest)
+    row = DriveAttempt.objects.get(drive__key=drive_id, command_id=attempt_id)
+    return _release_binding(row, epoch)
+
+
+def release_train_track_effect(*, actor, drive_id, attempt_id, handoff_digest, component,
+                               phase, target, request_id, revision, command_id):
+    with local_operation(actor=actor, operation="drive.release_train.track",
+                         resource=f"drive:{drive_id}") as auth:
+        binding = _active_release_binding(actor, drive_id, attempt_id, handoff_digest, auth.owner_epoch)
+        return release_train_drive.track(binding, actor_id=auth.actor_id, epoch=auth.owner_epoch,
+            component=component, phase=phase, target=target, request_id=request_id,
+            revision=revision, command_id=command_id)
+
+
+def release_train_reconcile(*, actor, drive_id, attempt_id, handoff_digest):
+    from .models import ReleaseTrainEffect
+
+    with local_operation(actor=actor, operation="drive.release_train.reconcile",
+                         resource=f"drive:{drive_id}") as auth:
+        binding = _active_release_binding(actor, drive_id, attempt_id, handoff_digest, auth.owner_epoch)
+        rows = ReleaseTrainEffect.objects.filter(binding=binding, owner_epoch=auth.owner_epoch).order_by("pk")
+        return {"binding_digest": binding.digest, "effects": [release_train_drive.effect_state(row) for row in rows],
+                "execution_authorized": False}
+
+
+def release_train_refresh(*, actor, drive_id, attempt_id, handoff_digest):
+    """Queue the existing collector for exact known pull IDs, including closed PRs."""
+    from . import github_work, release_trains
+    from .models import PullRequest
+
+    with local_operation(actor=actor, operation="drive.release_train.refresh",
+                         resource=f"drive:{drive_id}") as auth:
+        binding = _active_release_binding(actor, drive_id, attempt_id, handoff_digest, auth.owner_epoch)
+        selections = {}
+        for item in binding.train.manifest["components"]:
+            repo = release_trains._repository(item)
+            selected = selections.setdefault(repo.pk, set())
+            if PullRequest.objects.filter(repository=repo, external_id=item["pull_id"], number=item["number"]).exists():
+                selected.add(item["pull_id"])
+        tickets = [{"repository_id": pk, "refresh_id": github_work.request_refresh(actor=actor,
+                    repository_id=pk, key="train:"+binding.digest, pulls=sorted(ids))}
+                   for pk, ids in sorted(selections.items())]
+        return {"binding_digest": binding.digest, "tickets": tickets, "execution_authorized": False}
+
+
+def release_train_checkpoint_reference(*, actor, drive_id, attempt_id, handoff_digest):
+    """Read historical scoped evidence without altering a resolved checkpoint."""
+    from .models import ReleaseTrainCheckpointEvidence
+
+    _uuid(drive_id)
+    _uuid(attempt_id)
+    contract._digest(handoff_digest)
+    with local_operation(actor=actor, operation="drive.release_train.checkpoint_reference",
+                         resource=f"drive:{drive_id}") as auth:
+        evidence = ReleaseTrainCheckpointEvidence.objects.select_related(
+            "checkpoint__attempt", "binding", "inspection").filter(
+            checkpoint__attempt__drive__key=drive_id, checkpoint__attempt__command_id=attempt_id,
+            checkpoint__attempt__digest=handoff_digest, actor_id=auth.actor_id,
+            owner_epoch=auth.owner_epoch).first()
+        if evidence is None:
+            raise ConfigurationError("Checkpoint evidence unavailable.")
+        expected = digest({"checkpoint": evidence.checkpoint.digest, "binding": evidence.binding.digest,
+                           "inspection_id": evidence.inspection_id, "inspection_digest": evidence.inspection.digest})
+        if (expected != evidence.digest or digest(evidence.inspection.document) != evidence.inspection.digest
+                or evidence.inspection.train_id != evidence.binding.train_id):
+            raise ConfigurationError("Checkpoint evidence integrity mismatch.")
+        return {"evidence_id": evidence.pk, "evidence_digest": evidence.digest,
+                "inspection_id": evidence.inspection_id, "inspection_digest": evidence.inspection.digest}

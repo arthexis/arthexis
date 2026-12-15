@@ -44,6 +44,17 @@ ATTEMPT = obj(sequence=ID, handoff=HANDOFF, handoff_digest=HASH,
               checkpoint=nullable(CHECKPOINT), abandonment=nullable(ABANDONMENT))
 
 
+LOCATOR = dict(drive_id=UUID_TEXT, attempt_id=UUID_TEXT, handoff_digest=HASH)
+TRAIN_EVIDENCE = dict(evidence_id=ID, evidence_digest=HASH, inspection_id=ID, inspection_digest=HASH)
+EFFECT_FIELDS = dict(component=text(80), phase=choice(("merge", "deployment")),
+                     target=text(64), request_id=text(32), revision=text(40))
+EFFECT = obj(**EFFECT_FIELDS, binding_digest=HASH, effect_id=ID, effect_digest=HASH,
+             status=choice(("merge_observed", "revision_changed", "reconcile_required",
+                            "terminal_success", "terminal_failure")),
+             observed_merge_commit=nullable(text(40)), receipt_id=NULL_ID, receipt_digest=nullable(HASH),
+             retry_authorized=BOOLEAN, execution_authorized=BOOLEAN, activation_verified=BOOLEAN)
+
+
 @dataclass(frozen=True)
 class Operation:
     name: str
@@ -105,10 +116,27 @@ OPERATIONS = (
                   components=array(obj(key=text(80), repository=text(200), number=ID,
                       head=text(40), base=text(40), depends_on=array(obj(key=text(80),
                       requires=choice(("merge", "activation"))), 32),
-                      source=STRING, ci=STRING, blockers=array(STRING, 64)), 32),
+                      source=STRING, ci=STRING, blockers=array(STRING, 64),
+                      merge_commit=nullable(text(40)), next_step=choice(("reconcile_existing_effect",
+                      "review_new_manifest", "verify_dependencies", "verify_runtime_activation",
+                      "reconcile_native_deployment", "verify_native_merge_admission",
+                      "refresh_or_review_evidence"))), 32),
                   next_action=choice(("review_new_manifest", "refresh_or_review_evidence",
-                                      "verify_native_admission_and_transition")), execution_authorized=BOOLEAN),
+                                      "verify_native_admission_and_transition", "reconcile_existing_effects")), execution_authorized=BOOLEAN),
               "drive.release_train.context"),
+    Operation("arthexis_drive_release_train_checkpoint", drives.release_train_checkpoint,
+              obj(attempt_id=UUID_TEXT, report=REPORT, inspection_id=ID, inspection_digest=HASH),
+              obj(checkpoint=CHECKPOINT, **TRAIN_EVIDENCE), "drive.release_train.checkpoint", True),
+    Operation("arthexis_drive_release_train_checkpoint_reference", drives.release_train_checkpoint_reference,
+              obj(**LOCATOR), obj(**TRAIN_EVIDENCE), "drive.release_train.checkpoint_reference"),
+    Operation("arthexis_drive_release_train_track_effect", drives.release_train_track_effect,
+              obj(**LOCATOR, **EFFECT_FIELDS, command_id=UUID_TEXT), EFFECT, "drive.release_train.track", True),
+    Operation("arthexis_drive_release_train_reconcile", drives.release_train_reconcile,
+              obj(**LOCATOR), obj(binding_digest=HASH, effects=array(EFFECT, 32), execution_authorized=BOOLEAN),
+              "drive.release_train.reconcile"),
+    Operation("arthexis_drive_release_train_refresh", drives.release_train_refresh,
+              obj(**LOCATOR), obj(binding_digest=HASH, tickets=array(obj(repository_id=ID, refresh_id=UUID_TEXT), 32),
+                                   execution_authorized=BOOLEAN), "drive.release_train.refresh", True),
     Operation("arthexis_drive_abandon", drives.abandon,
               obj(attempt_id=UUID_TEXT, reason=text(240), command_id=UUID_TEXT),
               ABANDONMENT, "drive.abandon", True),

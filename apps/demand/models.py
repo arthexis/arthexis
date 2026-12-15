@@ -969,3 +969,39 @@ class ReleaseTrainDriveBinding(ImmutableModel):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     owner_epoch = models.PositiveBigIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ReleaseTrainCheckpointEvidence(ImmutableModel):
+    """Scoped inspection reference accompanying an unchanged Drive v1 report."""
+
+    checkpoint = models.OneToOneField(DriveCheckpoint, on_delete=models.PROTECT)
+    binding = models.ForeignKey(ReleaseTrainDriveBinding, on_delete=models.PROTECT)
+    inspection = models.ForeignKey(ReleaseTrainInspection, on_delete=models.PROTECT)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ReleaseTrainEffect(ImmutableModel):
+    """External-effect correlation, not dispatch or permission to retry."""
+
+    binding = models.ForeignKey(ReleaseTrainDriveBinding, on_delete=models.PROTECT)
+    component = models.CharField(max_length=80)
+    phase = models.CharField(max_length=16)
+    target = models.CharField(max_length=64, blank=True)
+    request_id = models.CharField(max_length=32, blank=True)
+    revision = models.CharField(max_length=40)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("binding", "component", "phase", "target", "request_id"),
+                                    name="demand_train_effect_slot"),
+            models.UniqueConstraint(fields=("target", "request_id"), condition=~models.Q(request_id=""),
+                                    name="demand_train_effect_request"),
+        ]
