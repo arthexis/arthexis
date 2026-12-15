@@ -8,7 +8,7 @@ from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
 from apps.workflows.models import ExecutionObservation, Transition, WorkflowInstance
 
-from . import drive_contract as contract
+from . import drive_contract as contract, release_train_drive
 from .models import (
     Drive, DriveAbandonment, DriveAttempt, DriveCheckpoint, ProductRevision, StrategicRevision,
     StrategicAcceptance,
@@ -46,6 +46,11 @@ def _context(story, product, workflow, epoch):
         raise ConfigurationError("Story must explicitly reference the workflow instance.")
     if workflow.status != "active":
         raise GovernanceConflict("Workflow is not active.")
+    baseline = {"product": product.digest, "links": link_set.digest,
+                "subject_version": workflow.subject.version}
+    binding = release_train_drive.resolve(story, link_set, epoch)
+    if binding:
+        baseline["release_train_binding"] = binding.digest
     # Bootstrap declaration digests, not artifacts, gate verdicts or authority.
     return {
         "story_revision_id": story.pk,
@@ -53,8 +58,7 @@ def _context(story, product, workflow, epoch):
         "workflow_instance_id": workflow.pk,
         "workflow_version": workflow.version,
         "workflow_step": workflow.step,
-        "baseline_digest": digest({"product": product.digest, "links": link_set.digest,
-                                   "subject_version": workflow.subject.version}),
+        "baseline_digest": digest(baseline),
         "gate_set_digest": digest({"criteria": story.criteria, "constraints": story.constraints}),
         "policy_digest": digest({"workflow": workflow.revision.digest, "contract": 1,
                                  "authority": "local_checkpoint_only"}),
@@ -311,3 +315,17 @@ def context(*, actor, drive_id, attempt_id, handoff_digest):
                 "workflow": {"step": workflow.step, "version": workflow.version},
                 "previous_checkpoint": _receipt(previous) if previous else None,
                 "execution_authorized": False, "quality_gates_evaluated": False}
+
+
+def release_train_context(*, actor, drive_id, attempt_id, handoff_digest):
+    """Resolve the bound train through a current v1 handoff, never a supplied train key."""
+    with local_operation(actor=actor, operation="drive.release_train.context",
+                         resource=f"drive:{drive_id}") as auth:
+        context(actor=actor, drive_id=drive_id, attempt_id=attempt_id, handoff_digest=handoff_digest)
+        row = DriveAttempt.objects.get(drive__key=drive_id, command_id=attempt_id)
+        story, product, workflow = _rows(row.story_revision_id, row.product_revision_id, row.drive.workflow_id)
+        _, links = _context(story, product, workflow, auth.owner_epoch)
+        binding = release_train_drive.resolve(story, links, auth.owner_epoch)
+        if binding is None:
+            raise ConfigurationError("No release train bound to this handoff.")
+        return {"handoff_digest": handoff_digest, **release_train_drive.advisory(binding)}

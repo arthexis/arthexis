@@ -83,3 +83,21 @@ stale manifest or observation, partial release and uncertainty recovery.
 No AgentOps invocation, permission expansion or new release executor is
 needed to prepare or inspect a train. Actual external effects remain
 outside this MVP.
+
+### Drive attachment
+
+A governed owner may attach a frozen train to the current reviewed story
+link set using `arthexis_drive_release_train_bind`. Supply the story revision,
+link set, train key, expected manifest digest and command UUID. The binding
+is immutable and enters the existing Drive baseline digest. Unbound Drive v1
+handoffs are unchanged; prior handoffs for a newly bound story become stale.
+A replacement reviewed link set requires a new explicit attachment.
+
+Use `arthexis_drive_release_train_context` with the existing Drive locator
+(drive ID, attempt ID and handoff digest). The train is resolved server-side,
+not selected by the chat. It returns frozen component revisions, dependency
+blockers, last inspection identity and freshly re-evaluated local source
+projection/check evidence. It cannot grant execution authority. A historical
+inspection is not a current CI or runtime receipt. Native merge, deployment,
+scoped checkpoint evidence and uncertain-effect reconciliation remain
+separate subsequent increments.

@@ -51,7 +51,7 @@ def test_real_socket_bridge_discovery():
     assert result == [(PRINCIPAL, "read")]
     first, second = map(json.loads, sink.getvalue().splitlines())
     assert first["result"]["protocolVersion"] == "2025-03-26"
-    assert len(second["result"]["tools"]) == 20
+    assert len(second["result"]["tools"]) == 22
     assert any(t["name"] == "arthexis_financial_evidence_review" and t["annotations"]["readOnlyHint"]
                for t in second["result"]["tools"])
 
@@ -101,7 +101,7 @@ def test_production_command_serializes_full_discovery(monkeypatch):
     Command(stdout=stdout).handle(private_socket=False)
     init, listing, ping = map(json.loads, stdout.getvalue().splitlines())
     assert init["id"] == 1 and ping == {"jsonrpc": "2.0", "id": 3, "result": {}}
-    assert len(listing["result"]["tools"]) == 20
+    assert len(listing["result"]["tools"]) == 22
     assert len(stdout.getvalue().splitlines()[1].encode()) < 128 * 1024
     with pytest.raises(ConfigurationError, match="structural limits"):
         canonical_json(listing)

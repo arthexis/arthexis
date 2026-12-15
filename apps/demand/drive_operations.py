@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 
-from . import drive_contract as contract, drives
+from . import drive_contract as contract, drives, release_train_drive
 from .product_operations import _validate
 from .product_results import BOOLEAN, HASH, ID, NULL_ID, STRING, array, nullable, obj
 
@@ -93,6 +93,22 @@ OPERATIONS = (
                   limit={"type": "integer", "minimum": 1, "maximum": 3}),
               obj(drive_id=UUID_TEXT, attempts=array(ATTEMPT, 3), next_cursor=NULL_ID),
               "drive.history"),
+    Operation("arthexis_drive_release_train_bind", release_train_drive.bind,
+              obj(story_revision_id=ID, link_set_id=ID, train_key=text(80),
+                  expected_manifest_digest=HASH, command_id=UUID_TEXT),
+              obj(story_revision_id=ID, link_set_id=ID, train_id=ID, manifest_digest=HASH,
+                  binding_id=ID, binding_digest=HASH), "drive.release_train.bind", True),
+    Operation("arthexis_drive_release_train_context", drives.release_train_context,
+              obj(drive_id=UUID_TEXT, attempt_id=UUID_TEXT, handoff_digest=HASH),
+              obj(handoff_digest=HASH, train_key=text(80), manifest_digest=HASH, binding_digest=HASH,
+                  inspection_id=NULL_ID, inspection_digest=nullable(HASH),
+                  components=array(obj(key=text(80), repository=text(200), number=ID,
+                      head=text(40), base=text(40), depends_on=array(obj(key=text(80),
+                      requires=choice(("merge", "activation"))), 32),
+                      source=STRING, ci=STRING, blockers=array(STRING, 64)), 32),
+                  next_action=choice(("review_new_manifest", "refresh_or_review_evidence",
+                                      "verify_native_admission_and_transition")), execution_authorized=BOOLEAN),
+              "drive.release_train.context"),
     Operation("arthexis_drive_abandon", drives.abandon,
               obj(attempt_id=UUID_TEXT, reason=text(240), command_id=UUID_TEXT),
               ABANDONMENT, "drive.abandon", True),

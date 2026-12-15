@@ -956,3 +956,16 @@ class ReleaseTrainInspection(ImmutableModel):
     class Meta:
         constraints = [models.UniqueConstraint(fields=("train", "owner_epoch", "digest"),
                                                name="demand_release_train_inspection")]
+
+
+class ReleaseTrainDriveBinding(ImmutableModel):
+    """Exact story link-set attachment, not permission to release."""
+
+    story_revision = models.ForeignKey(StrategicRevision, on_delete=models.PROTECT)
+    link_set = models.OneToOneField(StrategicLinkSet, on_delete=models.PROTECT)
+    train = models.ForeignKey(ReleaseTrain, on_delete=models.PROTECT)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)

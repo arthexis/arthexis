@@ -89,7 +89,7 @@ def inspect(request, drive_id):
 
 @require_http_methods(["GET", "POST"])
 def operations(request):
-    """Manual access to all seven closed typed operations, including abandonment."""
+    """Manual access to closed typed operations, including abandonment."""
     from django import forms
 
     class DriveForm(forms.Form):
