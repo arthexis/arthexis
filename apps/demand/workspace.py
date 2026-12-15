@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.events.services import publish
-from apps.governance.services import local_operation
+from apps.governance.services import authorize, local_operation
 from apps.workflows.models import ChildToken, Execution, Transition, WorkflowInstance
 
 from .contracts import positive
@@ -209,17 +209,35 @@ def reserve(*, actor, demand_id, expected_version, command_id, override_reason="
     reason = _reason(override_reason)
     from . import github_work, work_admission
 
-    github_work.prepare(actor=actor, repository_ids=work_admission.demand_scope(demand_id),
-                        key=f"reserve:{command_id}")
-    with local_operation(actor=actor, operation="workspace.reserve", resource=f"demand:{demand_id}") as auth:
-        fingerprint = digest({"demand": demand_id, "version": expected_version,
-                              "reason": reason, "actor": auth.actor_id, "epoch": auth.owner_epoch})
+    operation, resource = "workspace.reserve", f"demand:{demand_id}"
+    auth = authorize(actor=actor, operation=operation, resource=resource)
+
+    def fingerprint(authority):
+        return digest({"demand": demand_id, "version": expected_version,
+                       "reason": reason, "actor": authority.actor_id, "epoch": authority.owner_epoch})
+
+    def replay(authority):
         prior = Reservation.objects.filter(command_id=command_id).first()
+        if prior is not None and prior.request_digest != fingerprint(authority):
+            raise DemandConflict("Command ID reused for different intent.")
+        return prior
+
+    # A durable receipt is historical evidence, not a fresh work admission.
+    if replay(auth) is not None:
+        with local_operation(actor=actor, operation=operation, resource=resource) as current_auth:
+            prior = replay(current_auth)
+            if prior is not None:
+                return prior
+    scope = work_admission.demand_scope(demand_id)
+    key = f"reserve:{command_id}"
+    github_work.prepare(actor=actor, repository_ids=scope, key=key)
+    with local_operation(actor=actor, operation=operation, resource=resource) as auth:
+        prior = replay(auth)
         if prior is not None:
-            if prior.request_digest != fingerprint:
-                raise DemandConflict("Command ID reused for different intent.")
             return prior
-        github_work.evidence(work_admission.demand_scope(demand_id), key=f"reserve:{command_id}")
+        if work_admission.demand_scope(demand_id) != scope:
+            raise DemandConflict("Reservation work scope changed; refresh.")
+        work = github_work.evidence(scope, key=key)
         policy = _claim(expected_version)
         item = _demand(demand_id)
         entry = WorkspaceEntry.objects.filter(demand=item).select_related("workflow").first()
@@ -231,12 +249,13 @@ def reserve(*, actor, demand_id, expected_version, command_id, override_reason="
         if active >= policy.limit and not reason:
             raise DemandConflict("Procedural capacity exhausted.")
         reservation = Reservation.objects.create(
-            demand=item, command_id=command_id, request_digest=fingerprint,
+            demand=item, command_id=command_id, request_digest=fingerprint(auth),
             override_reason=reason, owner_epoch=auth.owner_epoch,
         )
         _event(policy, auth, "reservation.acquire", {
             "reservation_id": reservation.pk, "demand_id": item.pk,
             "active_before": active, "limit": policy.limit, "override_reason": reason,
+            **({"github_work": work} if work else {}),
         })
         return reservation
 
