@@ -15,9 +15,23 @@ data_dir="${ARTHEXIS_DATA_DIR:-$root_dir/var}"
 database_path="${ARTHEXIS_DATABASE_PATH:-$data_dir/db.sqlite3}"
 venv_dir="$root_dir/.venv"
 
+venv_python="$venv_dir/bin/python"
+if [[ -x "$venv_python" || -e "$venv_dir/pyvenv.cfg" || -L "$venv_python" ]]; then
+    selected_python="$venv_python"
+    remedy="Provision a Python 3.12+ environment at $venv_dir; the installer will not replace it."
+else
+    selected_python=python3
+    remedy="Install Python 3.12+ with venv support and put its python3 on PATH."
+fi
+
+if ! python_version="$("$selected_python" -c 'import sys; print(".".join(map(str, sys.version_info[:3]))); sys.exit(sys.version_info < (3, 12))' 2>/dev/null)"; then
+    echo "Arthexis requires Python 3.12 or newer. $selected_python: ${python_version:-unavailable}. $remedy" >&2
+    exit 1
+fi
+
 mkdir -p "$data_dir"
 venv_created=false
-if [[ ! -x "$venv_dir/bin/python" ]]; then
+if [[ "$selected_python" == python3 ]]; then
     python3 -m venv "$venv_dir"
     venv_created=true
 fi

@@ -70,7 +70,7 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         if: env.VERSION_PR != 'true'
         with:
-          python-version: '3.13'
+          python-version: '3.12'
           cache: pip
       - name: Install build tooling
         if: env.VERSION_PR != 'true'
@@ -115,7 +115,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
-          python-version: '3.13'
+          python-version: '3.12'
           cache: pip
       - name: Install into an empty data directory
         env:
