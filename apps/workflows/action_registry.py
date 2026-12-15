@@ -24,19 +24,21 @@ _SPECS = (
                  if provider == dispatch_contract.DEPLOYMENT_PROVIDER else dispatch_contract.PARAMETERS,
                  provider=provider)
       for name, provider in dispatch_contract.ACTIONS.items()),
+    ActionSpec("fixture.agentops.submit", "write", dispatch_contract.AGENTOPS_PARAMETERS,
+               provider=dispatch_contract.AGENTOPS_PROVIDER, version=2),
 )
 
 
 def catalog():
     """Immutable code-owned capabilities for future manual and MCP adapters."""
-    return _SPECS
+    return tuple({spec.name: spec for spec in _SPECS}.values())
 
 
-def specification(name, version=1):
-    if type(name) is not str or type(version) is not int:
+def specification(name, version=None):
+    if type(name) is not str or (version is not None and type(version) is not int):
         raise ConfigurationError("Invalid action reference.")
-    for spec in _SPECS:
-        if spec.name == name and spec.version == version:
+    for spec in (catalog() if version is None else _SPECS):
+        if spec.name == name and (version is None or spec.version == version):
             return spec
     raise ConfigurationError("Action unavailable.")
 

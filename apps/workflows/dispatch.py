@@ -10,16 +10,20 @@ from apps.demand.services import FRESHNESS_WINDOW
 from apps.demand.workspace import _blockers, _stale
 from apps.governance.services import local_operation
 
-from .dispatch_contract import ACTIONS, destination_policy
+from .dispatch_contract import ACTIONS, AGENTOPS_PROVIDER, destination_policy, require_automatic_mode
 from .definitions import WorkflowConflict, positive
 from .models import WorkflowInstance
 
 
-def _inputs(instance, action, package_id, issue_id, pull_id, frozen_utc, destination, auth):
+def _inputs(instance, action, package_id, issue_id, pull_id, frozen_utc, destination, auth, *, execution_mode=None, legacy=False):
     if type(action) is not str or action not in ACTIONS:
         raise ConfigurationError("Controlled fixture action unavailable.")
     provider = ACTIONS[action]
     destination_policy(provider, destination)
+    if provider == AGENTOPS_PROVIDER and not legacy:
+        require_automatic_mode(execution_mode)
+    elif execution_mode is not None:
+        raise ConfigurationError("Unexpected execution mode.")
     for value in (package_id, issue_id, pull_id):
         positive(value)
     frozen = _stamp(frozen_utc)
@@ -67,6 +71,7 @@ def _inputs(instance, action, package_id, issue_id, pull_id, frozen_utc, destina
         "issue_number": issue.number, "external_pull_id": pull.external_id,
         "head": p["head"], "base": p["base"], "frozen_utc": frozen_utc,
         "destination": destination,
+        **({"execution_mode": execution_mode} if provider == AGENTOPS_PROVIDER and not legacy else {}),
         "evidence_digest": digest({
             "review": review.pk, "package_version": package.version,
             "package_evidence": review.evidence_digest, "issue": issue.payload_digest,
@@ -77,18 +82,20 @@ def _inputs(instance, action, package_id, issue_id, pull_id, frozen_utc, destina
     }
 
 
-def prepare(*, actor, instance_id, action, package_id, issue_id, pull_id, frozen_utc, destination):
+def prepare(*, actor, instance_id, action, package_id, issue_id, pull_id, frozen_utc, destination, execution_mode=None):
     """Prepare typed inputs; execution preview/queue remain explicit owner steps."""
     positive(instance_id)
     with local_operation(actor=actor, operation="dispatch.prepare", resource=f"workflow-instance:{instance_id}") as auth:
         instance = WorkflowInstance.objects.filter(pk=instance_id).first()
         if instance is None:
             raise WorkflowConflict("Workflow unavailable.")
-        return _inputs(instance, action, package_id, issue_id, pull_id, frozen_utc, destination, auth)
+        return _inputs(instance, action, package_id, issue_id, pull_id, frozen_utc, destination, auth,
+                       execution_mode=execution_mode)
 
 
-def verify_inputs(instance, action, inputs, auth):
+def verify_inputs(instance, action, inputs, auth, *, version):
     expected = _inputs(instance, action, inputs["package_id"], inputs["issue_id"],
-                       inputs["pull_id"], inputs["frozen_utc"], inputs["destination"], auth)
+                       inputs["pull_id"], inputs["frozen_utc"], inputs["destination"], auth,
+                       execution_mode=inputs.get("execution_mode"), legacy=version == 1)
     if digest(expected) != digest(inputs):
         raise WorkflowConflict("Frozen dispatch evidence changed.")
