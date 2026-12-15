@@ -36,4 +36,4 @@ handoff consumed by #278.
 
 Operator documentation uses ordinary Markdown links. Linking another repository Markdown file from this guide makes that document part of the public Markdown site; unlinked Markdown files remain unavailable over HTTP.
 
-Return to the [Arthexis overview](../README.md).
+Return to the [Arthexis overview](constellation.md).

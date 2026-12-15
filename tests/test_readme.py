@@ -2,8 +2,8 @@ from pathlib import Path
 
 
 
-def test_public_readme_mentions_gway_only_for_installation() -> None:
-    readme = Path("README.md").read_text(encoding="utf-8")
+def test_documentation_mentions_gway_only_for_installation() -> None:
+    readme = Path("docs/constellation.md").read_text(encoding="utf-8")
     lower = readme.lower()
 
     assert "https://github.com/arthexis/gway" in readme
@@ -12,8 +12,8 @@ def test_public_readme_mentions_gway_only_for_installation() -> None:
     assert "arthexis-rebuild" not in lower
 
 
-def test_readme_retains_constellation_sections() -> None:
-    readme = Path("README.md").read_text(encoding="utf-8")
+def test_documentation_retains_constellation_sections() -> None:
+    readme = Path("docs/constellation.md").read_text(encoding="utf-8")
 
     for heading in (
         "# Constellation",
@@ -26,8 +26,8 @@ def test_readme_retains_constellation_sections() -> None:
         assert heading in readme
 
 
-def test_readme_documents_commercial_and_provider_boundaries():
-    readme = Path("README.md").read_text(encoding="utf-8")
+def test_documentation_documents_commercial_and_provider_boundaries():
+    readme = Path("docs/constellation.md").read_text(encoding="utf-8")
     for term in ("## Operational Capabilities", "energy balances and ledger records",
                  "https://github.com/arthexis/ocpp-csms",
                  "https://github.com/arthexis/ocpp-reports", "/workbench/"):
@@ -35,8 +35,8 @@ def test_readme_documents_commercial_and_provider_boundaries():
     assert "manage.py fleet" not in readme
 
 
-def test_readme_avoids_product_version_migration_framing() -> None:
-    readme = Path("README.md").read_text(encoding="utf-8").lower()
+def test_documentation_avoids_product_version_migration_framing() -> None:
+    readme = Path("docs/constellation.md").read_text(encoding="utf-8").lower()
 
     for phrase in (
         "current 2.0",
@@ -48,8 +48,8 @@ def test_readme_avoids_product_version_migration_framing() -> None:
         assert phrase not in readme
 
 
-def test_event_system_is_documented_outside_base_readme() -> None:
-    readme = Path("README.md").read_text(encoding="utf-8")
+def test_event_system_is_documented_outside_constellation() -> None:
+    readme = Path("docs/constellation.md").read_text(encoding="utf-8")
     events = Path("docs/events.md").read_text(encoding="utf-8")
 
     assert "**Structured events**" not in readme
@@ -62,3 +62,9 @@ def test_event_system_is_documented_outside_base_readme() -> None:
         "`events.process`",
     ):
         assert contract in events
+
+
+def test_github_profile_readme_is_minimal() -> None:
+    assert Path("README.md").read_text(encoding="utf-8") == (
+        "# I make things that make things.\n\n[arthexis.com](https://arthexis.com)\n"
+    )
