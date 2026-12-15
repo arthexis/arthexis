@@ -956,3 +956,68 @@ class ReleaseTrainInspection(ImmutableModel):
     class Meta:
         constraints = [models.UniqueConstraint(fields=("train", "owner_epoch", "digest"),
                                                name="demand_release_train_inspection")]
+
+
+class ReleaseTrainDriveBinding(ImmutableModel):
+    """Exact story link-set attachment, not permission to release."""
+
+    story_revision = models.ForeignKey(StrategicRevision, on_delete=models.PROTECT)
+    link_set = models.OneToOneField(StrategicLinkSet, on_delete=models.PROTECT)
+    train = models.ForeignKey(ReleaseTrain, on_delete=models.PROTECT)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ReleaseTrainCheckpointEvidence(ImmutableModel):
+    """Scoped inspection reference accompanying an unchanged Drive v1 report."""
+
+    checkpoint = models.OneToOneField(DriveCheckpoint, on_delete=models.PROTECT)
+    binding = models.ForeignKey(ReleaseTrainDriveBinding, on_delete=models.PROTECT)
+    inspection = models.ForeignKey(ReleaseTrainInspection, on_delete=models.PROTECT)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ReleaseTrainEffect(ImmutableModel):
+    """External-effect correlation, not dispatch or permission to retry."""
+
+    binding = models.ForeignKey(ReleaseTrainDriveBinding, on_delete=models.PROTECT)
+    component = models.CharField(max_length=80)
+    phase = models.CharField(max_length=16)
+    target = models.CharField(max_length=64, blank=True)
+    request_id = models.CharField(max_length=32, blank=True)
+    revision = models.CharField(max_length=40)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("binding", "component", "phase", "target", "request_id"),
+                                    name="demand_train_effect_slot"),
+            models.UniqueConstraint(fields=("target", "request_id"), condition=~models.Q(request_id=""),
+                                    name="demand_train_effect_request"),
+        ]
+
+
+class RepositoryRuntime(ImmutableModel):
+    """Fresh owner-local active-release observation, separate from terminal receipts."""
+
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    target = models.CharField(max_length=64)
+    observed_at = models.DateTimeField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64, unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+
+    class Meta:
+        indexes = [models.Index(fields=("repository", "target", "-observed_at"),
+                                name="demand_repo_runtime_stream")]
