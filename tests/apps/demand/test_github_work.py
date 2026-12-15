@@ -87,7 +87,9 @@ def test_open_pull_membership_is_returned(work):
     apply(work, [], [changed])
     assert github_work.require_current(repo).membership_digest != cache.membership_digest
     assert RepositoryWorkCache.objects.count() == 1
-    apply(work, [])
+    with pytest.raises(ConfigurationError, match="Missing explicit observation of tracked pull"):
+        apply(work, [])
+    apply(work, [], [{**changed, "state": "closed", "updated_at": row("closed", 1)["updated_at"]}])
     assert RepositoryWorkCache.objects.count() == 1
     assert github_work.require_current(repo).open_pulls == []
 
@@ -197,7 +199,7 @@ def test_changed_work_invalidates_review_digest(work):
     assert not StrategicLinkSet.objects.exists()
 
 
-@pytest.mark.parametrize("changed", ["issue_reopened", "pull_head_moved"])
+@pytest.mark.parametrize("changed", ["issue_reopened", "pull_head_moved", "unchanged"])
 def test_strategic_acceptance_preview_refreshes_and_binds_live_work(work, monkeypatch, changed):
     from uuid import uuid4
 
@@ -266,6 +268,19 @@ def test_strategic_acceptance_preview_refreshes_and_binds_live_work(work, monkey
     with pytest.raises(github_work.WorkRefreshPending):
         product_approval.execute(actor=owner, operation=accept_operation, arguments=dispatch, approval_id=approved)
     fulfill(issue, pr)
+    if changed == "unchanged":
+        accepted = product_approval.execute(actor=owner, operation=accept_operation, arguments=dispatch, approval_id=approved)
+        assert accepted["evidence"]["github_work"]
+        assert strategic_links.delivery(actor=owner, **base)["acceptance_current"]
+        # The immutable acceptance is no longer current when linked work reopens.
+        ticket = github_work.request_refresh(actor=owner, repository_id=repo.pk, key="new-review",
+                                             issues=[501], pulls=[original_pull["id"]])
+        fulfill(row("open", 10), original_pull)
+        assert ticket == github_work.scope(actor=owner, repository_id=101)["refresh_id"]
+        result = strategic_links.delivery(actor=owner, **base)
+        assert result["acceptance"] == accepted
+        assert not result["acceptance_current"]
+        return
     with pytest.raises(GovernanceConflict, match="Acceptance evidence changed"):
         product_approval.execute(actor=owner, operation=accept_operation, arguments=dispatch, approval_id=approved)
     assert not StrategicAcceptance.objects.exists()
@@ -277,3 +292,30 @@ def test_strategic_acceptance_preview_refreshes_and_binds_live_work(work, monkey
     refreshed = product_operations.call(actor=owner, operation=preview_operation, arguments=args)
     assert refreshed["evidence"] == preview["evidence"]
     assert refreshed["evidence_digest"] != preview["evidence_digest"]
+
+
+
+def test_live_pull_identity_retained_without_check_observation(work):
+    from apps.demand.models import PullRequest, PullObservation
+
+    owner, repo = work
+    item = pull()
+    apply(work, [], [item])
+    identity = PullRequest.objects.get(repository=repo, external_id=item["id"])
+    assert identity.latest_id is None
+    assert identity.live_projection == item
+    with pytest.raises(ConfigurationError, match="Missing explicit observation of tracked pull"):
+        apply(work, [], [])
+    closed = {**item, "state": "closed", "updated_at": row("closed", 1)["updated_at"]}
+    apply(work, [], [closed])
+    identity.refresh_from_db()
+    assert identity.live_projection == closed
+    assert identity.live_observed_at is not None
+    apply(work, [], [])
+    identity.refresh_from_db()
+    assert identity.live_projection == closed
+    assert identity.number == item["number"]
+    assert PullObservation.objects.count() == 0
+    with pytest.raises(ConfigurationError, match="Pull identity or number conflict"):
+        apply(work, [], [{**item, "id": 1000}])
+    assert PullRequest.objects.count() == 1

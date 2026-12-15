@@ -82,14 +82,25 @@ def scope(*, actor, repository_id):
         if len(tracked) > MAX_WORK:
             raise ConfigurationError("Tracked work exceeds budget.")
         pull_ids = cache.selected_pulls if cache else []
-        tracked_pulls = list(PullRequest.objects.filter(repository=repo, external_id__in=pull_ids)
-                             .values("external_id", "number").order_by("number"))
-        if len(tracked_pulls) != len(pull_ids):
-            raise ConfigurationError("Selected pull identity changed.")
+        prior = cache or RepositoryWorkCache.objects.filter(repository=repo).first()
+        tracked_pulls = _tracked_pulls(repo, prior, pull_ids)
         return {"id": repo.external_id, "name": repo.name,
                 "refresh_id": str(cache.refresh_id) if cache and cache.refresh_id else None,
                 "tracked": [{"id": row["external_id"], "number": row["number"]} for row in tracked],
-                "tracked_pulls": [{"id": row["external_id"], "number": row["number"]} for row in tracked_pulls]}
+                "tracked_pulls": tracked_pulls}
+
+
+def _tracked_pulls(repo, cache, selected):
+    # Old cache rows require an explicit read on the first upgraded capture too.
+    identities = {row["id"]: row["number"] for row in cache.open_pulls} if cache else {}
+    rows = PullRequest.objects.filter(repository=repo).filter(
+        Q(live_projection__state="open") | Q(external_id__in=selected))
+    for row in rows.order_by("number")[:MAX_WORK + 1]:
+        if identities.setdefault(row.external_id, row.number) != row.number:
+            raise ConfigurationError("Tracked pull identity changed.")
+    if len(identities) > MAX_WORK or not set(selected).issubset(identities):
+        raise ConfigurationError("Tracked pull scope exceeds budget or identity changed.")
+    return [{"id": ident, "number": number} for ident, number in sorted(identities.items(), key=lambda item: item[1])]
 
 
 def apply_issues(repo, rows, captured):
@@ -99,6 +110,8 @@ def apply_issues(repo, rows, captured):
         stamp = issue_payload(row)
         fingerprint = digest(row)
         issue = Issue.objects.filter(provider=PROVIDER, external_id=row["id"]).first()
+        if PullRequest.objects.filter(repository=repo, number=row["number"]).exists():
+            raise ConfigurationError("Issue number conflicts with pull identity.")
         if Issue.objects.filter(repository=repo, number=row["number"]).exclude(
                 provider=PROVIDER, external_id=row["id"]).exists():
             raise ConfigurationError("Issue number collision.")
@@ -185,11 +198,27 @@ def reconcile(*, actor, repository_id, document, background=False):
             Q(state="open") | Q(external_id__in=selected)).values_list("external_id", flat=True))
         if not set(selected).issubset(tracked) or not set(selected_pulls).issubset(pull_ids):
             raise ConfigurationError("Selected work missing.")
-        for pull in PullRequest.objects.filter(repository=repo, external_id__in=selected_pulls):
-            if not any(row["id"] == pull.external_id and row["number"] == pull.number for row in pulls):
-                raise ConfigurationError("Selected pull identity changed.")
+        for tracked_pull in _tracked_pulls(repo, prior, selected_pulls):
+            if not any(row["id"] == tracked_pull["id"] and row["number"] == tracked_pull["number"] for row in pulls):
+                raise ConfigurationError("Missing explicit observation of tracked pull.")
         if not tracked.issubset(identities):
             raise ConfigurationError("Missing explicit observation of tracked issue.")
+        # Retain the native identity, not a synthetic check or merge observation.
+        for row in pulls:
+            pull = PullRequest.objects.filter(external_id=row["id"]).first()
+            if (pull is not None and (pull.repository_id != repo.pk or pull.number != row["number"])
+                    or PullRequest.objects.filter(repository=repo, number=row["number"]).exclude(
+                        external_id=row["id"]).exists()
+                    or Issue.objects.filter(repository=repo, number=row["number"]).exists()):
+                raise ConfigurationError("Pull identity or number conflict.")
+            if pull is None:
+                pull = PullRequest(repository=repo, external_id=row["id"], number=row["number"])
+            if (pull.live_observed_at is not None and captured < pull.live_observed_at
+                    or pull.live_projection and _date(row["updated_at"]) < _date(pull.live_projection["updated_at"])):
+                raise ConfigurationError("Pull revision conflict.")
+            pull.live_projection = row
+            pull.live_observed_at = captured
+            pull.save()
         created, changed = apply_issues(repo, rows, captured)
         known_rows = sorted((row for row in rows if row["state"] == "open" or row["id"] in selected),
                             key=lambda row: row["number"])
@@ -225,6 +254,13 @@ def current(repository):
                "number": row.number, "title": row.title, "state": row.state,
                "updated_at": row.remote_updated_at.isoformat().replace("+00:00", "Z")}
               for row in rows]
+    projections = {row.external_id: row.live_projection for row in PullRequest.objects.filter(
+        repository=repository, external_id__in=[item["id"] for item in cache.pulls])}
+    open_ids = set(PullRequest.objects.filter(repository=repository, live_projection__state="open")
+                   .values_list("external_id", flat=True)[:MAX_WORK + 1])
+    if (open_ids != {item["id"] for item in cache.open_pulls}
+            or any(projections.get(item["id"]) != item for item in cache.pulls)):
+        raise ConfigurationError("Pull projection changed or requires refresh.")
     fingerprint = digest({"repository_id": repository.external_id, "issues": issues,
                           "pulls": cache.pulls})
     if (fingerprint != cache.membership_digest or any(row.conflict for row in rows)
@@ -278,4 +314,31 @@ def evidence(repository_ids, *, key=None):
                 or cache.selected_pulls != sorted(set(selected["pulls"]))):
             raise ConfigurationError("Work selection changed; refresh required.")
         result.append({"repository_id": repo.pk, "digest": cache.membership_digest})
+    return result
+
+
+def selected_evidence(repository_ids):
+    """Fingerprint only exact linked work for durable acceptance comparisons.
+
+    The enclosing write must first verify its complete phase-bound scope.
+    A read-only currentness check may conservatively fail on missing coverage.
+    """
+    result = []
+    for repo in Repository.objects.filter(pk__in=set(repository_ids), provider=PROVIDER).order_by("pk"):
+        cache = require_current(repo)
+        selection = _selection(repository_ids, repo)
+        issues = sorted(set(selection["issues"]))
+        pulls = sorted(set(selection["pulls"]))
+        rows = list(Issue.objects.filter(repository=repo, external_id__in=issues).order_by("external_id"))
+        projected_pulls = sorted((row for row in cache.pulls if row["id"] in pulls), key=lambda row: row["id"])
+        if (len(rows) != len(issues) or len(projected_pulls) != len(pulls)
+                or any(row.conflict or (row.state != "open" and row.external_id not in cache.selected_issues)
+                       for row in rows)):
+            raise ConfigurationError("Exact linked work evidence unavailable.")
+        result.append({"repository_id": repo.pk, "digest": digest({
+            "repository_id": repo.external_id,
+            "issues": [{"id": row.external_id, "number": row.number, "title": row.title,
+                        "state": row.state, "updated_at": row.remote_updated_at.isoformat()} for row in rows],
+            "pulls": projected_pulls,
+        })})
     return result

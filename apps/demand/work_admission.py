@@ -1,4 +1,5 @@
 """Resolve current live work references, not historical receipts or fixture authority."""
+from apps.configuration.codec import ConfigurationError
 from . import github_work, models
 
 
@@ -42,6 +43,34 @@ def strategy_scope(key, revision, links=(), link_revision=None):
     return linked_repositories([*existing, *links])
 
 
+def acceptance_scope(key, revision, link_revision):
+    """Include current prerequisite link sets consumed by recursive acceptance."""
+    root = models.StrategicLinkSet.objects.filter(
+        revision__item__key=key, revision__number=revision, number=link_revision).first()
+    pending, seen, links = ([root] if root else []), set(), []
+    while pending:
+        link_set = pending.pop()
+        if link_set.pk in seen:
+            continue
+        seen.add(link_set.pk)
+        if len(seen) > 200:
+            raise ConfigurationError("Prerequisite work scope exceeds graph budget.")
+        current = list(link_set.links.values("kind", "target_id")[:101])
+        if len(current) > 100:
+            raise ConfigurationError("Strategic link scope exceeds budget.")
+        links.extend(current)
+        for entry in current:
+            if entry["kind"] == "prerequisite":
+                other = models.StrategicLinkSet.objects.filter(
+                    revision_id=entry["target_id"]).order_by("-number").first()
+                if other:
+                    pending.append(other)
+    scope = linked_repositories(links)
+    if sum(len(value["issues"]) + len(value["pulls"]) for value in scope.values()) > 200:
+        raise ConfigurationError("Acceptance work scope exceeds budget.")
+    return scope
+
+
 def demand_scope(demand_id):
     scope = {}
     _demand_issues(scope, [demand_id])
@@ -59,7 +88,7 @@ def operation_scope(operation, arguments):
         return strategy_scope(arguments["key"], arguments["revision"], arguments["links"],
                               arguments["expected_link_revision"])
     if operation == "arthexis_strategy_accept":
-        return strategy_scope(arguments["key"], arguments["revision"], link_revision=arguments["link_revision"])
+        return acceptance_scope(arguments["key"], arguments["revision"], arguments["link_revision"])
     if operation == "arthexis_feedback_triage":
         return issue_scope(arguments["issue_id"], arguments["demand_id"])
     return {}

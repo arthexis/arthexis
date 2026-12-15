@@ -71,10 +71,10 @@ owner-local collector can refresh a single repository without deletion:
 
 This uses the existing GitHub login and SSH boundary. It reads complete bounded
 open issue and PR membership, checks repository identity and combined open count,
-and explicitly reads tracked open issues missing from the open list and selected closed issues or PRs. It does
+and explicitly reads tracked open issues and PRs missing from the open list and selected closed issues or PRs. It does
 not infer closure from absence or retain bodies, comments, diffs or review text.
 The existing issue projection changes only on explicit source observations;
-unchanged rows do not append history. One current cache row holds compact PR identities, state and exact head/base revisions, capture time, membership digest and the current scoped refresh request. Closed history is not scanned; selected closed work is fetched only when needed. Over-budget, changed or
+unchanged rows do not append history. One current cache row holds the bounded membership, capture time, digest and current scoped refresh request. Each observed PR retains its compact current state, head/base, remote update time and observation time under its native identity, without creating check/review observations. Migration leaves old projections unknown until a fresh authenticated capture. Closed history is not scanned; selected closed work is fetched only when needed. Over-budget, changed or
 incomplete scope fails closed. No fleet scan or unrelated GitHub reads occur
 in scoped mode. Network calls occur outside database transactions.
 
@@ -105,8 +105,8 @@ For an acceptance preview with linked live GitHub work, pass a fresh
 `command_id` (UUID) to `arthexis_strategy_acceptance_preview`. If the scoped
 refresh is pending, retry the same call with the same UUID after the existing
 collector runs. Use a new UUID for a new review. The resulting review digest
-includes the scoped work snapshot; dispatch rejects it if a linked issue or PR
-has changed. Fixture-only previews do not require a UUID. A fresh projection
+includes the scoped work snapshot, including prerequisite link sets; dispatch rejects it if a linked issue or PR
+has changed. New acceptance receipts retain exact linked-work digests; historical live decisions without these digests cannot establish currentness. Fixture-only previews do not require a UUID. A fresh projection
 does not replace exact authenticated PR check or merge evidence.
 
 ## Signed GitHub refresh hints (disabled by default)

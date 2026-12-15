@@ -87,6 +87,8 @@ VERIFICATION = obj(criterion=CRITERION, kind=STRING, evidence_id=ID, check=STRIN
 ACCEPTANCE_EVIDENCE = obj(strategic_revision_id=ID, strategic_digest=HASH, link_set_id=ID,
                           link_digest=HASH, criteria=array(VERIFICATION, 64),
                           prerequisite_acceptance_ids=array(ID, 100))
+# Optional on new live decisions; historical fixture receipts keep their exact shape.
+ACCEPTANCE_EVIDENCE["properties"]["github_work"] = array(obj(repository_id=ID, digest=HASH), 200)
 ACCEPTANCE = obj(acceptance_id=ID, link_set_id=ID, evidence_digest=HASH,
                  evidence=ACCEPTANCE_EVIDENCE, actor_id=ID, owner_epoch=ID, created_at=STRING)
 RESULTS.update({
