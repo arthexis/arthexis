@@ -118,3 +118,18 @@ def test_expired_link_cannot_set_password(django_user_model):
     path = reverse("password_reset_confirm", kwargs={
         "uidb64": urlsafe_base64_encode(force_bytes(user.pk)), "token": token})
     assert b"Recovery link unavailable" in Client().get(path).content
+
+
+@pytest.mark.django_db
+@override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["arthexis.com"],
+                   RECOVERY_EMAIL_ENABLED=False, SECURE_REFERRER_POLICY="strict-origin")
+def test_https_recovery_csrf_origin_validation():
+    c = Client(enforce_csrf_checks=True, HTTP_HOST="arthexis.com")
+    response = c.get("/workbench/recovery/", secure=True)
+    assert response["Referrer-Policy"] == "strict-origin"
+    data = {"email": "fixture@example.invalid",
+            "csrfmiddlewaretoken": response.cookies["csrftoken"].value}
+    for origin in ("null", "https://untrusted.example.invalid"):
+        assert c.post("/workbench/recovery/", data, secure=True, HTTP_ORIGIN=origin).status_code == 403
+    assert c.post("/workbench/recovery/", data, secure=True, HTTP_ORIGIN="https://arthexis.com").status_code == 302
+    assert c.post("/workbench/recovery/", data, secure=True, HTTP_REFERER="https://arthexis.com/").status_code == 302
