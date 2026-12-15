@@ -246,3 +246,28 @@ def test_projection_cannot_substitute_another_pull_observation(setup):
     with pytest.raises(demand.DemandConflict):
         _accept(setup)
     assert PackageDecision.objects.count() == 1
+
+
+def test_compact_live_work_never_grants_fixture_link_or_package_authority(setup):
+    from apps.demand import github_work
+    from apps.demand.models import Issue, IssueLink, PackagePull, Repository
+    from tests.apps.demand.test_github_work import row, pull, snapshot
+
+    owner, _, package = setup
+    repo = Repository.objects.create(provider=github_work.PROVIDER, external_id=101,
+                                     name="fixture/live", enabled=True, status="inventory-only")
+    github_work.reconcile(actor=owner, repository_id=101, document=snapshot(repo, [row("open", 30)], [pull()]))
+    issue = Issue.objects.get(repository=repo)
+    identity = PullRequest.objects.get(repository=repo)
+    line = _line(setup)
+    package.refresh_from_db()
+    previous = package.version
+    with pytest.raises(demand.DemandConflict, match="authenticated work adapter"):
+        demand.link_issue(actor=owner, demand_id=package.demand_id, issue_id=issue.pk)
+    with pytest.raises(demand.DemandConflict, match="authenticated work adapter"):
+        _link(setup, line, identity)
+    package.refresh_from_db()
+    assert package.version == previous
+    assert not IssueLink.objects.filter(issue=issue).exists()
+    assert not PackagePull.objects.filter(pull=identity).exists()
+    assert identity.latest_id is None
