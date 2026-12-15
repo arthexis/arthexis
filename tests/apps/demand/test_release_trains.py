@@ -121,3 +121,32 @@ def test_owner_epoch_and_admin(setup, django_user_model, client):
     recover_owner_locally(owner_id=other.pk, expected_epoch=1)
     with pytest.raises(GovernanceConflict):
         release_trains.inspect(actor=other, key=document["key"])
+
+
+def test_native_check_labels_preserve_exact_punctuation(setup):
+    owner, document = setup
+    train = release_trains.declare(actor=owner, command_id=uuid4(), document=document)
+    for row in document["components"]:
+        capture(owner, row)
+    ci = checks(document)
+    labels = ["Tests (Python 3.12)", "NetworkManager uplink / isolated DHCP and routing",
+              "SSH config (Debian 12 + 13)"]
+    ci[0]["required_checks"] = labels
+    ci[0]["checks"] = [
+        {"id": 9000 + i, "name": name, "head": ci[0]["head"], "conclusion": "success"}
+        for i, name in enumerate(labels)]
+    result = release_trains.inspect(actor=owner, key=train.key, checks=ci)
+    assert result.document["source_checks"] == "reported_green"
+    assert [c["name"] for c in result.document["components"][0]["check_evidence"]["checks"]] == sorted(labels)
+    for invalid in ("", "   ", "CI\nInjected", "CI\x00Injected", "x"*201):
+        bad = deepcopy(ci)
+        bad[0]["checks"][0]["name"] = invalid
+        with pytest.raises(ConfigurationError):
+            release_trains.inspect(actor=owner, key=train.key, checks=bad)
+    bad = deepcopy(ci)
+    bad[0]["required_checks"].append(labels[0])
+    with pytest.raises(ConfigurationError):
+        release_trains.inspect(actor=owner, key=train.key, checks=bad)
+    bad = deepcopy(ci)
+    bad[0]["required_checks"][0] = labels[0].lower()
+    assert release_trains.inspect(actor=owner, key=train.key, checks=bad).document["source_checks"] == "unverified"
