@@ -1,0 +1,10 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+<a href="{% url 'admin:demand_releasetrain_changelist' %}">Release trains</a> &rsaquo; Operations</div>
+{% endblock %}
+{% block content %}
+<p>Freeze a manifest with a command UUID, or reconcile a train key using a JSON list of check observations (empty for catalog-only review). View a frozen package by key without submitting a new inspection. No operation merges or deploys. Imported CI and historical inspections are not execution authority.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Submit</button></form>
+{% if result %}<h2>Historical result</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{ result }}</pre>{% endif %}
+{% endblock %}
