@@ -201,3 +201,59 @@ def test_full_capacity_is_not_ready_without_override(setup):
     reserve(owner, first)
     row = next(row for row in workspace.dashboard(actor=owner)["demands"] if row["id"] == second.pk)
     assert not row["ready"] and not row["blockers"]
+
+
+def test_live_reservation_refresh_receipt_and_historical_retry(setup):
+    from datetime import timedelta
+
+    from django.utils import timezone
+    from apps.demand import github_work
+    from apps.demand.models import Issue, IssueLink
+
+    owner, _, _ = setup
+    item, _ = make_request(setup)
+    repo = Repository.objects.create(provider=github_work.PROVIDER, external_id=101,
+                                     name="fixture/live", status="inventory-only", enabled=False)
+    row = {"id": 501, "repository_id": 101, "number": 1, "title": "Work", "state": "open",
+           "updated_at": (timezone.now() - timedelta(seconds=30)).replace(microsecond=0).isoformat().replace("+00:00", "Z")}
+
+    def capture(ticket):
+        return github_work.reconcile(actor=owner, repository_id=101, document={
+            "id": 101, "name": repo.name, "captured_at": timezone.now().isoformat(),
+            "issues": [row], "pulls": [], "refresh_id": ticket})
+
+    capture(None)
+    IssueLink.objects.create(demand=item, issue=Issue.objects.get(repository=repo))
+    args = {"actor": owner, "demand_id": item.pk, "expected_version": version(owner), "command_id": uuid4()}
+    with pytest.raises(github_work.WorkRefreshPending):
+        workspace.reserve(**args)
+    assert not Reservation.objects.exists()
+    assert version(owner) == args["expected_version"]
+    ticket = github_work.scope(actor=owner, repository_id=101)["refresh_id"]
+    current = capture(ticket)
+    receipt = workspace.reserve(**args)
+    event = WorkspaceEvent.objects.get(operation="reservation.acquire")
+    assert event.evidence["github_work"] == [{"repository_id": repo.pk, "digest": current["membership_digest"]}]
+
+    # An unrelated new review invalidates the current cache but not a committed receipt.
+    github_work.request_refresh(actor=owner, repository_id=repo.pk, key="another-review")
+    assert workspace.reserve(**args).pk == receipt.pk
+    with pytest.raises(demand.DemandConflict, match="Command ID reused"):
+        workspace.reserve(**{**args, "override_reason": "different"})
+    assert github_work.pending_refresh(actor=owner) == [101]
+    assert WorkspaceEvent.objects.filter(operation="reservation.acquire").count() == 1
+
+
+def test_reservation_rejects_scope_change_during_prepare(setup, monkeypatch):
+    from apps.demand import github_work, work_admission
+
+    owner, _, _ = setup
+    item, _ = make_request(setup)
+    scopes = iter(({1: {"issues": {10}, "pulls": set()}}, {}))
+    monkeypatch.setattr(work_admission, "demand_scope", lambda _: next(scopes))
+    monkeypatch.setattr(github_work, "prepare", lambda **kwargs: None)
+    previous = version(owner)
+    with pytest.raises(demand.DemandConflict, match="work scope changed"):
+        workspace.reserve(actor=owner, demand_id=item.pk, expected_version=previous, command_id=uuid4())
+    assert version(owner) == previous
+    assert not Reservation.objects.exists()
