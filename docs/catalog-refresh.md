@@ -84,6 +84,21 @@ live open work before DELETE. If the membership changed or an open issue/PR
 appeared, stop and review. GitHub does not offer an atomic compare-and-delete;
 concurrent changes after the last read remain a residual risk. Workbench queues the refresh rather than invoking GitHub from ABB, where credentials are deliberately absent. Check the requested refresh before confirming. The shared owner-approval boundary requests separate preview and dispatch captures for strategic work associations and feedback triage; reservation acquisition refreshes its linked current work. Unchanged work preserves the approval digest; changed work requires a new reviewed command. A pending request is not an approval, and an incomplete or stale request cannot execute. Other local operations on immutable historical receipts do not need a current GitHub read. Fixture-only issue/pull linking, package approvals and check evidence remain fixture-only until a live authenticated evidence adapter exists. The compact cache never grants that authority.
 
+### Work-dependent admission coverage
+
+| Boundary | Current authority |
+| --- | --- |
+| Repository retirement preview and dispatch | Complete scoped membership and final authenticated provider read. |
+| Strategic links, acceptance and feedback triage | Shared scoped preview/dispatch guard, with digest in the owner approval. |
+| Workspace reservation acquisition | Command-scoped capture, exact link scope rechecked under owner admission, digest recorded in the acquisition event. Exact receipt replay does not request new work evidence. |
+| Demand issue linking, package pull linking/review/acceptance, controlled workflow dispatch | Fixture-only; compact inventory is not an authenticated check/merge or dispatch adapter. |
+| Workspace release, historical release lineage, Drive checkpoints | Local state or historical evidence only; not live GitHub decisions. |
+
+Native issue/PR editing or closing and live package approval/dispatch require
+an authenticated adapter before they can be enabled. A current projection
+alone must not expand their authority. The pending work request is not a
+reservation; a scope change during preparation rejects the acquisition.
+
 ### Strategic acceptance previews
 
 For an acceptance preview with linked live GitHub work, pass a fresh
