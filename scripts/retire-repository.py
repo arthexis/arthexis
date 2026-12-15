@@ -71,6 +71,24 @@ def refresh_work(remote, prefix, flags, repository_id, *, client_factory=GitHub)
     return remote(base + ["refresh"] + suffix, json.dumps(document))
 
 
+
+def refresh_hints(remote, prefix, flags, repository_id, *, client_factory=GitHub):
+    """Serve one compact hint batch through the existing collector."""
+    base = prefix + ["repository_work"]
+    suffix = ["--repository-id", str(repository_id)] + flags
+    batch = remote(base + ["hint-scope"] + suffix)
+    scope = batch["scope"]
+    if scope["id"] != repository_id:
+        raise ValueError("Hint scope identity changed")
+    client = client_factory()
+    owner(client)
+    provider = work_provider()
+    read = provider["collect"] if batch["full"] else provider["collect_exact_issues"]
+    document = read(client, scope)
+    return remote(base + ["hint-finish"] + suffix, json.dumps({
+        "hint_ids": batch["hint_ids"], "full": batch["full"], "document": document}))
+
+
 def delete(client, job):
     validate(job)
     owner(client)
