@@ -259,3 +259,23 @@ def test_private_install_idempotence_and_stale_rotation(enrolled, settings, tmp_
     with pytest.raises(keys.KeyUnavailable):
         installer.install(**args, generation=initial, expected_generation=None, material=old)
     assert len(list(tmp_path.iterdir())) == 1
+
+
+def test_signed_ping_is_readiness_only(client, enrolled, settings, tmp_path):
+    from apps.demand import webhook_keys
+    _, epoch, repo = enrolled
+    tmp_path.chmod(0o700)
+    settings.GITHUB_WEBHOOK_KEY_DIR = str(tmp_path)
+    material = webhook_keys.generate()
+    private_record(tmp_path, repo, epoch, material)
+    body = json.dumps({"repository":{"id":repo.external_id,"full_name":repo.name}}).encode()
+    signature = "sha256="+hmac.new(material.encode(),body,hashlib.sha256).hexdigest()
+    for path in ("/webhooks/github/work", "/webhooks/github/work/"):
+        headers = {"HTTP_X_GITHUB_EVENT":"ping","HTTP_X_GITHUB_DELIVERY":str(uuid4()),
+                   "HTTP_X_HUB_SIGNATURE_256":signature}
+        assert client.post(path,body,content_type="application/json",**headers).status_code==202
+        assert client.post(path,body,content_type="application/json",
+            **{**headers,"HTTP_X_HUB_SIGNATURE_256":"sha256="+"0"*64}).status_code==400
+        assert client.post(path,body,content_type="application/json",
+            **{**headers,"HTTP_X_GITHUB_DELIVERY":"invalid"}).status_code==400
+    assert not GitHubRefreshHint.objects.exists()
