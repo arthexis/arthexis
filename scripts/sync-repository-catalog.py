@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Bounded owner-local catalog refresh from gway-001 and ocpp-abb-1."""
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -36,6 +37,124 @@ def receipts(target):
         if path.stem != "request-" + row["request_id"]:
             raise ValueError("Receipt filename mismatch.")
         rows.append({**{k:row[k] for k in FIELDS}, "target":target})
+    return rows
+
+
+def runtime_observation(repository, target, probe, reader, state):
+    """A failed read invalidates the previous observation, never certifies health."""
+    revision = None
+    try:
+        revision = reader()
+        if not re.fullmatch(r"[0-9a-f]{40}", revision) or revision == "0"*40:
+            raise ValueError("Invalid runtime identity")
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
+        revision = None
+    return {"repository": repository, "target": target, "probe": probe,
+            "revision": revision, "runtime_state": state if revision else "unknown",
+            "observed_at": datetime.now(timezone.utc).isoformat()}
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("Runtime not verified")
+
+
+def agentops_revision():
+    # On-demand CLI: inspect both installed entrypoint and provider manifest.
+    # Never invoke AgentOps or start a provider.
+    home = Path.home()
+    root = home / ".local/share/gway-agent-ops"
+    release = (root / "current").resolve(strict=True)
+    require(release.parent == root / "releases")
+    require((home / ".local/bin/agent").resolve(strict=True) == release / "bin/agent")
+    path = Path("/etc/gway-mcp-providers/agentops.json")
+    info = path.lstat()
+    require(path.is_file() and not path.is_symlink() and info.st_uid == 0
+            and not info.st_mode & 0o022 and info.st_size <= 8192)
+    manifest = json.loads(path.read_text())
+    require(manifest["source_id"] == "agentops" and manifest["revision"] == release.name)
+    require(Path(manifest["executable"]).resolve(strict=True) == release / "bin/agent-mcp")
+    require(os.access(release / "bin/agent-mcp", os.X_OK) and
+            (root / "current").resolve(strict=True) == release)
+    return release.name
+
+
+def mcp_revision():
+    release = Path("/opt/gway-mcp/current").resolve(strict=True)
+    require(release.parent == Path("/opt/gway-mcp/releases"))
+    require(json.loads((release / "manifest.json").read_text())["revision"] == release.name)
+    env = {**os.environ, "XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}"}
+    def pid():
+        return int(subprocess.check_output(["systemctl", "--user", "show", "gway-remote-mcp.service",
+            "-p", "MainPID", "--value"], env=env, text=True, timeout=5))
+    first = pid()
+    require(first > 0)
+    args = Path(f"/proc/{first}/cmdline").read_bytes().split(b"\0")
+    require(args[2:4] == [os.fsencode(release / "run.py"), b"mcp_http"])
+    # Same fixed loopback initialization and existing owner-only EnvironmentFile
+    # as the native MCP diagnostic; never expose credentials or invoke a tool.
+    from urllib.request import Request, urlopen
+    credential = Path.home() / ".config/gway-remote/mcp.env"
+    require(credential.stat().st_mode & 0o077 == 0)
+    tokens = [line.split("=", 1)[1].strip().strip('"').strip("'")
+              for line in credential.read_text().splitlines()
+              if line.startswith("GWAY_MCP_BEARER_TOKEN=")]
+    require(len(tokens) == 1 and bool(tokens[0]) and not any(c.isspace() for c in tokens[0]))
+    payload = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+               "params": {"protocolVersion": "2025-03-26", "capabilities": {},
+                          "clientInfo": {"name": "arthexis-catalog", "version": "1"}}}
+    req = Request("http://127.0.0.1:8770/mcp", data=json.dumps(payload).encode(),
+                  headers={"Authorization": "Bearer " + tokens[0], "Content-Type": "application/json",
+                           "Accept": "application/json, text/event-stream"})
+    with urlopen(req, timeout=5) as response:
+        reply = json.loads(response.read(65537))
+        require(response.status == 200 and reply.get("id") == 1 and "error" not in reply
+                and reply["result"]["protocolVersion"] == "2025-03-26")
+    require(pid() == first and Path("/opt/gway-mcp/current").resolve(strict=True) == release)
+    return release.name
+
+
+def arthexis_revision():
+    from urllib.request import Request, urlopen
+    release = Path("/opt/arthexis/current").resolve(strict=True)
+    require(release.name == "source" and release.parent.parent == Path("/opt/arthexis/releases"))
+    require(not os.path.lexists("/opt/arthexis/.activation-pending"))
+    marker = release.parent / ".complete"
+    require(marker.is_file() and not marker.is_symlink() and marker.stat().st_uid == 0
+            and not marker.stat().st_mode & 0o022 and marker.read_text().strip() == release.parent.name)
+    def pid():
+        return int(subprocess.check_output(["systemctl", "show", "arthexis.service",
+            "-p", "MainPID", "--value"], text=True, timeout=5))
+    first = pid()
+    require(first > 0 and Path(f"/proc/{first}/cwd").resolve(strict=True) == release)
+    listeners = subprocess.check_output(["ss", "-H", "-lntp", "( sport = :8888 )"],
+                                        text=True, timeout=5).splitlines()
+    require(len(listeners) == 1 and "127.0.0.1:8888" in listeners[0].split()
+            and f"pid={first}," in listeners[0])
+    with urlopen(Request("http://127.0.0.1:8888/health/", headers={"Host": "arthexis.com"}), timeout=3) as response:
+        require(response.status == 200 and json.load(response) == {"status": "ok"})
+    require(pid() == first and Path("/opt/arthexis/current").resolve(strict=True) == release
+            and not os.path.lexists("/opt/arthexis/.activation-pending"))
+    return release.parent.name
+
+
+def runtime_rows():
+    require(socket.gethostname().split(".")[0] == "gway-001")
+    rows = [runtime_observation("arthexis/gway-agent-ops", "gway-001",
+                               "agentops_active_entrypoint", agentops_revision, "not_applicable"),
+            runtime_observation("arthexis/gway-remote", "gway-001",
+                               "mcp_pinned_process", mcp_revision, "healthy")]
+    # Reuse the existing pinned SSH route and existing arthexis service-user access.
+    def abb():
+        row = remote(["sudo", "-n", "-u", "arthexis", "/usr/bin/python3", "-", "--runtime-abb"],
+                     Path(__file__).read_text(), timeout=25)
+        require(type(row) is dict and row["target"] == "ocpp-abb-1"
+                and row["repository"] == "arthexis/arthexis"
+                and row["probe"] == "arthexis_pinned_process"
+                and row["runtime_state"] == "healthy")
+        return row["revision"]
+    rows.append(runtime_observation("arthexis/arthexis", "ocpp-abb-1",
+                                   "arthexis_pinned_process", abb, "healthy"))
     return rows
 
 
@@ -85,6 +204,11 @@ def sync(owner_id, epoch, *, state=None, work_repository=None, pending_only=Fals
         retirement["verify_webhook_deliveries"](remote, webhook_prefix, flags)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         print("Webhook lifecycle observation unavailable.", file=sys.stderr)
+    try:
+        result = remote(prefix + ["repository_runtime"] + flags, json.dumps(runtime_rows()), timeout=30)
+        print("Runtime observations:", result, flush=True)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        print("Runtime collection unavailable; observations expire.", file=sys.stderr)
     if pending_only:
         return
     manifest = remote(prefix + ["repository_activity","--manifest"] + flags)
@@ -169,9 +293,15 @@ def main():
     parser.add_argument("--owner-epoch",type=int)
     parser.add_argument("--scheduled", action="store_true", help="Serve pending refreshes; full catalog at most hourly")
     parser.add_argument("--work-repository", type=int, help="Refresh only this GitHub repository ID; no deletion")
+    parser.add_argument("--runtime-abb", action="store_true")
     parser.add_argument("--receipts",choices=["gway-001","ocpp-abb-1"])
     args = parser.parse_args()
     try:
+        if args.runtime_abb:
+            require(socket.gethostname().split(".")[0] == "ocpp-abb-1")
+            print(json.dumps(runtime_observation("arthexis/arthexis", "ocpp-abb-1",
+                  "arthexis_pinned_process", arthexis_revision, "healthy")))
+            return 0
         if args.receipts:
             print(json.dumps(receipts(args.receipts),separators=(",",":")))
             return 0

@@ -187,3 +187,85 @@ def test_collector_distinguishes_native_merge_from_synthetic_sha():
     assert pull(merged, {"id": 3})["merge_commit"] == "c"*40
     with pytest.raises(ValueError):
         pull({**merged, "merge_commit_sha": None}, {"id": 3})
+
+
+def test_runtime_target_scope_rollback_and_unknown(setup):
+    from datetime import timedelta
+    from django.utils import timezone
+    from apps.demand import github_work, repository_runtime
+    from tests.apps.demand.test_release_trains import capture, checks
+
+    ctx, _ = context(setup, "release-runtime")
+    owner = ctx["actor"]
+    old = train_for(ctx, name="arthexis/arthexis")
+    provider = {**old.manifest["components"][0], "activation_targets": ["ocpp-abb-1"]}
+    client_repo = Repository.objects.create(provider="github-inventory-v1", external_id=9003,
+        name="arthexis/client", status="inventory-only", enabled=False)
+    client = {"key": "client", "repository": client_repo.name, "repository_id": 9003,
+              "pull_id": 9004, "number": 4, "head": "e"*40, "base": "f"*40,
+              "depends_on": [{"key": "provider", "requires": "activation"}], "activation_targets": []}
+    doc = {**old.manifest, "schema": 2, "key": "runtime", "components": [provider, client]}
+    train = release_trains.declare(actor=owner, command_id=uuid4(), document=doc)
+    binding(ctx, bind_args(ctx, train))
+    handoff = drives.prepare(**prepare_args(ctx))
+    capture(owner, provider)
+    capture(owner, client)
+    refresh_id = github_work.request_refresh(actor=owner, repository_id=Repository.objects.get(
+        external_id=provider["repository_id"]).pk, key="test-runtime", pulls=[provider["pull_id"]])
+    stamp = timezone.now().isoformat()
+    github_work.reconcile(actor=owner, repository_id=provider["repository_id"], document={
+        "id": provider["repository_id"], "name": provider["repository"], "captured_at": stamp,
+        "issues": [], "refresh_id": refresh_id, "pulls": [{"id": provider["pull_id"], "number": provider["number"],
+        "state": "merged", "head": provider["head"], "base": provider["base"],
+        "updated_at": stamp, "merge_commit": "d"*40}]})
+    release_trains.inspect(actor=owner, key=train.key, checks=checks(train.manifest))
+    assert advisory(ctx, handoff)["components"][1]["next_step"] == "verify_dependencies"
+    row = {"repository": provider["repository"], "target": "ocpp-abb-1", "revision": "d"*40,
+           "probe": "arthexis_pinned_process", "runtime_state": "healthy", "observed_at": timezone.now().isoformat()}
+    assert repository_runtime.ingest(actor=owner, rows=[row]) == {"created": 1}
+    assert repository_runtime.ingest(actor=owner, rows=[row]) == {"created": 0}
+    result = advisory(ctx, handoff)
+    assert result["components"][0]["activation_verified"]
+    assert result["components"][1]["next_step"] == "verify_native_merge_admission"
+    assert result["execution_authorized"] is False
+    with pytest.raises(ConfigurationError):
+        repository_runtime.ingest(actor=owner, rows=[{**row, "target": "gway-001"}])
+    with pytest.raises(ConfigurationError):
+        repository_runtime.ingest(actor=owner, rows=[{**row,
+            "observed_at": (timezone.now() - timedelta(minutes=6)).isoformat()}])
+    repository_runtime.ingest(actor=owner, rows=[{**row, "revision": "c"*40,
+                                                "observed_at": timezone.now().isoformat()}])
+    assert advisory(ctx, handoff)["components"][1]["next_step"] == "verify_dependencies"
+    repository_runtime.ingest(actor=owner, rows=[{**row, "revision": None, "runtime_state": "unknown",
+                                                "observed_at": timezone.now().isoformat()}])
+    assert not advisory(ctx, handoff)["components"][0]["activation_verified"]
+
+
+def test_prepare_native_merge_exact_intent_no_replay(setup):
+    from tests.apps.demand.test_release_trains import capture, checks
+
+    ctx, started = context(setup, "release-prepare-native")
+    train = train_for(ctx)
+    binding(ctx, bind_args(ctx, train))
+    handoff = drives.prepare(**prepare_args(ctx))
+    row = train.manifest["components"][0]
+    args = {**locator(handoff), "component": "provider", "command_id": str(uuid4())}
+    with pytest.raises(GovernanceConflict):
+        op(ctx, "prepare_merge", args)
+    capture(ctx["actor"], row)
+    release_trains.inspect(actor=ctx["actor"], key=train.key, checks=checks(train.manifest))
+    ready = op(ctx, "prepare_merge", args)
+    assert ready["native_request"] == {
+        "repository_full_name": row["repository"], "pr_number": row["number"],
+        "expected_head_sha": row["head"], "expected_base_sha": row["base"]}
+    assert ready["execution_authorized"] is False
+    assert ready["effect"]["status"] == "reconcile_required"
+    assert op(ctx, "prepare_merge", args)["native_request"] is None
+    with pytest.raises(GovernanceConflict):
+        op(ctx, "prepare_merge", {**args, "command_id": str(uuid4())})
+    from tests.apps.demand.test_drives import checkpoint
+    drives.record_checkpoint(**checkpoint(ctx, handoff, started.pk))
+    resumed = drives.prepare(**prepare_args(ctx))
+    assert op(ctx, "reconcile", locator(resumed))["effects"][0]["effect_id"] == ready["effect"]["effect_id"]
+    assert advisory(ctx, resumed)["next_action"] == "reconcile_existing_effects"
+    assert op(ctx, "prepare_merge", {**args, **locator(resumed)})["native_request"] is None

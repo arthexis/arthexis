@@ -135,3 +135,33 @@ receipt is historical and never proves current runtime activation. Targets
 or providers not covered by the existing collector remain unverified. The
 release train introduces no new deployment executor, permission or runtime
 activation proof.
+
+### Explicit activation targets and native merge intent
+
+Manifest schema 2 adds an ordered, canonicalized list of activation targets to
+each component. An activation dependency requires a nonempty target list on
+its provider. Existing schema 1 manifests remain valid but cannot infer
+activation from unspecified destinations. The existing scheduled catalog
+collector now imports fresh runtime observations for AgentOps on gway-001
+(active CLI and provider entrypoint, no agent invocation), GWay Remote on
+gway-001 (pinned MCP service process and authenticated loopback initialization),
+and Arthexis on ocpp-abb-1 (pinned process, listener and application health).
+The collector uses its existing SSH route and confirmed local owner import.
+A missing, stale, conflicting, rolled-back or unknown observation is not
+activation evidence; every declared destination must match the native merged
+revision. Unsupported targets, including Watchtower itself, remain unverified.
+An observed active AgentOps entrypoint is not proof of a running assignment or
+of end-to-end provider compatibility. No extra privileges or services.
+
+For a bound Drive context with fresh source evidence and satisfied dependencies,
+`arthexis_drive_release_train_prepare_merge` atomically records a merge intent
+and returns the exact repository, pull number, head and expected base. The
+caller must independently verify native GitHub admission, including live
+required checks, exact base, review rules and mergeability, and use the
+existing authorized exact-head merge operation. An intent is not authority
+and no external write is executed by Arthexis. A repeated intent returns
+reconciliation only, including after a new handoff. A lost outcome is never
+automatically resubmitted. Ordinary deployment workflows remain responsible
+for installation. Track their existing receipt IDs and reconcile; the
+collector does not trigger deployment. Where an ordinary deployment is
+unavailable, the release remains blocked rather than dispatching an extra one.

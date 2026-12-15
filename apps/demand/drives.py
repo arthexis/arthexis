@@ -456,3 +456,12 @@ def release_train_checkpoint_reference(*, actor, drive_id, attempt_id, handoff_d
             raise ConfigurationError("Checkpoint evidence integrity mismatch.")
         return {"evidence_id": evidence.pk, "evidence_digest": evidence.digest,
                 "inspection_id": evidence.inspection_id, "inspection_digest": evidence.inspection.digest}
+
+
+def release_train_prepare_merge(*, actor, drive_id, attempt_id, handoff_digest, component, command_id):
+    """Correlate before any separately authorized native GitHub merge."""
+    with local_operation(actor=actor, operation="drive.release_train.prepare_merge",
+                         resource=f"drive:{drive_id}") as auth:
+        binding = _active_release_binding(actor, drive_id, attempt_id, handoff_digest, auth.owner_epoch)
+        return release_train_drive.prepare_merge(binding, actor_id=auth.actor_id,
+            epoch=auth.owner_epoch, component=component, command_id=command_id)

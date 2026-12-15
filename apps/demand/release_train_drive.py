@@ -3,7 +3,7 @@ from uuid import UUID
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
-from . import release_trains
+from . import release_trains, repository_runtime
 from .models import ReleaseTrainDriveBinding, StrategicRevision
 from .products import _int
 
@@ -76,10 +76,14 @@ def advisory(binding):
         state = release_trains._assessment(row, evidence.get(row["key"]))
         for dep in row["depends_on"]:
             if dep["requires"] == "activation":
-                state["blockers"].append("activation_unverified:" + dep["key"])
+                if not states[dep["key"]]["activation_verified"]:
+                    state["blockers"].append("activation_unverified:" + dep["key"])
             elif not states[dep["key"]]["merge_commit"]:
                 state["blockers"].append("merge_unverified:" + dep["key"])
         merged = (state["projection"] or {}).get("merge_commit") if state["source"] == "merged" else None
+        proofs = repository_runtime.component_activation(row, merged, binding.owner_epoch)
+        targets = row.get("activation_targets", [])
+        active = bool(targets) and len(proofs) == len(targets)
         component_effects = [effect for effect in effects if effect["component"] == row["key"]]
         if any(e["status"] == "reconcile_required" for e in component_effects):
             step = "reconcile_existing_effect"
@@ -87,6 +91,11 @@ def advisory(binding):
             step = "review_new_manifest"
         elif any(b.startswith(("merge_unverified:", "activation_unverified:")) for b in state["blockers"]):
             step = "verify_dependencies"
+        elif active:
+            step = "activation_observed"
+        elif any(e["status"] == "terminal_failure" for e in component_effects) and not any(
+                e["status"] == "terminal_success" for e in component_effects):
+            step = "review_native_failure"
         elif merged:
             step = ("verify_runtime_activation" if any(e["status"] == "terminal_success" for e in component_effects)
                     else "reconcile_native_deployment")
@@ -96,6 +105,7 @@ def advisory(binding):
             step = "refresh_or_review_evidence"
         states[row["key"]] = {
             "merge_commit": merged, "next_step": step,
+            "activation_targets": targets, "activation_verified": active, "activation_evidence": proofs,
             **{k: row[k] for k in ("repository", "number", "head", "base", "depends_on")},
             **{k: state[k] for k in ("key", "source", "ci", "blockers")},
         }
@@ -104,7 +114,11 @@ def advisory(binding):
         next_action = "reconcile_existing_effects"
     elif any(s["source"] == "revision_changed" for s in states.values()):
         next_action = "review_new_manifest"
-    elif any(s["source"] not in ("open", "merged") or s["ci"] != "reported_green" for s in states.values()):
+    elif all(s["source"] == "merged" and s["activation_verified"] and
+             s["next_step"] == "activation_observed" for s in states.values()):
+        next_action = "activation_observed"
+    elif any(s["source"] not in ("open", "merged") or (s["source"] == "open" and
+             s["ci"] != "reported_green") for s in states.values()):
         next_action = "refresh_or_review_evidence"
     return {"train_key": train.key, "manifest_digest": train.digest,
             "binding_digest": binding.digest, "inspection_id": last.pk if last else None,
@@ -179,7 +193,10 @@ def effect_state(effect):
     return {**expected, "effect_id": effect.pk, "effect_digest": effect.digest,
             "status": status, "observed_merge_commit": merged,
             "receipt_id": receipt.pk if receipt else None, "receipt_digest": receipt.digest if receipt else None,
-            "retry_authorized": False, "execution_authorized": False, "activation_verified": False}
+            "retry_authorized": False, "execution_authorized": False,
+            "activation_verified": bool(effect.phase == "deployment" and merged == effect.revision
+                and repository_runtime.current(repository=repo, target=effect.target,
+                    revision=effect.revision, epoch=effect.owner_epoch))}
 
 
 def track(binding, *, actor_id, epoch, component, phase, target, request_id, revision, command_id):
@@ -226,3 +243,37 @@ def track(binding, *, actor_id, epoch, component, phase, target, request_id, rev
         target=target, request_id=request_id, revision=revision, command_id=command_id,
         digest=fingerprint, actor_id=actor_id, owner_epoch=epoch)
     return effect_state(row)
+
+
+def prepare_merge(binding, *, actor_id, epoch, component, command_id):
+    """Return one native exact-head merge intent, with durable prior correlation.
+
+    No merge is issued here. The caller must independently verify GitHub's live
+    required checks, base, mergeability and review rules and use its existing
+    authorized native merge operation. A replay returns reconciliation only.
+    """
+    from .models import ReleaseTrainEffect
+
+    item = _component(binding, component)
+    if type(command_id) is not UUID or not command_id.int or epoch != binding.owner_epoch:
+        raise ConfigurationError("Invalid merge intent.")
+    expected = _effect_document(binding, component, "merge", "", "", item["head"])
+    fingerprint = digest(expected)
+    prior = ReleaseTrainEffect.objects.filter(command_id=command_id).first()
+    if prior:
+        if (prior.digest, prior.actor_id, prior.owner_epoch) != (fingerprint, actor_id, epoch):
+            raise GovernanceConflict("Merge intent conflicts.")
+        return {"effect": effect_state(prior), "native_request": None,
+                "next_action": "reconcile_existing_effect", "execution_authorized": False}
+    if ReleaseTrainEffect.objects.filter(binding=binding, component=component, phase="merge").exists():
+        raise GovernanceConflict("Existing merge correlation; reconcile instead.")
+    result = advisory(binding)
+    state = next(s for s in result["components"] if s["key"] == component)
+    if result["next_action"] == "reconcile_existing_effects" or state["next_step"] != "verify_native_merge_admission":
+        raise GovernanceConflict("Merge not ready for native admission.")
+    effect = track(binding, actor_id=actor_id, epoch=epoch, component=component, phase="merge",
+                   target="", request_id="", revision=item["head"], command_id=command_id)
+    return {"effect": effect, "native_request": {
+        "repository_full_name": item["repository"], "pr_number": item["number"],
+        "expected_head_sha": item["head"], "expected_base_sha": item["base"]},
+        "next_action": "verify_native_admission", "execution_authorized": False}

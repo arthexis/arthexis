@@ -32,7 +32,7 @@ def manifest(document):
     """Canonicalize a bounded DAG with immutable full source identities."""
     canonical_json(document)
     _shape(document, "schema key issue components transition")
-    if type(document["schema"]) is not int or document["schema"] != 1:
+    if type(document["schema"]) is not int or document["schema"] not in (1, 2):
         raise ConfigurationError("Unknown manifest schema.")
     _key(document["key"])
     _shape(document["issue"], "repository number")
@@ -46,7 +46,15 @@ def manifest(document):
         raise ConfigurationError("Invalid component count.")
     items, identities = {}, set()
     for row in rows:
-        _shape(row, "key repository repository_id pull_id number head base depends_on")
+        fields = "key repository repository_id pull_id number head base depends_on"
+        _shape(row, fields + (" activation_targets" if document["schema"] == 2 else ""))
+        if document["schema"] == 2:
+            targets = row["activation_targets"]
+            if (type(targets) is not list or len(targets) > 8
+                    or any(type(t) is not str or not re.fullmatch(r"[a-z][a-z0-9-]{1,63}", t) for t in targets)
+                    or len(set(targets)) != len(targets)):
+                raise ConfigurationError("Invalid activation target scope.")
+            row = {**row, "activation_targets": sorted(targets)}
         key = _key(row["key"])
         _repo(row["repository"])
         _int(row["repository_id"])
@@ -76,6 +84,10 @@ def manifest(document):
             raise ConfigurationError("Cyclic or unknown dependency.")
         order.extend(ready)
         remaining.difference_update(ready)
+    if document["schema"] == 2 and any(
+            dep["requires"] == "activation" and not items[dep["key"]]["activation_targets"]
+            for row in items.values() for dep in row["depends_on"]):
+        raise ConfigurationError("Activation dependency requires explicit provider targets.")
     return {**document, "components": [items[k] for k in order]}
 
 
@@ -200,17 +212,28 @@ def inspect(*, actor, key, checks=None):
             raise GovernanceConflict("Historical owner epoch; declare a new train.")
         rows = train.manifest["components"]
         evidence = _ci_evidence([] if checks is None else checks, {r["key"]: r for r in rows})
+        from . import repository_runtime
         result = {}
         for row in rows:
             state = _assessment(row, evidence.get(row["key"]))
+            merged = (state["projection"] or {}).get("merge_commit") if state["source"] == "merged" else None
+            proofs = repository_runtime.component_activation(row, merged, auth.owner_epoch)
+            targets = row.get("activation_targets", [])
+            state["activation_verified"] = bool(targets) and len(proofs) == len(targets)
+            state["activation_evidence"] = proofs
             for dep in row["depends_on"]:
                 if dep["requires"] == "activation":
-                    state["blockers"].append("activation_unverified:" + dep["key"])
+                    if not result[dep["key"]]["activation_verified"]:
+                        state["blockers"].append("activation_unverified:" + dep["key"])
                 elif (result[dep["key"]]["source"] != "merged"
                       or not (result[dep["key"]]["projection"] or {}).get("merge_commit")):
                     state["blockers"].append("merge_unverified:" + dep["key"])
             result[row["key"]] = state
         entries = list(result.values())
+        if train.manifest["schema"] == 1:
+            for entry in entries:
+                entry.pop("activation_verified")
+                entry.pop("activation_evidence")
         source_green = all(x["source"] in ("open", "merged") and x["ci"] == "reported_green" for x in entries)
         document = {"schema": 1, "manifest_digest": train.digest, "components": entries,
                     "source_checks": "reported_green" if source_green else "unverified",

@@ -1005,3 +1005,19 @@ class ReleaseTrainEffect(ImmutableModel):
             models.UniqueConstraint(fields=("target", "request_id"), condition=~models.Q(request_id=""),
                                     name="demand_train_effect_request"),
         ]
+
+
+class RepositoryRuntime(ImmutableModel):
+    """Fresh owner-local active-release observation, separate from terminal receipts."""
+
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    target = models.CharField(max_length=64)
+    observed_at = models.DateTimeField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64, unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+
+    class Meta:
+        indexes = [models.Index(fields=("repository", "target", "-observed_at"),
+                                name="demand_repo_runtime_stream")]
