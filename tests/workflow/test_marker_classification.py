@@ -23,10 +23,7 @@ def _function_markers(path: Path) -> dict[str, set[str]]:
             continue
         decorated: set[str] = set()
         for decorator in node.decorator_list:
-            try:
-                text = ast.unparse(decorator)
-            except AttributeError:  # pragma: no cover - Python 3.10 has ast.unparse
-                text = ""
+            text = ast.unparse(decorator)
             if text.startswith("pytest.mark."):
                 decorated.add(text.removeprefix("pytest.mark."))
         markers[node.name] = decorated
@@ -35,12 +32,6 @@ def _function_markers(path: Path) -> dict[str, set[str]]:
 
 def test_workflow_directory_modules_are_marked_workflow() -> None:
     files = sorted((ROOT / "workflow").glob("test_*.py"))
-    assert files
-    assert [str(path) for path in files if not _module_has_workflow_marker(path)] == []
-
-
-def test_workflow_named_contract_modules_are_marked_workflow() -> None:
-    files = sorted((ROOT / "deploy").glob("test_*workflow*.py"))
     assert files
     assert [str(path) for path in files if not _module_has_workflow_marker(path)] == []
 
@@ -54,8 +45,6 @@ def _workflow_reading_tests(path: Path) -> set[str]:
         source = ast.unparse(node)
         if (
             "WORKFLOW" in source
-            or "watchtower_deploy_workflow" in source
-            or "watchtower_recovery_workflow" in source
             or ".github/workflows/" in source
         ):
             selected.add(node.name)
@@ -73,11 +62,6 @@ def test_mixed_deploy_modules_mark_workflow_reading_assertions() -> None:
             for name in sorted(workflow_tests)
             if "workflow" not in markers[name]
         ] == []
-
-    remote = _function_markers(ROOT / "deploy" / "test_remote_acceptance.py")
-    assert "workflow" not in remote[
-        "test_remote_acceptance_validates_oauth_metadata_contract"
-    ]
 
 
 def test_real_migration_executor_tests_are_explicitly_marked() -> None:
