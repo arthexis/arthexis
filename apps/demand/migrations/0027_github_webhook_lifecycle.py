@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('demand', '0025_github_webhook_hints'),
+        ('demand', '0026_pull_live_projection'),
     ]
 
     operations = [

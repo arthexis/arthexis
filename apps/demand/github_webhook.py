@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 from apps.configuration.codec import ConfigurationError
 from apps.governance.models import OwnerState
 from arthexis.public_web import public_view
+from . import webhook_keys
 from .contracts import positive, repository_name
 from .github_work import PROVIDER
 from .models import GitHubRefreshHint, GitHubWebhookEnrollment, RepositoryRetirement
@@ -54,8 +55,8 @@ def decode(body, signature, event, delivery, secret):
 @require_POST
 def receive(request):
     """Accept signed notifications only for explicitly enrolled repositories."""
-    secret = settings.GITHUB_WEBHOOK_SECRET.encode("utf-8")
-    if len(secret) < 32:
+    if not settings.GITHUB_WEBHOOK_KEY_DIR and not (
+            settings.GITHUB_WEBHOOK_SECRET and settings.GITHUB_WEBHOOK_LEGACY_SCOPE):
         return HttpResponse(status=404)
     if request.content_type != "application/json":
         return HttpResponse(status=415)
@@ -63,23 +64,42 @@ def receive(request):
         body = request.read(MAX_BODY + 1)
         if len(body) > MAX_BODY:
             return HttpResponse(status=413)
+        event = request.headers.get("X-GitHub-Event")
+        signature = request.headers.get("X-Hub-Signature-256")
+        if event not in EVENTS or not re.fullmatch(r"sha256=[0-9a-f]{64}", signature or ""):
+            return HttpResponse(status=400)
+        # Untrusted identity is used ONLY to locate a bounded candidate key.
+        repo = json.loads(body.decode("utf-8"))["repository"]
+        repo_id, name = positive(repo["id"]), repository_name(repo["full_name"])
+        state = OwnerState.objects.filter(pk=1).first()
+        if state is None or not GitHubWebhookEnrollment.objects.filter(
+                repository__provider=PROVIDER, repository__external_id=repo_id,
+                repository__name=name, owner_epoch=state.epoch, active=True).exclude(
+                repository__status="retired").exists():
+            return HttpResponse(status=404)
+        keys = webhook_keys.candidates(repo_id, name, state.epoch)
+        matched = [key for key in keys if hmac.compare_digest(
+            signature, "sha256=" + hmac.new(key, body, hashlib.sha256).hexdigest())]
+        if not matched:
+            return HttpResponse(status=400)
         delivery, repo_id, name, kind, item_id, number = decode(
-            body, request.headers.get("X-Hub-Signature-256"),
-            request.headers.get("X-GitHub-Event"), request.headers.get("X-GitHub-Delivery"), secret)
-    except (ConfigurationError, OSError, ValueError):
+            body, signature, event, request.headers.get("X-GitHub-Delivery"), matched[0])
+        return enqueue(delivery, repo_id, name, kind, item_id, number,
+                       expected_epoch=state.epoch)
+    except webhook_keys.KeyUnavailable:
+        return HttpResponse(status=404)
+    except (ConfigurationError, OSError, ValueError, KeyError, TypeError, RecursionError):
         return HttpResponse(status=400)
-    try:
-        return enqueue(delivery, repo_id, name, kind, item_id, number)
     except OperationalError:
         return HttpResponse(status=503)
 
 
-def enqueue(delivery, repo_id, name, kind, item_id, number):
+def enqueue(delivery, repo_id, name, kind, item_id, number, *, expected_epoch):
     with transaction.atomic():
         # Match the existing SQLite owner lock before reading or writing hints.
         OwnerState.objects.filter(pk=1).update(epoch=F("epoch"))
         state = OwnerState.objects.filter(pk=1).first()
-        if state is None:
+        if state is None or state.epoch != expected_epoch:
             return HttpResponse(status=404)
         enrollment = GitHubWebhookEnrollment.objects.select_for_update().filter(
             repository__provider=PROVIDER, repository__external_id=repo_id,

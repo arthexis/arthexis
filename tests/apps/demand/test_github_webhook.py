@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import time
 from datetime import timedelta
 from uuid import uuid4
 
@@ -21,6 +22,7 @@ SECRET = "disposable-fixture-key-" + "x" * 32
 @pytest.fixture
 def enrolled(settings, django_user_model):
     settings.GITHUB_WEBHOOK_SECRET = SECRET
+    settings.GITHUB_WEBHOOK_LEGACY_SCOPE = "101:1:arthexis/disposable"
     owner = django_user_model.objects.create_superuser(username="webhook-owner")
     bootstrap_owner(actor=owner)
     epoch = OwnerState.objects.get(pk=1).epoch
@@ -30,15 +32,15 @@ def enrolled(settings, django_user_model):
     return owner, epoch, repo
 
 
-def send(client, *, delivery=None, bad=False, repo_id=101, event="issues", state="closed"):
-    repository = {"id": repo_id, "full_name": "arthexis/disposable"}
+def send(client, *, delivery=None, bad=False, repo_id=101, event="issues", state="closed", name="arthexis/disposable", key=SECRET):
+    repository = {"id": repo_id, "full_name": name}
     payload = {"repository": repository, "issue": {"id": 501, "number": 1, "state": state,
                                                     "body": "not retained"}}
     if event == "pull_request":
         payload = {"repository": repository, "number": 2, "pull_request": {
             "id": 999, "number": 2, "base": {"repo": repository}}}
     body = json.dumps(payload).encode()
-    signature = "sha256=" + hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+    signature = "sha256=" + hmac.new(key.encode(), body, hashlib.sha256).hexdigest()
     return client.post(reverse("github-work-webhook"), body, content_type="application/json",
         HTTP_X_HUB_SIGNATURE_256="sha256="+"0"*64 if bad else signature,
         HTTP_X_GITHUB_EVENT=event, HTTP_X_GITHUB_DELIVERY=str(delivery or uuid4()))
@@ -161,3 +163,99 @@ def test_exact_provider_uses_only_scoped_identity_and_item():
     assert len(calls) == 3
     assert calls[-1] == ("GET", "repos/arthexis/disposable/issues/1")
     assert "body" not in result["issues"][0]
+
+
+def private_record(directory, repo, epoch, key, previous=None, expires=None):
+    path = directory / f"{repo.external_id}-{epoch}.json"
+    path.write_text(json.dumps({"version": 1, "repository_id": repo.external_id,
+        "repository": repo.name, "owner_epoch": epoch, "generation": str(uuid4()), "active": key,
+        "previous": previous, "previous_until": expires}))
+    path.chmod(0o600)
+    return path
+
+
+def test_scoped_keys_isolate_repositories(client, enrolled, settings, tmp_path):
+    from apps.demand import webhook_keys
+    owner, epoch, repo = enrolled
+    other = Repository.objects.create(provider=github_work.PROVIDER, external_id=102,
+        name="arthexis/other", enabled=False, status="inventory-only")
+    queue.configure(owner, epoch, 102, True)
+    tmp_path.chmod(0o700)
+    settings.GITHUB_WEBHOOK_KEY_DIR = str(tmp_path)
+    key1, key2 = webhook_keys.generate(), webhook_keys.generate()
+    assert len(key1) == len(key2) == 64 and key1 != key2
+    path = private_record(tmp_path, repo, epoch, key1)
+    private_record(tmp_path, other, epoch, key2)
+    assert send(client, key=key1).status_code == 202
+    assert send(client, repo_id=102, name=other.name, key=key1).status_code == 400
+    assert send(client, repo_id=102, name=other.name, key=key2).status_code == 202
+    assert send(client, key=SECRET).status_code == 400
+    path.unlink()
+    assert send(client, key=SECRET).status_code == 404
+    assert GitHubRefreshHint.objects.count() == 2
+
+
+def test_key_rotation_and_private_store(client, enrolled, settings, tmp_path):
+    from apps.demand import webhook_keys
+    _, epoch, repo = enrolled
+    tmp_path.chmod(0o700)
+    settings.GITHUB_WEBHOOK_KEY_DIR = str(tmp_path)
+    old, new = webhook_keys.generate(), webhook_keys.generate()
+    now = int(time.time())
+    path = private_record(tmp_path, repo, epoch, new, old, now+60)
+    assert send(client, key=old).status_code == 202
+    assert send(client, key=new).status_code == 202
+    private_record(tmp_path, repo, epoch, new, old, now-1)
+    assert send(client, key=old).status_code == 400
+    assert send(client, key=new).status_code == 202
+    private_record(tmp_path, repo, epoch, new, old, now+90000)
+    assert send(client, key=new).status_code == 404
+    private_record(tmp_path, repo, epoch, new)
+    path.chmod(0o644)
+    assert send(client, key=new).status_code == 404
+    path.unlink()
+    target = tmp_path / "target"
+    target.write_text("not a key record")
+    path.symlink_to(target)
+    assert send(client, key=new).status_code == 404
+
+
+def test_legacy_scope_and_epoch_are_exact(client, enrolled, settings):
+    from apps.governance.services import recover_owner_locally
+    owner, epoch, repo = enrolled
+    other = Repository.objects.create(provider=github_work.PROVIDER, external_id=102,
+        name="arthexis/other", enabled=False, status="inventory-only")
+    queue.configure(owner, epoch, 102, True)
+    assert send(client, repo_id=102, name=other.name).status_code == 404
+    recover_owner_locally(owner_id=owner.pk, expected_epoch=epoch)
+    queue.configure(owner, epoch+1, repo.external_id, True)
+    assert send(client).status_code == 404
+
+
+def test_private_install_idempotence_and_stale_rotation(enrolled, settings, tmp_path, monkeypatch):
+    from apps.demand import webhook_keys as keys, webhook_key_install as installer
+    _, epoch, repo = enrolled
+    tmp_path.chmod(0o700)
+    settings.GITHUB_WEBHOOK_KEY_DIR = str(tmp_path)
+    args = {"repository_id": repo.external_id, "name": repo.name, "epoch": epoch}
+    initial, rotated = str(uuid4()), str(uuid4())
+    old, new = keys.generate(), keys.generate()
+    first = installer.install(**args, generation=initial, expected_generation=None, material=old)
+    assert set(first) == {"repository_id", "owner_epoch", "generation", "previous_until"}
+    assert first == installer.install(**args, generation=initial, expected_generation=None, material=old)
+    assert keys.candidates(repo.external_id, repo.name, epoch) == (old.encode(),)
+    with pytest.raises(keys.KeyUnavailable):
+        installer.install(**args, generation=rotated, expected_generation=None, material=new)
+    receipt = installer.install(**args, generation=rotated, expected_generation=initial,
+                                material=new, overlap_seconds=60)
+    assert keys.candidates(repo.external_id, repo.name, epoch) == (new.encode(), old.encode())
+    with monkeypatch.context() as patch:
+        patch.setattr(installer.time, "time", lambda: receipt["previous_until"] + 1)
+        assert receipt == installer.install(**args, generation=rotated, expected_generation=initial,
+                                            material=new, overlap_seconds=60)
+        assert keys.candidates(repo.external_id, repo.name, epoch) == (new.encode(),)
+    with pytest.raises(keys.KeyUnavailable):
+        installer.install(**args, generation=rotated, expected_generation=initial, material=old)
+    with pytest.raises(keys.KeyUnavailable):
+        installer.install(**args, generation=initial, expected_generation=None, material=old)
+    assert len(list(tmp_path.iterdir())) == 1

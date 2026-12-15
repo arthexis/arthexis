@@ -114,15 +114,20 @@ does not replace exact authenticated PR check or merge evidence.
 
 ## Signed GitHub refresh hints (disabled by default)
 
-The optional POST endpoint is /webhooks/github/work/. Configure a dedicated
-webhook HMAC secret (at least 32 bytes) in the server's private
-ARTHEXIS_GITHUB_WEBHOOK_SECRET environment; never put the secret in the
-collector, repository, URL or command arguments. Separately enroll the exact
-inventory repository numeric identity using the existing owner-local
-repository_work command with phase hint-enroll, --repository-id and the usual
-owner ID, owner epoch and confirmation flags. Use hint-disable to revoke
-enrollment. Owner transfer invalidates old enrollments. No GitHub subscription
-or production setting is changed by installing this revision.
+The optional POST endpoint is /webhooks/github/work/. Configure a private
+receiver key store using ARTHEXIS_GITHUB_WEBHOOK_KEY_DIR (absolute path, owned by
+the Arthexis service identity, mode 0700; files mode 0600). Provision each
+repository independently, bound to numeric identity, exact canonical name
+and owner epoch. A configured store never falls back to the old shared key.
+For a single legacy canary only, before enabling the new release explicitly
+scope the existing ARTHEXIS_GITHUB_WEBHOOK_SECRET using
+ARTHEXIS_GITHUB_WEBHOOK_LEGACY_SCOPE=<numeric-id>:<epoch>:<canonical-name>.
+Without a scope the legacy key is disabled. Do not configure the scoped store
+until the applicable keys are installed; no implicit migration of key material.
+Separately enroll the exact repository using the existing owner-local command
+with phase hint-enroll, --repository-id and the usual owner ID, epoch and
+confirmation flags. Owner transfer invalidates old enrollment and key scope.
+No GitHub subscription or production setting is changed by installing this revision.
 
 Only JSON issues and pull_request events, at most 128 KiB, are accepted.
 Set the reverse proxy request body limit accordingly before enabling the
@@ -190,3 +195,30 @@ boundary, independently verify current authorization before any mutation,
 reconcile ambiguous writes without duplication, and attest delivery against
 the existing compact receipt and projection. No raw secrets, hook payloads,
 or credential material belong in command inputs, output, or receipt storage.
+
+
+### Scoped HMAC provisioning boundary
+
+The receiver selects exactly one repository key record using the untrusted
+identity from the bounded payload, then authenticates the original body before
+accepting a hint. Owner epoch and enrollment are checked again at commit.
+Key records use an independently generated 256-bit value, a generation UUID,
+and at most one previous key with an explicit expiry (maximum 24 hours).
+Missing, unsafe, corrupt or mismatched records fail closed. Rotation does not
+restart the application. The prior key is rejected after expiry even if its
+record still exists. The authorized installer should remove expired material
+from its own retention storage. The store is not a general collector directory
+or database backup; protect its parent directories, backups and logs.
+
+The local Python installation contract (webhook_key_install.install) uses
+private files, compare-and-swap generation, atomic replace and fsync. Retrying
+the same generation and key does not extend the expiry; stale generations and
+overlapping rotations are rejected. Its return value contains only nonsecret
+receipt metadata. It is not registered as an MCP tool, management command,
+network endpoint or shell relay. Its caller must be an independently authorized
+local provisioning component, not arbitrary command input. The 001 executor
+is the intended place to generate key material and register GitHub hooks, but
+the approved secret transport and GitHub write adapter remain absent.
+Do not use the local installer as a workaround for a denied credential action.
+Production activation remains blocked until that integration is reviewed and
+authorized, with actual provider delivery acceptance.
