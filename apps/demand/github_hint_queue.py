@@ -103,5 +103,5 @@ def finish(actor, epoch, repository_id, payload):
         if created or changed:
             row.repaired_at = None
     row.save(update_fields=["repaired_at"])
-    GitHubRefreshHint.objects.filter(enrollment=row, pk__in=ids).update(processed_at=now)
+    GitHubRefreshHint.objects.filter(enrollment=row, pk__in=ids).update(processed_at=now, reconciled_at=now)
     return result

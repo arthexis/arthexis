@@ -13,6 +13,8 @@ SECRET_KEY = os.environ.get(
 DEBUG = os.environ.get("ARTHEXIS_DEBUG", "0") == "1"
 PUBLIC_WEB = os.environ.get("ARTHEXIS_PUBLIC_WEB", "0") == "1"
 GITHUB_WEBHOOK_SECRET = os.environ.get("ARTHEXIS_GITHUB_WEBHOOK_SECRET", "")
+GITHUB_WEBHOOK_KEY_DIR = os.environ.get("ARTHEXIS_GITHUB_WEBHOOK_KEY_DIR", "")
+GITHUB_WEBHOOK_LEGACY_SCOPE = os.environ.get("ARTHEXIS_GITHUB_WEBHOOK_LEGACY_SCOPE", "")
 if PUBLIC_WEB:
     if DEBUG or SECRET_KEY == "development-only-change-before-deploy":
         raise RuntimeError("Public web requires production settings")
