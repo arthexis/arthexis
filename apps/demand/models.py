@@ -159,6 +159,9 @@ class PullRequest(models.Model):
     number = models.PositiveBigIntegerField()
     latest = models.ForeignKey("PullObservation", null=True, on_delete=models.PROTECT, related_name="+")
     conflict = models.BooleanField(default=False)
+    # Compact authenticated metadata, separate from check/review fixture evidence.
+    live_projection = models.JSONField(default=dict)
+    live_observed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(

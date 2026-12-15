@@ -345,6 +345,13 @@ def _acceptance_current(decision, visited=None, budget=None):
         expected = _evidence(decision.link_set.revision, decision.link_set, raw, set(visited or ()), budget if budget is not None else [MAX_GRAPH])
     except ConfigurationError:
         return False
+    try:
+        scope = work_admission.linked_repositories(_link_integrity(decision.link_set))
+        work = github_work.selected_evidence(scope)
+    except ConfigurationError:
+        return False
+    if work:
+        expected["github_work"] = work
     return digest(expected) == decision.evidence_digest
 
 
@@ -367,7 +374,7 @@ def acceptance_preview(*, actor, key, revision, link_revision, verifications, co
     _int(link_revision)
     resource = f"strategy:{key}"
     authorize(actor=actor, operation="strategy.acceptance.preview", resource=resource)
-    scope = work_admission.strategy_scope(key, revision, link_revision=link_revision)
+    scope = work_admission.acceptance_scope(key, revision, link_revision)
     live = models.Repository.objects.filter(pk__in=scope, provider=github_work.PROVIDER).exists()
     if live:
         _uuid(command_id)
@@ -376,7 +383,7 @@ def acceptance_preview(*, actor, key, revision, link_revision, verifications, co
         github_work.prepare(actor=actor, repository_ids=scope, key=refresh_key)
     with local_operation(actor=actor, operation="strategy.acceptance.preview", resource=resource):
         row, link_set = _exact_set(key, revision, link_revision)
-        current = work_admission.strategy_scope(key, revision, link_revision=link_revision)
+        current = work_admission.acceptance_scope(key, revision, link_revision)
         if current != scope:
             raise GovernanceConflict("Preview work scope changed; refresh.")
         work = github_work.evidence(current, key=refresh_key)
@@ -398,12 +405,15 @@ def accept(*, actor, key, revision, link_revision, verifications, expected_diges
                     or prior.owner_epoch != auth.owner_epoch):
                 raise GovernanceConflict("Strategic acceptance command conflicts.")
             return _decision_view(prior)
-        work = github_work.evidence(work_admission.strategy_scope(key, revision, link_revision=link_revision),
+        work = github_work.evidence(work_admission.acceptance_scope(key, revision, link_revision),
                                     key=f"dispatch:{command_id}")
         row, link_set = _exact_set(key, revision, link_revision)
         evidence = _evidence(row, link_set, verifications, set(), [MAX_GRAPH])
         if expected_digest != _review_digest(evidence, work):
             raise GovernanceConflict("Acceptance evidence changed; refresh.")
+        selected = github_work.selected_evidence(work_admission.linked_repositories(_link_integrity(link_set)))
+        if selected:
+            evidence["github_work"] = selected
         return _decision_view(models.StrategicAcceptance.objects.create(
             link_set=link_set, command_id=command_id, evidence=evidence, evidence_digest=digest(evidence),
             request_digest=fingerprint, actor_id=auth.actor_id, owner_epoch=auth.owner_epoch,

@@ -71,10 +71,10 @@ owner-local collector can refresh a single repository without deletion:
 
 This uses the existing GitHub login and SSH boundary. It reads complete bounded
 open issue and PR membership, checks repository identity and combined open count,
-and explicitly reads tracked open issues missing from the open list and selected closed issues or PRs. It does
+and explicitly reads tracked open issues and PRs missing from the open list and selected closed issues or PRs. It does
 not infer closure from absence or retain bodies, comments, diffs or review text.
 The existing issue projection changes only on explicit source observations;
-unchanged rows do not append history. One current cache row holds compact PR identities, state and exact head/base revisions, capture time, membership digest and the current scoped refresh request. Closed history is not scanned; selected closed work is fetched only when needed. Over-budget, changed or
+unchanged rows do not append history. One current cache row holds the bounded membership, capture time, digest and current scoped refresh request. Each observed PR retains its compact current state, head/base, remote update time and observation time under its native identity, without creating check/review observations. Migration leaves old projections unknown until a fresh authenticated capture. Closed history is not scanned; selected closed work is fetched only when needed. Over-budget, changed or
 incomplete scope fails closed. No fleet scan or unrelated GitHub reads occur
 in scoped mode. Network calls occur outside database transactions.
 
@@ -84,14 +84,32 @@ live open work before DELETE. If the membership changed or an open issue/PR
 appeared, stop and review. GitHub does not offer an atomic compare-and-delete;
 concurrent changes after the last read remain a residual risk. Workbench queues the refresh rather than invoking GitHub from ABB, where credentials are deliberately absent. Check the requested refresh before confirming. The shared owner-approval boundary requests separate preview and dispatch captures for strategic work associations and feedback triage; reservation acquisition refreshes its linked current work. Unchanged work preserves the approval digest; changed work requires a new reviewed command. A pending request is not an approval, and an incomplete or stale request cannot execute. Other local operations on immutable historical receipts do not need a current GitHub read. Fixture-only issue/pull linking, package approvals and check evidence remain fixture-only until a live authenticated evidence adapter exists. The compact cache never grants that authority.
 
+### Work-dependent admission coverage
+
+| Boundary | Current authority |
+| --- | --- |
+| Repository retirement preview and dispatch | Complete scoped membership and final authenticated provider read. |
+| Strategic links, acceptance and feedback triage | Shared scoped preview/dispatch guard, with digest in the owner approval. |
+| Workspace reservation acquisition | Command-scoped capture, exact link scope rechecked under owner admission, digest recorded in the acquisition event. Exact receipt replay does not request new work evidence. |
+| Demand issue linking, package pull linking/review/acceptance, controlled workflow dispatch | Fixture-only; compact inventory is not an authenticated check/merge or dispatch adapter. |
+| Workspace release, historical release lineage, Drive checkpoints | Local state or historical evidence only; not live GitHub decisions. |
+
+All owner-approved product writes are explicitly classified in the shared
+work admission module; unclassified operations fail closed. Advisory snapshots
+and immutable release evidence do not establish current GitHub authority.
+Native issue/PR editing or closing and live package approval/dispatch require
+an authenticated adapter before they can be enabled. A current projection
+alone must not expand their authority. The pending work request is not a
+reservation; a scope change during preparation rejects the acquisition.
+
 ### Strategic acceptance previews
 
 For an acceptance preview with linked live GitHub work, pass a fresh
 `command_id` (UUID) to `arthexis_strategy_acceptance_preview`. If the scoped
 refresh is pending, retry the same call with the same UUID after the existing
 collector runs. Use a new UUID for a new review. The resulting review digest
-includes the scoped work snapshot; dispatch rejects it if a linked issue or PR
-has changed. Fixture-only previews do not require a UUID. A fresh projection
+includes the scoped work snapshot, including prerequisite link sets; dispatch rejects it if a linked issue or PR
+has changed. New acceptance receipts retain exact linked-work digests; historical live decisions without these digests cannot establish currentness. Fixture-only previews do not require a UUID. A fresh projection
 does not replace exact authenticated PR check or merge evidence.
 
 ## Signed GitHub refresh hints (disabled by default)

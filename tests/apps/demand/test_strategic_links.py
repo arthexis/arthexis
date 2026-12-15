@@ -132,3 +132,54 @@ def test_prerequisites_and_stale_evidence(setup, monkeypatch, django_user_model)
     assert stale["implementation"] == "not_verified"
     with pytest.raises(ConfigurationError):
         _accept(owner, "first", observation)
+
+
+def test_acceptance_refresh_includes_prerequisite_live_work(setup):
+    from apps.demand import github_work, work_admission
+    from tests.apps.demand.test_github_work import row, snapshot
+
+    owner, _, _ = setup
+    first, second = _hierarchy(owner)
+    repo = Repository.objects.create(provider=github_work.PROVIDER, external_id=101,
+                                     name="fixture/live", enabled=False, status="inventory-only")
+    closed = row("closed", 30)
+
+    def capture(issue, ticket=None):
+        doc = snapshot(repo, [issue])
+        doc["refresh_id"] = ticket
+        return github_work.reconcile(actor=owner, repository_id=101, document=doc)
+
+    capture(closed)
+    observation = observe(owner, payload())
+    common = [_entry("pull", observation.pull_id), _entry("pull_observation", observation.pk)]
+    first_pk = StrategicRevision.objects.get(item_id=first["item_id"]).pk
+    issue = Issue.objects.get(repository=repo)
+    command = uuid4()
+    ticket = github_work.request_refresh(actor=owner, repository_id=repo.pk,
+                                         key=f"dispatch:{command}", issues=[issue.external_id])
+    capture(closed, ticket)
+    links.replace(actor=owner, key="first", revision=1, expected_link_revision=0,
+                  links=common + [_entry("issue", issue.pk)], reason="Reviewed work", command_id=command)
+    _replace(owner, "second", common + [_entry("prerequisite", first_pk)])
+
+    args = dict(actor=owner, key="first", revision=1, link_revision=1, verifications=_verify(observation))
+    preview_id = uuid4()
+    with pytest.raises(github_work.WorkRefreshPending):
+        links.acceptance_preview(**args, command_id=preview_id)
+    capture(closed, github_work.scope(actor=owner, repository_id=101)["refresh_id"])
+    preview = links.acceptance_preview(**args, command_id=preview_id)
+    command = uuid4()
+    capture(closed, github_work.request_refresh(actor=owner, repository_id=repo.pk,
+             key=f"dispatch:{command}", issues=[issue.external_id]))
+    accepted = links.accept(**args, expected_digest=preview["evidence_digest"], command_id=command)
+    assert accepted["evidence"]["github_work"]
+    assert repo.pk in work_admission.acceptance_scope("second", 1, 1)
+
+    second_args = {**args, "key": "second", "command_id": uuid4()}
+    with pytest.raises(github_work.WorkRefreshPending):
+        links.acceptance_preview(**second_args)
+    capture(row("open", 10), github_work.scope(actor=owner, repository_id=101)["refresh_id"])
+    with pytest.raises(ConfigurationError, match="Prerequisite has no current"):
+        links.acceptance_preview(**second_args)
+    assert not links.delivery(actor=owner, key="first", revision=1)["acceptance_current"]
+    assert StrategicAcceptance.objects.count() == 1
