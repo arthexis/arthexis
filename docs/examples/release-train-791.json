@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "key": "structured-execution-mode",
+  "issue": {
+    "repository": "arthexis/arthexis",
+    "number": 791
+  },
+  "components": [
+    {
+      "key": "agentops",
+      "repository": "arthexis/gway-agent-ops",
+      "repository_id": 1333624653,
+      "pull_id": 5833808724,
+      "number": 224,
+      "head": "14faaea41c90d44c8e82288f0444945d12440b36",
+      "base": "d729e3ccb304f0d8fd5df1b1431b352976334efd",
+      "depends_on": []
+    },
+    {
+      "key": "remote",
+      "repository": "arthexis/gway-remote",
+      "repository_id": 1412159708,
+      "pull_id": 5833809267,
+      "number": 1061,
+      "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+      "base": "b5df760a158a754a4ba2387df1470222724f543a",
+      "depends_on": [
+        {
+          "key": "agentops",
+          "requires": "activation"
+        }
+      ]
+    },
+    {
+      "key": "arthexis",
+      "repository": "arthexis/arthexis",
+      "repository_id": 1352560928,
+      "pull_id": 5833809642,
+      "number": 794,
+      "head": "56480c1338b4657f5cf0f3d57af699feae9bfd96",
+      "base": "a618cfc89d5fa9a841b424f8a053cd09994cffb6",
+      "depends_on": [
+        {
+          "key": "agentops",
+          "requires": "merge"
+        },
+        {
+          "key": "remote",
+          "requires": "merge"
+        }
+      ]
+    }
+  ],
+  "transition": "AgentOps provider activation must precede Remote activation. Mixed CLI/HTTP versions reject assignment before dispatch; current ordinary AgentOps main CI does not activate the provider. Preserve strict automatic mode and existing permissions. No rollout authorized."
+}

@@ -13,9 +13,9 @@ from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 from apps.integrations.operations import catalog_json
 
-from . import dependency_graph, portfolio, portfolio_scope, product_approval, product_operations
+from . import release_trains, dependency_graph, portfolio, portfolio_scope, product_approval, product_operations
 from .github_work import WorkRefreshPending
-from .models import DependencySnapshot, FeedbackCohort, PortfolioCensusPage, PortfolioPolicy, PortfolioSnapshot, Product, StrategicItem
+from .models import DependencySnapshot, FeedbackCohort, PortfolioCensusPage, PortfolioPolicy, PortfolioSnapshot, Product, StrategicItem, ReleaseTrain
 
 
 class OperationForm(forms.Form):
@@ -352,3 +352,75 @@ class FeedbackCohortAdmin(ProductAdmin):
     @admin.display(description="Last received", ordering="latest_receipt")
     def last_received(self, obj):
         return obj.latest_receipt
+
+
+class ReleaseTrainForm(forms.Form):
+    operation = forms.ChoiceField(choices=(("declare", "Freeze manifest"), ("inspect", "Reconcile evidence"), ("describe", "View frozen package")))
+    command_id = forms.UUIDField(required=False)
+    key = forms.CharField(max_length=80, required=False)
+    document = forms.CharField(required=False, max_length=128 * 1024, widget=forms.Textarea(attrs={"rows": 14}))
+
+
+@admin.register(ReleaseTrain)
+class ReleaseTrainAdmin(admin.ModelAdmin):
+    list_display = ("key", "digest", "owner_epoch", "created_at")
+    search_fields = ("key",)
+    actions = None
+    change_list_template = "admin/demand/releasetrain/change_list.html"
+    readonly_fields = ("key", "command_id", "manifest", "digest", "actor", "owner_epoch", "created_at")
+
+    def has_module_permission(self, request):
+        try:
+            _owner(request)
+        except PermissionDenied:
+            return False
+        return True
+
+    def has_view_permission(self, request, obj=None):
+        return self.has_module_permission(request)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_urls(self):
+        return [
+            path("operations/", self.admin_site.operational_view(require_http_methods(["GET", "POST"])(self.operations)),
+                 name="demand_releasetrain_operations"),
+        ] + super().get_urls()
+
+    def operations(self, request):
+        _owner(request)
+        form = ReleaseTrainForm(request.POST if request.method == "POST" else None)
+        result, status = None, 200
+        if request.method == "POST":
+            if form.is_valid():
+                data = form.cleaned_data
+                try:
+                    if data["operation"] == "declare":
+                        train = release_trains.declare(actor=request.user, command_id=data["command_id"],
+                                                       document=loads(data["document"]))
+                        key = train.key
+                    else:
+                        key = data["key"]
+                        if data["operation"] == "inspect":
+                            release_trains.inspect(actor=request.user, key=key, checks=loads(data["document"]))
+                    result = canonical_json(release_trains.describe(actor=request.user, key=key))
+                except ConfigurationError:
+                    form.add_error("document", "Invalid or unavailable release evidence.")
+                    status = 400
+                except GovernanceConflict:
+                    form.add_error("document", "Conflicting manifest or owner epoch.")
+                    status = 409
+            else:
+                status = 400
+        request.current_app = self.admin_site.name
+        return render(request, "admin/demand/releasetrain/operations.html", {
+            **self.admin_site.each_context(request), "title": "ReleaseTrain operations",
+            "form": form, "result": result,
+        }, status=status)
