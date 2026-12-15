@@ -189,8 +189,12 @@ python -m pytest -q tests/integration
 python -m pytest -q tests/deploy
 ```
 
-The supported compatibility workflow runs the full suite on Python 3.10, 3.11,
-and 3.13 with `--durations=20`, after compile and Django startup checks.
+The supported compatibility workflow runs the application suite on Python 3.12
+and 3.13 for ordinary source changes, after compile and Django startup checks.
+Migration and reconciliation end-to-end coverage runs on Python 3.12. The
+package workflow also checks a clean wheel install and a fresh bundled install
+on Python 3.12. Workflow-only and version-only fast paths retain their existing
+scope.
 
 ## Final pytest conventions
 
