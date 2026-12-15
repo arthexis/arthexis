@@ -83,3 +83,89 @@ stale manifest or observation, partial release and uncertainty recovery.
 No AgentOps invocation, permission expansion or new release executor is
 needed to prepare or inspect a train. Actual external effects remain
 outside this MVP.
+
+### Drive attachment
+
+A governed owner may attach a frozen train to the current reviewed story
+link set using `arthexis_drive_release_train_bind`. Supply the story revision,
+link set, train key, expected manifest digest and command UUID. The binding
+is immutable and enters the existing Drive baseline digest. Unbound Drive v1
+handoffs are unchanged; prior handoffs for a newly bound story become stale.
+A replacement reviewed link set requires a new explicit attachment.
+
+Use `arthexis_drive_release_train_context` with the existing Drive locator
+(drive ID, attempt ID and handoff digest). The train is resolved server-side,
+not selected by the chat. It returns frozen component revisions, dependency
+blockers, last inspection identity and freshly re-evaluated local source
+projection/check evidence. It cannot grant execution authority. A historical
+inspection is not a current CI or runtime receipt. Native merge, deployment,
+scoped checkpoint evidence and uncertain-effect reconciliation remain
+separate subsequent increments.
+
+### Continue and reconcile (Drive extension)
+
+The v1 report and handoff schemas are unchanged. Use
+`arthexis_drive_release_train_checkpoint` to save the usual v1 report with
+the exact inspection ID and digest in a separate immutable, scoped record.
+Use `arthexis_drive_release_train_checkpoint_reference` to inspect it later.
+The reference is historical evidence, not a current acceptance verdict.
+
+Use `arthexis_drive_release_train_refresh` to request scoped collection
+through the existing GitHub work collector. A native merge is observed only
+from the exact merged pull identity and frozen head, with a real merge SHA
+(not GitHub's synthetic open-PR merge commit). Older merged projections
+without that SHA need refresh; a changed base after merging does not imply
+that the frozen base was used.
+
+The context's per-component next step distinguishes native merge admission,
+dependency checks, reconciliation and runtime verification. An admitted
+external operation can be correlated using
+`arthexis_drive_release_train_track_effect`. A merge uses the frozen head
+with empty target/request ID. A deployment uses the actual merged revision,
+native target and request ID. No call dispatches either operation. Use the
+existing GitHub exact-head merge and GWay release mechanisms independently
+under their existing authorization; reconcile rather than dispatch again
+when the outcome is unknown.
+
+`arthexis_drive_release_train_reconcile` reads the native GitHub projection
+or existing imported terminal deployment receipt, matching exact identities.
+No receipt or expired source observation means reconciliation is required;
+a terminal failed receipt is not a grant to retry. A successful deployment
+receipt is historical and never proves current runtime activation. Targets
+or providers not covered by the existing collector remain unverified. The
+release train introduces no new deployment executor, permission or runtime
+activation proof.
+
+### Explicit activation targets and native merge intent
+
+Manifest schema 2 adds an ordered, canonicalized list of activation targets to
+each component. An activation dependency requires a nonempty target list on
+its provider. Existing schema 1 manifests remain valid but cannot infer
+activation from unspecified destinations. The existing scheduled catalog
+collector now imports fresh runtime observations for AgentOps on gway-001
+(active CLI and provider entrypoint, no agent invocation), GWay Remote on
+gway-001 (pinned MCP service process and authenticated loopback initialization),
+GWay Remote on Watchtower (both pinned gateway/link processes, active private
+bridge, local OAuth discovery and native gateway HTTP 405), and Arthexis on
+ocpp-abb-1 (pinned process, listener and application health). Watchtower is
+observed via the existing host-key-checked operator SSH route without sudo.
+The collector uses its existing SSH route and confirmed local owner import.
+A missing, stale, conflicting, rolled-back or unknown observation is not
+activation evidence; every declared destination must match the native merged
+revision. Unsupported targets remain unverified. A Watchtower observation
+never substitutes for gway-001 or an authenticated end-to-end tool call.
+An observed active AgentOps entrypoint is not proof of a running assignment or
+of end-to-end provider compatibility. No extra privileges or services.
+
+For a bound Drive context with fresh source evidence and satisfied dependencies,
+`arthexis_drive_release_train_prepare_merge` atomically records a merge intent
+and returns the exact repository, pull number, head and expected base. The
+caller must independently verify native GitHub admission, including live
+required checks, exact base, review rules and mergeability, and use the
+existing authorized exact-head merge operation. An intent is not authority
+and no external write is executed by Arthexis. A repeated intent returns
+reconciliation only, including after a new handoff. A lost outcome is never
+automatically resubmitted. Ordinary deployment workflows remain responsible
+for installation. Track their existing receipt IDs and reconcile; the
+collector does not trigger deployment. Where an ordinary deployment is
+unavailable, the release remains blocked rather than dispatching an extra one.

@@ -89,7 +89,7 @@ def inspect(request, drive_id):
 
 @require_http_methods(["GET", "POST"])
 def operations(request):
-    """Manual access to all seven closed typed operations, including abandonment."""
+    """Manual access to closed typed operations, including abandonment."""
     from django import forms
 
     class DriveForm(forms.Form):
@@ -116,5 +116,6 @@ def operations(request):
     return render_operation(request, "admin/demand/product/operations.html", {
         "title": "Drive operations", "catalog_label": "Strategic items",
         "changelist_url_name": "admin:demand_strategicitem_changelist", "form": form,
-        "result": result, "catalog": canonical_json([op.declaration() for op in drive_operations.OPERATIONS]),
+        "result": result, "catalog": ("[" + ",\n".join(canonical_json(op.declaration())
+                                for op in drive_operations.OPERATIONS) + "]"),
     }, status=status)
