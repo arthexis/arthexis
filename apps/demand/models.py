@@ -880,3 +880,27 @@ class RepositoryWorkCache(models.Model):
     @property
     def open_pulls(self):
         return [row for row in self.pulls if row["state"] == "open"]
+
+
+class GitHubWebhookEnrollment(models.Model):
+    """Explicit owner-epoch opt-in to notification-driven projection repair."""
+    repository = models.OneToOneField(Repository, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    active = models.BooleanField(default=True)
+    repaired_at = models.DateTimeField(null=True, blank=True)
+    attempted_at = models.DateTimeField(null=True, blank=True)
+
+
+class GitHubRefreshHint(models.Model):
+    """Compact delivery receipt; never stores the signed payload."""
+    enrollment = models.ForeignKey(GitHubWebhookEnrollment, on_delete=models.PROTECT)
+    delivery_id = models.UUIDField(unique=True)
+    kind = models.CharField(max_length=16)
+    external_id = models.PositiveBigIntegerField()
+    number = models.PositiveBigIntegerField()
+    received_at = models.DateTimeField(auto_now_add=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=("enrollment", "processed_at", "id"),
+                                name="github_hint_pending")]
