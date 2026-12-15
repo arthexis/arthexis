@@ -174,3 +174,63 @@ def process(remote, prefix, flags, state, *, client_factory=GitHub):
         if result != {"command_id": command_id, "state": "completed"}:
             raise ValueError("Retirement reconciliation unconfirmed")
         return
+
+
+def inspect_webhook(client, job):
+    """Bounded provider read only. Never return configuration or secret fields."""
+    name, ident = job["repository"], job["repository_id"]
+    if (not re.fullmatch(r"arthexis/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", name)
+            or type(ident) is not int or not 0 < ident < 2**53):
+        raise ValueError("Invalid webhook scope")
+    owner(client)
+    for path in (f"repositories/{ident}", f"repos/{name}"):
+        code, data = client.call("GET", path)
+        if (code != 200 or type(data) is not dict or data.get("id") != ident or data.get("full_name") != name
+                or data.get("permissions", {}).get("admin") is not True):
+            raise ValueError("Webhook authority unavailable")
+    seen, matches = set(), []
+    target = "https://arthexis.com/webhooks/github/work/"
+    for page in range(1, 5):
+        code, rows = client.call("GET", f"repos/{name}/hooks?per_page=50&page={page}")
+        if code != 200 or type(rows) is not list or len(rows) > 50:
+            raise ValueError("Webhook inventory unavailable")
+        for row in rows:
+            hook = row["id"]
+            if type(hook) is not int or not 0 < hook < 2**53 or hook in seen:
+                raise ValueError("Invalid webhook identity")
+            seen.add(hook)
+            config = row["config"]
+            if type(config) is not dict or type(config.get("url")) is not str:
+                raise ValueError("Invalid webhook configuration")
+            if config.get("url") in (target, target.rstrip("/")):
+                matches.append((hook, row.get("active") is True
+                    and row.get("name") == "web" and sorted(row.get("events", [])) == ["issues", "pull_request"]
+                    and config.get("url") == target and config.get("content_type") == "json"
+                    and config.get("insecure_ssl") == "0"))
+        if len(rows) < 50:
+            break
+    else:
+        raise ValueError("Webhook inventory exceeds budget")
+    if not matches:
+        return "absent", None
+    if len(matches) == 1 and matches[0][1]:
+        return "unmanaged", matches[0][0]
+    return "conflict", None
+
+
+def process_webhook_requests(remote, prefix, flags, *, client_factory=GitHub):
+    base = prefix + ["repository_webhook_collect"]
+    jobs = remote(base + ["pending"] + flags)
+    if type(jobs) is not list or len(jobs) > 4:
+        raise ValueError("Invalid webhook queue")
+    for job in jobs:
+        if (type(job) is not dict or set(job) != {"repository", "repository_id", "command_id", "action"}
+                or job["action"] not in ("enable", "disable")
+                or str(UUID(job["command_id"])) != job["command_id"]):
+            raise ValueError("Invalid webhook request")
+        try:
+            code, hook = inspect_webhook(client_factory(), job)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
+            code, hook = "provider_unavailable", None
+        remote(base + ["finish"] + flags, json.dumps({
+            "command_id": job["command_id"], "code": code, "hook_id": hook}))

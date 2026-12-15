@@ -127,3 +127,48 @@ review requests retain priority; background captures never satisfy a pending
 review or extend an unchanged reviewed capture. Changed membership invalidates
 the old reviewed request. Exact source checks at mutation admission remain
 mandatory; neither hints nor cached metadata authorize a write.
+
+## Repository-only webhook lifecycle candidate (#797)
+
+The owner-bound MCP operations arthexis_webhook_enable, arthexis_webhook_status,
+and arthexis_webhook_disable accept exactly {"repository":"arthexis/example"}.
+The installed 001 collector CLI accepts
+sync-repository-catalog.py webhook enable arthexis/example (or status/disable);
+the trusted application-local CLI is arthexis webhook enable arthexis/example.
+The 001 CLI derives the owner ID and epoch from its existing private configuration.
+The MCP relay derives identity from the existing owner account association and
+requires execute scope for enable/disable. No caller-supplied identity, endpoint,
+token, secret, or shell command is accepted.
+
+Enable/disable submit a persistent bounded intent, with repeat pending calls
+returning the same command ID and conflicting concurrent requests rejected.
+Status returns the latest local receipt, not a live GitHub query.
+The existing collector consumes at most four requests per cycle after explicit
+work and hint refreshes. It verifies the provider owner, exact numeric/name
+identity and admin capability and reads a bounded inventory of hooks. No hook
+configuration or credentials are retained. A matching hook without ownership
+evidence is unmanaged, not adopted. Conflicting hooks are left untouched.
+
+This candidate intentionally does NOT implement subscription creation or secret
+transfer. No approved secret-handling integration has been established for the
+existing split ABB receiver / 001 GitHub credential boundary. In the absence of
+a matching hook enable returns secret_provider_unapproved after observation.
+No enrollment is created by enable while blocked. Disable may revoke the
+current-epoch local enrollment only after observing no matching subscription;
+it preserves existing hints and never deletes a GitHub hook. All external calls
+are reads. Status never claims verified delivery from inventory evidence.
+The remaining provider approval, readiness checks, managed subscription lifecycle
+and real delivery acceptance are required before #797 is complete. Do not use
+this candidate to circumvent a denied credential operation or deploy it as a
+fully functional lifecycle implementation.
+
+Threat model: a caller may be unauthenticated, associated with an earlier owner
+epoch, read-only, maliciously supply other arguments, target a renamed/retired
+repository, or repeat/interrupt a call. The fixed relay and owner-local collector
+remain trusted boundaries; no claim is made to isolate arbitrary authorized
+OS operators. Requests are fenced by owner epoch and repository identity.
+A future approved provider must handle secrets entirely within its authorized
+boundary, independently verify current authorization before any mutation,
+reconcile ambiguous writes without duplication, and attest delivery against
+the existing compact receipt and projection. No raw secrets, hook payloads,
+or credential material belong in command inputs, output, or receipt storage.

@@ -75,6 +75,10 @@ def sync(owner_id, epoch, *, state=None, work_repository=None, pending_only=Fals
             retirement["refresh_hints"](remote, prefix, flags, repository_id)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
             print("GitHub hint refresh unavailable; retained for retry.", file=sys.stderr)
+    try:
+        retirement["process_webhook_requests"](remote, prefix, flags)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        print("Webhook lifecycle observation unavailable.", file=sys.stderr)
     if pending_only:
         return
     manifest = remote(prefix + ["repository_activity","--manifest"] + flags)
@@ -118,7 +122,42 @@ def sync(owner_id, epoch, *, state=None, work_repository=None, pending_only=Fals
     print("CATALOG_SYNC_OK",flush=True)
 
 
+def webhook_cli(argv):
+    """Owner-local command on the installed collector, with no secret inputs."""
+    parser = argparse.ArgumentParser(prog="arthexis webhook")
+    parser.add_argument("action", choices=("enable", "status", "disable"))
+    parser.add_argument("repository")
+    args = parser.parse_args(argv)
+    if (socket.gethostname().split(".")[0] != "gway-001"
+            or not re.fullmatch(r"arthexis/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", args.repository)):
+        parser.error("Invalid owner-local repository scope")
+    config = Path.home() / ".config/arthexis/catalog-sync.env"
+    try:
+        info = config.lstat()
+        if config.is_symlink() or not config.is_file() or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ValueError("Unsafe collector configuration")
+        values = {}
+        for line in config.read_text().splitlines():
+            match = re.fullmatch(r"(ARTHEXIS_OWNER_ID|ARTHEXIS_OWNER_EPOCH)=([1-9][0-9]{0,15})", line)
+            if match:
+                if match[1] in values:
+                    raise ValueError("Duplicate owner binding")
+                values[match[1]] = match[2]
+        flags = ["--owner-id", values["ARTHEXIS_OWNER_ID"], "--owner-epoch",
+                 values["ARTHEXIS_OWNER_EPOCH"], "--confirm-local-operator"]
+        result = remote(["sudo", "-n", "-u", "arthexis", "env", "ARTHEXIS_DATA_DIR=/var/lib/arthexis",
+                         "/opt/arthexis/current/.venv/bin/python", "/opt/arthexis/current/manage.py",
+                         "repository_webhook_collect", args.action, "--repository", args.repository, *flags])
+        print(json.dumps(result, sort_keys=True))
+        return 0
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        print("Webhook operation unavailable.", file=sys.stderr)
+        return 1
+
+
 def main():
+    if sys.argv[1:2] == ["webhook"]:
+        return webhook_cli(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--owner-id",type=int)
     parser.add_argument("--owner-epoch",type=int)

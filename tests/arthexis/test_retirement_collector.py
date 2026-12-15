@@ -138,3 +138,26 @@ def test_incomplete_work_membership_blocks_deletion():
     with pytest.raises(ValueError, match="Incomplete or changed open work"):
         provider["delete"](client, JOB)
     assert client.deletes == 0
+
+
+def test_webhook_inventory_only_reads_and_redacts():
+    class Client(GitHubFixture):
+        hooks = []
+        def call(self, method, path):
+            assert method == "GET"
+            if "/hooks?" in path:
+                return 200, self.hooks
+            return super().call(method, path)
+    client = Client()
+    job = {"repository":JOB["name"],"repository_id":JOB["id"]}
+    inspect = provider["inspect_webhook"]
+    assert inspect(client, job) == ("absent",None)
+    client.hooks = [{"id":9,"name":"web","active":True,"events":["pull_request","issues"],
+        "config":{"url":"https://arthexis.com/webhooks/github/work/","content_type":"json",
+                  "insecure_ssl":"0","secret":"fixture-only"}}]
+    assert inspect(client,job) == ("unmanaged",9)
+    client.hooks[0]["config"]["insecure_ssl"]="1"
+    assert inspect(client,job) == ("conflict",None)
+    client.replacement = True
+    with pytest.raises(ValueError):
+        inspect(client,job)
