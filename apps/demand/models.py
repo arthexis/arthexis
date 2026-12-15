@@ -929,3 +929,30 @@ class GitHubWebhookLifecycle(models.Model):
         constraints = [models.UniqueConstraint(
             fields=("repository", "owner_epoch"), condition=models.Q(state="pending"),
             name="github_webhook_one_pending")]
+
+
+class ReleaseTrain(ImmutableModel):
+    """Owner-declared, frozen multi-repository delivery manifest."""
+
+    key = models.SlugField(max_length=80, unique=True)
+    command_id = models.UUIDField(unique=True)
+    manifest = models.JSONField()
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ReleaseTrainInspection(ImmutableModel):
+    """Historical assessment, never authorization to merge or deploy."""
+
+    train = models.ForeignKey(ReleaseTrain, on_delete=models.PROTECT, related_name="inspections")
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("train", "owner_epoch", "digest"),
+                                               name="demand_release_train_inspection")]
