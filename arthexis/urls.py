@@ -7,6 +7,7 @@ from django.urls import path, re_path
 from arthexis.markdown_site import markdown_document
 from arthexis.public_web import home, public_view, readiness
 from arthexis import password_recovery
+from apps.demand.github_webhook import receive
 
 
 @public_view
@@ -17,6 +18,7 @@ def health(request):
 
 urlpatterns = [
     path("", home, name="markdown-home"),
+    path("webhooks/github/work/", receive, name="github-work-webhook"),
     path("health/", health, name="health"),
     path("_public-web-ready/", readiness, name="public-web-ready"),
     *password_recovery.urlpatterns,

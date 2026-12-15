@@ -92,7 +92,43 @@ def scope(*, actor, repository_id):
                 "tracked_pulls": [{"id": row["external_id"], "number": row["number"]} for row in tracked_pulls]}
 
 
-def reconcile(*, actor, repository_id, document):
+def apply_issues(repo, rows, captured):
+    """Apply authenticated issue observations inside an owner transaction."""
+    created = changed = 0
+    for row in rows:
+        stamp = issue_payload(row)
+        fingerprint = digest(row)
+        issue = Issue.objects.filter(provider=PROVIDER, external_id=row["id"]).first()
+        if Issue.objects.filter(repository=repo, number=row["number"]).exclude(
+                provider=PROVIDER, external_id=row["id"]).exists():
+            raise ConfigurationError("Issue number collision.")
+        if issue is not None:
+            if (issue.repository_id != repo.pk or issue.number != row["number"]
+                    or (issue.observed_at is not None and captured < issue.observed_at)
+                    or stamp < issue.remote_updated_at
+                    or (stamp == issue.remote_updated_at and issue.payload_digest != fingerprint)):
+                raise ConfigurationError("Issue identity or revision conflict.")
+            if fingerprint == issue.payload_digest and not issue.conflict:
+                issue.observed_at = captured
+                issue.save(update_fields=["observed_at"])
+                continue
+        fields = dict(title=row["title"], state=row["state"], remote_updated_at=stamp,
+                      payload_digest=fingerprint, observed_at=captured, conflict=False)
+        if issue is None:
+            issue = Issue.objects.create(provider=PROVIDER, external_id=row["id"],
+                repository=repo, number=row["number"], **fields)
+            created += 1
+        else:
+            for key, value in fields.items():
+                setattr(issue, key, value)
+            issue.save(update_fields=list(fields))
+            changed += 1
+        Observation.objects.create(issue=issue, repository=repo, source="github-live",
+            result="current", payload=row, payload_digest=fingerprint)
+    return created, changed
+
+
+def reconcile(*, actor, repository_id, document, background=False):
     """Update current issue projections; keep immutable prior observations."""
     if type(document) is not dict or set(document) != {"id", "name", "captured_at", "issues", "pulls", "refresh_id"}:
         raise ConfigurationError("Invalid work snapshot.")
@@ -135,6 +171,14 @@ def reconcile(*, actor, repository_id, document):
             raise ConfigurationError("Work refresh request changed.")
         if prior is not None and prior.captured_at is not None and captured <= prior.captured_at:
             raise ConfigurationError("Out-of-order work capture.")
+        if background and expected and (prior.captured_at is None or prior.captured_at < prior.requested_at):
+            raise ConfigurationError("Explicit work refresh pending.")
+        if prior:
+            prior_pulls = {row["number"]: row for row in prior.pulls}
+            for row in pulls:
+                old = prior_pulls.get(row["number"])
+                if old and (old["id"] != row["id"] or _date(row["updated_at"]) < _date(old["updated_at"])):
+                    raise ConfigurationError("Pull identity or revision conflict.")
         selected = prior.selected_issues if expected else []
         selected_pulls = prior.selected_pulls if expected else []
         tracked = set(Issue.objects.filter(repository=repo).filter(
@@ -146,36 +190,7 @@ def reconcile(*, actor, repository_id, document):
                 raise ConfigurationError("Selected pull identity changed.")
         if not tracked.issubset(identities):
             raise ConfigurationError("Missing explicit observation of tracked issue.")
-        created = changed = 0
-        for row in rows:
-            stamp = issue_payload(row)
-            fingerprint = digest(row)
-            issue = Issue.objects.filter(provider=PROVIDER, external_id=row["id"]).first()
-            if Issue.objects.filter(repository=repo, number=row["number"]).exclude(
-                    provider=PROVIDER, external_id=row["id"]).exists():
-                raise ConfigurationError("Issue number collision.")
-            if issue is not None:
-                if (issue.repository_id != repo.pk or issue.number != row["number"]
-                        or stamp < issue.remote_updated_at
-                        or (stamp == issue.remote_updated_at and issue.payload_digest != fingerprint)):
-                    raise ConfigurationError("Issue identity or revision conflict.")
-                if fingerprint == issue.payload_digest and not issue.conflict:
-                    issue.observed_at = captured
-                    issue.save(update_fields=["observed_at"])
-                    continue
-            fields = dict(title=row["title"], state=row["state"], remote_updated_at=stamp,
-                          payload_digest=fingerprint, observed_at=captured, conflict=False)
-            if issue is None:
-                issue = Issue.objects.create(provider=PROVIDER, external_id=row["id"],
-                    repository=repo, number=row["number"], **fields)
-                created += 1
-            else:
-                for key, value in fields.items():
-                    setattr(issue, key, value)
-                issue.save(update_fields=list(fields))
-                changed += 1
-            Observation.objects.create(issue=issue, repository=repo, source="github-live",
-                result="current", payload=row, payload_digest=fingerprint)
+        created, changed = apply_issues(repo, rows, captured)
         known_rows = sorted((row for row in rows if row["state"] == "open" or row["id"] in selected),
                             key=lambda row: row["number"])
         pulls = sorted((row for row in pulls if row["state"] == "open" or row["id"] in selected_pulls),
@@ -185,6 +200,12 @@ def reconcile(*, actor, repository_id, document):
                     "owner_epoch": auth.owner_epoch}
         if not expected:
             defaults.update(refresh_id=None, request_key="", requested_at=None, selected_issues=[], selected_pulls=[])
+        if background and expected:
+            if membership == prior.membership_digest:
+                # A background observation must not renew a reviewed capture.
+                defaults["captured_at"] = prior.captured_at
+            else:
+                defaults.update(refresh_id=None, request_key="", requested_at=None)
         RepositoryWorkCache.objects.update_or_create(repository=repo, defaults=defaults)
         return {"created": created, "changed": changed, "membership_digest": membership,
                 "open_issues": sum(row["state"] == "open" for row in rows),
