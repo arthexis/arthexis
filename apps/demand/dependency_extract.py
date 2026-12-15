@@ -4,6 +4,7 @@ import ast
 import configparser
 import hashlib
 import re
+import tomllib
 
 from apps.configuration.codec import ConfigurationError, loads
 from apps.governance.services import local_operation
@@ -11,10 +12,6 @@ from apps.governance.services import local_operation
 from . import dependency_graph as graph
 from .models import Repository
 
-try:
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib
 from .products import _int
 
 MAX_FILES = 12

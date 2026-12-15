@@ -7,7 +7,7 @@ name = "arthexis"
 version = "2.0.15"
 description = "Owner-governed software and commercial operations"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
     "Django==5.2.12",
     "Markdown==3.10.3",
@@ -17,7 +17,6 @@ dependencies = [
     "channels_redis==4.3.0",
     "daphne==4.2.3",
     "websockets>=15,<17",
-    "tomli>=2; python_version < \"3.11\"",
 ]
 
 [project.optional-dependencies]
