@@ -128,6 +128,17 @@ def declare(*, actor, command_id, document):
                                            digest=fingerprint, actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
 
 
+def _check_names(values):
+    """Preserve exact native check labels; reject ambiguous or unsafe strings."""
+    if type(values) is not list or len(values) > 64:
+        raise ConfigurationError("Invalid check list.")
+    if any(type(name) is not str or not 1 <= len(name) <= 200
+           or not name.isprintable() or not name.strip() for name in values):
+        raise ConfigurationError("Invalid check name.")
+    if len(set(values)) != len(values):
+        raise ConfigurationError("Duplicate check name.")
+
+
 def _ci_evidence(rows, components):
     """Validate bounded owner-imported check observations, not native admission."""
     canonical_json(rows)
@@ -144,8 +155,7 @@ def _ci_evidence(rows, components):
         stamp = _stamp(row["captured_at"])
         if stamp > timezone.now() or type(row["complete"]) is not bool:
             raise ConfigurationError("Invalid check capture.")
-        from .change_fixtures import _names
-        _names(row["required_checks"])
+        _check_names(row["required_checks"])
         checks = row["checks"]
         if type(checks) is not list or len(checks) > 64:
             raise ConfigurationError("Invalid checks.")
@@ -153,7 +163,7 @@ def _ci_evidence(rows, components):
         for check in checks:
             _shape(check, "id name head conclusion")
             _int(check["id"])
-            _names([check["name"]])
+            _check_names([check["name"]])
             _sha(check["head"])
             if check["id"] in ids or check["name"] in names or check["conclusion"] not in (
                     "success", "failure", "pending", "cancelled", "skipped", "unknown"):
