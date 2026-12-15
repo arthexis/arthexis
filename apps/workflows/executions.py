@@ -43,13 +43,13 @@ def _instance(pk):
         raise WorkflowConflict("Workflow unavailable.") from exc
 
 
-def _preview(instance, action, inputs, auth):
+def _preview(instance, action, inputs, auth, *, version=None):
     if instance.status != "active" or instance.revision.graph["steps"][instance.step]["kind"] != "wait":
         raise WorkflowConflict("Fixture actions require an active wait occurrence.")
     from .live import check_token
 
     managed = check_token(instance, allow_root=True)
-    spec = specification(action)
+    spec = specification(action, version)
     if managed and spec.provider != "fixture-v1":
         raise WorkflowConflict("Managed child tokens admit only local fixture actions.")
     normalized = validate_inputs(spec, inputs)
@@ -58,7 +58,7 @@ def _preview(instance, action, inputs, auth):
 
         verify_inputs(instance, action, normalized, auth)
     elif spec.provider in ACTIONS.values():
-        dispatch_plan.verify_inputs(instance, action, normalized, auth)
+        dispatch_plan.verify_inputs(instance, action, normalized, auth, version=spec.version)
     data = {
         "instance": instance.pk, "workflow_version": instance.version,
         "workflow_revision": instance.revision_id, "graph_digest": instance.revision.digest,
@@ -137,7 +137,7 @@ def _version(execution, expected_version):
 
 def _fresh(execution, auth):
     intent = execution.intent
-    data = _preview(_instance(intent.instance_id), intent.action, intent.inputs, auth)
+    data = _preview(_instance(intent.instance_id), intent.action, intent.inputs, auth, version=intent.action_version)
     if (
         intent.owner_epoch != auth.owner_epoch or intent.actor_id != auth.actor_id
         or intent.action_version != data["action_version"] or intent.provider != data["provider"]
