@@ -93,3 +93,37 @@ collector runs. Use a new UUID for a new review. The resulting review digest
 includes the scoped work snapshot; dispatch rejects it if a linked issue or PR
 has changed. Fixture-only previews do not require a UUID. A fresh projection
 does not replace exact authenticated PR check or merge evidence.
+
+## Signed GitHub refresh hints (disabled by default)
+
+The optional POST endpoint is /webhooks/github/work/. Configure a dedicated
+webhook HMAC secret (at least 32 bytes) in the server's private
+ARTHEXIS_GITHUB_WEBHOOK_SECRET environment; never put the secret in the
+collector, repository, URL or command arguments. Separately enroll the exact
+inventory repository numeric identity using the existing owner-local
+repository_work command with phase hint-enroll, --repository-id and the usual
+owner ID, owner epoch and confirmation flags. Use hint-disable to revoke
+enrollment. Owner transfer invalidates old enrollments. No GitHub subscription
+or production setting is changed by installing this revision.
+
+Only JSON issues and pull_request events, at most 128 KiB, are accepted.
+Set the reverse proxy request body limit accordingly before enabling the
+endpoint (the ASGI server may buffer the request before Django reads it).
+The raw body is signature-checked and discarded; only compact delivery
+identity and work hints are retained. Delivery IDs deduplicate retries;
+GitHub signs the body, not the delivery header. A replay under another ID
+can at most request a fresh read. Processed delivery IDs are retained for
+deduplication; monitor receipt storage before broad enrollment.
+
+The existing minute collector processes up to four enrolled repositories
+and 50 receipts each pass, coalescing identical item identities. Issue-only
+hints use exact authenticated reads; changed issue projections invalidate
+inconsistent membership evidence and queue scoped complete repair. PR hints
+use complete bounded reconciliation because the existing PR cache represents
+open membership. A successful batch acknowledges only its captured receipts;
+failures retain them. Once per 24 hours per enrolled repository, the same
+collector repairs missed deliveries using complete bounded reads. Explicit
+review requests retain priority; background captures never satisfy a pending
+review or extend an unchanged reviewed capture. Changed membership invalidates
+the old reviewed request. Exact source checks at mutation admission remain
+mandatory; neither hints nor cached metadata authorize a write.

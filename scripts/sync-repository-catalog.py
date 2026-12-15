@@ -67,6 +67,14 @@ def sync(owner_id, epoch, *, state=None, work_repository=None, pending_only=Fals
             retirement["refresh_work"](remote, prefix, flags, repository_id)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
             print("Scoped GitHub work refresh unavailable.", file=sys.stderr)
+    hinted = remote(prefix + ["repository_work", "hint-pending"] + flags)
+    if type(hinted) is not list or len(hinted) > 4 or any(type(i) is not int or i <= 0 for i in hinted):
+        raise ValueError("Invalid webhook refresh queue.")
+    for repository_id in hinted:
+        try:
+            retirement["refresh_hints"](remote, prefix, flags, repository_id)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            print("GitHub hint refresh unavailable; retained for retry.", file=sys.stderr)
     if pending_only:
         return
     manifest = remote(prefix + ["repository_activity","--manifest"] + flags)

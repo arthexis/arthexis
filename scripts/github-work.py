@@ -13,7 +13,7 @@ def _get(client, path):
     return data
 
 
-def _identity(client, scope):
+def _identity(client, scope, *, check_count=True):
     if (type(scope["id"]) is not int or not 0 < scope["id"] < 2**53
             or not re.fullmatch(r"arthexis/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", scope["name"])):
         raise ValueError("Invalid repository scope")
@@ -22,10 +22,14 @@ def _identity(client, scope):
         data = _get(client, path)
         if data.get("id") != scope["id"] or data.get("full_name") != scope["name"]:
             raise ValueError("Repository identity changed")
+        if not check_count:
+            continue
         count = data.get("open_issues_count")
         if type(count) is not int or not 0 <= count <= MAX_WORK:
             raise ValueError("Open work count unavailable or exceeds budget")
         counts.add(count)
+    if not check_count:
+        return None
     if len(counts) != 1:
         raise ValueError("Open work count changed")
     return counts.pop()
@@ -124,3 +128,20 @@ def collect(client, scope):
             "refresh_id": scope.get("refresh_id"),
             "issues": sorted(issues.values(), key=lambda row: row["number"]),
             "pulls": sorted(pulls.values(), key=lambda row: row["number"])}
+
+
+def collect_exact_issues(client, scope):
+    """Read only hinted issue identities; never claim complete membership."""
+    _identity(client, scope, check_count=False)
+    base = "repos/" + scope["name"]
+    rows = []
+    for item in scope["tracked"]:
+        number = item["number"]
+        if type(number) is not int or number <= 0:
+            raise ValueError("Invalid hinted number")
+        row = _issue(_get(client, f"{base}/issues/{number}"), scope)
+        if row["id"] != item["id"] or row["number"] != number:
+            raise ValueError("Hinted issue identity changed")
+        rows.append(row)
+    return {"id": scope["id"], "name": scope["name"],
+            "captured_at": datetime.now(timezone.utc).isoformat(), "issues": rows}
