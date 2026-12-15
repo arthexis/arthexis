@@ -164,8 +164,14 @@ def reconcile(*, actor, repository_id, document, background=False):
         numbers.add(row["number"])
     pull_ids = set()
     for row in pulls:
-        if type(row) is not dict or set(row) != {"id", "number", "state", "head", "base", "updated_at"}:
+        fields = {"id", "number", "state", "head", "base", "updated_at"}
+        if type(row) is not dict or set(row) not in (fields, fields | {"merge_commit"}):
             raise ConfigurationError("Invalid pull identity.")
+        if "merge_commit" in row:
+            from .change_fixtures import _sha
+            _sha(row["merge_commit"])
+            if row["state"] != "merged":
+                raise ConfigurationError("Nonmerged pull cannot assert merge commit.")
         if (row["state"] not in ("open", "closed", "merged") or _date(row["updated_at"]) > captured
                 or any(type(row[k]) is not str or not re.fullmatch(r"[0-9a-f]{40}", row[k]) for k in ("head", "base"))):
             raise ConfigurationError("Invalid pull revision.")

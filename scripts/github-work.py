@@ -62,9 +62,17 @@ def _issue(row, scope):
 def _pull(row, scope):
     if row["base"]["repo"]["id"] != scope["id"] or row["state"] not in ("open", "closed"):
         raise ValueError("Pull outside current scope")
-    return {"id": row["id"], "number": row["number"],
+    item = {"id": row["id"], "number": row["number"],
             "state": "merged" if row.get("merged_at") else row["state"],
             "head": row["head"]["sha"], "base": row["base"]["sha"], "updated_at": row["updated_at"]}
+    # GitHub's merge_commit_sha for an open PR is a synthetic test merge.
+    # Preserve legacy shape unless an actual merged PR was explicitly observed.
+    if item["state"] == "merged":
+        revision = row.get("merge_commit_sha")
+        if type(revision) is not str or not re.fullmatch(r"[0-9a-f]{40}", revision) or revision == "0"*40:
+            raise ValueError("Merged pull lacks exact commit identity")
+        item["merge_commit"] = revision
+    return item
 
 
 def collect(client, scope):
