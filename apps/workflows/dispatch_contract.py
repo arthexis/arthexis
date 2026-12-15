@@ -35,6 +35,17 @@ PARAMETERS = (
 )
 
 
+AGENTOPS_PROVIDER = ACTIONS["fixture.agentops.submit"]
+AGENTOPS_PARAMETERS = (*PARAMETERS, ("execution_mode", "string"))
+
+
+def require_automatic_mode(value):
+    """Select the managed execution mechanism, never grant authority."""
+    if type(value) is not str or value != "automatic":
+        raise ConfigurationError("AgentOps execution_mode must be automatic.")
+    return value
+
+
 def destination_policy(provider, destination):
     policy = DESTINATIONS.get(destination) if type(destination) is str else None
     if policy is None or policy[0] != provider:
@@ -43,6 +54,8 @@ def destination_policy(provider, destination):
 
 
 def validate(provider, inputs):
+    if provider == AGENTOPS_PROVIDER and "execution_mode" in inputs:
+        require_automatic_mode(inputs["execution_mode"])
     if provider == DEPLOYMENT_PROVIDER:
         positive(inputs["plan_id"])
         if type(inputs["decision_id"]) is not int or not 0 <= inputs["decision_id"] <= 2**53 - 1:
