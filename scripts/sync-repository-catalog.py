@@ -76,7 +76,13 @@ def sync(owner_id, epoch, *, state=None, work_repository=None, pending_only=Fals
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
             print("GitHub hint refresh unavailable; retained for retry.", file=sys.stderr)
     try:
-        retirement["process_webhook_requests"](remote, prefix, flags)
+        writes = os.environ.get("ARTHEXIS_WEBHOOK_WRITES_ENABLED") == "1"
+        webhook_prefix = list(prefix)
+        if writes:
+            webhook_prefix.insert(5, "ARTHEXIS_GITHUB_WEBHOOK_KEY_DIR=/var/lib/arthexis/webhook-keys")
+        retirement["process_webhook_requests"](remote, webhook_prefix, flags,
+                                               state=state, writes_enabled=writes)
+        retirement["verify_webhook_deliveries"](remote, webhook_prefix, flags)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         print("Webhook lifecycle observation unavailable.", file=sys.stderr)
     if pending_only:

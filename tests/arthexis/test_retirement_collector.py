@@ -161,3 +161,79 @@ def test_webhook_inventory_only_reads_and_redacts():
     client.replacement = True
     with pytest.raises(ValueError):
         inspect(client,job)
+
+
+def test_webhook_executor_create_recover_disable(tmp_path):
+    import json
+    class Client(GitHubFixture):
+        def __init__(self):
+            super().__init__()
+            self.hooks=[]
+            self.creates=0
+        def call(self, method, path, *, document=None):
+            if method=="GET" and "/hooks?" in path:
+                return 200,self.hooks
+            if method=="POST":
+                self.creates+=1
+                assert document["events"]==["issues","pull_request"]
+                assert document["config"]["insecure_ssl"]=="0"
+                config={k:v for k,v in document["config"].items() if k!="secret"}
+                self.hooks=[{"id":9,"name":"web","active":True,"events":document["events"],"config":config}]
+                return 201,{"id":9}
+            if method=="DELETE":
+                assert path.endswith("/hooks/9")
+                self.hooks=[]
+                self.deletes+=1
+                return 204,None
+            return super().call(method,path)
+    client=Client()
+    job={"command_id":str(uuid4()),"repository":JOB["name"],"repository_id":JOB["id"],
+         "action":"enable","phase":"pending","managed_hook_id":None}
+    current=dict(job)
+    fail_callback=True
+    def remote(args,payload=None):
+        nonlocal current
+        phase=args[-1]
+        data=json.loads(payload)
+        assert data["command_id"]==current["command_id"]
+        if phase=="claim":
+            current={**current,"phase":"write_claimed"}
+            return current
+        if phase=="provision":
+            assert len(data["material"])==64
+            return {"repository_id":current["repository_id"],"generation":current["command_id"]}
+        if phase=="check":
+            return current
+        if fail_callback:
+            raise OSError("lost callback")
+        return data
+    run=provider["execute_webhook"]
+    with pytest.raises(ValueError):
+        run(remote,[],[],client,job,tmp_path,probe=lambda *args:True)
+    assert client.creates==1
+    assert "secret" not in (tmp_path/(job["command_id"]+".json")).read_text()
+    fail_callback=False
+    assert run(remote,[],[],client,current,tmp_path,probe=lambda *args:True)["code"]=="configured"
+    assert client.creates==1
+    current={**job,"command_id":str(uuid4()),"managed_hook_id":9}
+    assert run(remote,[],[],client,current,tmp_path,probe=lambda *args:True)["code"]=="configured"
+    assert client.creates==1
+    current={**current,"command_id":str(uuid4()),"action":"disable"}
+    assert run(remote,[],[],client,current,tmp_path,probe=lambda *args:True)["code"]=="absent"
+    assert client.deletes==1
+
+
+def test_webhook_claim_without_receipt_never_recreates(tmp_path):
+    import json
+    job={"command_id":str(uuid4()),"repository":JOB["name"],"repository_id":JOB["id"],
+         "action":"enable","phase":"write_claimed","managed_hook_id":None}
+    class Client(GitHubFixture):
+        def call(self,method,path):
+            assert method=="GET"
+            if "/hooks?" in path:
+                return 200,[]
+            return super().call(method,path)
+    def remote(args,payload=None):
+        assert args[-1]=="finish"
+        return json.loads(payload)
+    assert provider["execute_webhook"](remote,[],[],Client(),job,tmp_path)["code"]=="uncertain"

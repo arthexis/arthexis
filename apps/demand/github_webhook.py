@@ -66,7 +66,7 @@ def receive(request):
             return HttpResponse(status=413)
         event = request.headers.get("X-GitHub-Event")
         signature = request.headers.get("X-Hub-Signature-256")
-        if event not in EVENTS or not re.fullmatch(r"sha256=[0-9a-f]{64}", signature or ""):
+        if event not in (*EVENTS, "ping") or not re.fullmatch(r"sha256=[0-9a-f]{64}", signature or ""):
             return HttpResponse(status=400)
         # Untrusted identity is used ONLY to locate a bounded candidate key.
         repo = json.loads(body.decode("utf-8"))["repository"]
@@ -82,13 +82,20 @@ def receive(request):
             signature, "sha256=" + hmac.new(key, body, hashlib.sha256).hexdigest())]
         if not matched:
             return HttpResponse(status=400)
+        if event == "ping":
+            raw_id = request.headers.get("X-GitHub-Delivery")
+            if str(UUID(raw_id)) != raw_id or RepositoryRetirement.objects.filter(
+                    repository__provider=PROVIDER, repository__external_id=repo_id).exists():
+                return HttpResponse(status=400)
+            # A signed ping is readiness only; it never creates a work receipt.
+            return HttpResponse(status=202)
         delivery, repo_id, name, kind, item_id, number = decode(
             body, signature, event, request.headers.get("X-GitHub-Delivery"), matched[0])
         return enqueue(delivery, repo_id, name, kind, item_id, number,
                        expected_epoch=state.epoch)
     except webhook_keys.KeyUnavailable:
         return HttpResponse(status=404)
-    except (ConfigurationError, OSError, ValueError, KeyError, TypeError, RecursionError):
+    except (ConfigurationError, OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return HttpResponse(status=400)
     except OperationalError:
         return HttpResponse(status=503)

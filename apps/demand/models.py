@@ -903,6 +903,7 @@ class GitHubRefreshHint(models.Model):
     number = models.PositiveBigIntegerField()
     received_at = models.DateTimeField(auto_now_add=True)
     processed_at = models.DateTimeField(null=True, blank=True)
+    reconciled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [models.Index(fields=("enrollment", "processed_at", "id"),
@@ -921,6 +922,8 @@ class GitHubWebhookLifecycle(models.Model):
     hook_id = models.PositiveBigIntegerField(null=True, blank=True)
     requested_at = models.DateTimeField(auto_now_add=True)
     observed_at = models.DateTimeField(null=True, blank=True)
+    verified_delivery = models.UUIDField(null=True, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(

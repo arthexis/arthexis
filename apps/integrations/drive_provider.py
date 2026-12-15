@@ -31,7 +31,8 @@ FINANCIAL_VERIFY = drive_operations.Operation(
 )
 WEBHOOK_RESULT = obj(repository=STRING, repository_id=ID, command_id=nullable(STRING),
     action=nullable(STRING), state=STRING, code=STRING, hook_id=nullable(ID),
-    enrolled=BOOLEAN, delivery_verified=BOOLEAN, observed_at=nullable(STRING))
+    enrolled=BOOLEAN, delivery_verified=BOOLEAN, observed_at=nullable(STRING),
+    delivery_id=nullable(STRING), verified_at=nullable(STRING))
 WEBHOOK_OPERATIONS = tuple(drive_operations.Operation(
     "arthexis_webhook_"+action, getattr(webhook_lifecycle, action),
     obj(repository={"type": "string", "maxLength": 109}), WEBHOOK_RESULT,

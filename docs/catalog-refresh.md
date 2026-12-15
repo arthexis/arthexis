@@ -172,18 +172,30 @@ identity and admin capability and reads a bounded inventory of hooks. No hook
 configuration or credentials are retained. A matching hook without ownership
 evidence is unmanaged, not adopted. Conflicting hooks are left untouched.
 
-This candidate intentionally does NOT implement subscription creation or secret
-transfer. No approved secret-handling integration has been established for the
-existing split ABB receiver / 001 GitHub credential boundary. In the absence of
-a matching hook enable returns secret_provider_unapproved after observation.
-No enrollment is created by enable while blocked. Disable may revoke the
-current-epoch local enrollment only after observing no matching subscription;
-it preserves existing hints and never deletes a GitHub hook. All external calls
-are reads. Status never claims verified delivery from inventory evidence.
-The remaining provider approval, readiness checks, managed subscription lifecycle
-and real delivery acceptance are required before #797 is complete. Do not use
-this candidate to circumvent a denied credential operation or deploy it as a
-fully functional lifecycle implementation.
+The existing collector has an opt-in native writer (disabled by default).
+After separately reviewed installation and explicit operator activation, the
+collector claims a single durable request, verifies GitHub owner and numeric
+repository identity, checks TLS and both body limits, provisions a fresh scoped
+key through the fixed trusted receiver command, and checks signed ping
+readiness before registering the fixed endpoint. The key is confined to
+runtime memory and the private receiver key store; it never enters MCP,
+command arguments, output or the durable local journal. No preexisting secret
+is retrieved or transported. The receiver's internal collector command is
+restricted to a claimed current-epoch intent, not an arbitrary repository
+or path. The normal trusted SSH/OS boundary remains required.
+
+A matching hook without a known managed receipt is never adopted or deleted.
+An ambiguous creation remains uncertain; the worker does not repeat POST.
+A confirmed creation with a lost callback can be reconciled from the private
+nonsecret hook-ID journal. Disable only deletes the exact managed hook and
+revokes enrollment and the private key after verified absence. Real delivery
+verification uses authenticated GitHub delivery metadata and a matching hint
+that was actually reconciled; a ping or skipped hint never qualifies.
+
+The native writer is not active merely by installing code. Production requires
+review of the private receiver configuration, owner-local activation and
+actual provider delivery evidence. No credentials are copied to ABB.
+Do not use this integration as a workaround for denied credential actions.
 
 Threat model: a caller may be unauthenticated, associated with an earlier owner
 epoch, read-only, maliciously supply other arguments, target a renamed/retired
@@ -215,10 +227,8 @@ private files, compare-and-swap generation, atomic replace and fsync. Retrying
 the same generation and key does not extend the expiry; stale generations and
 overlapping rotations are rejected. Its return value contains only nonsecret
 receipt metadata. It is not registered as an MCP tool, management command,
-network endpoint or shell relay. Its caller must be an independently authorized
-local provisioning component, not arbitrary command input. The 001 executor
-is the intended place to generate key material and register GitHub hooks, but
-the approved secret transport and GitHub write adapter remain absent.
-Do not use the local installer as a workaround for a denied credential action.
-Production activation remains blocked until that integration is reviewed and
-authorized, with actual provider delivery acceptance.
+network endpoint or shell relay. The internal receiver collector command invokes the installer only for a claimed
+request with an exact current owner binding. The 001 native writer generates
+new keys and uses the existing authenticated GitHub provider. Production
+activation remains separate and requires reviewed private configuration and
+actual provider delivery acceptance.

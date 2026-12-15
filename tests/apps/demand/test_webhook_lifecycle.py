@@ -120,3 +120,80 @@ def test_renamed_identity_fences_old_command(owner_repo):
     second = lifecycle.enable(actor=owner, repository=repo.name)
     assert second["command_id"] != first["command_id"]
     assert GitHubWebhookLifecycle.objects.get(command_id=first["command_id"]).code == "identity_changed"
+
+
+def test_claim_provision_accept_delivery_disable(owner_repo, settings, tmp_path, monkeypatch):
+    from apps.demand import webhook_keys
+    from django.utils import timezone
+    owner, repo = owner_repo
+    settings.GITHUB_WEBHOOK_KEY_DIR = str(tmp_path)
+    tmp_path.chmod(0o700)
+    flags = {"owner_id":owner.pk,"owner_epoch":1,"confirm_local_operator":True}
+    def phase(name, data=None):
+        monkeypatch.setattr("sys.stdin", StringIO(json.dumps(data)))
+        out = StringIO()
+        call_command("repository_webhook_collect", name, stdout=out, **flags)
+        return json.loads(out.getvalue())
+    first = tool("enable", repository=NAME)
+    cmd = {"command_id":first["command_id"]}
+    with pytest.raises(CommandError):
+        phase("provision", {**cmd,"material":webhook_keys.generate()})
+    claimed = phase("claim", cmd)
+    assert claimed["phase"]=="write_claimed"
+    with pytest.raises(CommandError):
+        phase("claim",cmd)
+    material = webhook_keys.generate()
+    receipt = phase("provision",{**cmd,"material":material})
+    assert receipt["generation"]==cmd["command_id"]
+    assert material not in json.dumps(receipt)
+    assert phase("provision",{**cmd,"material":material})==receipt
+    assert phase("check",cmd)==claimed
+    configured = phase("finish",{**cmd,"code":"configured","hook_id":9})
+    assert configured["state"]=="configured" and configured["enrolled"]
+    assert not configured["delivery_verified"]
+    guid = str(uuid4())
+    evidence = {**cmd,"hook_id":9,"deliveries":[{"guid":guid,"event":"issues"}]}
+    assert not phase("delivery",evidence)["delivery_verified"]
+    enrollment = GitHubWebhookEnrollment.objects.get(repository=repo)
+    hint = GitHubRefreshHint.objects.create(enrollment=enrollment,delivery_id=guid,
+        kind="issue",external_id=501,number=1)
+    assert not phase("delivery",evidence)["delivery_verified"]
+    hint.processed_at=timezone.now()
+    hint.save(update_fields=["processed_at"])
+    assert not phase("delivery",evidence)["delivery_verified"]
+    # Fixture provider capture; merely skipping/acknowledging is not evidence.
+    from apps.demand import github_hint_queue
+    from apps.governance.services import local_operation
+    hint.processed_at=None
+    hint.save(update_fields=["processed_at"])
+    enrollment.repaired_at=timezone.now()
+    enrollment.save(update_fields=["repaired_at"])
+    stamp=timezone.now()
+    document={"id":repo.external_id,"name":repo.name,"captured_at":stamp.isoformat(),
+              "issues":[{"id":501,"repository_id":repo.external_id,"number":1,"title":"Current",
+                         "state":"open","updated_at":stamp.replace(microsecond=0).isoformat().replace("+00:00","Z")}]}
+    with local_operation(actor=owner,operation="github.work.collect",resource="catalog"):
+        github_hint_queue.finish(owner,1,repo.external_id,{"hint_ids":[hint.pk],"full":False,"document":document})
+    verified = phase("delivery",evidence)
+    assert verified["delivery_verified"] and verified["delivery_id"]==guid
+    assert tool("status", "read",repository=NAME)==verified
+    second = tool("disable",repository=NAME)
+    second_cmd = {"command_id":second["command_id"]}
+    assert phase("claim",second_cmd)["managed_hook_id"]==9
+    assert phase("finish",{**second_cmd,"code":"absent","hook_id":None})["state"]=="disabled"
+    assert not list(tmp_path.iterdir())
+    assert GitHubRefreshHint.objects.count()==1
+    assert not tool("status",repository=NAME)["enrolled"]
+
+
+def test_unknown_write_blocks_new_requests(owner_repo,monkeypatch):
+    owner,repo=owner_repo
+    first=tool("enable",repository=NAME)
+    flags={"owner_id":owner.pk,"owner_epoch":1,"confirm_local_operator":True}
+    monkeypatch.setattr("sys.stdin",StringIO(json.dumps({"command_id":first["command_id"]})))
+    call_command("repository_webhook_collect","claim",stdout=StringIO(),**flags)
+    result=finish(owner,first,"uncertain")
+    assert result["state"]=="uncertain"
+    assert tool("enable",repository=NAME)==result
+    assert tool("disable",repository=NAME)==result
+    assert lifecycle.pending(1)==[]

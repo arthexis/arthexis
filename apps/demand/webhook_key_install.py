@@ -83,3 +83,25 @@ def _replace(root, filename, record):
             os.unlink(temp, dir_fd=root)
         except FileNotFoundError:
             pass
+
+
+def revoke(*, repository_id, name, epoch):
+    """Remove one exact key only after the trusted caller confirms revocation."""
+    try:
+        positive(repository_id)
+        positive(epoch)
+        repository_name(name)
+        root = keys.open_store(settings.GITHUB_WEBHOOK_KEY_DIR)
+        try:
+            fcntl.flock(root, fcntl.LOCK_EX)
+            try:
+                record = keys.read_record(root, repository_id, epoch)
+            except FileNotFoundError:
+                return
+            keys._record(record, (repository_id, name), epoch, int(time.time()))
+            os.unlink(f"{repository_id}-{epoch}.json", dir_fd=root)
+            os.fsync(root)
+        finally:
+            os.close(root)
+    except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
+        raise keys.KeyUnavailable("Webhook key unavailable.") from None
