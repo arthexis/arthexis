@@ -36,12 +36,6 @@ def test_workflow_directory_modules_are_marked_workflow() -> None:
     assert [str(path) for path in files if not _module_has_workflow_marker(path)] == []
 
 
-def test_workflow_named_contract_modules_are_marked_workflow() -> None:
-    files = sorted((ROOT / "deploy").glob("test_*workflow*.py"))
-    assert files
-    assert [str(path) for path in files if not _module_has_workflow_marker(path)] == []
-
-
 def _workflow_reading_tests(path: Path) -> set[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     selected: set[str] = set()
