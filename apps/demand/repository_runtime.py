@@ -11,6 +11,7 @@ from .repository_activity import _date
 SOURCES = {
     ("arthexis/gway-agent-ops", "gway-001"): ("agentops_active_entrypoint", "not_applicable"),
     ("arthexis/gway-remote", "gway-001"): ("mcp_pinned_process", "healthy"),
+    ("arthexis/gway-remote", "watchtower"): ("watchtower_pinned_processes", "healthy"),
     ("arthexis/arthexis", "ocpp-abb-1"): ("arthexis_pinned_process", "healthy"),
 }
 FIELDS = {"repository", "target", "revision", "observed_at", "probe", "runtime_state"}

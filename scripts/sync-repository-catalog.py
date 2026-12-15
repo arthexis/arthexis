@@ -138,6 +138,59 @@ def arthexis_revision():
     return release.parent.name
 
 
+def watchtower_processes(release):
+    """Read pinned service processes without inspecting credentials or environment."""
+    units = {"gway-mcp-gateway.service": "mcp_bearer_gateway",
+             "gway-mcp-link.service": "mcp_link_http"}
+    pids = []
+    for unit, mode in units.items():
+        subprocess.run(["systemctl", "is-active", "--quiet", unit], check=True, timeout=5)
+        pid = int(subprocess.check_output(["systemctl", "show", unit, "-p", "MainPID", "--value"],
+                                         text=True, timeout=5))
+        require(pid > 1 and pid not in pids)
+        # Same read-only process observation used by native deployment checks.
+        args = subprocess.check_output(["ps", "-p", str(pid), "-o", "args="],
+                                       text=True, timeout=5).split()
+        require(args[:4] == ["/usr/bin/python3", "-I", str(release / "run.py"), mode])
+        pids.append(pid)
+    bridge = "gway-mcp-private-bridge.service"
+    subprocess.run(["systemctl", "is-active", "--quiet", bridge], check=True, timeout=5)
+    pid = int(subprocess.check_output(["systemctl", "show", bridge, "-p", "MainPID", "--value"],
+                                     text=True, timeout=5))
+    require(pid > 1 and pid not in pids)
+    return (*pids, pid)
+
+
+def watchtower_revision():
+    """Reuse native deployment and routing health checks, without starting services."""
+    from urllib.error import HTTPError
+    from urllib.request import build_opener, ProxyHandler
+    release = Path("/opt/gway-mcp/current").resolve(strict=True)
+    require(release.parent == Path("/opt/gway-mcp/releases"))
+    manifest = release / "manifest.json"
+    info = manifest.lstat()
+    require(manifest.is_file() and not manifest.is_symlink() and info.st_uid == 0
+            and not info.st_mode & 0o022 and info.st_size <= 1048576)
+    require(json.loads(manifest.read_text())["revision"] == release.name)
+    first = watchtower_processes(release)
+    opener = build_opener(ProxyHandler({}))
+    url = "http://127.0.0.1:19012/.well-known/oauth-authorization-server"
+    with opener.open(url, timeout=5) as response:
+        require(response.status == 200 and response.geturl() == url)
+        discovery = json.loads(response.read(65537))
+    require(discovery["issuer"] == "https://remote.arthexis.com"
+            and "S256" in discovery["code_challenge_methods_supported"])
+    url = "http://127.0.0.1:19010/mcp"
+    try:
+        with opener.open(url, timeout=5):
+            raise ValueError("Unexpected gateway status")
+    except HTTPError as exc:
+        require(exc.code == 405 and exc.geturl() == url)
+    require(watchtower_processes(release) == first
+            and Path("/opt/gway-mcp/current").resolve(strict=True) == release)
+    return release.name
+
+
 def runtime_rows():
     require(socket.gethostname().split(".")[0] == "gway-001")
     rows = [runtime_observation("arthexis/gway-agent-ops", "gway-001",
@@ -155,6 +208,17 @@ def runtime_rows():
         return row["revision"]
     rows.append(runtime_observation("arthexis/arthexis", "ocpp-abb-1",
                                    "arthexis_pinned_process", abb, "healthy"))
+    def watchtower():
+        result = subprocess.run(SSH[:-1] + ["watchtower", "python3 - --runtime-watchtower"],
+                                input=Path(__file__).read_text(), text=True, capture_output=True,
+                                check=True, timeout=35)
+        row = json.loads(result.stdout)
+        require(type(row) is dict and row["repository"] == "arthexis/gway-remote"
+                and row["target"] == "watchtower" and row["probe"] == "watchtower_pinned_processes"
+                and row["runtime_state"] == "healthy")
+        return row["revision"]
+    rows.append(runtime_observation("arthexis/gway-remote", "watchtower",
+                                   "watchtower_pinned_processes", watchtower, "healthy"))
     return rows
 
 
@@ -294,9 +358,14 @@ def main():
     parser.add_argument("--scheduled", action="store_true", help="Serve pending refreshes; full catalog at most hourly")
     parser.add_argument("--work-repository", type=int, help="Refresh only this GitHub repository ID; no deletion")
     parser.add_argument("--runtime-abb", action="store_true")
+    parser.add_argument("--runtime-watchtower", action="store_true")
     parser.add_argument("--receipts",choices=["gway-001","ocpp-abb-1"])
     args = parser.parse_args()
     try:
+        if args.runtime_watchtower:
+            print(json.dumps(runtime_observation("arthexis/gway-remote", "watchtower",
+                  "watchtower_pinned_processes", watchtower_revision, "healthy")))
+            return 0
         if args.runtime_abb:
             require(socket.gethostname().split(".")[0] == "ocpp-abb-1")
             print(json.dumps(runtime_observation("arthexis/arthexis", "ocpp-abb-1",

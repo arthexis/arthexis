@@ -145,11 +145,15 @@ activation from unspecified destinations. The existing scheduled catalog
 collector now imports fresh runtime observations for AgentOps on gway-001
 (active CLI and provider entrypoint, no agent invocation), GWay Remote on
 gway-001 (pinned MCP service process and authenticated loopback initialization),
-and Arthexis on ocpp-abb-1 (pinned process, listener and application health).
+GWay Remote on Watchtower (both pinned gateway/link processes, active private
+bridge, local OAuth discovery and native gateway HTTP 405), and Arthexis on
+ocpp-abb-1 (pinned process, listener and application health). Watchtower is
+observed via the existing host-key-checked operator SSH route without sudo.
 The collector uses its existing SSH route and confirmed local owner import.
 A missing, stale, conflicting, rolled-back or unknown observation is not
 activation evidence; every declared destination must match the native merged
-revision. Unsupported targets, including Watchtower itself, remain unverified.
+revision. Unsupported targets remain unverified. A Watchtower observation
+never substitutes for gway-001 or an authenticated end-to-end tool call.
 An observed active AgentOps entrypoint is not proof of a running assignment or
 of end-to-end provider compatibility. No extra privileges or services.
 

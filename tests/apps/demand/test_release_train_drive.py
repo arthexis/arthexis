@@ -269,3 +269,55 @@ def test_prepare_native_merge_exact_intent_no_replay(setup):
     assert op(ctx, "reconcile", locator(resumed))["effects"][0]["effect_id"] == ready["effect"]["effect_id"]
     assert advisory(ctx, resumed)["next_action"] == "reconcile_existing_effects"
     assert op(ctx, "prepare_merge", {**args, **locator(resumed)})["native_request"] is None
+
+
+def test_watchtower_requires_both_native_processes_and_bridge(monkeypatch):
+    from pathlib import Path
+    import runpy
+    import subprocess
+
+    project = Path(__file__).resolve().parents[3]
+    collector = runpy.run_path(str(project / "scripts/sync-repository-catalog.py"))
+    release = Path("/opt/gway-mcp/releases") / ("d"*40)
+    units = {"gway-mcp-gateway.service": 21, "gway-mcp-link.service": 22,
+             "gway-mcp-private-bridge.service": 23}
+    processes = {"21": f"/usr/bin/python3 -I {release}/run.py mcp_bearer_gateway --port 19010",
+                 "22": f"/usr/bin/python3 -I {release}/run.py mcp_link_http --port 19012"}
+    def run(args, **kwargs):
+        assert args[:3] == ["systemctl", "is-active", "--quiet"]
+        assert args[3] in units
+    def output(args, **kwargs):
+        if args[0] == "systemctl":
+            return str(units[args[2]])
+        return processes[args[2]]
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "check_output", output)
+    assert collector["watchtower_processes"](release) == (21, 22, 23)
+    processes["22"] = processes["22"].replace("d"*40, "e"*40)
+    with pytest.raises(ValueError):
+        collector["watchtower_processes"](release)
+    row = collector["runtime_observation"]("arthexis/gway-remote", "watchtower",
+        "watchtower_pinned_processes", lambda: collector["watchtower_processes"](release), "healthy")
+    assert row["revision"] is None and row["runtime_state"] == "unknown"
+
+
+def test_watchtower_and_node_activation_are_independent(setup):
+    from django.utils import timezone
+    from apps.demand import repository_runtime
+
+    ctx, _ = context(setup, "runtime-watchtower")
+    train = train_for(ctx, name="arthexis/gway-remote")
+    row = {**train.manifest["components"][0], "activation_targets": ["gway-001", "watchtower"]}
+    owner = ctx["actor"]
+    common = {"repository": row["repository"], "revision": "d"*40,
+              "runtime_state": "healthy", "observed_at": timezone.now().isoformat()}
+    node = {**common, "target": "gway-001", "probe": "mcp_pinned_process"}
+    watch = {**common, "target": "watchtower", "probe": "watchtower_pinned_processes"}
+    repository_runtime.ingest(actor=owner, rows=[node])
+    assert [p["target"] for p in repository_runtime.component_activation(row, "d"*40, 1)] == ["gway-001"]
+    repository_runtime.ingest(actor=owner, rows=[watch])
+    assert [p["target"] for p in repository_runtime.component_activation(row, "d"*40, 1)] == [
+        "gway-001", "watchtower"]
+    repository_runtime.ingest(actor=owner, rows=[{**watch, "revision": None, "runtime_state": "unknown",
+                                                "observed_at": timezone.now().isoformat()}])
+    assert [p["target"] for p in repository_runtime.component_activation(row, "d"*40, 1)] == ["gway-001"]
