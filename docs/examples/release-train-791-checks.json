@@ -1,0 +1,188 @@
+[
+  {
+    "key": "agentops",
+    "head": "14faaea41c90d44c8e82288f0444945d12440b36",
+    "base": "d729e3ccb304f0d8fd5df1b1431b352976334efd",
+    "captured_at": "2026-12-15T05:17:31.607106Z",
+    "complete": true,
+    "required_checks": [],
+    "checks": [
+      {
+        "id": 152256693627,
+        "name": "publication",
+        "head": "14faaea41c90d44c8e82288f0444945d12440b36",
+        "conclusion": "success"
+      },
+      {
+        "id": 152256693024,
+        "name": "tests (3.11)",
+        "head": "14faaea41c90d44c8e82288f0444945d12440b36",
+        "conclusion": "success"
+      },
+      {
+        "id": 152256693340,
+        "name": "tests (3.13)",
+        "head": "14faaea41c90d44c8e82288f0444945d12440b36",
+        "conclusion": "success"
+      }
+    ]
+  },
+  {
+    "key": "remote",
+    "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+    "base": "b5df760a158a754a4ba2387df1470222724f543a",
+    "captured_at": "2026-12-15T05:17:35.698570Z",
+    "complete": true,
+    "required_checks": [
+      "CI"
+    ],
+    "checks": [
+      {
+        "id": 152252435469,
+        "name": "Ansible Core 2.12 syntax",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152252435797,
+        "name": "Bootstrap / enrollment, repair and host trust",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152253077048,
+        "name": "CI",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152252435761,
+        "name": "MCP provider lifecycle / Ansible idempotence",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152252435726,
+        "name": "NetworkManager uplink / isolated DHCP and routing",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152252435842,
+        "name": "SSH config (Debian 12 + 13)",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152252435751,
+        "name": "WebAuthn B2 / Watchtower Python 3.10",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152252436345,
+        "name": "build",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152252435864,
+        "name": "unit / codex",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152252435939,
+        "name": "unit / core",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152252436000,
+        "name": "unit / deployment",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152252435906,
+        "name": "unit / infrastructure",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152252435734,
+        "name": "unit / mobile",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      },
+      {
+        "id": 152252435978,
+        "name": "validation",
+        "head": "c3dc23887bc278acf58f6c34ab03faab54dc9d8c",
+        "conclusion": "success"
+      }
+    ]
+  },
+  {
+    "key": "arthexis",
+    "head": "56480c1338b4657f5cf0f3d57af699feae9bfd96",
+    "base": "a618cfc89d5fa9a841b424f8a053cd09994cffb6",
+    "captured_at": "2026-12-15T05:17:39.445987Z",
+    "complete": true,
+    "required_checks": [
+      "python / Package",
+      "python / Python compatibility",
+      "python / Quality"
+    ],
+    "checks": [
+      {
+        "id": 152251806063,
+        "name": "Classify test scope",
+        "head": "56480c1338b4657f5cf0f3d57af699feae9bfd96",
+        "conclusion": "success"
+      },
+      {
+        "id": 152251853674,
+        "name": "Tests (Python 3.12)",
+        "head": "56480c1338b4657f5cf0f3d57af699feae9bfd96",
+        "conclusion": "success"
+      },
+      {
+        "id": 152251853613,
+        "name": "Tests (Python 3.13)",
+        "head": "56480c1338b4657f5cf0f3d57af699feae9bfd96",
+        "conclusion": "success"
+      },
+      {
+        "id": 152251807107,
+        "name": "gitleaks",
+        "head": "56480c1338b4657f5cf0f3d57af699feae9bfd96",
+        "conclusion": "success"
+      },
+      {
+        "id": 152251805987,
+        "name": "python / Clean install",
+        "head": "56480c1338b4657f5cf0f3d57af699feae9bfd96",
+        "conclusion": "success"
+      },
+      {
+        "id": 152251805569,
+        "name": "python / Package",
+        "head": "56480c1338b4657f5cf0f3d57af699feae9bfd96",
+        "conclusion": "success"
+      },
+      {
+        "id": 152254129739,
+        "name": "python / Python compatibility",
+        "head": "56480c1338b4657f5cf0f3d57af699feae9bfd96",
+        "conclusion": "success"
+      },
+      {
+        "id": 152251806711,
+        "name": "python / Quality",
+        "head": "56480c1338b4657f5cf0f3d57af699feae9bfd96",
+        "conclusion": "success"
+      }
+    ]
+  }
+]
