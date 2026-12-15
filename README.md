@@ -47,7 +47,13 @@ Role-specific capabilities can be built on top of these identities without requi
 
 ### Installation
 
-Arthexis can be installed directly or through [Gway](https://github.com/arthexis/gway).
+Arthexis requires **Python 3.12 or newer** and is tested on 3.12 and 3.13.
+It can be installed directly or through [Gway](https://github.com/arthexis/gway).
+The bundled installer uses an existing `.venv`, or creates one with `python3`
+on `PATH`. If the selected interpreter is unsupported, it stops before modifying
+the environment or database. For a new environment, provide Python with venv
+support; for an existing unsupported environment, provision a supported replacement
+without changing the data directory.
 
 #### Option 1: Manual installation
 
