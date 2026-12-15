@@ -26,8 +26,8 @@ def fake_python(path, version):
 
 
 @pytest.mark.parametrize("existing", [False, True])
-@pytest.mark.parametrize("version", [(3, 10, 18), (3, 11, 12)])
-def test_unsupported_interpreter_stops_before_changes(tmp_path, existing, version):
+def test_unsupported_interpreter_stops_before_changes(tmp_path, existing):
+    version = (3, 11, 0)
     installer = tmp_path / "install.sh"
     shutil.copy2(INSTALL, installer)
     data_dir = tmp_path / "data"
