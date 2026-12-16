@@ -311,3 +311,47 @@ def test_cancelled_retry_is_reviewable_and_not_counted_as_failure(pilot, monkeyp
     after = monitor.snapshot(actor=owner, instance_id=instance)["operational"]
     assert after["state"] == "verified_success" and after["failure_count"] == 0
     assert after["cancelled_count"] == 1 and after["failures"][0]["recovery"]["seconds_to_review"] >= 0
+
+
+def test_queue_wait_resume_does_not_count_as_failure(pilot, monkeypatch):
+    from apps.workflows import services
+
+    owner, instance, doc = pilot
+    now = timezone.now()
+    def observe(state, reason=""):
+        nonlocal now
+        now += timedelta(seconds=1)
+        monkeypatch.setattr(timezone, "now", lambda: now)
+        current = doc | {"state": state, "stage": state, "reason": reason,
+                         "captured_at": stamp(now), "source_time": stamp(now)}
+        record(pilot, current)
+        result = monitor.snapshot(actor=owner, instance_id=instance)
+        assert result["operational"]["failure_count"] == 0
+        assert result["sequence"] == 1 and result["status"] == "active"
+        with pytest.raises(WorkflowConflict):
+            services.preview_transition(actor=owner, instance_id=instance, outcome="continue")
+        return result["operational"]["state"]
+    assert observe("queued") == "queued"
+    assert observe("waiting_resources", "resource_load") == "waiting_resources"
+    client = Client()
+    client.force_login(owner)
+    page = client.get(reverse("admin:workflow-monitor", args=(instance,)))
+    assert page.status_code == 200 and b"Waiting for resources" in page.content
+    assert b"resource_load" in page.content
+    assert observe("running") == "in_progress"
+    now += timedelta(minutes=6)
+    assert monitor.snapshot(actor=owner, instance_id=instance)["operational"]["state"] == "unknown"
+    assert ExternalExecution.objects.count() == 1 and ExecutionObservation.objects.count() == 3
+    assert not ActionIntent.objects.exists() and not Execution.objects.exists()
+
+
+def test_normalizer_exposes_only_allowlisted_resource_pressure(pilot):
+    doc = pilot[2]
+    raw = {"operation": "compute", "task_id": doc["task_id"], "compute_repository": doc["repository"],
+           "state": "waiting_resources", "stage": "waiting_resources", "pressure": "load",
+           "updated_at": (timezone.now()-timedelta(seconds=1)).timestamp()}
+    kw = {k: doc[k] for k in ("node", "task_id", "repository_id", "repository")}
+    kw["captured_at"] = stamp(timezone.now())
+    assert external.normalize_task_status(status=raw, **kw)["reason"] == "resource_load"
+    assert external.normalize_task_status(status=raw | {"pressure": "/private"}, **kw)["reason"] == "resource_pressure"
+    assert external.normalize_task_status(status=raw | {"state": "running", "stage": "compute"}, **kw)["reason"] == ""
