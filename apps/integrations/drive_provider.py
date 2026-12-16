@@ -1,5 +1,6 @@
 """Owner-bound Arthexis provider over the fixed GWay relay."""
 import re
+import json
 
 from django.core.exceptions import PermissionDenied
 
@@ -9,6 +10,7 @@ from apps.demand.product_operations import _validate
 from apps.demand.product_results import obj, ID, HASH, STRING, BOOLEAN, nullable
 from apps.governance.models import ExternalAccount, OwnerState
 from apps.governance.services import local_operation
+from apps.workflows import observation_refresh
 
 
 FINANCIAL_REVIEW = drive_operations.Operation(
@@ -29,6 +31,21 @@ FINANCIAL_VERIFY = drive_operations.Operation(
     obj(source_request_id={"type": "string", "maxLength": 32}),
     FINANCIAL_REVIEW.outputs, "portfolio.financial_relay.verify", True,
 )
+OBSERVATION_PLAN = drive_operations.Operation(
+    "arthexis_observation_plan", observation_refresh.candidate, obj(execution_id=ID),
+    obj(plan=nullable(obj(execution_id=ID, expected_tail=HASH, node=STRING, task_id=STRING,
+                          repository=STRING, operation=STRING, timeout_seconds=ID))),
+    "workflow.external.preview",
+)
+OBSERVATION_REFRESH = drive_operations.Operation(
+    "arthexis_observation_refresh", observation_refresh.accept_gateway_receipt, obj(execution_id=ID),
+    obj(outcome=STRING, execution_id=ID, sequence=nullable(ID), digest=nullable(HASH),
+        replayed=BOOLEAN, provider_authority=BOOLEAN),
+    "workflow.external.import", True,
+)
+OBSERVATION_INTERNAL = obj(execution_id=ID, expected_tail=HASH,
+                           receipt_json={"type": "string", "maxLength": observation_refresh.MAX_REPLY_BYTES})
+
 WEBHOOK_RESULT = obj(repository=STRING, repository_id=ID, command_id=nullable(STRING),
     action=nullable(STRING), state=STRING, code=STRING, hook_id=nullable(ID),
     enrolled=BOOLEAN, delivery_verified=BOOLEAN, observed_at=nullable(STRING),
@@ -40,7 +57,8 @@ WEBHOOK_OPERATIONS = tuple(drive_operations.Operation(
 WEBHOOK_BY_NAME = {op.name: op for op in WEBHOOK_OPERATIONS}
 DEPENDENCY_BY_NAME = {op.name: op for op in product_operations.DEPENDENCY_OPERATIONS}
 LIVE_OPERATIONS = (*drive_operations.OPERATIONS, FINANCIAL_REVIEW, FINANCIAL_VERIFY,
-                   *product_operations.DEPENDENCY_OPERATIONS, *WEBHOOK_OPERATIONS)
+                   *product_operations.DEPENDENCY_OPERATIONS, *WEBHOOK_OPERATIONS,
+                   OBSERVATION_PLAN, OBSERVATION_REFRESH)
 LIVE_BY_NAME = {op.name: op for op in LIVE_OPERATIONS}
 
 
@@ -88,6 +106,25 @@ def invoke(*, principal, scope, name, arguments):
             _validate(arguments, FINANCIAL_REVIEW.inputs)
             result = financial_relay.verify_gateway_receipt(actor=state.owner, **arguments)
             _validate(result, FINANCIAL_VERIFY.outputs)
+            return result
+        if name == OBSERVATION_PLAN.name:
+            _validate(arguments, OBSERVATION_PLAN.inputs)
+            result = {"plan": observation_refresh.candidate(actor=state.owner, **arguments)}
+            _validate(result, OBSERVATION_PLAN.outputs)
+            return result
+        if name == OBSERVATION_REFRESH.name:
+            # Public input is only execution_id. The fixed gateway supplies
+            # independently read evidence; the pinned owner wire attests it.
+            _validate(arguments, OBSERVATION_INTERNAL)
+            try:
+                receipt = json.loads(arguments["receipt_json"])
+            except (ValueError, RecursionError) as exc:
+                raise ConfigurationError("Invalid observation receipt.") from exc
+            result = observation_refresh.accept_gateway_receipt(
+                actor=state.owner, execution_id=arguments["execution_id"],
+                expected_tail=arguments["expected_tail"], receipt=receipt)
+            result = {"outcome": "recorded", **result}
+            _validate(result, OBSERVATION_REFRESH.outputs)
             return result
         if name in WEBHOOK_BY_NAME:
             op = WEBHOOK_BY_NAME[name]

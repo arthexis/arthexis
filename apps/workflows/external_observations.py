@@ -16,6 +16,7 @@ from .definitions import WorkflowConflict, positive
 from .models import ExecutionObservation, ExternalExecution, Transition
 
 PROVENANCE = "owner-attested-agentops-v1"
+AUTHENTICATED_PROVENANCE = "gateway-owned-agentops-v1"
 PROVIDER = "gway-agentops"
 MAX_BINDINGS = 16
 MAX_OBSERVATIONS = 256
@@ -58,14 +59,20 @@ def validate(document, *, now=None):
     """Closed scalar schema; no raw logs, paths, credentials, or arbitrary text."""
     _require(len(canonical_json(document)) <= 4096)
     _require(type(document) is dict)
-    _require(document.keys() - {"retry_of"} == {
+    _require(document.keys() - {"retry_of", "source_request_id"} == {
         "schema_version", "provenance", "provider", "node", "task_id",
         "repository_id", "repository", "captured_at", "source_time", "availability",
         "state", "stage", "reason", "diagnostic", "receipt_sha256", "exit_code",
         "cleanup_verified", "metrics",
     })
     _require(type(document["schema_version"]) is int and document["schema_version"] == 1
-             and document["provenance"] == PROVENANCE and document["provider"] == PROVIDER)
+             and document["provenance"] in (PROVENANCE, AUTHENTICATED_PROVENANCE)
+             and document["provider"] == PROVIDER)
+    if document["provenance"] == AUTHENTICATED_PROVENANCE:
+        _require(type(document.get("source_request_id")) is str
+                 and TASK.fullmatch(document["source_request_id"]))
+    else:
+        _require("source_request_id" not in document)
     _require(type(document["node"]) is str and NODE.fullmatch(document["node"])
              and type(document["task_id"]) is str and TASK.fullmatch(document["task_id"]))
     positive(document["repository_id"])
@@ -247,6 +254,8 @@ def _check(*, instance_id, occurrence, document):
 
 
 def _preview(*, auth, instance_id, occurrence, document):
+    # Manual imports cannot assert trusted gateway provenance.
+    _require(type(document) is dict and document.get("provenance") == PROVENANCE)
     transition, repo, binding, fingerprint, prior = _check(
         instance_id=instance_id, occurrence=occurrence, document=document)
     intent = {"instance_id": instance_id, "occurrence": occurrence, "transition_id": transition.pk,
@@ -268,22 +277,27 @@ def commit(*, actor, instance_id, occurrence, document, expected_digest):
             raise WorkflowConflict("External observation approval changed.")
         transition, repo, binding, fingerprint, prior = _check(
             instance_id=instance_id, occurrence=occurrence, document=document)
-        if prior is not None:
-            return {"execution_id": binding.pk, "sequence": prior.sequence, "digest": prior.digest,
-                    "replayed": True, "provider_authority": False}
-        if binding is None:
-            binding = ExternalExecution.objects.create(occurrence=transition, repository=repo,
-                provider=PROVIDER, node=document["node"], task_id=document["task_id"],
-                retry_of_id=document.get("retry_of"), actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
-        tail = binding.observations.order_by("-sequence").first()
-        row = ExecutionObservation.objects.create(execution=binding, sequence=tail.sequence + 1 if tail else 1,
-            document=document, digest=fingerprint, actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
-        from apps.events.services import publish
+        return _append(auth, instance_id, transition, repo, binding, fingerprint, prior, document)
 
-        publish(event_type="workflow.external.observed", producer="workflows",
-                payload={"instance_id": instance_id, "execution_id": binding.pk, "sequence": row.sequence})
-        return {"execution_id": binding.pk, "sequence": row.sequence, "digest": row.digest,
-                "replayed": False, "provider_authority": False}
+
+def _append(auth, instance_id, transition, repo, binding, fingerprint, prior, document):
+    """Shared atomic append; caller must hold the local authority lock."""
+    if prior is not None:
+        return {"execution_id": binding.pk, "sequence": prior.sequence, "digest": prior.digest,
+                "replayed": True, "provider_authority": False}
+    if binding is None:
+        binding = ExternalExecution.objects.create(occurrence=transition, repository=repo,
+            provider=PROVIDER, node=document["node"], task_id=document["task_id"],
+            retry_of_id=document.get("retry_of"), actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
+    tail = binding.observations.order_by("-sequence").first()
+    row = ExecutionObservation.objects.create(execution=binding, sequence=tail.sequence + 1 if tail else 1,
+        document=document, digest=fingerprint, actor_id=auth.actor_id, owner_epoch=auth.owner_epoch)
+    from apps.events.services import publish
+
+    publish(event_type="workflow.external.observed", producer="workflows",
+            payload={"instance_id": instance_id, "execution_id": binding.pk, "sequence": row.sequence})
+    return {"execution_id": binding.pk, "sequence": row.sequence, "digest": row.digest,
+            "replayed": False, "provider_authority": False}
 
 
 def projection(instance):
@@ -319,7 +333,7 @@ def projection(instance):
                         "step": binding.occurrence.target_step, "provider": binding.provider, "node": binding.node,
                         "task_id": binding.task_id, "repository": binding.repository.name, "sequence": count,
                         "retry_of": binding.retry_of_id,
-                        "freshness": freshness, "provenance": PROVENANCE,
+                        "freshness": freshness, "provenance": latest["provenance"],
                         "last_observed": last.document if last else None,
                         "history": [{"sequence": row.sequence, "document": row.document, "digest": row.digest,
                                      "received_at": row.received_at.isoformat()} for row in rows],
