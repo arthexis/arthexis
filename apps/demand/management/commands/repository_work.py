@@ -5,7 +5,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
-from apps.demand import github_work, github_hint_queue
+from apps.demand import github_work, github_hint_queue, issue_drive_source
 from apps.demand.models import Repository, GitHubWebhookEnrollment
 from apps.governance.models import OwnerState
 from apps.governance.services import GovernanceConflict, authorize, local_operation
@@ -13,7 +13,7 @@ from apps.governance.services import GovernanceConflict, authorize, local_operat
 
 class Command(BaseCommand):
     def add_arguments(self, parser):
-        parser.add_argument("phase", choices=["pending", "scope", "refresh", "hint-pending", "hint-scope", "hint-finish", "hint-enroll", "hint-disable"])
+        parser.add_argument("phase", choices=["pending", "scope", "refresh", "hint-pending", "hint-scope", "hint-finish", "hint-enroll", "hint-disable", "drive-pending", "drive-finish"])
         parser.add_argument("--repository-id", type=int)
         parser.add_argument("--owner-id", type=int, required=True)
         parser.add_argument("--owner-epoch", type=int, required=True)
@@ -37,7 +37,11 @@ class Command(BaseCommand):
                     raise PermissionDenied("Owner changed.")
                 kwargs = {"actor": state.owner, "repository_id": opts["repository_id"]}
                 phase = opts["phase"]
-                if phase in ("hint-enroll", "hint-disable") and opts["repository_id"] is not None:
+                if phase == "drive-pending":
+                    result = issue_drive_source.pending(actor=state.owner)
+                elif phase == "drive-finish":
+                    result = issue_drive_source.finish(actor=state.owner, document=loads(sys.stdin.read(131073)))
+                elif phase in ("hint-enroll", "hint-disable") and opts["repository_id"] is not None:
                     result = github_hint_queue.configure(state.owner, auth.owner_epoch, opts["repository_id"], phase == "hint-enroll")
                 elif phase == "hint-scope" and opts["repository_id"] is not None:
                     result = github_hint_queue.scope(state.owner, auth.owner_epoch, opts["repository_id"])
