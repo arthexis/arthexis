@@ -250,6 +250,21 @@ def sync(owner_id, epoch, *, state=None, work_repository=None, pending_only=Fals
             retirement["refresh_work"](remote, prefix, flags, repository_id)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
             print("Scoped GitHub work refresh unavailable.", file=sys.stderr)
+    try:
+        selected = remote(prefix + ["repository_work", "drive-pending"] + flags)
+        if type(selected) is not list or len(selected) > 8:
+            raise ValueError("Invalid issue Drive queue.")
+        provider = retirement["work_provider"]()
+        client = retirement["GitHub"]()
+        retirement["owner"](client)
+        for scope in selected:
+            try:
+                payload = provider["collect_drive_issue"](client, scope)
+                remote(prefix + ["repository_work", "drive-finish"] + flags, json.dumps(payload))
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                print("Exact issue source unavailable; retained for retry.", file=sys.stderr)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        print("Issue Drive source collection unavailable.", file=sys.stderr)
     hinted = remote(prefix + ["repository_work", "hint-pending"] + flags)
     if type(hinted) is not list or len(hinted) > 4 or any(type(i) is not int or i <= 0 for i in hinted):
         raise ValueError("Invalid webhook refresh queue.")
