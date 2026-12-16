@@ -159,6 +159,9 @@ class PullRequest(models.Model):
     number = models.PositiveBigIntegerField()
     latest = models.ForeignKey("PullObservation", null=True, on_delete=models.PROTECT, related_name="+")
     conflict = models.BooleanField(default=False)
+    # Compact authenticated metadata, separate from check/review fixture evidence.
+    live_projection = models.JSONField(default=dict)
+    live_observed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(
@@ -246,6 +249,8 @@ class ProductComponent(ImmutableModel):
     revision = models.ForeignKey(ProductRevision, on_delete=models.PROTECT, related_name="components")
     key = models.SlugField(max_length=80)
     repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    role = models.CharField(max_length=16, blank=True, default="")
+    purpose = models.CharField(max_length=240, blank=True, default="")
 
     class Meta:
         constraints = [models.UniqueConstraint(
@@ -737,3 +742,323 @@ class FeedbackErasure(ImmutableModel):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     owner_epoch = models.PositiveBigIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class InventoryImport(ImmutableModel):
+    """Owner-imported snapshot; never authenticated provider evidence."""
+
+    digest = models.CharField(max_length=64, unique=True)
+    document = models.JSONField()
+    counts = models.JSONField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class RepositoryActivity(ImmutableModel):
+    """Owner-imported GitHub activity, never execution or change authority."""
+
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    captured_at = models.DateTimeField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64, unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+
+    class Meta:
+        indexes = [models.Index(fields=("repository", "-captured_at"), name="demand_repo_activity_time")]
+        constraints = [models.UniqueConstraint(fields=("repository", "captured_at"),
+                                                name="demand_repo_activity_snapshot")]
+
+
+class RepositoryDeployment(ImmutableModel):
+    """Imported terminal deployment receipt, not a current runtime assertion."""
+
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    target = models.CharField(max_length=64)
+    request_id = models.CharField(max_length=32)
+    finished_at = models.DateTimeField()
+    succeeded = models.BooleanField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64, unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("target", "request_id"),
+                                                name="demand_repo_deploy_receipt")]
+        indexes = [models.Index(fields=("repository", "-finished_at"), name="demand_repo_deploy_time")]
+
+
+class Drive(ImmutableModel):
+    """Stable owner-governed interactive work context, not execution authority."""
+
+    key = models.UUIDField(unique=True)
+    story = models.ForeignKey(StrategicItem, on_delete=models.PROTECT)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    workflow = models.ForeignKey("workflows.WorkflowInstance", on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("story", "product", "workflow"),
+                                    name="demand_drive_context_unique"),
+        ]
+
+
+class DriveAttempt(ImmutableModel):
+    """Immutable prepared handoff, scoped to the current owner and revisions."""
+
+    drive = models.ForeignKey(Drive, on_delete=models.PROTECT, related_name="attempts")
+    sequence = models.PositiveIntegerField()
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    story_revision = models.ForeignKey(StrategicRevision, on_delete=models.PROTECT)
+    product_revision = models.ForeignKey(ProductRevision, on_delete=models.PROTECT)
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("drive", "sequence"), name="demand_drive_attempt_sequence"),
+        ]
+
+
+class DriveCheckpoint(ImmutableModel):
+    """Model report and scoped evidence references, never a quality verdict."""
+
+    attempt = models.OneToOneField(DriveAttempt, on_delete=models.PROTECT, related_name="checkpoint")
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    report = models.JSONField()
+    digest = models.CharField(max_length=64)
+    state = models.CharField(max_length=32)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class DriveAbandonment(ImmutableModel):
+    """Owner closes an unresolved handoff, not a claim of stopped execution."""
+
+    attempt = models.OneToOneField(DriveAttempt, on_delete=models.PROTECT, related_name="abandonment")
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    reason = models.CharField(max_length=240)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class RepositoryRetirement(models.Model):
+    """Durable intent before an external effect; uncertainty is never retried blindly."""
+    command_id = models.UUIDField(unique=True)
+    repository = models.OneToOneField(Repository, on_delete=models.PROTECT)
+    plan = models.JSONField()
+    digest = models.CharField(max_length=64)
+    state = models.CharField(max_length=16, default="uncertain")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    receipt = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+
+class RepositoryWorkCache(models.Model):
+    """Current coverage and open pull identities, not historical decision evidence."""
+    repository = models.OneToOneField(Repository, on_delete=models.PROTECT)
+    captured_at = models.DateTimeField(null=True, blank=True)
+    membership_digest = models.CharField(max_length=64, default="")
+    pulls = models.JSONField(default=list)
+    selected_issues = models.JSONField(default=list)
+    selected_pulls = models.JSONField(default=list)
+    refresh_id = models.UUIDField(null=True, blank=True)
+    request_key = models.CharField(max_length=100, default="")
+    requested_at = models.DateTimeField(null=True, blank=True)
+    owner_epoch = models.PositiveBigIntegerField(null=True, blank=True)
+
+    @property
+    def open_pulls(self):
+        return [row for row in self.pulls if row["state"] == "open"]
+
+
+class GitHubWebhookEnrollment(models.Model):
+    """Explicit owner-epoch opt-in to notification-driven projection repair."""
+    repository = models.OneToOneField(Repository, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    active = models.BooleanField(default=True)
+    repaired_at = models.DateTimeField(null=True, blank=True)
+    attempted_at = models.DateTimeField(null=True, blank=True)
+
+
+class GitHubRefreshHint(models.Model):
+    """Compact delivery receipt; never stores the signed payload."""
+    enrollment = models.ForeignKey(GitHubWebhookEnrollment, on_delete=models.PROTECT)
+    delivery_id = models.UUIDField(unique=True)
+    kind = models.CharField(max_length=16)
+    external_id = models.PositiveBigIntegerField()
+    number = models.PositiveBigIntegerField()
+    received_at = models.DateTimeField(auto_now_add=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+    reconciled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=("enrollment", "processed_at", "id"),
+                                name="github_hint_pending")]
+
+class GitHubWebhookLifecycle(models.Model):
+    """Owner-bound lifecycle receipt containing only sanitized metadata."""
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    repository_name = models.CharField(max_length=200)
+    external_id = models.PositiveBigIntegerField()
+    owner_epoch = models.PositiveBigIntegerField()
+    command_id = models.UUIDField(unique=True)
+    action = models.CharField(max_length=8)
+    state = models.CharField(max_length=16, default="pending")
+    code = models.CharField(max_length=48, default="pending")
+    hook_id = models.PositiveBigIntegerField(null=True, blank=True)
+    requested_at = models.DateTimeField(auto_now_add=True)
+    observed_at = models.DateTimeField(null=True, blank=True)
+    verified_delivery = models.UUIDField(null=True, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("repository", "owner_epoch"), condition=models.Q(state="pending"),
+            name="github_webhook_one_pending")]
+
+
+class ReleaseTrain(ImmutableModel):
+    """Owner-declared, frozen multi-repository delivery manifest."""
+
+    key = models.SlugField(max_length=80, unique=True)
+    command_id = models.UUIDField(unique=True)
+    manifest = models.JSONField()
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ReleaseTrainInspection(ImmutableModel):
+    """Historical assessment, never authorization to merge or deploy."""
+
+    train = models.ForeignKey(ReleaseTrain, on_delete=models.PROTECT, related_name="inspections")
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("train", "owner_epoch", "digest"),
+                                               name="demand_release_train_inspection")]
+
+
+class ReleaseTrainDriveBinding(ImmutableModel):
+    """Exact story link-set attachment, not permission to release."""
+
+    story_revision = models.ForeignKey(StrategicRevision, on_delete=models.PROTECT)
+    link_set = models.OneToOneField(StrategicLinkSet, on_delete=models.PROTECT)
+    train = models.ForeignKey(ReleaseTrain, on_delete=models.PROTECT)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ReleaseTrainCheckpointEvidence(ImmutableModel):
+    """Scoped inspection reference accompanying an unchanged Drive v1 report."""
+
+    checkpoint = models.OneToOneField(DriveCheckpoint, on_delete=models.PROTECT)
+    binding = models.ForeignKey(ReleaseTrainDriveBinding, on_delete=models.PROTECT)
+    inspection = models.ForeignKey(ReleaseTrainInspection, on_delete=models.PROTECT)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ReleaseTrainEffect(ImmutableModel):
+    """External-effect correlation, not dispatch or permission to retry."""
+
+    binding = models.ForeignKey(ReleaseTrainDriveBinding, on_delete=models.PROTECT)
+    component = models.CharField(max_length=80)
+    phase = models.CharField(max_length=16)
+    target = models.CharField(max_length=64, blank=True)
+    request_id = models.CharField(max_length=32, blank=True)
+    revision = models.CharField(max_length=40)
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("binding", "component", "phase", "target", "request_id"),
+                                    name="demand_train_effect_slot"),
+            models.UniqueConstraint(fields=("target", "request_id"), condition=~models.Q(request_id=""),
+                                    name="demand_train_effect_request"),
+        ]
+
+
+class RepositoryRuntime(ImmutableModel):
+    """Fresh owner-local active-release observation, separate from terminal receipts."""
+
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    target = models.CharField(max_length=64)
+    observed_at = models.DateTimeField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64, unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+
+    class Meta:
+        indexes = [models.Index(fields=("repository", "target", "-observed_at"),
+                                name="demand_repo_runtime_stream")]
+
+
+class IssueDriveSourceRequest(models.Model):
+    """Owner-selected exact GitHub issue, separate from bulk metadata refresh."""
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    number = models.PositiveBigIntegerField()
+    request_id = models.UUIDField(unique=True)
+    requested_at = models.DateTimeField()
+    owner_epoch = models.PositiveBigIntegerField()
+    captured_at = models.DateTimeField(null=True)
+    status = models.CharField(max_length=16, default="pending")
+    source = models.ForeignKey("IssueDriveSource", null=True, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("repository", "number"),
+                                               name="demand_issue_drive_request_unique")]
+
+
+class IssueDriveSource(ImmutableModel):
+    """Exact authenticated source revision; retained only for explicitly selected issues."""
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    number = models.PositiveBigIntegerField()
+    external_id = models.PositiveBigIntegerField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    owner_epoch = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("repository", "number", "digest", "owner_epoch"),
+                                               name="demand_issue_drive_source_unique")]
+
+
+class IssueDriveBinding(ImmutableModel):
+    """Pins a Story revision to the exact selected source and existing workflow."""
+    source = models.ForeignKey(IssueDriveSource, on_delete=models.PROTECT)
+    story_revision = models.OneToOneField(StrategicRevision, on_delete=models.PROTECT)
+    workflow = models.ForeignKey("workflows.WorkflowInstance", on_delete=models.PROTECT)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)

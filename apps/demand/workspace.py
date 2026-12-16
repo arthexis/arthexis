@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.events.services import publish
-from apps.governance.services import local_operation
+from apps.governance.services import authorize, local_operation
 from apps.workflows.models import ChildToken, Execution, Transition, WorkflowInstance
 
 from .contracts import positive
@@ -207,14 +207,37 @@ def reserve(*, actor, demand_id, expected_version, command_id, override_reason="
     if not isinstance(command_id, UUID):
         raise ConfigurationError("Command ID must be a UUID.")
     reason = _reason(override_reason)
-    with local_operation(actor=actor, operation="workspace.reserve", resource=f"demand:{demand_id}") as auth:
-        fingerprint = digest({"demand": demand_id, "version": expected_version,
-                              "reason": reason, "actor": auth.actor_id, "epoch": auth.owner_epoch})
+    from . import github_work, work_admission
+
+    operation, resource = "workspace.reserve", f"demand:{demand_id}"
+    auth = authorize(actor=actor, operation=operation, resource=resource)
+
+    def fingerprint(authority):
+        return digest({"demand": demand_id, "version": expected_version,
+                       "reason": reason, "actor": authority.actor_id, "epoch": authority.owner_epoch})
+
+    def replay(authority):
         prior = Reservation.objects.filter(command_id=command_id).first()
+        if prior is not None and prior.request_digest != fingerprint(authority):
+            raise DemandConflict("Command ID reused for different intent.")
+        return prior
+
+    # A durable receipt is historical evidence, not a fresh work admission.
+    if replay(auth) is not None:
+        with local_operation(actor=actor, operation=operation, resource=resource) as current_auth:
+            prior = replay(current_auth)
+            if prior is not None:
+                return prior
+    scope = work_admission.demand_scope(demand_id)
+    key = f"reserve:{command_id}"
+    github_work.prepare(actor=actor, repository_ids=scope, key=key)
+    with local_operation(actor=actor, operation=operation, resource=resource) as auth:
+        prior = replay(auth)
         if prior is not None:
-            if prior.request_digest != fingerprint:
-                raise DemandConflict("Command ID reused for different intent.")
             return prior
+        if work_admission.demand_scope(demand_id) != scope:
+            raise DemandConflict("Reservation work scope changed; refresh.")
+        work = github_work.evidence(scope, key=key)
         policy = _claim(expected_version)
         item = _demand(demand_id)
         entry = WorkspaceEntry.objects.filter(demand=item).select_related("workflow").first()
@@ -226,12 +249,13 @@ def reserve(*, actor, demand_id, expected_version, command_id, override_reason="
         if active >= policy.limit and not reason:
             raise DemandConflict("Procedural capacity exhausted.")
         reservation = Reservation.objects.create(
-            demand=item, command_id=command_id, request_digest=fingerprint,
+            demand=item, command_id=command_id, request_digest=fingerprint(auth),
             override_reason=reason, owner_epoch=auth.owner_epoch,
         )
         _event(policy, auth, "reservation.acquire", {
             "reservation_id": reservation.pk, "demand_id": item.pk,
             "active_before": active, "limit": policy.limit, "override_reason": reason,
+            **({"github_work": work} if work else {}),
         })
         return reservation
 
@@ -282,7 +306,9 @@ def dashboard(*, actor, after_id=0, repository_after_id=0, limit=25, repository_
         repos = list(Repository.objects.filter(pk__gt=repository_after_id).order_by("pk")[:limit + 1])
         rows = []
         for item in items[:limit]:
-            entry = WorkspaceEntry.objects.filter(demand=item).select_related("workflow__revision").first()
+            entry = WorkspaceEntry.objects.filter(demand=item).select_related(
+                "workflow__revision__definition",
+            ).first()
             workflow = entry.workflow if entry else None
             blockers = _blockers(item, workflow)
             reservation = Reservation.objects.filter(demand=item, released_at__isnull=True).first()
@@ -291,8 +317,11 @@ def dashboard(*, actor, after_id=0, repository_after_id=0, limit=25, repository_
             history = [] if workflow is None else list(Transition.objects.filter(instance=workflow).values(
                 "sequence", "target_step", "outcome", "status",
             ).order_by("sequence")[:128])
+            title = item.record.values.get("title")
             rows.append({
                 "id": item.pk, "kind": item.kind, "record_id": item.record_id,
+                "title": title.strip() if isinstance(title, str) else "",
+                "workflow_definition": workflow.revision.definition.key if workflow else None,
                 "workflow_id": workflow.pk if workflow else None, "step": workflow.step if workflow else None,
                 "workflow_candidates": [] if workflow else list(WorkflowInstance.objects.filter(subject_id=item.record_id, parent_token__isnull=True).order_by("pk").values_list("pk", flat=True)[:MAX_PAGE]),
                 "workflow_status": workflow.status if workflow else "unselected",

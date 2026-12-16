@@ -1,0 +1,10 @@
+[Unit]
+Description=Arthexis scoped work refresh and hourly catalog
+
+[Timer]
+OnCalendar=minutely
+Persistent=true
+RandomizedDelaySec=10
+
+[Install]
+WantedBy=timers.target

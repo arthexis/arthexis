@@ -122,6 +122,11 @@ def _node(key, kind, native_id, observation):
     return {"key": key, "kind": kind, "native_id": native_id, "observation": observation}
 
 
+def inspection_allowed(repo):
+    """Inventory visibility never grants operational admission."""
+    return repo.enabled or (repo.provider == "github-inventory-v1" and repo.status == "inventory-only")
+
+
 def _collect(coverage, explicit):
     nodes = {}
     edges = []
@@ -134,7 +139,8 @@ def _collect(coverage, explicit):
         nodes[key] = _node(key, "repository", row.pk, {
             "name": row.name, "provider": row.provider, "external_id": row.external_id,
             "enabled": row.enabled, "registry_status": row.status,
-            "coverage": observed["status"] if observed and row.enabled else "disabled" if not row.enabled else "unknown",
+            "coverage": observed["status"] if observed and inspection_allowed(row) else
+                        "unknown" if inspection_allowed(row) else "disabled",
             "extraction": observed,
         })
     components = _bounded(ProductComponent.objects.select_related("revision__product").order_by("pk"), MAX_NODES)
@@ -435,7 +441,10 @@ def _strength(edge, nodes, now, freshness_days=7):
     if (now - stamp > timedelta(days=freshness_days) or (extraction and
             (extraction["status"] not in ("observed", "partial") or
              now - datetime.fromisoformat(extraction["observed_at"][:-1] + "+00:00") > timedelta(days=freshness_days)))
-            or observation.get("enabled") is False):
+            or (observation.get("enabled") is False and not (
+                observation.get("provider") == "github-inventory-v1"
+                and observation.get("registry_status") == "inventory-only"
+                and observation.get("coverage") in ("observed", "partial")))):
         return 0
     return score
 

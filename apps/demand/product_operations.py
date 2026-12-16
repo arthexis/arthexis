@@ -8,6 +8,8 @@ from django.db import transaction
 from apps.configuration.codec import ConfigurationError, canonical_json
 
 from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope, feedback
+from . import portfolio_sustainability, portfolio_energy_funding, portfolio_financial_evidence
+from apps.energy import purchases, payment_evidence, reversals, consumption, allocation
 from .product_results import RESULTS
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
@@ -23,6 +25,12 @@ def _object(properties):
             "required": list(properties), "additionalProperties": False}
 
 
+COMPONENT = _object({"key": KEY, "repository_id": ID,
+                     "role": {"type": "string", "enum": list(products.COMPONENT_ROLES)},
+                     "purpose": {"type": "string", "maxLength": 240}})
+COMPONENT["required"] = ["key", "repository_id"]
+
+
 def _installation_link(**kwargs):
     return {"installation_id": releases.link_installation(**kwargs)}
 
@@ -34,12 +42,20 @@ class ProductOperation:
     properties: dict
     handler: object
     write: bool = False
+    optional: tuple = ()
+
+    def input_schema(self):
+        from copy import deepcopy
+
+        schema = _object(deepcopy(self.properties))
+        schema["required"] = [key for key in self.properties if key not in self.optional]
+        return schema
 
     def declaration(self):
         from copy import deepcopy
 
         return {"id": self.name, "permission": self.permission,
-                "input_schema": _object(deepcopy(self.properties)),
+                "input_schema": self.input_schema(),
                 "result_schema": deepcopy(RESULTS[self.name]),
                 "effect": "local_write" if self.write else "read_with_local_audit",
                 "principal": "verified_current_owner",
@@ -49,6 +65,7 @@ class ProductOperation:
                                 else "admin:demand_portfoliopolicy_operations" if self.name.startswith("arthexis_portfolio_scope_")
                                 else "admin:demand_portfoliosnapshot_operations" if self.name.startswith("arthexis_portfolio_")
                                 else "admin:demand_feedbackcohort_operations" if self.name.startswith("arthexis_feedback_")
+                                else "admin:energy_energypurchasereceipt_operations" if self.name.startswith("arthexis_energy_")
                                 else "admin:demand_product_operations"),
                 "receipt_policy": "exact_command_uuid_digest_epoch" if self.write else "local_audit",
                 "availability": "local_adapter_unregistered_mcp"}
@@ -63,7 +80,7 @@ OPERATIONS = (
                      {"key": KEY, "expected_revision": {**CURSOR, "maximum": 2**31 - 2},
                       "command_id": COMMAND, "name": {"type": "string", "maxLength": 160},
                       "lifecycle": {"type": "string", "enum": ["planned", "active", "maintenance", "retired"]},
-                      "components": {"type": "array", "maxItems": 200, "items": _object({"key": KEY, "repository_id": ID})},
+                      "components": {"type": "array", "maxItems": 200, "items": COMPONENT},
                       "metadata": {"type": "object"}, "metadata_schema_id": NULL_ID}, products.revise, True),
     ProductOperation("arthexis_release_list", "product.release.list",
                      {"key": KEY, "after_id": CURSOR, "limit": LIMIT}, releases.list_releases),
@@ -124,8 +141,8 @@ STRATEGIC_OPERATIONS = (
     ProductOperation("arthexis_strategy_links_inspect", "strategy.links.inspect",
                      {**STRATEGIC_REF, "link_revision": NULL_ID}, strategic_links.inspect),
     ProductOperation("arthexis_strategy_acceptance_preview", "strategy.acceptance.preview",
-                     {**STRATEGIC_REF, "link_revision": ID, "verifications": VERIFICATIONS},
-                     strategic_links.acceptance_preview),
+                     {**STRATEGIC_REF, "link_revision": ID, "verifications": VERIFICATIONS, "command_id": COMMAND},
+                     strategic_links.acceptance_preview, optional=("command_id",)),
     ProductOperation("arthexis_strategy_accept", "strategy.acceptance.record",
                      {**STRATEGIC_REF, "link_revision": ID, "verifications": VERIFICATIONS,
                       "expected_digest": {"type": "string", "maxLength": 64}, "command_id": COMMAND},
@@ -300,7 +317,105 @@ FEEDBACK_OPERATIONS = (
     ProductOperation("arthexis_feedback_erase_text", "feedback.erase",
         {"receipt_pk": ID, "command_id": COMMAND}, feedback.erase_text, True),
 )
-ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS + FEEDBACK_OPERATIONS
+SUSTAINABILITY_AMOUNT = {"type": ["integer", "null"], "minimum": 0, "maximum": portfolio_sustainability.MAX_CENTS}
+PORTFOLIO_OPERATIONS += (
+    ProductOperation("arthexis_portfolio_sustainability_preview", "portfolio.sustainability.preview", {
+        "snapshot_id": ID,
+        "cash": _object(dict.fromkeys(portfolio_sustainability.CASH_FIELDS, SUSTAINABILITY_AMOUNT)),
+        "infrastructure": {"type": "array", "minItems": 1, "maxItems": 100, "items": _object({
+            "reference": {"type": "string", "maxLength": 120},
+            "category": {"type": "string", "enum": list(portfolio_sustainability.CATEGORIES)},
+            "unpaid_cents": SUSTAINABILITY_AMOUNT,
+        })},
+    }, portfolio_sustainability.preview),
+)
+PORTFOLIO_OPERATIONS += (
+    ProductOperation("arthexis_portfolio_energy_funding_preview", "portfolio.energy_funding.preview", {
+        "snapshot_id": ID,
+        "cash": _object(dict.fromkeys(portfolio_energy_funding.CASH_FIELDS, SUSTAINABILITY_AMOUNT)),
+        "account_costs": {"type": "array", "maxItems": 100, "items": _object({
+            "account_id": ID, "cost_reference": {"type": "string", "maxLength": 120},
+            "supply_price_units": {**SUSTAINABILITY_AMOUNT, "maximum": purchases.MAX_PRICE},
+            "unpaid_supply_cents": SUSTAINABILITY_AMOUNT,
+        })},
+        "infrastructure": PORTFOLIO_OPERATIONS[-1].properties["infrastructure"],
+    }, portfolio_energy_funding.preview),
+)
+FINANCIAL_STATEMENT = _object({
+    **{field: {"type": "string", "maxLength": 120} for field in
+       ("provider", "pool", "reference")},
+    "namespace": {"type": "string", "maxLength": 36},
+    **{field: {"type": "string", "maxLength": 64} for field in
+       ("snapshot_digest", "payload_digest")},
+    "currency": {"type": "string", "enum": ["MXN"]},
+    "as_of": ID, "observed_at": ID,
+})
+PORTFOLIO_OPERATIONS += (
+    ProductOperation("arthexis_portfolio_financial_evidence_preview", "portfolio.financial_evidence.preview", {
+        **PORTFOLIO_OPERATIONS[-1].properties,
+        "cash_statement": FINANCIAL_STATEMENT, "cost_statement": FINANCIAL_STATEMENT,
+        "cash_signature": {"type": "string", "maxLength": 64},
+        "cost_signature": {"type": "string", "maxLength": 64},
+    }, portfolio_financial_evidence.preview),
+)
+ENERGY_OPERATIONS = (
+    ProductOperation("arthexis_energy_purchase_record", "energy.purchase.record", {
+        "account_id": ID, "tariff_id": ID,
+        "price_units": {**ID, "maximum": purchases.MAX_PRICE},
+        "energy_units": {**ID, "maximum": purchases.MAX_UNITS},
+        "amount_cents": {**ID, "maximum": purchases.MAX_UNITS},
+        **{field: {"type": "string", "maxLength": 120} for field in ("provider", "merchant", "payment_id")},
+        "evidence_digest": {"type": "string", "maxLength": 64},
+        "command_id": COMMAND,
+    }, purchases.record, True),
+    ProductOperation("arthexis_energy_purchase_inspect", "energy.purchase.inspect",
+                     {"receipt_id": ID}, purchases.inspect),
+    ProductOperation("arthexis_energy_payment_reconcile", "energy.payment.reconcile", {
+        "receipt_id": ID, "signature": {"type": "string", "maxLength": 64},
+        "statement": _object({
+            **{field: {"type": "string", "maxLength": 120} for field in payment_evidence.IDENTITY_FIELDS},
+            "purchase_binding": {"type": "string", "maxLength": 64},
+            "currency": {"type": "string", "enum": ["MXN"]},
+            "status": {"type": "string", "enum": list(payment_evidence.STATUSES)},
+            "observed_at": ID,
+            **{field: {**CURSOR, "maximum": purchases.MAX_UNITS} for field in payment_evidence.AMOUNTS},
+        }),
+    }, payment_evidence.reconcile),
+)
+ENERGY_OPERATIONS += (
+    ProductOperation("arthexis_energy_reversal_record", "energy.reversal.record", {
+        "purchase_id": ID, "expected_previous_id": NULL_ID, "command_id": COMMAND,
+        **{key: value for key, value in ENERGY_OPERATIONS[-1].properties.items() if key != "receipt_id"},
+    }, reversals.record, True),
+    ProductOperation("arthexis_energy_reversal_inspect", "energy.reversal.inspect",
+                     {"receipt_id": ID}, reversals.inspect),
+)
+ENERGY_OPERATIONS += (
+    ProductOperation("arthexis_energy_consumption_record", "energy.consumption.record", {
+        "command_id": COMMAND,
+        "report_signature": {"type": "string", "maxLength": 64},
+        "attribution_signature": {"type": "string", "maxLength": 64},
+        "report": _object({
+            "source": {"type": "string", "maxLength": 120},
+            **{field: {"type": "string", "maxLength": 64} for field in ("session_ref", "revision")},
+            "status": {"type": "string", "enum": ["finalized"]},
+            "energy_units": {**CURSOR, "maximum": purchases.MAX_UNITS},
+            "ended_at": ID, "observed_at": ID,
+        }),
+        "attribution": _object({
+            **{field: {"type": "string", "maxLength": 120} for field in ("authority", "account_key")},
+            "report_digest": {"type": "string", "maxLength": 64},
+            "account_id": ID, "namespace": {"type": "string", "maxLength": 36}, "observed_at": ID,
+        }),
+    }, consumption.record, True),
+    ProductOperation("arthexis_energy_consumption_inspect", "energy.consumption.inspect",
+                     {"receipt_id": ID}, consumption.inspect),
+)
+ENERGY_OPERATIONS += (
+    ProductOperation("arthexis_energy_allocation_preview", "energy.allocation.preview",
+                     {"account_id": ID}, allocation.preview),
+)
+ALL_OPERATIONS = OPERATIONS + STRATEGIC_OPERATIONS + DEPENDENCY_OPERATIONS + PORTFOLIO_OPERATIONS + CENSUS_OPERATIONS + SCOPE_OPERATIONS + FEEDBACK_OPERATIONS + ENERGY_OPERATIONS
 _BY_NAME = {operation.name: operation for operation in ALL_OPERATIONS}
 
 
@@ -326,10 +441,11 @@ def _validate(value, schema):
     if "enum" in schema and value not in schema["enum"]:
         raise ConfigurationError("Unsupported product operation value.")
     if "properties" in schema:
-        if value.keys() != schema["properties"].keys():
+        properties = schema["properties"]
+        if not set(schema.get("required", properties)) <= value.keys() <= properties.keys():
             raise ConfigurationError("Invalid product operation object fields.")
-        for key, child in schema["properties"].items():
-            _validate(value[key], child)
+        for key in value:
+            _validate(value[key], properties[key])
     if "items" in schema:
         if not schema.get("minItems", 0) <= len(value) <= schema["maxItems"]:
             raise ConfigurationError("Invalid product operation array size.")
@@ -343,7 +459,7 @@ def call(*, actor, operation, arguments):
         raise ConfigurationError("Unknown product operation.")
     op = _BY_NAME[operation]
     canonical_json(arguments)
-    _validate(arguments, _object(op.properties))
+    _validate(arguments, op.input_schema())
     values = dict(arguments)
     if "command_id" in values:
         try:
@@ -353,6 +469,12 @@ def call(*, actor, operation, arguments):
         if str(command) != values["command_id"]:
             raise ConfigurationError("Canonical command UUID required.")
         values["command_id"] = command
+    if op.handler is strategic_links.acceptance_preview:
+        # A pending refresh must commit before the caller retries this preview.
+        result = op.handler(actor=actor, **values)
+        canonical_json(result)
+        _validate(result, RESULTS[op.name])
+        return result
     with transaction.atomic():
         result = op.handler(actor=actor, **values)
         canonical_json(result)

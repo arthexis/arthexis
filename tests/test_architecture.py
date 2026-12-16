@@ -9,7 +9,6 @@ TOP_LEVEL_PACKAGE_ALLOWLIST = {
     "arthexis",
     "deploy",
     "integration",
-    "ocpp",
 }
 MIRRORED_SOURCE_ROOTS = {
     "apps": Path("apps"),
@@ -59,11 +58,15 @@ def test_root_test_modules_are_explicit_repository_contracts() -> None:
 
 
 def test_explicit_non_mirror_buckets_exist() -> None:
-    for bucket in ("deploy", "integration", "ocpp"):
+    for bucket in ("deploy", "integration"):
         expected = Path("tests") / bucket / "__init__.py"
         assert expected.is_file(), f"tests/{bucket}/ must remain an explicit test package"
 
 
-def test_conformance_suite_does_not_recreate_protocol_version_packages() -> None:
-    assert not (Path("tests/ocpp") / "v16").exists()
-    assert not (Path("tests/ocpp") / "v201").exists()
+def test_ocpp_implementation_does_not_reappear() -> None:
+    assert not Path("tests/ocpp").exists()
+    assert not Path("tests/integration/ocpp").exists()
+    for package in ("protocol", "transport", "services", "simulator", "domain", "discovery"):
+        assert not (Path("apps/ocpp") / package).exists()
+    assert not Path("arthexis/reconciliation/ocpp.py").exists()
+    assert not Path("apps/energy/reporting.py").exists()

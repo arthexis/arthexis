@@ -131,7 +131,7 @@ fresh rerun.
    it becomes a catch-all compatibility module.
 3. **R200-03 — Four critical PR flows.** Port only Clean Install, Python
    Compatibility, Python Quality, and Secret Scan as required gates for
-   Python 3.11 and 3.13.
+   Python 3.12 and 3.13.
 4. **R200-04 — Watchtower preparation.** Retain manual deploy attestation and
    recovery diagnostics. They create evidence; they do not install services,
    expose DNS/TLS, or take over GWAY deployment mechanics.
@@ -155,6 +155,6 @@ connection channels. A dry run has no target writes.
 
 ## Exit evidence
 
-Run Django/migration checks, full tests, Ruff, the OCPP matrix, reconciliation
+Run Django/migration checks, full tests, the OCPP matrix, reconciliation
 fixture tests, and a clean install/import smoke test. Record the capture path
 and SHA-256, local and pushed SHAs, and reconciliation receipt in the handoff.

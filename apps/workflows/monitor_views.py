@@ -16,6 +16,7 @@ from apps.governance.services import GovernanceConflict, authorize
 
 from . import live, services
 
+from .models import WorkflowRevision
 from .monitor import snapshot
 
 
@@ -26,7 +27,11 @@ def workflow_monitor(request, instance_id):
         state = snapshot(actor=request.user, instance_id=instance_id)
     except (ConfigurationError, GovernanceConflict):
         return HttpResponse("Workflow monitor unavailable; refresh.", status=409)
-    return render_operation(request, "workflows/monitor.html", {"snapshot": state})
+    definition = WorkflowRevision.objects.filter(pk=state["revision_id"]).values_list(
+        "definition__key", flat=True,
+    ).first()
+    title = f"{definition} #{instance_id} · Workflow" if definition else f"Workflow #{instance_id}"
+    return render_operation(request, "workflows/monitor.html", {"snapshot": state, "title": title})
 
 
 class PreviewForm(forms.Form):
@@ -73,3 +78,70 @@ def workflow_command(request, instance_id):
         return redirect("admin:workflow-monitor", instance_id=instance_id)
     except (ConfigurationError, GovernanceConflict):
         return HttpResponse("Workflow command rejected; refresh and reconcile.", status=409)
+
+
+class ObservationForm(forms.Form):
+    occurrence = forms.IntegerField(min_value=1, max_value=2**53 - 1)
+    document = forms.CharField(max_length=4096, widget=forms.Textarea)
+    expected_digest = forms.CharField(max_length=64, required=False)
+
+
+@never_cache
+@csrf_protect
+@require_POST
+def external_observation(request, instance_id):
+    """Explicit owner preview/commit of a normalized attested snapshot."""
+    from apps.configuration.codec import canonical_json, loads
+
+    from . import external_observations as external
+
+    authorize(actor=request.user, operation="workflow.external.import", resource=f"workflow-instance:{instance_id}")
+    phase = request.POST.get("phase")
+    form = ObservationForm(request.POST)
+    if phase not in ("preview", "commit") or not form.is_valid():
+        return HttpResponseBadRequest("Invalid observation form.")
+    try:
+        args = {"actor": request.user, "instance_id": instance_id,
+                "occurrence": form.cleaned_data["occurrence"], "document": loads(form.cleaned_data["document"])}
+        if phase == "preview":
+            view = external.preview(**args)
+            return render_operation(request, "workflows/observation.html", {
+                "instance_id": instance_id, "occurrence": args["occurrence"],
+                "document": canonical_json(args["document"]), "preview": view,
+            })
+        external.commit(**args, expected_digest=form.cleaned_data["expected_digest"])
+        return redirect("admin:workflow-monitor", instance_id=instance_id)
+    except (ConfigurationError, GovernanceConflict):
+        return HttpResponse("External observation rejected; refresh and reconcile.", status=409)
+
+
+@never_cache
+@csrf_protect
+@require_POST
+def failure_recovery(request, instance_id):
+    """Review a fix, without changing workflow history or starting a task."""
+    from . import failure_recovery as recovery
+
+    authorize(actor=request.user, operation="workflow.failure.recover", resource=f"workflow-instance:{instance_id}")
+
+    class RecoveryForm(forms.Form):
+        execution_id = forms.IntegerField(min_value=1, max_value=2**53 - 1)
+        correction = forms.ChoiceField(choices=[(item, item) for item in recovery.CORRECTIONS])
+        reference = forms.CharField(max_length=160, required=False)
+        expected_digest = forms.CharField(max_length=64, required=False)
+
+    phase = request.POST.get("phase")
+    form = RecoveryForm(request.POST)
+    if phase not in ("preview", "commit") or not form.is_valid():
+        return HttpResponseBadRequest("Invalid recovery form.")
+    try:
+        data = form.cleaned_data
+        expected = data.pop("expected_digest")
+        args = {"actor": request.user, "instance_id": instance_id, **data}
+        if phase == "preview":
+            view = recovery.preview(**args)
+            return render_operation(request, "workflows/recovery.html", {"preview": view})
+        recovery.commit(**args, expected_digest=expected)
+        return redirect("admin:workflow-monitor", instance_id=instance_id)
+    except (ConfigurationError, GovernanceConflict):
+        return HttpResponse("Recovery rejected; refresh and reconcile.", status=409)

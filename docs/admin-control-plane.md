@@ -39,7 +39,8 @@ integration; full portfolio MCP census acceptance belongs to #713.
 
 ## Governed local operation adapters
 
-`/admin/operations/` and the explicitly constructed, unregistered
+The owner-only `admin:owner-operations` route (currently `/workbench/operations/`)
+and the explicitly constructed, unregistered
 `OwnerFixtureProvider` share a closed operation set: configuration authoring
 and records, local delegation/account association, package creation and exact
 review/acceptance, fixture deployment preview/freeze/approval/observation, and

@@ -5,11 +5,17 @@ each handler still uses the same owner-admitted domain service as its manual
 counterpart. No transport, provider or write capability is activated here.
 """
 
+import hashlib
 from copy import deepcopy
 from dataclasses import dataclass
 
 from apps.configuration.codec import ConfigurationError, canonical_json, digest
 from apps.workflows import designer
+from arthexis.workbench_inbox import CATEGORIES, MAX_ID, inbox
+from arthexis.workbench_packages import packages, package_detail
+from arthexis.workbench_workflows import SCOPES, workflows, workflow_detail
+from arthexis.workbench_search import MAX_QUERY, search
+from arthexis.workbench_infrastructure import SCOPES as INFRASTRUCTURE_SCOPES, infrastructure, deployment_detail
 
 from .context import KINDS, check_context, export_context
 from .skills import get_skill, skill_catalog
@@ -59,12 +65,20 @@ def _skill(*, actor, **args):
     return get_skill(**args)
 
 
+CATALOG_MAX_NODES = 8192
+
+
+def catalog_json(value):
+    """Larger structural budget only for code-generated tool manifests."""
+    return canonical_json(value, max_nodes=CATALOG_MAX_NODES)
+
+
 def operation_catalog(*, extra=()):
     """Generate the manifest for an explicit closed fixture operation set."""
     operations = [operation.contract() for operation in _OPERATIONS] + list(extra)
     payload = {"schema_version": CATALOG_VERSION, "operations": operations,
                "complete": False, "live_provider": False}
-    return {**payload, "digest": digest(payload)}
+    return {**payload, "digest": hashlib.sha256(catalog_json(payload).encode("utf-8")).hexdigest()}
 
 
 def _catalog(*, actor):
@@ -89,6 +103,32 @@ _OPERATIONS = (
               "designer.diff", "admin:workflow-designer", designer.semantic_diff),
     Operation("arthexis_operation_catalog", "Discover versioned fixture operation coverage and gaps.",
               {}, "mcp.fixture.read", "admin:capability-inventory", _catalog),
+    Operation("arthexis_workbench_inbox", "List a bounded local work inbox category.",
+              {"category": {"type": "string", "enum": list(CATEGORIES)},
+               "after_id": {"type": "integer", "minimum": 0, "maximum": MAX_ID}},
+              "workbench.inbox.read", "admin:workbench-inbox", inbox),
+    Operation("arthexis_development_packages", "List bounded local development packages.",
+              {"after_id": {"type": "integer", "minimum": 0, "maximum": MAX_ID}},
+              "workbench.packages.list", "admin:workbench-packages", packages),
+    Operation("arthexis_development_package_detail", "Read exact local package evidence.",
+              {"package_id": POSITIVE}, "workbench.packages.detail",
+              "admin:workbench-package-detail", package_detail),
+    Operation("arthexis_workbench_workflows", "List bounded local workflow instances.",
+              {"scope": {"type": "string", "enum": list(SCOPES)},
+               "after_id": {"type": "integer", "minimum": 0, "maximum": MAX_ID}},
+              "workflow.monitor", "admin:workbench-workflows", workflows),
+    Operation("arthexis_workbench_workflow_detail", "Read verified local workflow diagram and history.",
+              {"instance_id": POSITIVE}, "workflow.monitor", "admin:workflow-monitor", workflow_detail),
+    Operation("arthexis_workbench_infrastructure", "List local node registry or simulated deployment plans.",
+              {"scope": {"type": "string", "enum": list(INFRASTRUCTURE_SCOPES)},
+               "after_id": {"type": "integer", "minimum": 0, "maximum": MAX_ID}},
+              "workbench.infrastructure.list", "admin:workbench-infrastructure", infrastructure),
+    Operation("arthexis_workbench_deployment_detail", "Read exact simulated deployment evidence.",
+              {"plan_id": POSITIVE}, "workbench.infrastructure.detail",
+              "admin:workbench-deployment-detail", deployment_detail),
+    Operation("arthexis_workbench_search", "Search bounded local metadata and navigation destinations.",
+              {"query": {"type": "string", "maxLength": MAX_QUERY}},
+              "workbench.search", "admin:workbench-search", search),
 )
 _BY_NAME = {operation.name: operation for operation in _OPERATIONS}
 

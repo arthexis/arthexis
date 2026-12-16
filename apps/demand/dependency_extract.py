@@ -4,12 +4,14 @@ import ast
 import configparser
 import hashlib
 import re
+import tomllib
 
 from apps.configuration.codec import ConfigurationError, loads
 from apps.governance.services import local_operation
 
 from . import dependency_graph as graph
 from .models import Repository
+
 from .products import _int
 
 MAX_FILES = 12
@@ -21,6 +23,25 @@ GITHUB = re.compile(r"(?:git\+)?https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_
 
 def _parse(path, content):
     """Return scope, raw reference, kind; ordinary package names remain unresolved."""
+    if path == "pyproject.toml":
+        try:
+            doc = tomllib.loads(content)
+        except ValueError as exc:
+            raise ConfigurationError("Invalid Python project manifest.") from exc
+        project = doc.get("project", {})
+        if type(project) is not dict:
+            raise ConfigurationError("Invalid Python project table.")
+        groups = {"python_project": project.get("dependencies", [])}
+        optional = project.get("optional-dependencies", {})
+        if type(optional) is not dict:
+            raise ConfigurationError("Invalid optional dependency table.")
+        groups.update({f"python_optional:{key}": values for key, values in optional.items()})
+        result = []
+        for scope, values in groups.items():
+            if type(values) is not list or any(type(v) is not str for v in values):
+                raise ConfigurationError("Invalid Python project dependencies.")
+            result.extend((scope, value.split(" @ ", 1)[-1], "manifest") for value in values)
+        return result
     if path == "package.json":
         doc = loads(content)
         if type(doc) is not dict:
@@ -116,9 +137,9 @@ def extract(*, actor, repository_id, source_revision, observed_at, files, module
                    or type(v) is not str or not GITHUB.fullmatch(v) for k, v in module_map.items())):
         raise ConfigurationError("Invalid explicit Python import mapping.")
     with local_operation(actor=actor, operation="dependency.extract", resource=f"repository:{repository_id}"):
-        consumer = Repository.objects.filter(pk=repository_id, enabled=True).first()
-        if consumer is None:
-            raise ConfigurationError("Enabled local repository required.")
+        consumer = Repository.objects.filter(pk=repository_id).first()
+        if consumer is None or not graph.inspection_allowed(consumer):
+            raise ConfigurationError("Inspectable local repository required.")
         names = {}
         for row in graph._bounded(Repository.objects.filter(provider=consumer.provider).order_by("pk"), graph.MAX_NODES):
             names.setdefault(row.name.casefold(), []).append(row.pk)

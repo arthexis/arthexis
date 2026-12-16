@@ -52,3 +52,13 @@ are intended for manual/MCP parity #691; no live tools or registration here.
 The fixture provider ledger is bounded to 1024 reports per job; incomplete receipt sequences cannot establish a free provider slot. A repeated identical reconciliation does not append redundant execution evidence.
 
 Admission verifies full terminal receipt history before releasing fixture capacity, failing closed on invalid history or a 1024-job verification budget. The issue projection must match its canonical observation digest before dispatch.
+
+## Managed execution mode (Arthexis #791)
+
+New AgentOps fixture assignments use action contract version 2 with an explicit
+execution_mode=automatic. Version 1 remains readable for frozen historical
+intents; it is not offered for new previews. The provider identity/deduplication
+key is unchanged. This is a closed simulation, not a live AgentOps adapter.
+The mode is not a grant: the owner, destination, review, lease and receipt
+contracts remain authoritative. Any future live adapter must send the same
+explicit field to the AgentOps MCP provider and preserve its security denials.

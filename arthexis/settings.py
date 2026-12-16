@@ -12,6 +12,9 @@ SECRET_KEY = os.environ.get(
 )
 DEBUG = os.environ.get("ARTHEXIS_DEBUG", "0") == "1"
 PUBLIC_WEB = os.environ.get("ARTHEXIS_PUBLIC_WEB", "0") == "1"
+GITHUB_WEBHOOK_SECRET = os.environ.get("ARTHEXIS_GITHUB_WEBHOOK_SECRET", "")
+GITHUB_WEBHOOK_KEY_DIR = os.environ.get("ARTHEXIS_GITHUB_WEBHOOK_KEY_DIR", "")
+GITHUB_WEBHOOK_LEGACY_SCOPE = os.environ.get("ARTHEXIS_GITHUB_WEBHOOK_LEGACY_SCOPE", "")
 if PUBLIC_WEB:
     if DEBUG or SECRET_KEY == "development-only-change-before-deploy":
         raise RuntimeError("Public web requires production settings")
@@ -19,7 +22,7 @@ if PUBLIC_WEB:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SESSION_COOKIE_HTTPONLY = True
-    SECURE_REFERRER_POLICY = "no-referrer"
+    SECURE_REFERRER_POLICY = "strict-origin"
     PASSWORD_RESET_TIMEOUT = 1800
     LOGGING = {
         "version": 1,
@@ -39,13 +42,18 @@ if PUBLIC_WEB:
         {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
         {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
     ]
+DEFAULT_ADMIN_EMAIL = os.environ.get("ARTHEXIS_DEFAULT_ADMIN_EMAIL", "")
 RECOVERY_ORIGIN = os.environ.get("ARTHEXIS_RECOVERY_ORIGIN", "")
 RECOVERY_EMAIL_ENABLED = os.environ.get("ARTHEXIS_RECOVERY_EMAIL_ENABLED", "0") == "1"
 EMAIL_HOST = os.environ.get("ARTHEXIS_EMAIL_HOST", "")
 EMAIL_PORT = int(os.environ.get("ARTHEXIS_EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("ARTHEXIS_EMAIL_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("ARTHEXIS_EMAIL_PASSWORD", "")
-EMAIL_USE_TLS = True
+EMAIL_USE_SSL = os.environ.get("ARTHEXIS_EMAIL_SECURITY", "starttls") == "ssl"
+EMAIL_USE_TLS = not EMAIL_USE_SSL
+EMAIL_TRANSPORT_ENABLED = os.environ.get("ARTHEXIS_EMAIL_ENABLED", "0") == "1"
+if PUBLIC_WEB:
+    EMAIL_BACKEND = "arthexis.mail_transport.ConfiguredSMTPBackend"
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.environ.get("ARTHEXIS_EMAIL_FROM", "")
 ALLOWED_HOSTS = [
@@ -80,6 +88,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "arthexis.request_logging.RequestOriginLoggingMiddleware",
+    "arthexis.url_normalization.OptionalTrailingSlashMiddleware",
     "arthexis.admin_cache.AdminNoStoreMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -96,7 +105,7 @@ ROOT_URLCONF = "arthexis.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "apps/base/templates/workbench_overrides"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -125,45 +134,12 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
+STATIC_ROOT = Path(os.environ.get("ARTHEXIS_STATIC_ROOT", BASE_DIR.parent / "static"))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CHANNEL_REDIS_URL = os.environ.get("ARTHEXIS_CHANNEL_REDIS_URL", "")
-OCPP_ENROLLMENT_TOKEN_HASH = os.environ.get("ARTHEXIS_OCPP_ENROLLMENT_TOKEN_HASH", "")
-OCPP_TRUSTED_CHARGER_INTERFACE = os.environ.get(
-    "ARTHEXIS_OCPP_TRUSTED_CHARGER_INTERFACE", "eth0"
-)
-OCPP_HEARTBEAT_INTERVAL_SECONDS = int(
-    os.environ.get("ARTHEXIS_OCPP_HEARTBEAT_INTERVAL_SECONDS", "300")
-)
-OCPP_PRESENCE_LEASE_SECONDS = int(
-    os.environ.get("ARTHEXIS_OCPP_PRESENCE_LEASE_SECONDS", "900")
-)
-OCPP_PRESENCE_HEARTBEAT_MULTIPLIER = int(
-    os.environ.get("ARTHEXIS_OCPP_PRESENCE_HEARTBEAT_MULTIPLIER", "3")
-)
-OCPP_PRESENCE_MIN_LEASE_SECONDS = int(
-    os.environ.get("ARTHEXIS_OCPP_PRESENCE_MIN_LEASE_SECONDS", "60")
-)
-OCPP_PRESENCE_MAX_LEASE_SECONDS = int(
-    os.environ.get("ARTHEXIS_OCPP_PRESENCE_MAX_LEASE_SECONDS", "3600")
-)
-OCPP_REPLAY_STALE_SECONDS = int(os.environ.get("ARTHEXIS_OCPP_REPLAY_STALE_SECONDS", "300"))
-OCPP_REPLAY_WINDOW_SECONDS = int(os.environ.get("ARTHEXIS_OCPP_REPLAY_WINDOW_SECONDS", "900"))
-OCPP_METER_VALUE_BATCH_SIZE = int(
-    os.environ.get("ARTHEXIS_OCPP_METER_VALUE_BATCH_SIZE", "100")
-)
 EVENT_DISPATCH_BATCH_SIZE = int(
     os.environ.get("ARTHEXIS_EVENT_DISPATCH_BATCH_SIZE", "100")
-)
-OCPP_MAX_CONNECTIONS = int(os.environ.get("ARTHEXIS_OCPP_MAX_CONNECTIONS", "256"))
-OCPP_WEBSOCKET_CONNECT_TIMEOUT_SECONDS = int(
-    os.environ.get("ARTHEXIS_OCPP_WEBSOCKET_CONNECT_TIMEOUT_SECONDS", "10")
-)
-OCPP_WEBSOCKET_PING_INTERVAL_SECONDS = int(
-    os.environ.get("ARTHEXIS_OCPP_WEBSOCKET_PING_INTERVAL_SECONDS", "30")
-)
-OCPP_WEBSOCKET_PING_TIMEOUT_SECONDS = int(
-    os.environ.get("ARTHEXIS_OCPP_WEBSOCKET_PING_TIMEOUT_SECONDS", "30")
 )
 CHANNEL_LAYERS = {
     "default": (
@@ -185,16 +161,16 @@ CELERY_BEAT_SCHEDULE = {
         "task": "events.dispatch_pending",
         "schedule": 30,
     },
-    "ocpp-refresh-stale-connections": {
-        "task": "ocpp.maintenance.refresh_stale_connections",
-        "schedule": 3600,
-    },
-    "ocpp-reconcile-meter-energy": {
-        "task": "ocpp.maintenance.reconcile_meter_energy",
-        "schedule": 60,
-    },
-    "ocpp-reconcile-session-operations": {
-        "task": "ocpp.maintenance.reconcile_session_operations",
-        "schedule": 60,
-    },
+
 }
+
+GWAY_MAIL = {
+    "origin": os.environ.get("ARTHEXIS_GWAY_MAIL_ORIGIN", ""),
+    "ca": os.environ.get("ARTHEXIS_GWAY_MAIL_CA", ""),
+    "cert": os.environ.get("ARTHEXIS_GWAY_MAIL_CERT", ""),
+    "key": os.environ.get("ARTHEXIS_GWAY_MAIL_KEY", ""),
+}
+
+MAIL_PROVIDER_MODE = os.environ.get("ARTHEXIS_MAIL_PROVIDER_MODE", "smtp")
+if PUBLIC_WEB and MAIL_PROVIDER_MODE == "gway":
+    EMAIL_BACKEND = "arthexis.mail_provider.GWayEmailBackend"

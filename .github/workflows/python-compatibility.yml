@@ -38,12 +38,15 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 
 jobs:
   classify:
     name: Classify test scope
     runs-on: ubuntu-latest
     outputs:
+      reuse: ${{ steps.reuse.outputs.reuse }}
       matrix: ${{ steps.scope.outputs.matrix }}
       workflow_only: ${{ steps.scope.outputs.workflow_only }}
       mixed_scope: ${{ steps.scope.outputs.mixed_scope }}
@@ -63,22 +66,34 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Reconcile equivalent pre-merge CI
+        if: github.event_name == 'push'
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: python3 .github/scripts/reuse_pr_ci.py python-compatibility.yml
       - name: Determine test scope
         id: scope
         shell: bash
         env:
           VERSION_PR: ${{ inputs.version_pr || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'version-only')) }}
-          INTEGRATION_PR: ${{ inputs.integration_pr || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'integration')) || (github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch') }}
+          INTEGRATION_PR: ${{ inputs.integration_pr || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'integration')) || (github.event_name != 'workflow_dispatch') }}
           BASE_SHA: ${{ inputs.base_sha || github.event.pull_request.base.sha || '' }}
           HEAD_SHA: ${{ inputs.head_sha || github.event.pull_request.head.sha || github.sha }}
         run: |
           set -Eeuo pipefail
+          compatibility_changed=false
           workflow_changed=false
           non_workflow_changed=false
           if [[ -n "$BASE_SHA" ]]; then
             while IFS= read -r path; do
               case "$path" in
-                .github/workflows/*|.github/scripts/*|tests/workflow/*|tests/deploy/*workflow*.py|tests/ocpp/*workflow*.py)
+                .github/workflows/python-compatibility.yml)
+                  compatibility_changed=true
+                  workflow_changed=true
+                  ;;
+                .github/workflows/*|.github/scripts/*|tests/workflow/*|tests/deploy/*workflow*.py)
                   workflow_changed=true
                   ;;
                 *)
@@ -91,7 +106,10 @@ jobs:
           workflow_only=false
           mixed_scope=false
           if [[ "$VERSION_PR" != "true" && "$INTEGRATION_PR" != "true" ]]; then
-            if [[ "$workflow_changed" == "true" && "$non_workflow_changed" == "false" ]]; then
+            # Changes to this matrix must exercise every configured version.
+            if [[ "$compatibility_changed" == "true" ]]; then
+              mixed_scope=true
+            elif [[ "$workflow_changed" == "true" && "$non_workflow_changed" == "false" ]]; then
               workflow_only=true
             elif [[ "$workflow_changed" == "true" && "$non_workflow_changed" == "true" ]]; then
               mixed_scope=true
@@ -101,7 +119,7 @@ jobs:
           if [[ "$VERSION_PR" == "true" || "$workflow_only" == "true" ]]; then
             matrix='["3.13"]'
           else
-            matrix='["3.10","3.13"]'
+            matrix='["3.12","3.13"]'
           fi
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "workflow_only=$workflow_only" >> "$GITHUB_OUTPUT"
@@ -110,6 +128,7 @@ jobs:
 
   tests:
     needs: classify
+    if: needs.classify.outputs.reuse != 'true'
     name: Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     env:
@@ -168,18 +187,18 @@ jobs:
         env:
           PYTHON_VERSION: ${{ matrix.python-version }}
           WORKFLOW_PR: ${{ inputs.workflow_pr || needs.classify.outputs.workflow_only }}
-          INTEGRATION_PR: ${{ inputs.integration_pr || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'integration')) || needs.classify.outputs.mixed_scope == 'true' || (github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch') }}
+          INTEGRATION_PR: ${{ inputs.integration_pr || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'integration')) || needs.classify.outputs.mixed_scope == 'true' || (github.event_name != 'workflow_dispatch') }}
         run: |
           set -Eeuo pipefail
           if [[ "$INTEGRATION_PR" == "true" ]]; then
             python -m pytest -q --durations=20 --no-migrations -n 4 --dist loadgroup -m "not reconciliation_e2e and not migration"
-            if [[ "$PYTHON_VERSION" == "3.10" ]]; then
+            if [[ "$PYTHON_VERSION" == "3.12" ]]; then
               python -m pytest -q --durations=20 -m migration
               python -m pytest -q --durations=20 -m reconciliation_e2e
             fi
           elif [[ "$WORKFLOW_PR" == "true" ]]; then
             python -m pytest -q --durations=20 -m workflow
-          elif [[ "$PYTHON_VERSION" == "3.10" ]]; then
+          elif [[ "$PYTHON_VERSION" == "3.12" ]]; then
             python -m pytest -q --durations=20 --no-migrations -n 4 --dist loadgroup -m "not workflow and not reconciliation_e2e and not migration"
             python -m pytest -q --durations=20 -m migration
             python -m pytest -q --durations=20 -m reconciliation_e2e
@@ -213,16 +232,46 @@ jobs:
 
           exit "$failed"
 
+      - name: Verify tested tree eligibility
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'version-only')
+        id: tree_evidence
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" &&
+                "$(git rev-parse HEAD^1)" == "$BASE" &&
+                "$(git rev-parse HEAD^2)" == "$HEAD" &&
+                "$(git rev-parse HEAD^{tree})" == "$(git rev-parse "$HEAD^{tree}")" ]] &&
+             git merge-base --is-ancestor "$BASE" "$HEAD"; then
+            echo "equivalent=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No reusable tested-tree evidence; native CI will be required on main."
+          fi
+      - name: Reusable full CI v1 PR ${{ github.event.pull_request.number }} ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
+        if: steps.tree_evidence.outputs.equivalent == 'true'
+        run: echo "Full pre-merge CI on an equivalent tested tree."
+
   compatibility:
     name: python / Python compatibility
-    needs: tests
-    if: always() && needs.tests.result != 'skipped'
+    needs: [classify, tests]
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     steps:
       - name: Require all Python versions
         env:
           TEST_RESULT: ${{ needs.tests.result }}
+          CLASSIFY_RESULT: ${{ needs.classify.result }}
+          REUSE: ${{ needs.classify.outputs.reuse }}
         run: |
+          [[ "$CLASSIFY_RESULT" == "success" ]] || exit 1
+          if [[ "$REUSE" == "true" ]]; then
+            [[ "$TEST_RESULT" == "skipped" ]] || exit 1
+            echo "Native equivalent pre-merge compatibility evidence verified"
+            exit 0
+          fi
           if [[ "$TEST_RESULT" != "success" ]]; then
             echo "Python compatibility matrix result: $TEST_RESULT"
             exit 1

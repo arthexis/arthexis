@@ -1,0 +1,56 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.wb-inbox-tabs { display:flex; flex-wrap:wrap; gap:1rem; margin:1rem 0; }
+.wb-inbox-tabs [aria-current="page"] { font-weight:bold; text-decoration:underline; }
+.wb-inbox-scroll { overflow-x:auto; }
+.wb-inbox-scroll table { width:100%; }
+.wb-inbox-scroll td { vertical-align:top; }
+.wb-inbox-digest { overflow-wrap:anywhere; min-width:10rem; }
+</style>
+{% endblock %}
+{% block content %}
+<p>Local evidence only. This inbox does not authorize, dispatch or retry provider operations.</p>
+<nav class="wb-inbox-tabs" aria-label="Inbox categories">
+<a href="?category=work"{% if snapshot.category == "work" %} aria-current="page"{% endif %}>Work requests</a>
+<a href="?category=executions"{% if snapshot.category == "executions" %} aria-current="page"{% endif %}>Execution follow-up</a>
+<a href="?category=approvals"{% if snapshot.category == "approvals" %} aria-current="page"{% endif %}>Authorization review</a>
+</nav>
+<div class="wb-inbox-scroll">
+{% if snapshot.category == "work" %}
+<h2>Work requests</h2>
+<p>Reserved: {{ snapshot.capacity.reserved }} / {{ snapshot.capacity.limit }}; available: {{ snapshot.capacity.available }}. Ordered by ID, not priority.</p>
+<table><thead><tr><th scope="col">Request</th><th scope="col">Workflow</th><th scope="col">Coordination</th><th scope="col">Blockers</th></tr></thead><tbody>
+{% for row in snapshot.rows %}
+<tr><td>
+<a href="{% url 'admin:context-export' 'demand' row.id %}">{% if row.title %}{{ row.title }}{% else %}{{ row.kind|capfirst }} #{{ row.id }}{% endif %}</a>
+{% if row.title %}<div>{{ row.kind|capfirst }} #{{ row.id }}</div>{% endif %}
+</td>
+<td>
+{% if row.workflow_id %}<a href="{% url 'admin:workflow-monitor' row.workflow_id %}">{{ row.workflow_definition|default:"Workflow" }} #{{ row.workflow_id }}</a>{% endif %}
+<div>{{ row.workflow_status }}{% if row.step %} · {{ row.step }}{% endif %}</div>
+</td>
+<td>{% if row.complete %}Verified complete{% elif row.reservation_id %}Reserved #{{ row.reservation_id }}{% elif row.ready %}Ready for local reservation{% else %}Not reserved{% endif %}</td>
+<td>{{ row.blockers|join:", "|default:"No recorded blockers" }}</td></tr>
+{% empty %}<tr><td colspan="4">No local requests on this page.</td></tr>{% endfor %}
+</tbody></table><p><a href="{% url 'admin:demand-workspace' %}">Manage workstreams</a></p>
+{% elif snapshot.category == "executions" %}
+<h2>Execution follow-up</h2>
+<p>Recorded non-terminal states, not live provider status. Uncertain delivery must be reconciled, never replayed.</p>
+<table><thead><tr><th scope="col">Execution</th><th scope="col">Recorded state</th><th scope="col">Evidence review</th></tr></thead><tbody>
+{% for row in snapshot.rows %}
+<tr><td><a href="{% url 'admin:workflow-monitor' row.workflow_id %}">#{{ row.id }} / workflow {{ row.workflow_id }}</a></td><td>{{ row.state }} (v{{ row.version }})</td><td>{% if row.evidence_conflict %}Ledger tail mismatch: review evidence. {% endif %}{% if row.historical_owner %}Prior owner epoch. {% endif %}{% if row.reconcile_only %}Reconcile only; do not replay.{% else %}Review workflow.{% endif %}</td></tr>
+{% empty %}<tr><td colspan="3">No non-terminal executions recorded on this page.</td></tr>{% endfor %}
+</tbody></table>
+{% else %}
+<h2>Authorization review</h2>
+<p>Frozen plans of the current owner without an exact approval record. These are review candidates, not validated or executable plans. Review must recheck current evidence and digest in the canonical operation.</p>
+<table><thead><tr><th scope="col">Plan</th><th scope="col">Package</th><th scope="col">Frozen digest</th><th scope="col">Recorded time</th></tr></thead><tbody>
+{% for row in snapshot.rows %}
+<tr><td><a href="{% url 'admin:workbench-deployment-detail' row.id %}">#{{ row.id }}</a></td><td><a href="{% url 'admin:workbench-package-detail' row.package_id %}">#{{ row.package_id }}</a></td><td class="wb-inbox-digest">{{ row.digest }}</td><td>{{ row.created_at }}</td></tr>
+{% empty %}<tr><td colspan="4">No plans without exact approval on this page.</td></tr>{% endfor %}
+</tbody></table><p><a href="{% url 'admin:capability-inventory' %}">Review available operations</a></p>
+{% endif %}
+</div>
+{% if snapshot.next_cursor %}<p><a href="?category={{ snapshot.category }}&amp;after_id={{ snapshot.next_cursor }}">Next page</a></p>{% endif %}
+{% endblock %}

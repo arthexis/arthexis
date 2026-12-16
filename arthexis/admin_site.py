@@ -3,6 +3,8 @@
 from functools import wraps
 
 from django.contrib.admin import AdminSite
+from django.conf import settings
+from django.shortcuts import redirect
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
 from django.urls import path
@@ -16,6 +18,11 @@ class ArthexisAdminSite(AdminSite):
     index_title = "Control plane"
     index_template = "admin/arthexis_index.html"
     login_template = "admin/workbench_login.html"
+
+    def password_change(self, request, extra_context=None):
+        if settings.PUBLIC_WEB:
+            return redirect("password_reset")
+        return super().password_change(request, extra_context)
 
     def has_permission(self, request):
         if not super().has_permission(request):
@@ -41,18 +48,54 @@ class ArthexisAdminSite(AdminSite):
     def get_urls(self):
         from arthexis.admin_capabilities import inventory
         from arthexis.admin_owner_operations import operations as owner_operations
+        from arthexis.mail_views import providers
         from apps.demand.views import dashboard
+        from apps.demand import drive_views
         from apps.integrations.views import context_export
         from apps.workflows import designer_views, monitor_views
 
+        from arthexis.workbench_inbox import view as workbench_inbox
+
+        from arthexis.workbench_packages import catalog_view, detail_view
+
+        from arthexis.workbench_workflows import view as workflow_index
+
+        from arthexis.workbench_infrastructure import view as infrastructure_view, detail_view as deployment_detail_view
+
+        from arthexis.workbench_search import view as search_view
+
+        from arthexis.workbench_inventory import view as inventory_view
+
+        from apps.demand.repository_activity import view as product_catalog
+        from apps.demand.product_architecture import view as product_architecture
+
+        from arthexis.workbench_retirement import view as retirement_view
+
         operations = [
+            ("products/", product_catalog, "workbench-products"),
+            ("products/repositories/<int:repository_id>/retirement/", retirement_view, "workbench-retirement"),
+            ("products/<slug:key>/architecture/", product_architecture, "workbench-product-architecture"),
+            ("inventory/", inventory_view, "workbench-inventory"),
+            ("search/", search_view, "workbench-search"),
+            ("infrastructure/", infrastructure_view, "workbench-infrastructure"),
+            ("infrastructure/plans/<int:plan_id>/", deployment_detail_view, "workbench-deployment-detail"),
+            ("workflows/", workflow_index, "workbench-workflows"),
+            ("packages/", catalog_view, "workbench-packages"),
+            ("packages/<int:package_id>/", detail_view, "workbench-package-detail"),
+            ("inbox/", workbench_inbox, "workbench-inbox"),
             ("capabilities/", inventory, "capability-inventory"),
             ("operations/", owner_operations, "owner-operations"),
+            ("mail/", providers, "mail-providers"),
             ("workspace/", dashboard, "demand-workspace"),
+            ("workspace/story/<int:item_id>/drive/", drive_views.story, "demand-drive-story"),
+            ("workspace/drive/<uuid:drive_id>/", drive_views.inspect, "demand-drive-inspect"),
+            ("workspace/drive/operations/", drive_views.operations, "demand-drive-operations"),
             ("workspace/designer/", designer_views.index, "workflow-designer-index"),
             ("workspace/designer/<int:definition_id>/", designer_views.edit, "workflow-designer"),
             ("workspace/workflow/<int:instance_id>/", monitor_views.workflow_monitor, "workflow-monitor"),
             ("workspace/workflow/<int:instance_id>/command/", monitor_views.workflow_command, "workflow-command"),
+            ("workspace/workflow/<int:instance_id>/observation/", monitor_views.external_observation, "workflow-observation"),
+            ("workspace/workflow/<int:instance_id>/recovery/", monitor_views.failure_recovery, "workflow-recovery"),
             ("workspace/context/<str:kind>/<int:resource_id>/", context_export, "context-export"),
         ]
         return [path(route, self.operational_view(view), name=name)

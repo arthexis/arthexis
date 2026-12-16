@@ -72,3 +72,42 @@ def test_validation_replay_and_owner_epoch(catalog, django_user_model):
     with pytest.raises(GovernanceConflict):
         products.revise(**{**args, "actor": other})
     assert ProductRevision.objects.count() == 1
+
+
+def test_component_roles_preserve_legacy_replay_and_revision(catalog):
+    from apps.demand.product_operations import call
+
+    owner, first, second = catalog
+    args = command(owner, first)
+    old = products.revise(**args)
+    classified = command(owner, first, expected_revision=1, components=[
+        {"key": "library", "repository_id": first.pk, "role": "supporting", "purpose": " Shared library "},
+        {"key": "application", "repository_id": second.pk, "role": "core", "purpose": "Runtime"},
+    ])
+    wire = {k: v for k, v in classified.items() if k != "actor"}
+    wire.update(command_id=str(classified["command_id"]), metadata_schema_id=None)
+    new = call(actor=owner, operation="arthexis_product_revise", arguments=wire)
+    assert new["components"][1]["purpose"] == "Shared library"
+    assert products.revise(**classified) == new
+    assert products.revise(**args) == old
+    assert products.describe(actor=owner, key="application", revision=1) == old
+    assert "role" not in old["components"][0]
+    assert call(actor=owner, operation="arthexis_product_describe",
+                arguments={"key": "application", "revision": 1}) == old
+    assert call(actor=owner, operation="arthexis_product_describe",
+                arguments={"key": "application", "revision": None}) == new
+    with pytest.raises(GovernanceConflict):
+        products.revise(**{**classified, "components": [
+            {**classified["components"][0], "role": "optional"}, classified["components"][1]]})
+
+
+@pytest.mark.parametrize("fields", [
+    {"role": "core"}, {"purpose": "Runtime"}, {"role": "invalid", "purpose": "Runtime"},
+    {"role": "optional", "purpose": " "}, {"role": "supporting", "purpose": "x" * 241},
+])
+def test_invalid_component_classification(catalog, fields):
+    owner, first, _ = catalog
+    with pytest.raises(ConfigurationError):
+        products.revise(**command(owner, first, components=[
+            {"key": "library", "repository_id": first.pk, **fields}]))
+    assert not Product.objects.exists()

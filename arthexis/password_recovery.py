@@ -1,6 +1,7 @@
 """Link-only recovery for uniquely registered active administrator addresses."""
 
 import hashlib
+import logging
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -11,9 +12,15 @@ from django.contrib.auth.views import (
     PasswordResetView,
 )
 from django.core.cache import cache
+from django.core.mail import EmailMultiAlternatives
+from django.contrib.auth.tokens import default_token_generator
+from django.template.loader import render_to_string
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from django.http import HttpResponseRedirect
 from django.urls import path, reverse_lazy
 
+from arthexis.mail_transport import mail_ready
 from arthexis.public_web import public_view
 from arthexis.request_logging import client_ip
 
@@ -28,13 +35,41 @@ def recovery_domain():
 
 
 def delivery_ready():
-    return bool(settings.PUBLIC_WEB and settings.RECOVERY_EMAIL_ENABLED and recovery_domain()
-                and settings.EMAIL_HOST and settings.EMAIL_HOST_USER
-                and settings.EMAIL_HOST_PASSWORD and settings.DEFAULT_FROM_EMAIL)
+    if not (settings.PUBLIC_WEB and settings.RECOVERY_EMAIL_ENABLED and recovery_domain()):
+        return False
+    if settings.MAIL_PROVIDER_MODE == "gway":
+        from arthexis.mail_provider import available
+        return available()
+    return mail_ready()
 
 
 def eligible(user):
     return user is not None and user.is_active and user.is_staff and user.is_superuser
+
+
+def send_recovery_link(user):
+    """Deliver only to the uniquely registered address; never return a token."""
+    if not delivery_ready() or not eligible(user) or not user.email:
+        return False
+    if get_user_model().objects.filter(email__iexact=user.email).count() != 1:
+        return False
+    context = {
+        "email": user.email, "domain": recovery_domain(), "protocol": "https",
+        "uid": urlsafe_base64_encode(force_bytes(user.pk)),
+        "token": default_token_generator.make_token(user), "user": user,
+    }
+    try:
+        subject = "".join(render_to_string("admin/recovery_subject.txt", context).splitlines())
+        body = render_to_string("admin/recovery_email.txt", context)
+        if settings.MAIL_PROVIDER_MODE == "gway":
+            from arthexis.mail_provider import recovery_send
+            return recovery_send(user.email, subject, body)
+        return EmailMultiAlternatives(subject, body, settings.DEFAULT_FROM_EMAIL,
+                                      [user.email]).send(fail_silently=False) == 1
+    except Exception:
+        # Transport errors may contain message content. Never log exception text.
+        logging.getLogger(__name__).warning("Administrator recovery email delivery unconfirmed")
+        return False
 
 
 class AdministratorResetForm(PasswordResetForm):
@@ -46,9 +81,12 @@ class AdministratorResetForm(PasswordResetForm):
     def save(self, **kwargs):
         if not delivery_ready():
             return
-        kwargs["domain_override"] = recovery_domain()
-        kwargs["use_https"] = True
-        super().save(**kwargs)
+        for user in self.get_users(self.cleaned_data["email"]):
+            if settings.MAIL_PROVIDER_MODE == "gway":
+                from arthexis.mail_provider import enqueue_recovery
+                enqueue_recovery(user)
+            else:
+                send_recovery_link(user)
 
 
 def within_budget(ip, *, scope="recovery", limit=3, total=30):

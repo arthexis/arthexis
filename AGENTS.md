@@ -25,11 +25,10 @@ substantive behavior.
 
 Repository-wide tests at `tests/` root are exceptional and guarded by the
 architecture test. Every first-party app package under `apps/` must have a
-mirrored `tests/apps/<app>/` package. External OCPP conformance/spec tooling
-lives in `tests/ocpp/`, not in a parallel protocol implementation tree. See
+mirrored `tests/apps/<app>/` package. Protocol conformance belongs to OCPP CSMS and historical reporting belongs to OCPP Reports. See
 `docs/testing.md` for the complete test-topology and quality rules.
 
-For live protocol paths, keep secondary work out of the response-critical path. Event persistence may be local and durable, but broker, Celery, email, analytics, and external integration failures must not invalidate an otherwise valid charger response. Treat SQL as authoritative and Redis/Celery as recoverable secondary infrastructure; see `docs/events.md`.
+Do not reintroduce embedded charger protocol, technical reporting, or credential admission. Preserve immutable commercial and migration evidence.
 
 Never print secrets, raw RFID identifiers, enrollment tokens, private
 certificate material, or database payloads in logs, fixtures, or notes.

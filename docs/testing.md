@@ -11,11 +11,8 @@ path beneath `tests/`.
 Examples:
 
 ```text
-apps/ocpp/protocol/frames.py
-tests/apps/ocpp/protocol/test_frames.py
-
-apps/ocpp/protocol/v201/outbound/
-tests/apps/ocpp/protocol/v201/outbound/
+apps/energy/models.py
+tests/apps/energy/test_models.py
 
 arthexis/reconciliation/importer.py
 tests/arthexis/reconciliation/test_importer.py
@@ -44,30 +41,12 @@ tests/
     energy/
     events/
     nodes/
-    ocpp/
-      admin/
-      domain/
-      management/
-        charger/
-        commands/
-      models/
-      protocol/
-        v16/
-          inbound/
-          outbound/
-        v201/
-          inbound/
-          outbound/
-      services/
-      simulator/
-      transport/
+    ocpp/               # negative retirement tests only
     sigils/
   arthexis/             # mirrors arthexis.*
     reconciliation/
   integration/          # deliberate cross-package/runtime scenarios
-    ocpp/
   deploy/               # deployment/workflow/recipe behavior
-  ocpp/                 # external OCPP conformance/spec tooling
   test_architecture.py  # repository-wide topology contract
   test_readme.py        # repository-wide public README contract
 ```
@@ -82,10 +61,6 @@ tree rather than flattening Django apps beneath `tests/`.
   for tests whose owner is unclear.
 - `tests/deploy/` verifies repository, recipe, workflow, deployment, and
   service-transition behavior that has no matching Python package.
-- `tests/ocpp/` owns external OCPP schema/conformance and spec-refresh
-  tooling. Protocol implementation tests belong under
-  `tests/apps/ocpp/protocol/`; the conformance bucket must not recreate
-  parallel `v16/` or `v201/` implementation package trees.
 - Root `test_*.py` modules are reserved for repository-wide contracts. The
   architecture test enforces the current allowlist.
 
@@ -93,14 +68,7 @@ tree rather than flattening Django apps beneath `tests/`.
 
 Helpers live at the narrowest common ancestor that uses them.
 
-- `tests/apps/ocpp/builders.py` contains OCPP model builders shared across
-  several OCPP source-package tests and OCPP integration scenarios.
-- `tests/apps/ocpp/fakes.py` contains OCPP test doubles shared across
-  protocol/transport tests.
-- `tests/integration/ocpp/support.py` contains helpers used only by OCPP
-  integration flows.
-- `tests/ocpp/support.py` contains helpers used only by the external
-  conformance suite.
+- Legacy OCPP receipt construction is confined to the recovery test fixtures.
 
 Do not promote a helper toward the repository root merely for convenience.
 Move it outward only when multiple sibling ownership areas genuinely share it.
@@ -130,8 +98,8 @@ one-test-file-per-source-file parity. It verifies that:
    to real source packages;
 3. only explicitly approved repository-wide tests live at the test root;
 4. no historical source-owned top-level package can sit beside the mirrored `apps` and `arthexis` roots;
-5. the integration, deploy, and conformance exception buckets remain explicit Python test packages;
-6. the conformance suite does not recreate legacy version-package mirrors.
+5. the integration and deploy exception buckets remain explicit Python test packages;
+6. retired OCPP runtime packages and conformance suites cannot reappear.
 
 When adding a new first-party app, create its mirrored test package as part of
 the same change. When moving production packages, move their source-owned tests
@@ -176,12 +144,7 @@ The topology is stable enough for feature development. Future test work should
 improve behavior coverage incrementally rather than starting another broad
 structural cleanup.
 
-Some overlap is deliberate. OCPP registry, version-matrix, support-matrix,
-schema-conformance, and integration tests exercise different contracts even
-when they touch the same actions. Keep overlapping coverage when each layer
-would catch a meaningfully different regression. Avoid adding another copy of
-the same assertion merely because a higher-level scenario reaches the same
-code.
+Protocol and telemetry conformance belong to OCPP CSMS and OCPP Reports.
 
 Prefer public test seams over implementation details. In particular, new tests
 should not depend on private registries such as `_handlers` when a public
@@ -193,16 +156,6 @@ Integration tests should prove that boundaries compose correctly, not repeat
 the exhaustive behavior already owned by package tests. Keep a representative
 end-to-end path for important workflows, while detailed action, validation,
 persistence, and error cases remain with their source-package tests.
-
-OCPP outbound recovery follows this rule explicitly:
-`tests/integration/ocpp/test_outbound_recovery_flow.py` exercises the fresh
-WebSocket reconnect boundary and durable SQL outcomes, while detailed policy,
-state-transition, and race assertions remain under
-`tests/apps/ocpp/transport/` and `tests/apps/ocpp/protocol/`.
-
-Conformance tests should turn external metadata into assertions whenever
-practical. If a conformance workflow reads an official index or manifest, use
-that data to verify completeness rather than loading it without checking it.
 
 Coverage depth may differ by app because complexity differs. Small apps do not
 need artificial tests just to match OCPP's volume, but whenever `base`,
@@ -234,22 +187,14 @@ python -m pytest -q tests/integration
 
 # Deployment/workflow/recipe acceptance
 python -m pytest -q tests/deploy
-
-# External OCPP tooling and conformance contracts
-python -m pytest -q tests/ocpp
 ```
 
-The supported compatibility workflow runs the full suite on Python 3.10, 3.11,
-and 3.13 with `--durations=20`, after compile and Django startup checks.
-
-Official OCPP schema conformance is intentionally heavier and depends on
-prepared external schemas. Ordinary pytest runs skip it when
-`OCPP_CONFORMANCE_SCHEMA_ROOT` is absent. The manual
-`OCPP Conformance` workflow prepares the schemas and runs:
-
-```bash
-python -m pytest -q tests/ocpp/test_official_schema_conformance.py
-```
+The supported compatibility workflow runs the application suite on Python 3.12
+and 3.13 for ordinary source changes, after compile and Django startup checks.
+Migration and reconciliation end-to-end coverage runs on Python 3.12. The
+package workflow also checks a clean wheel install and a fresh bundled install
+on Python 3.12. Workflow-only and version-only fast paths retain their existing
+scope.
 
 ## Final pytest conventions
 

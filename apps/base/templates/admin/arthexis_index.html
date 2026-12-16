@@ -1,15 +1,114 @@
-{% extends "admin/index.html" %}
+{% extends "admin/base_site.html" %}
+{% load workbench %}
+{% block breadcrumbs %}{% endblock %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.wb-overview { max-width: 90rem; }
+.wb-overview .wb-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem; margin: 1rem 0; }
+.wb-overview .wb-card { border: 1px solid var(--hairline-color); border-radius: .5rem; padding: 1rem; background: var(--body-bg); min-width: 0; }
+.wb-overview .wb-number { font-size: 1.75rem; font-weight: 600; line-height: 1.4; }
+.wb-overview .wb-muted { color: var(--body-quiet-color); }
+.wb-overview .wb-scroll { overflow-x: auto; }
+.wb-overview table { width: 100%; }
+.wb-overview .wb-section { margin: 1.5rem 0; }
+.wb-overview summary { cursor: pointer; padding: .75rem 0; font-weight: 600; }
+.wb-overview .wb-links { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+</style>
+{% endblock %}
 {% block content %}
-<div class="module">
-  <h2>Development and operations</h2>
-  <ul>
-    <li><a href="{% url 'admin:capability-inventory' %}">Capability inventory</a></li>
-    <li><a href="{% url 'admin:demand-workspace' %}">Development workspace</a></li>
-    <li><a href="{% url 'admin:workflow-designer-index' %}">Workflow designer</a></li>
-    <li><a href="{% url 'admin:demand_product_operations' %}">Product catalog operations</a></li>
-    <li><a href="{% url 'admin:demand_strategicitem_operations' %}">Strategic program operations</a></li>
-      <li><a href="{% url 'admin:demand_dependencysnapshot_operations' %}">Dependency graph operations</a></li>
-</ul>
+{% workbench_overview as snapshot %}
+<div class="wb-overview">
+  <h2>Local development overview</h2>
+  <p class="wb-muted">Local coordination and recorded evidence only. No live provider calls. A reservation is not proof of execution.</p>
+  {% if snapshot %}
+  <div class="wb-metrics" aria-label="Workspace capacity">
+    <section class="wb-card">
+      <h3>Reserved workstreams</h3>
+      <div class="wb-number">{{ snapshot.reserved }} / {{ snapshot.limit }}</div>
+      <a href="{% url 'admin:workbench-inbox' %}">Open work inbox</a>
+      <br><a href="{% url 'admin:demand-workspace' %}">Manage workstreams</a>
+    </section>
+    <section class="wb-card">
+      <h3>Available capacity</h3>
+      <div class="wb-number">{{ snapshot.available }}</div>
+      {% if snapshot.over_capacity %}<p>{{ snapshot.over_capacity }} above limit</p>{% endif %}
+      <p class="wb-muted">Workspace version {{ snapshot.version }}</p>
+    </section>
+    <section class="wb-card">
+      <h3>Provider admission</h3>
+      <div class="wb-number">Separate</div>
+      <p class="wb-muted">Execution remains governed by its provider.</p>
+      <a href="{% url 'admin:capability-inventory' %}">Review capabilities</a>
+    </section>
+  </div>
+  <section class="wb-section" aria-labelledby="wb-attention-title">
+    <h2 id="wb-attention-title">Needs attention</h2>
+    <p class="wb-muted">Up to five requests from recorded local evidence. Confirmed blockers come first.</p>
+    {% if snapshot.attention %}
+    <ul>
+      {% for item in snapshot.attention %}
+      <li>
+        {% if item.workflow_id %}<a href="{% url 'admin:workflow-monitor' item.workflow_id %}">{{ item.title }}</a>
+        {% else %}<a href="{% url 'admin:context-export' 'demand' item.id %}">{{ item.title }}</a>{% endif %}
+        <strong>{{ item.status }}</strong>: {{ item.reason }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>No requests need attention based on recorded evidence.</p>
+    {% endif %}
+    <p><a href="{% url 'admin:workbench-inbox' %}">Open work inbox</a></p>
+  </section>
+  <section class="wb-section">
+    <h2>Demand preview</h2>
+    <p class="wb-muted">First five local demand items by ID, not a priority ranking.</p>
+    <div class="wb-scroll"><table>
+      <thead><tr><th scope="col">Demand</th><th scope="col">Workflow</th><th scope="col">Coordination</th><th scope="col">Evidence</th></tr></thead>
+      <tbody>
+      {% for item in snapshot.demands %}
+        <tr>
+          <td><a href="{% url 'admin:context-export' 'demand' item.id %}">#{{ item.id }}</a> &middot; {{ item.kind }}</td>
+          <td>{% if item.workflow_id %}<a href="{% url 'admin:workflow-monitor' item.workflow_id %}">{{ item.workflow_status }}</a>{% else %}{{ item.workflow_status }}{% endif %}{% if item.step %} &middot; {{ item.step }}{% endif %}</td>
+          <td>{% if item.reservation_id %}Reserved #{{ item.reservation_id }}{% elif item.ready %}Ready for reservation{% else %}Not reserved{% endif %}{% if item.complete %}<br>Verified complete{% endif %}</td>
+          <td>{% for blocker in item.blockers %}{{ blocker }}<br>{% empty %}<span class="wb-muted">No recorded blockers</span>{% endfor %}
+          {% for issue in item.issues|slice:":2" %}<br>{{ issue.repository }} #{{ issue.number }}{% if issue.stale %} (stale){% endif %}{% endfor %}</td>
+        </tr>
+      {% empty %}<tr><td colspan="4">No local demand recorded.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+    <p><a href="{% url 'admin:demand-workspace' %}">Open full development workspace</a></p>
+  </section>
+  <section class="wb-section">
+    <h2>Repository evidence</h2>
+    <p class="wb-muted">First five catalog entries by ID. Status refers to the local observation, not live CI or node health.</p>
+    <div class="wb-scroll"><table>
+      <thead><tr><th scope="col">Repository</th><th scope="col">Recorded status</th><th scope="col">Freshness</th></tr></thead>
+      <tbody>{% for repo in snapshot.repositories %}
+        <tr><td><a href="{% url 'admin:demand-workspace' %}?repository_id={{ repo.id }}">{{ repo.name }}</a></td><td>{{ repo.status }}</td><td>{% if repo.stale %}Stale or unavailable{% else %}Within freshness window{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="3">No repository evidence recorded.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  {% else %}
+  <p role="status">Workspace projection unavailable. Use the existing workbench views to review local evidence.</p>
+  {% endif %}
+  <section class="wb-section">
+    <h2>Plan and operate</h2>
+    <div class="wb-links">
+      <a href="{% url 'admin:workbench-packages' %}">Development packages</a>
+      <a href="{% url 'admin:demand_releasetrain_changelist' %}">Release trains</a>
+      <a href="{% url 'admin:workbench-products' %}">Products</a>
+      <a href="{% url 'admin:demand_strategicitem_operations' %}">Strategic portfolio</a>
+      <a href="{% url 'admin:demand_dependencysnapshot_operations' %}">Dependencies</a>
+      <a href="{% url 'admin:workbench-workflows' %}">Workflow monitor</a>
+      <a href="{% url 'admin:workflow-designer-index' %}">Workflow designer</a>
+      <a href="{% url 'admin:workbench-infrastructure' %}">Infrastructure and deployments</a>
+      <a href="{% url 'admin:capability-inventory' %}">Capability inventory</a>
+      <a href="{% url 'admin:mail-providers' %}">Mail providers</a>
+    </div>
+  </section>
+  <details class="wb-section">
+    <summary>Native model evidence</summary>
+    {% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}
+  </details>
 </div>
-{{ block.super }}
 {% endblock %}

@@ -30,3 +30,23 @@ class UserEvidenceAdmin(EvidenceAdmin):
 @admin.register(Group)
 class GroupEvidenceAdmin(EvidenceAdmin):
     list_display = ("name",)
+
+
+from apps.base.models import MailProvider, MailMessage, MailDelivery
+
+
+@admin.register(MailProvider)
+class MailProviderAdmin(EvidenceAdmin):
+    list_display = ("name", "kind", "sender", "enabled", "priority")
+
+
+@admin.register(MailMessage)
+class MailMessageAdmin(EvidenceAdmin):
+    fields = ("request_id", "provider", "state", "created_at", "expires_at")
+    list_display = fields
+
+
+@admin.register(MailDelivery)
+class MailDeliveryAdmin(EvidenceAdmin):
+    fields = ("request_id", "provider", "purpose", "state", "updated_at")
+    list_display = fields

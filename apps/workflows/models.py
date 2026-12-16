@@ -242,3 +242,50 @@ class GroupSettlement(ImmutableModel):
     result = models.CharField(max_length=16)
     evidence = models.JSONField()
     digest = models.CharField(max_length=64)
+
+
+class ExternalExecution(ImmutableModel):
+    """Observed external task identity; never an ActionIntent or authority."""
+    occurrence = models.ForeignKey(Transition, on_delete=models.PROTECT, related_name="external_executions")
+    repository = models.ForeignKey("demand.Repository", on_delete=models.PROTECT)
+    provider = models.CharField(max_length=32)
+    node = models.CharField(max_length=80)
+    task_id = models.CharField(max_length=128)
+    retry_of = models.OneToOneField("FailureRecovery", null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="replacement")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=("provider", "node", "task_id"), name="workflows_external_task_identity",
+        )]
+
+
+class ExecutionObservation(ImmutableModel):
+    """Append-only owner-attested, strictly normalized external evidence."""
+    execution = models.ForeignKey(ExternalExecution, on_delete=models.PROTECT, related_name="observations")
+    sequence = models.PositiveIntegerField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("execution", "sequence"), name="workflows_external_obs_sequence"),
+            models.UniqueConstraint(fields=("execution", "digest"), name="workflows_external_obs_digest"),
+        ]
+
+
+class FailureRecovery(ImmutableModel):
+    """Owner-reviewed correction of one failed attempt, not a provider retry."""
+    failure = models.OneToOneField(ExecutionObservation, on_delete=models.PROTECT, related_name="recovery")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    correction = models.CharField(max_length=32)
+    reference = models.CharField(max_length=160, blank=True)
+    approval_digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)

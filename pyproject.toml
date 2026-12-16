@@ -5,9 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "arthexis"
 version = "2.0.15"
-description = "Field-safe EV charging operations and OCPP services"
-readme = "README.md"
-requires-python = ">=3.10"
+description = "Owner-governed software and commercial operations"
+readme = "docs/constellation.md"
+requires-python = ">=3.12"
 dependencies = [
     "Django==5.2.12",
     "Markdown==3.10.3",
@@ -24,7 +24,6 @@ dev = [
     "pytest>=8",
     "pytest-django>=4.8",
     "pytest-xdist>=3.6",
-    "tomli>=2; python_version < \"3.11\"",
 ]
 
 [project.scripts]
@@ -42,60 +41,12 @@ cache_dir = "/var/lib/gway/cache"
 [tool.gway.scopes.arthexis-read]
 operations = [
     "survey",
-    "arthexis.fleet",
-    "arthexis.ocpp_status",
-    "arthexis.ocpp_matrix",
-    "ocpp.charger",
-    "ocpp.charger.enabled",
-    "ocpp.charger.disabled",
-    "ocpp.charger.connected",
-    "ocpp.charger.disconnected",
-    "ocpp.charger.charging",
-    "ocpp.charger.idle",
-    "ocpp.charger.unresolved",
-    "ocpp.charger.historical",
-    "ocpp.connector.all",
-    "ocpp.connector.filter",
-    "ocpp.chargerconnection.all",
-    "ocpp.chargerconnection.filter",
-    "ocpp.ocpptransaction.all",
-    "ocpp.ocpptransaction.filter",
-    "ocpp.metervalue.all",
-    "ocpp.metervalue.filter",
-    "ocpp.meterreadingbatch.all",
-    "ocpp.meterreadingbatch.filter",
-    "ocpp.protocoloperation.all",
-    "ocpp.protocoloperation.filter",
-    "ocpp.reservation.all",
-    "ocpp.reservation.filter",
-    "ocpp.chargervariable.all",
-    "ocpp.chargervariable.filter",
-    "ocpp.notificationrecord.all",
-    "ocpp.notificationrecord.filter",
-    "ocpp.monitoringrecord.all",
-    "ocpp.monitoringrecord.filter",
-    "ocpp.compatibilityevidence.all",
-    "ocpp.compatibilityevidence.filter",
-    "ocpp.chargingprofile.all",
-    "ocpp.chargingprofile.filter",
-    "ocpp.certificaterecord.all",
-    "ocpp.certificaterecord.filter",
-    "ocpp.inboundprotocolrequest.all",
-    "ocpp.inboundprotocolrequest.filter",
-    "ocpp.operationalstatusrecord.all",
-    "ocpp.operationalstatusrecord.filter",
-    "ocpp.chargertimelineprogress.all",
-    "ocpp.chargertimelineprogress.filter",
     "energy.customeraccount.all",
     "energy.customeraccount.filter",
     "energy.energytariff.all",
     "energy.energytariff.filter",
     "energy.ledgerentry.all",
     "energy.ledgerentry.filter",
-    "cards.cardcredential.all",
-    "cards.cardcredential.filter",
-    "cards.authorizationattempt.all",
-    "cards.authorizationattempt.filter",
     "nodes.node.all",
     "nodes.node.filter",
     "nodes.nodelink.all",
@@ -107,19 +58,9 @@ environment = []
 
 [tool.gway.scopes.arthexis-write]
 operations = [
-    "ocpp.charger.reset",
-    "ocpp.charger.start",
-    "ocpp.charger.stop",
     "arthexis.event",
-    "arthexis.ocpp_cutover",
-    "arthexis.ocpp_policy",
-    "arthexis.ocpp_recovery",
 ]
 environment = []
-
-[[tool.gway.survey]]
-section = "arthexis"
-command = ["arthexis", "ocpp", "status"]
 
 [tool.setuptools]
 include-package-data = true
@@ -127,20 +68,11 @@ py-modules = ["manage"]
 
 [tool.setuptools.package-data]
 "apps.base" = ["templates/**/*.html", "templates/**/*.txt"]
-"apps.demand" = ["templates/**/*.html"]
+"apps.demand" = ["templates/**/*.html", "static/**/*.js"]
 "apps.workflows" = ["templates/**/*.html"]
 
 [tool.setuptools.packages.find]
 include = ["apps*", "arthexis*", "scripts*"]
-
-[tool.ruff]
-target-version = "py310"
-line-length = 88
-exclude = ["**/migrations/**"]
-
-[tool.ruff.lint]
-select = ["E9", "F823", "I", "UP", "B904"]
-ignore = ["I001"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "arthexis.settings"
@@ -148,22 +80,6 @@ testpaths = ["tests"]
 addopts = [
     "--strict-config",
     "--strict-markers",
-# Retired Watchtower deployment contract tests: gway-remote owns deployment.
-# Keep the historical tests in Git until the legacy main archive is complete.
-    "--ignore=tests/deploy/test_remote_acceptance.py",
-    "--deselect=tests/arthexis/test_server.py::test_watchtower_uses_accepted_build_compatible_arthexis_server_callable",
-    "--ignore=tests/deploy/test_watchtower_bootstrap_workflow.py",
-    "--ignore=tests/deploy/test_watchtower_mcp.py",
-    "--ignore=tests/deploy/test_watchtower_public_root.py",
-    "--ignore=tests/deploy/test_watchtower_recovery.py",
-    "--ignore=tests/deploy/test_watchtower_release_workflow.py",
-    "--ignore=tests/workflow/test_remote_verification.py",
-    "--ignore=tests/workflow/test_satellite_bootstrap_certification.py",
-    "--ignore=tests/workflow/test_watchtower_candidate_coalescing.py",
-    "--ignore=tests/workflow/test_watchtower_dependencies.py",
-    "--ignore=tests/workflow/test_watchtower_deploy_diagnostics.py",
-    "--ignore=tests/workflow/test_watchtower_gway_install_performance.py",
-    "--ignore=tests/workflow/test_watchtower_runtime_and_title.py",
 ]
 markers = [
     "reconciliation_e2e: slow end-to-end legacy reconciliation acceptance",
