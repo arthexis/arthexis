@@ -8,7 +8,7 @@ from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
 from apps.workflows.models import ExecutionObservation, Transition, WorkflowInstance
 
-from . import drive_contract as contract, release_train_drive
+from . import drive_contract as contract, release_train_drive, issue_drive_source
 from .models import (
     Drive, DriveAbandonment, DriveAttempt, DriveCheckpoint, ProductRevision, StrategicRevision,
     StrategicAcceptance,
@@ -48,6 +48,11 @@ def _context(story, product, workflow, epoch):
         raise GovernanceConflict("Workflow is not active.")
     baseline = {"product": product.digest, "links": link_set.digest,
                 "subject_version": workflow.subject.version}
+    issue_binding = issue_drive_source.current_binding(story, epoch)
+    if issue_binding:
+        if issue_binding.workflow_id != workflow.pk or issue_binding.product_id != product.product_id:
+            raise GovernanceConflict("Issue Drive mapping changed.")
+        baseline["issue_source"] = issue_binding.source.digest
     binding = release_train_drive.resolve(story, link_set, epoch)
     if binding:
         baseline["release_train_binding"] = binding.digest
@@ -307,7 +312,12 @@ def context(*, actor, drive_id, attempt_id, handoff_digest):
             raise GovernanceConflict("Drive context changed; refresh.")
         previous = DriveCheckpoint.objects.filter(attempt__drive=row.drive,
             attempt__sequence__lt=row.sequence).order_by("-attempt__sequence").first()
+        binding = issue_drive_source.current_binding(story, auth.owner_epoch)
+        provenance = ({"locator": f"https://github.com/{binding.source.repository.name}/issues/{binding.source.number}",
+                       "source_digest": binding.source.digest, "source_revision": binding.source.document["updated_at"],
+                       "execution_mode": "automatic"} if binding else None)
         return {"handoff": row.document, "handoff_digest": row.digest,
+                **({"issue_source": provenance} if provenance else {}),
                 "product": {"key": product.product.key, "name": product.name},
                 "story": {"key": story.item.key, "title": story.title,
                           "outcome": story.outcome, "criteria": story.criteria,

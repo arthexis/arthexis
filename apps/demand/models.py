@@ -1021,3 +1021,44 @@ class RepositoryRuntime(ImmutableModel):
     class Meta:
         indexes = [models.Index(fields=("repository", "target", "-observed_at"),
                                 name="demand_repo_runtime_stream")]
+
+
+class IssueDriveSourceRequest(models.Model):
+    """Owner-selected exact GitHub issue, separate from bulk metadata refresh."""
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    number = models.PositiveBigIntegerField()
+    request_id = models.UUIDField(unique=True)
+    requested_at = models.DateTimeField()
+    owner_epoch = models.PositiveBigIntegerField()
+    captured_at = models.DateTimeField(null=True)
+    status = models.CharField(max_length=16, default="pending")
+    source = models.ForeignKey("IssueDriveSource", null=True, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("repository", "number"),
+                                               name="demand_issue_drive_request_unique")]
+
+
+class IssueDriveSource(ImmutableModel):
+    """Exact authenticated source revision; retained only for explicitly selected issues."""
+    repository = models.ForeignKey(Repository, on_delete=models.PROTECT)
+    number = models.PositiveBigIntegerField()
+    external_id = models.PositiveBigIntegerField()
+    document = models.JSONField()
+    digest = models.CharField(max_length=64)
+    owner_epoch = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("repository", "number", "digest", "owner_epoch"),
+                                               name="demand_issue_drive_source_unique")]
+
+
+class IssueDriveBinding(ImmutableModel):
+    """Pins a Story revision to the exact selected source and existing workflow."""
+    source = models.ForeignKey(IssueDriveSource, on_delete=models.PROTECT)
+    story_revision = models.OneToOneField(StrategicRevision, on_delete=models.PROTECT)
+    workflow = models.ForeignKey("workflows.WorkflowInstance", on_delete=models.PROTECT)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    command_id = models.UUIDField(unique=True)
+    digest = models.CharField(max_length=64)
