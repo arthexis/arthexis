@@ -66,3 +66,16 @@ The history records the elapsed seconds from the producer terminal timestamp to
 the correction review. It is not a measure of the time spent fixing code. Unresolved or stale ongoing attempts cannot advance.
 Explicit terminal failure routes remain available. The first failure cause is
 historical, not silently rewritten if a later observation adds a diagnosis.
+
+
+## Resource admission
+
+AgentOps is the durable queue owner. Submission returns a task identity instead
+of holding the workflow request open. Its existing worker polls admission
+resources every five seconds and proceeds automatically once allowed; no new
+submission, failure recovery, or operator approval is needed during that wait.
+Arthexis distinguishes queued and waiting_resources from active work, displays
+the allowlisted pressure reason, and does not count either state as a failure.
+A stale observation is unknown, not an assertion of live availability.
+The producer's existing bounded end-to-end task deadline is unchanged.
+This change does not introduce a second scheduler or authenticate live refresh.
