@@ -57,7 +57,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .blocked{fill:#fce8
 <table><thead><tr><th>Execution</th><th>Occurrence</th><th>Sequence</th><th>State</th></tr></thead>
 <tbody id="executions">{% for row in snapshot.executions %}<tr><td>{{ row.id }}</td><td>{{ row.occurrence }}</td><td>{{ row.sequence }}</td><td>{{ row.state }}</td></tr>{% empty %}<tr><td colspan="4">No executions recorded.</td></tr>{% endfor %}</tbody></table></section>
 <section><h2>Observed external executions</h2>
-<p>Owner-attested snapshots only; not a live provider connection or execution authority. Open a task for its diagnostic and receipt history.</p>
+<p>Observations identify their provenance; owner-attested snapshots are not authenticated provider reads. Neither grants execution authority. Open a task for its diagnostic and receipt history.</p>
 <div id="external-executions">
 {% for task in snapshot.external_executions %}
 <details data-task="{{ task.id }}"><summary>{{ task.step }} · {{ task.node }} · {{ task.last_observed.state|default:"unknown" }} · {{ task.freshness }}{% if task.last_observed.state == "waiting_resources" %} · {{ task.last_observed.reason }}{% endif %}</summary>
