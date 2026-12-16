@@ -367,7 +367,7 @@ def test_private_refresh_contract_and_manual_provenance_fence(pilot, monkeypatch
     now = timezone.now()
     monkeypatch.setattr(timezone, "now", lambda: now)
     plan = refresh.candidate(**kw)
-    assert plan["operation"] == "agentops.task_status" and plan["timeout_seconds"] == 5
+    assert plan["operation"] == "agentops.task_status" and plan["timeout_seconds"] == 15
     other = django_user_model.objects.create_superuser(username="refresh-other")
     with pytest.raises(PermissionDenied):
         refresh.candidate(actor=other, execution_id=execution_id)
@@ -437,3 +437,44 @@ def test_private_refresh_contract_and_manual_provenance_fence(pilot, monkeypatch
     now += timedelta(minutes=3)
     assert refresh.candidate(**kw) is None
     assert ExecutionObservation.objects.count() == 5
+
+
+def test_owner_bound_refresh_relay(pilot, django_user_model):
+    import json
+    from apps.governance.services import link_account, revoke_account
+    from apps.integrations.drive_provider import invoke
+
+    owner, instance, doc = pilot
+    first = record(pilot)
+    execution_id = first["execution_id"]
+    principal = "a"*24
+    account = link_account(actor=owner, provider="gway-remote", subject=principal)
+    def call(name, args, scope="execute", subject=principal):
+        return invoke(principal=subject, scope=scope, name="arthexis_observation_"+name, arguments=args)
+    locator = {"execution_id": execution_id}
+    with pytest.raises(PermissionDenied):
+        call("plan", locator, "read", "b"*24)
+    plan = call("plan", locator, "read")["plan"]
+    assert plan["task_id"] == doc["task_id"] and plan["expected_tail"] == first["digest"]
+    now = timezone.now()
+    receipt = dict(request_id="d"*32, node=doc["node"], task_id=doc["task_id"],
+                   repository=doc["repository"], captured_at=stamp(now), availability="observed",
+                   status=dict(operation="compute", task_id=doc["task_id"],
+                               compute_repository=doc["repository"], state="waiting_resources",
+                               stage="waiting_resources", pressure="memory",
+                               updated_at=(now-timedelta(seconds=1)).timestamp()))
+    enriched = dict(locator, expected_tail=plan["expected_tail"], receipt_json=json.dumps(receipt))
+    with pytest.raises(PermissionDenied):
+        call("refresh", enriched, "read")
+    with pytest.raises(ConfigurationError):
+        call("refresh", locator)
+    result = call("refresh", enriched)
+    assert result["outcome"] == "recorded" and result["sequence"] == 2
+    assert call("plan", locator, "read")["plan"] is None
+    task = monitor.snapshot(actor=owner, instance_id=instance)["external_executions"][0]
+    assert task["provenance"] == external.AUTHENTICATED_PROVENANCE
+    assert task["last_observed"]["reason"] == "resource_memory"
+    assert not ActionIntent.objects.exists() and not Execution.objects.exists()
+    revoke_account(actor=owner, account_id=account.pk, expected_version=1)
+    with pytest.raises(PermissionDenied):
+        call("refresh", enriched)

@@ -1,4 +1,4 @@
-"""Private refresh contract, not an installed gateway or scheduler."""
+"""Owner-bound observation refresh contract; no scheduler or network client."""
 import json
 from datetime import timedelta
 
@@ -11,7 +11,7 @@ from . import external_observations as evidence
 from .definitions import WorkflowConflict, positive
 from .models import ExternalExecution
 
-TIMEOUT_SECONDS = 5
+TIMEOUT_SECONDS = 15
 INTERVAL_SECONDS = 60
 MAX_BACKOFF_SECONDS = 300
 MAX_REPLY_BYTES = 16384
@@ -97,8 +97,8 @@ def _document(row, receipt):
 def accept_gateway_receipt(*, actor, execution_id, expected_tail, receipt):
     """Private consumer only, after independent gateway receipt resolution.
 
-    No public operation calls this function. The gateway must verify source
-    ownership, operation and target before passing a receipt. No remote I/O
+    Only the fixed relay may enrich the public refresh operation. The gateway
+    must verify the bound task, operation and target before passing a receipt. No remote I/O
     occurs under the existing governance transaction.
     """
     with local_operation(actor=actor, operation="workflow.external.import",
