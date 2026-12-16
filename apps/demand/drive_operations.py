@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 
-from . import drive_contract as contract, drives, release_train_drive
+from . import drive_contract as contract, drives, release_train_drive, issue_drive_source, issue_drives
 from .product_operations import _validate
 from .product_results import BOOLEAN, HASH, ID, NULL_ID, STRING, array, nullable, obj
 
@@ -76,7 +76,34 @@ class Operation:
                 "availability": "explicit_unregistered_drive_fixture"}
 
 
+ISSUE_SOURCE = obj(id=ID, repository_id=ID, number=ID, title=text(256), state=choice(("open", "closed")),
+                   updated_at=text(40), body=text(16000))
+ISSUE_LOCATOR = dict(locator=text(240), source_digest=HASH)
+ISSUE_PROVENANCE = obj(locator=text(240), source_digest=HASH, source_revision=text(40),
+                       execution_mode=choice(("automatic",)))
+CONTEXT_RESULT = obj(handoff=HANDOFF, handoff_digest=HASH,
+    product=obj(key=text(80), name=text(160)),
+    story=obj(key=text(80), title=text(160), outcome=text(4000), criteria=array(text(500), 64),
+              constraints=array(text(500), 64)), workflow=obj(step=text(80), version=ID),
+    previous_checkpoint=nullable(CHECKPOINT), execution_authorized=BOOLEAN, quality_gates_evaluated=BOOLEAN,
+    issue_source=ISSUE_PROVENANCE)
+CONTEXT_RESULT["required"].remove("issue_source")
+
 OPERATIONS = (
+    Operation("arthexis_drive_issue_lookup", issue_drive_source.lookup, obj(locator=text(240)),
+              obj(status=choice(("pending", "open", "closed", "missing")), request_id=UUID_TEXT,
+                  source=nullable(ISSUE_SOURCE), source_digest=nullable(HASH)), "drive.issue.lookup", True),
+    Operation("arthexis_drive_issue_preview", issue_drives.preview, obj(**ISSUE_LOCATOR),
+              obj(source_digest=HASH, source=ISSUE_SOURCE, product_revision_ids=array(ID, 100),
+                  story_revision_id=NULL_ID, workflow_instance_id=NULL_ID,
+                  unresolved=array(STRING, 10), execution_authorized=BOOLEAN), "drive.issue.preview"),
+    Operation("arthexis_drive_issue_start", issue_drives.start,
+              obj(**ISSUE_LOCATOR, product_revision_id=NULL_ID, feature_id=NULL_ID,
+                  criteria=array(text(500), 64), constraints=array(text(500), 64),
+                  execution_mode=choice(("automatic",)), command_id=UUID_TEXT),
+              obj(pins=PINS, context_digest=HASH, drive_id=nullable(UUID_TEXT),
+                  sequence=SEQUENCE, pending_checkpoint=BOOLEAN), "drive.issue.start", True),
+
     Operation("arthexis_drive_preview", drives.preview, obj(**CONTEXT_IDS),
               obj(pins=PINS, context_digest=HASH, drive_id=nullable(UUID_TEXT),
                   sequence=SEQUENCE, pending_checkpoint=BOOLEAN), "drive.preview"),
@@ -87,13 +114,7 @@ OPERATIONS = (
               "drive.prepare", True),
     Operation("arthexis_drive_context", drives.context,
               obj(drive_id=UUID_TEXT, attempt_id=UUID_TEXT, handoff_digest=HASH),
-              obj(handoff=HANDOFF, handoff_digest=HASH,
-                  product=obj(key=text(80), name=text(160)),
-                  story=obj(key=text(80), title=text(160), outcome=text(4000),
-                            criteria=array(text(500), 64), constraints=array(text(500), 64)),
-                  workflow=obj(step=text(80), version=ID),
-                  previous_checkpoint=nullable(CHECKPOINT), execution_authorized=BOOLEAN,
-                  quality_gates_evaluated=BOOLEAN), "drive.context"),
+              CONTEXT_RESULT, "drive.context"),
     Operation("arthexis_drive_checkpoint", drives.record_checkpoint,
               obj(attempt_id=UUID_TEXT, report=REPORT), CHECKPOINT, "drive.checkpoint", True),
     Operation("arthexis_drive_inspect", drives.inspect, obj(drive_id=UUID_TEXT),

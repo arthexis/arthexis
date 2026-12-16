@@ -153,3 +153,22 @@ def collect_exact_issues(client, scope):
         rows.append(row)
     return {"id": scope["id"], "name": scope["name"],
             "captured_at": datetime.now(timezone.utc).isoformat(), "issues": rows}
+
+
+def collect_drive_issue(client, scope):
+    """Fetch one explicitly selected issue, excluding PRs and all unrelated bodies."""
+    _identity(client, scope, check_count=False)
+    number = scope["number"]
+    if type(number) is not int or not 0 < number < 2**53:
+        raise ValueError("Invalid issue number")
+    status, row = client.call("GET", f'repos/{scope["name"]}/issues/{number}')
+    issue = None
+    if status == 200:
+        issue = _issue(row, scope)
+        body = row.get("body") or ""
+        if issue["number"] != number or type(body) is not str or len(body) > 16000:
+            raise ValueError("Invalid selected issue")
+        issue["body"] = body
+    elif status != 404:
+        raise ValueError("Exact issue read failed")
+    return {**scope, "captured_at": datetime.now(timezone.utc).isoformat(), "issue": issue}
