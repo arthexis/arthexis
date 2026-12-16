@@ -25,7 +25,8 @@ STATES = frozenset({"queued", "waiting_resources", "running", "uncertain", "succ
 TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
 AVAILABILITY = frozenset({"observed", "unreachable", "unknown", "conflicting"})
 REASONS = frozenset({"", "compute_exit_nonzero", "deadline_exceeded", "worker_launch_retry_limit",
-                     "cancelled", "resource_pressure", "unknown"})
+                     "cancelled", "resource_pressure", "resource_load", "resource_memory",
+                     "resource_disk", "resource_state_disk", "resource_iowait", "unknown"})
 DIAGNOSTICS = frozenset({"", "bigdecimal-declaration-conflict", "unknown",
                          "compiler-error", "linker-error", "test-failure", "dependency-unavailable",
                          "configuration-invalid", "resource-exhaustion", "timeout",
@@ -125,7 +126,11 @@ def normalize_task_status(*, status, node, task_id, repository_id, repository, c
     _require(type(policy) is dict)
     metrics = {key: status[key] if key in status else policy[key]
                for key in METRICS if key in status or key in policy}
-    reason = status.get("error") or ("resource_pressure" if state == "waiting_resources" else "")
+    pressure = status.get("pressure")
+    waiting_reason = ("resource_" + pressure if type(pressure) is str
+                      and pressure in {"load", "memory", "disk", "state_disk", "iowait"}
+                      else "resource_pressure")
+    reason = status.get("error") or (waiting_reason if state == "waiting_resources" else "")
     _require(type(reason) is str)
     reason = reason if reason in REASONS else "unknown"
     proof_hash = None

@@ -93,7 +93,11 @@ def summarize(instance, tasks=None):
              for task in ongoing):
         state = "unknown"
     elif ongoing:
-        state = "in_progress"
+        states = {(task["last_observed"] or {}).get("state") for task in ongoing}
+        if states <= {"queued", "waiting_resources"}:
+            state = "waiting_resources" if "waiting_resources" in states else "queued"
+        else:
+            state = "in_progress"
     elif pending:
         state = "ready_for_retry"
     elif current:
@@ -115,7 +119,7 @@ def summarize(instance, tasks=None):
 def require_route_ready(instance):
     """Only observed occurrences are gated. Cancellation remains separate."""
     state = summarize(instance)["state"]
-    if state in ("blocked", "ready_for_retry", "in_progress", "unknown"):
+    if state in ("blocked", "ready_for_retry", "queued", "waiting_resources", "in_progress", "unknown"):
         raise WorkflowConflict("External attempt unresolved; review recovery and successful retry evidence.")
 
 
