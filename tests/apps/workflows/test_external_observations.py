@@ -355,3 +355,85 @@ def test_normalizer_exposes_only_allowlisted_resource_pressure(pilot):
     assert external.normalize_task_status(status=raw, **kw)["reason"] == "resource_load"
     assert external.normalize_task_status(status=raw | {"pressure": "/private"}, **kw)["reason"] == "resource_pressure"
     assert external.normalize_task_status(status=raw | {"state": "running", "stage": "compute"}, **kw)["reason"] == ""
+
+
+def test_private_refresh_contract_and_manual_provenance_fence(pilot, monkeypatch, django_user_model):
+    from apps.workflows import observation_refresh as refresh
+
+    owner, instance, doc = pilot
+    first = record(pilot)
+    execution_id = first["execution_id"]
+    kw = dict(actor=owner, execution_id=execution_id)
+    now = timezone.now()
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    plan = refresh.candidate(**kw)
+    assert plan["operation"] == "agentops.task_status" and plan["timeout_seconds"] == 5
+    other = django_user_model.objects.create_superuser(username="refresh-other")
+    with pytest.raises(PermissionDenied):
+        refresh.candidate(actor=other, execution_id=execution_id)
+    receipt = dict(request_id="c"*32, node=doc["node"], task_id=doc["task_id"],
+                   repository=doc["repository"], captured_at=stamp(now), availability="observed",
+                   status=dict(operation="compute", task_id=doc["task_id"],
+                               compute_repository=doc["repository"], state="waiting_resources",
+                               stage="waiting_resources", pressure="memory",
+                               updated_at=(now-timedelta(seconds=1)).timestamp(), raw_log="private"))
+    def accept(value, tail=plan["expected_tail"]):
+        return refresh.accept_gateway_receipt(**kw, expected_tail=tail, receipt=value)
+    for bad in (receipt | {"node": "gway-002"}, receipt | {"status": receipt["status"] | {"task_id": "b"*32}},
+                receipt | {"status": receipt["status"] | {"raw_log": "x"*20000}},
+                receipt | {"captured_at": stamp(now-timedelta(minutes=6))}):
+        with pytest.raises((ConfigurationError, WorkflowConflict)):
+            accept(bad)
+    with pytest.raises(WorkflowConflict):
+        accept(receipt, "0"*64)
+    saved = accept(receipt)
+    assert saved["sequence"] == 2 and accept(receipt)["replayed"]
+    assert refresh.candidate(**kw) is None
+    task = monitor.snapshot(actor=owner, instance_id=instance)["external_executions"][0]
+    assert task["provenance"] == external.AUTHENTICATED_PROVENANCE
+    assert task["last_observed"]["reason"] == "resource_memory"
+    assert "private" not in canonical_json(task)
+    with pytest.raises(ConfigurationError):
+        external.preview(**args(pilot, task["last_observed"]))
+    with pytest.raises(WorkflowConflict):
+        accept(receipt | {"status": receipt["status"] | {"pressure": "disk"}})
+    now += timedelta(seconds=61)
+    plan2 = refresh.candidate(**kw)
+    outage = receipt | {"request_id": "d"*32, "captured_at": stamp(now),
+                        "availability": "unreachable", "status": None}
+    accept(outage, plan2["expected_tail"])
+    assert monitor.snapshot(actor=owner, instance_id=instance)["operational"]["state"] == "unknown"
+    now += timedelta(seconds=61)
+    assert refresh.candidate(**kw) is None
+    now += timedelta(seconds=60)
+    plan3 = refresh.candidate(**kw)
+    resumed = receipt | {"request_id": "e"*32, "captured_at": stamp(now),
+                         "status": receipt["status"] | {"state": "running", "stage": "compute",
+                                                       "updated_at": (now-timedelta(seconds=1)).timestamp()}}
+    accept(resumed, plan3["expected_tail"])
+    assert monitor.snapshot(actor=owner, instance_id=instance)["operational"]["state"] == "in_progress"
+    assert ExecutionObservation.objects.count() == 4 and not ActionIntent.objects.exists()
+    assert not Execution.objects.exists() and Transition.objects.count() == 1
+    import hashlib
+    import json
+
+    now += timedelta(seconds=61)
+    plan4 = refresh.candidate(**kw)
+    proof = dict(task_id=doc["task_id"], repository=doc["repository"],
+                 state="succeeded", workspace_digest="f"*64, request_digest="1"*64,
+                 cleanup_verified=True, error=None, exit_code=0)
+    terminal = receipt | {"request_id": "f"*32, "captured_at": stamp(now),
+                          "status": dict(operation="compute", task_id=doc["task_id"],
+                                         compute_repository=doc["repository"], state="succeeded",
+                                         stage="succeeded", updated_at=(now-timedelta(seconds=1)).timestamp(),
+                                         compute_workspace="f"*64, error=None, compute_receipt=proof,
+                                         compute_receipt_sha256=hashlib.sha256(
+                                             json.dumps(proof, sort_keys=True).encode()).hexdigest())}
+    with pytest.raises(ConfigurationError):
+        accept(terminal | {"status": terminal["status"] | {"compute_receipt_sha256": "0"*64}},
+               plan4["expected_tail"])
+    accept(terminal, plan4["expected_tail"])
+    assert monitor.snapshot(actor=owner, instance_id=instance)["operational"]["state"] == "verified_success"
+    now += timedelta(minutes=3)
+    assert refresh.candidate(**kw) is None
+    assert ExecutionObservation.objects.count() == 5

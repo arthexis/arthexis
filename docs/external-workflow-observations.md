@@ -79,3 +79,24 @@ the allowlisted pressure reason, and does not count either state as a failure.
 A stale observation is unknown, not an assertion of live availability.
 The producer's existing bounded end-to-end task deadline is unchanged.
 This change does not introduce a second scheduler or authenticate live refresh.
+
+## Private refresh contract (#814, not active)
+
+An existing current-owner task binding can produce one due, read-only
+`agentops.task_status` intent (60-second cadence, 5-second timeout budget,
+bounded exponential outage backoff up to 300 seconds). The current wait
+occurrence, repository association, owner epoch and observation tail are
+rechecked. The consumer only accepts an independently resolved, owned
+gateway receipt through a trusted private ingress; no public handler is
+registered. It validates exact identity, bounds and timestamps, and reuses
+the existing immutable observation ledger and terminal receipt validation.
+Gateway provenance cannot be supplied through the manual preview/import path.
+Terminal observations stop polling; repeated receipt IDs cannot rewrite
+history. The existing observation budget remains authoritative.
+
+This is a source-only contract, not an operational authentication guarantee.
+The owner of the GWay relay must establish the actual task-status receipt
+resolution and existing read admission before wiring it. A trusted caller
+must enforce the timeout, single-flight and response byte budget at the
+transport boundary; the intent itself neither schedules nor performs I/O.
+No new credentials, scheduler, provider registration or live data mutation.
