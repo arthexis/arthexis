@@ -6,8 +6,8 @@ from django.shortcuts import redirect
 from django.views.decorators.http import require_http_methods
 
 from arthexis.admin_site import render_operation
-from .models import ExternalAccount
-from .services import GovernanceConflict, authorize, rotate_gway_account
+from .models import ExternalAccount, GovernanceEvent
+from .services import GovernanceConflict, authorize, migrate_gway_operator_association
 
 
 class RotationForm(forms.Form):
@@ -20,19 +20,19 @@ class RotationForm(forms.Form):
 
 @require_http_methods(["GET", "POST"])
 def rotate(request):
-    authority = authorize(actor=request.user, operation="account.rotate", resource="gway-remote")
+    authority = authorize(actor=request.user, operation="account.gway_operator_migration", resource="gway-remote")
     error = ""
     status = 200
     if request.method == "POST":
         form = RotationForm(request.POST)
         if not form.is_valid():
-            error = "Invalid rotation request. Verify the public root ID and explicitly confirm."
+            error = "Invalid one-time migration request. Verify the public root ID and explicitly confirm."
             status = 400
         else:
             try:
                 arguments = dict(form.cleaned_data)
                 arguments.pop("confirmed")
-                rotate_gway_account(actor=request.user, **arguments)
+                migrate_gway_operator_association(actor=request.user, **arguments)
                 return redirect("admin:gway-account-rotation")
             except (GovernanceConflict, ValueError):
                 error = "Association changed or replacement unavailable. Refresh and verify."
@@ -44,7 +44,8 @@ def rotate(request):
         revoked_at__isnull=True,
     ).order_by("pk")[:51])
     return render_operation(request, "admin/gway_account_rotation.html", {
-        "title": "GWay owner associations", "accounts": accounts[:50],
+        "title": "GWay operator identity", "accounts": accounts[:50],
+        "migration_completed": GovernanceEvent.objects.filter(operation="account.gway_operator_migration").exists(),
         "truncated": len(accounts) > 50, "epoch": authority.owner_epoch,
         "error": error,
     }, status=status)
