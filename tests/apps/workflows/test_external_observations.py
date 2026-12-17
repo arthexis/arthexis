@@ -559,3 +559,184 @@ def test_stable_operator_reconnect_requires_no_association_change(pilot):
     assert list(ExternalAccount.objects.values()) == before
     assert list(ExecutionObservation.objects.values()) == observations
     assert OwnerState.objects.get(pk=1).epoch == account.owner_epoch
+
+
+def test_delivery_hints_reuse_outbox_and_do_not_grant_authority(pilot, django_user_model, monkeypatch):
+    from apps.events.models import EventEnvelope
+    from apps.events.services import publish
+    from apps.workflows import observation_refresh as refresh
+
+    owner, instance, doc = pilot
+    first = record(pilot)
+    execution_id = first["execution_id"]
+    event = EventEnvelope.objects.get(event_type="workflow.external.observed",
+                                      payload__execution_id=execution_id)
+    hint = {"execution_id": execution_id, "expected_tail": first["digest"]}
+    assert refresh.event_hint(actor=owner, event_id=event.event_id) == hint
+    assert refresh.due_hints(actor=owner) == {"hints": [hint], "next_cursor": None}
+    page = refresh.due_hints(actor=owner, limit=1)
+    assert page == {"hints": [hint], "next_cursor": execution_id}
+    assert refresh.due_hints(actor=owner, after_id=page["next_cursor"], limit=1) == {
+        "hints": [], "next_cursor": None}
+    other = django_user_model.objects.create_superuser(username="delivery-other")
+    with pytest.raises(PermissionDenied):
+        refresh.event_hint(actor=other, event_id=event.event_id)
+    with pytest.raises(PermissionDenied):
+        refresh.due_hints(actor=other)
+    for bad in ({"limit": 0}, {"limit": 5}, {"after_id": True}, {"after_id": -1}):
+        with pytest.raises(ValueError):
+            refresh.due_hints(actor=owner, **bad)
+    for event_type, producer, payload in (
+        ("workflow.external.observed", "unknown", event.payload),
+        ("unrelated", "workflows", event.payload),
+        ("workflow.external.observed", "workflows", event.payload | {"principal": "a"*24}),
+        ("workflow.external.observed", "workflows", event.payload | {"instance_id": instance+1}),
+        ("workflow.external.observed", "workflows", event.payload | {"sequence": True}),
+    ):
+        forged = publish(event_type=event_type, producer=producer, payload=payload)
+        assert refresh.event_hint(actor=owner, event_id=forged.event_id) is None
+    now = timezone.now()
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    second = record(pilot, doc | {"captured_at": stamp(now)})
+    assert refresh.event_hint(actor=owner, event_id=event.event_id) is None
+    assert refresh.due_hints(actor=owner)["hints"] == []
+    now += timedelta(seconds=61)
+    assert refresh.due_hints(actor=owner)["hints"] == [
+        {"execution_id": execution_id, "expected_tail": second["digest"]}]
+    assert ExecutionObservation.objects.count() == 2
+    assert not ActionIntent.objects.exists() and not Execution.objects.exists()
+
+
+def test_terminal_delivery_hint_stops_without_mutating_history(pilot):
+    import hashlib
+    import json
+
+    from apps.events.models import EventEnvelope
+    from apps.workflows import observation_refresh as refresh
+
+    owner, _, doc = pilot
+    first = record(pilot)
+    execution_id = first["execution_id"]
+    plan = refresh.candidate(actor=owner, execution_id=execution_id)
+    proof = dict(task_id=doc["task_id"], repository=doc["repository"],
+                 state="failed", workspace_digest="f"*64, request_digest="1"*64,
+                 cleanup_verified=True, error="compute_exit_nonzero", exit_code=1)
+    now = timezone.now()
+    receipt = dict(request_id="f"*32, node=doc["node"], task_id=doc["task_id"],
+                   repository=doc["repository"], captured_at=stamp(now), availability="observed",
+                   status=dict(operation="compute", task_id=doc["task_id"],
+                               compute_repository=doc["repository"], state="failed", stage="failed",
+                               updated_at=(now-timedelta(seconds=1)).timestamp(),
+                               compute_workspace="f"*64, error="compute_exit_nonzero",
+                               compute_receipt=proof, compute_receipt_sha256=hashlib.sha256(
+                                   json.dumps(proof, sort_keys=True).encode()).hexdigest()))
+    refresh.accept_gateway_receipt(actor=owner, execution_id=execution_id,
+                                   expected_tail=plan["expected_tail"], receipt=receipt)
+    prior = list(ExecutionObservation.objects.order_by("pk").values())
+    for event in EventEnvelope.objects.filter(event_type="workflow.external.observed",
+                                              payload__execution_id=execution_id):
+        assert refresh.event_hint(actor=owner, event_id=event.event_id) is None
+    assert refresh.due_hints(actor=owner)["hints"] == []
+    assert list(ExecutionObservation.objects.order_by("pk").values()) == prior
+
+
+def test_collector_policy_preserves_history_and_requires_current_association(pilot):
+    import hashlib
+    import json
+
+    from apps.governance.models import GovernanceEvent, OwnerState
+    from apps.governance.services import link_account, revoke_account
+    from apps.workflows import observation_refresh as refresh
+
+    owner, instance, doc = pilot
+    first = record(pilot)
+    execution_id = first["execution_id"]
+    hint = {"execution_id": execution_id, "expected_tail": first["digest"]}
+    epoch = OwnerState.objects.get(pk=1).epoch
+    with pytest.raises(PermissionDenied):
+        refresh.collector_page(actor=owner, owner_epoch=epoch, after_id=0)
+    account = link_account(actor=owner, provider="gway-remote", subject="a"*24)
+    assert refresh.collector_page(actor=owner, owner_epoch=epoch, after_id=0)["hints"] == [hint]
+    with pytest.raises(PermissionDenied):
+        refresh.collector_plan(actor=owner, owner_epoch=epoch+1, hint=hint)
+    admitted = refresh.collector_plan(actor=owner, owner_epoch=epoch, hint=hint)
+    assert admitted["plan"]["task_id"] == doc["task_id"]
+    assert admitted["association"] == {"id": account.pk, "version": account.version}
+    assert refresh.collector_plan(actor=owner, owner_epoch=epoch,
+                                  hint=hint | {"expected_tail": "0"*64})["plan"] is None
+    now = timezone.now()
+    proof = dict(task_id=doc["task_id"], repository=doc["repository"],
+                 state="failed", workspace_digest="f"*64, request_digest="1"*64,
+                 cleanup_verified=True, error="compute_exit_nonzero", exit_code=1)
+    receipt = dict(request_id="e"*32, node=doc["node"], task_id=doc["task_id"],
+                   repository=doc["repository"], captured_at=stamp(now), availability="observed",
+                   status=dict(operation="compute", task_id=doc["task_id"],
+                               compute_repository=doc["repository"], state="failed", stage="failed",
+                               updated_at=(now-timedelta(seconds=1)).timestamp(),
+                               compute_workspace="f"*64, error="compute_exit_nonzero",
+                               compute_receipt=proof, compute_receipt_sha256=hashlib.sha256(
+                                   json.dumps(proof, sort_keys=True).encode()).hexdigest()))
+    kw = dict(actor=owner, owner_epoch=epoch, association=admitted["association"], **hint, receipt=receipt)
+    before = list(ExecutionObservation.objects.values())
+    with pytest.raises(PermissionDenied):
+        refresh.accept_collector_receipt(**(kw | {"association": {"id": account.pk, "version": 2}}))
+    with pytest.raises(ConfigurationError):
+        refresh.accept_collector_receipt(**(kw | {"receipt": receipt | {"task_id": "b"*32}}))
+    assert list(ExecutionObservation.objects.values()) == before
+    saved = refresh.accept_collector_receipt(**kw)
+    assert saved["sequence"] == 2 and refresh.accept_collector_receipt(**kw)["replayed"]
+    task = monitor.snapshot(actor=owner, instance_id=instance)["external_executions"][0]
+    assert task["provenance"] == external.COLLECTOR_PROVENANCE
+    assert task["last_observed"]["receipt_sha256"] == receipt["status"]["compute_receipt_sha256"]
+    assert task["history"][-1]["digest"] == first["digest"]
+    assert refresh.collector_page(actor=owner, owner_epoch=epoch, after_id=0)["hints"] == []
+    assert refresh.candidate(actor=owner, execution_id=execution_id) is None
+    assert GovernanceEvent.objects.filter(operation="workflow.external.collect", origin="local_operator",
+                                         resource=f"external-execution:{execution_id}").exists()
+    with pytest.raises(ConfigurationError):
+        external.preview(**args(pilot, task["last_observed"]))
+    revoke_account(actor=owner, account_id=account.pk, expected_version=account.version)
+    with pytest.raises(PermissionDenied):
+        refresh.accept_collector_receipt(**kw)
+    assert ExecutionObservation.objects.count() == 2
+    assert not ActionIntent.objects.exists() and not Execution.objects.exists()
+
+
+def test_collector_command_fences_os_and_owner_context(pilot, monkeypatch):
+    import io
+    import json
+
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    from apps.governance.models import OwnerState
+    from apps.governance.services import link_account
+    from apps.workflows.management.commands import observation_collect
+
+    owner, _, _ = pilot
+    first = record(pilot)
+    epoch = OwnerState.objects.get(pk=1).epoch
+    link_account(actor=owner, provider="gway-remote", subject="a"*24)
+    flags = dict(owner_id=owner.pk, owner_epoch=epoch, confirm_local_operator=True)
+    monkeypatch.setattr(observation_collect, "_local_boundary", lambda: False)
+    with pytest.raises(CommandError):
+        call_command("observation_collect", "pending", **flags)
+    monkeypatch.setattr(observation_collect, "_local_boundary", lambda: True)
+    for denied in (flags | {"owner_epoch": epoch+1}, flags | {"confirm_local_operator": False},
+                   flags | {"owner_id": owner.pk+1}):
+        with pytest.raises(CommandError):
+            call_command("observation_collect", "pending", **denied)
+    out = io.StringIO()
+    call_command("observation_collect", "pending", stdout=out, **flags)
+    hint = json.loads(out.getvalue())["hints"][0]
+    assert hint == {"execution_id": first["execution_id"], "expected_tail": first["digest"]}
+    monkeypatch.setattr(observation_collect.sys, "stdin", io.StringIO(json.dumps(hint)))
+    out = io.StringIO()
+    call_command("observation_collect", "plan", stdout=out, **flags)
+    assert json.loads(out.getvalue())["plan"]["operation"] == "agentops.task_status"
+    for invalid in ('{"execution_id":1,"execution_id":1}', '{"principal":"forged"}',
+                    '{"receipt":NaN}', " " * 18000):
+        monkeypatch.setattr(observation_collect.sys, "stdin", io.StringIO(invalid))
+        with pytest.raises(CommandError):
+            call_command("observation_collect", "plan", **flags)
+    assert ExecutionObservation.objects.count() == 1
