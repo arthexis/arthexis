@@ -255,14 +255,19 @@ def authorize(*, actor, operation, resource, delegation_id=None, task=None):
 
 
 @contextmanager
-def local_operation(*, actor, operation, resource, delegation_id=None, task=None):
-    """Atomically admit and audit a bounded local operation with its domain writes."""
+def local_operation(*, actor, operation, resource, delegation_id=None, task=None,
+                    audit_local=False):
+    """Atomically admit and audit a bounded local operation with its domain writes.
+
+    audit_local records an already trusted OS entrypoint; it never changes
+    authorization or permits a different actor. Remote adapters leave it false.
+    """
     with _atomic():
         authority = _authorize(
             _lock_owner(), actor, operation, resource, delegation_id, task,
         )
         yield authority
-        _event(authority, operation, resource)
+        _event(authority, operation, resource, local=audit_local)
 
 
 def link_account(*, actor, provider, subject, credential_ref=None):
