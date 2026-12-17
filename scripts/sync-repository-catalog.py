@@ -228,7 +228,95 @@ def remote(args, payload=None, timeout=60):
     return json.loads(result.stdout)
 
 
-def sync(owner_id, epoch, *, state=None, work_repository=None, pending_only=False):
+
+def read_observation(plan):
+    """Call only the installed GWay local read adapter, with a bounded stdin."""
+    bootstrap = (
+        "import json,sys; from pathlib import Path; "
+        "release=Path(sys.argv[1]); sys.path.insert(0,str(release)); "
+        "from gway_remote.arthexis_observation_relay import collector_receipt; "
+        "print(json.dumps(collector_receipt(json.loads(sys.stdin.read(16385))),allow_nan=False))"
+    )
+    release = Path("/opt/gway-mcp/current").resolve(strict=True)
+    require(release.parent == Path("/opt/gway-mcp/releases")
+            and re.fullmatch(r"[0-9a-f]{40}", release.name))
+    for path in (release.parent.parent, release.parent, release, release / "gway_remote",
+                 release / "gway_remote/arthexis_observation_relay.py",
+                 release / "manifest.json"):
+        info = path.lstat()
+        require(not path.is_symlink() and info.st_uid == 0 and not info.st_mode & 0o022)
+    require(json.loads((release / "manifest.json").read_text())["revision"] == release.name)
+    result = subprocess.run(["/usr/bin/python3", "-I", "-B", "-c", bootstrap, str(release)],
+                            input=json.dumps(plan), text=True, capture_output=True,
+                            check=True, timeout=20)
+    require(len(result.stdout.encode()) <= 16384
+            and Path("/opt/gway-mcp/current").resolve(strict=True) == release)
+    return json.loads(result.stdout)
+
+
+def observation_cycle(remote_call, prefix, flags, state, *, reader=read_observation):
+    """One bounded page inside the existing collector lock; no new scheduler."""
+    require(socket.gethostname().split(".")[0] == "gway-001")
+    require(state is not None)
+    cursor_path = state / "observation-cursor"
+    after = 0
+    if cursor_path.exists() or cursor_path.is_symlink():
+        info = cursor_path.lstat()
+        require(cursor_path.is_file() and not cursor_path.is_symlink()
+                and info.st_uid == os.geteuid() and not info.st_mode & 0o077
+                and info.st_size <= 32)
+        after = int(cursor_path.read_text())
+    require(0 <= after <= 2**53-1)
+    command = prefix + ["observation_collect"]
+    page = remote_call(command + ["pending", *flags, "--after-id", str(after)], timeout=10)
+    require(type(page) is dict and set(page) == {"hints", "next_cursor"}
+            and type(page["hints"]) is list and len(page["hints"]) <= 4)
+    cursor = page["next_cursor"]
+    require(cursor is None or (type(cursor) is int and after < cursor <= 2**53-1))
+    previous = after
+    for hint in page["hints"]:
+        require(type(hint) is dict and set(hint) == {"execution_id", "expected_tail"}
+                and type(hint["execution_id"]) is int and previous < hint["execution_id"] <= 2**53-1
+                and (cursor is None or hint["execution_id"] <= cursor)
+                and type(hint["expected_tail"]) is str and re.fullmatch(r"[0-9a-f]{64}", hint["expected_tail"]))
+        previous = hint["execution_id"]
+        admitted = remote_call(command + ["plan", *flags], json.dumps(hint), timeout=10)
+        require(type(admitted) is dict and set(admitted) == {"plan", "association"})
+        plan, association = admitted["plan"], admitted["association"]
+        require(type(association) is dict and set(association) == {"id", "version"}
+                and all(type(v) is int and v > 0 for v in association.values()))
+        if plan is None:
+            continue
+        require(type(plan) is dict and set(plan) == {"execution_id", "expected_tail", "node",
+                    "task_id", "repository", "operation", "timeout_seconds"}
+                and plan["execution_id"] == hint["execution_id"]
+                and plan["expected_tail"] == hint["expected_tail"] and plan["node"] == "gway-001"
+                and plan["operation"] == "agentops.task_status" and plan["timeout_seconds"] == 15
+                and type(plan["task_id"]) is str and re.fullmatch(r"[0-9a-f]{32}", plan["task_id"])
+                and type(plan["repository"]) is str
+                and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", plan["repository"]))
+        try:
+            receipt = reader(plan)
+            result = remote_call(command + ["finish", *flags], json.dumps(
+                {**hint, "association": association, "receipt": receipt}, allow_nan=False), timeout=10)
+            require(type(result) is dict and result.get("execution_id") == hint["execution_id"]
+                    and type(result.get("sequence")) is int and result.get("provider_authority") is False)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            # Do not retry an uncertain append. Re-plan on a subsequent cycle.
+            print("Observation delivery unavailable; history retained.", file=sys.stderr)
+    # Cursor is only scan progress. Existing lock serializes writers.
+    import tempfile
+    fd, name = tempfile.mkstemp(prefix=".observation-cursor-", dir=state)
+    try:
+        with os.fdopen(fd, "w") as handle:
+            handle.write(str(cursor or 0))
+        os.replace(name, cursor_path)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def sync(owner_id, epoch, *, state=None, work_repository=None, pending_only=False, observation_delivery=False):
     if socket.gethostname().split(".")[0] != "gway-001":
         raise ValueError("Wrong collector host.")
     flags = ["--owner-id",str(owner_id),"--owner-epoch",str(epoch),"--confirm-local-operator"]
@@ -240,6 +328,11 @@ def sync(owner_id, epoch, *, state=None, work_repository=None, pending_only=Fals
         result = retirement["refresh_work"](remote, prefix, flags, work_repository)
         print("GitHub work refresh:", result, flush=True)
         return
+    if observation_delivery:
+        try:
+            observation_cycle(remote, prefix, flags, state)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            print("Observation collector unavailable; prior evidence retained.", file=sys.stderr)
     import runpy
     retirement = runpy.run_path(str(Path(__file__).with_name("retire-repository.py")))
     pending = remote(prefix + ["repository_work", "pending"] + flags)
@@ -401,7 +494,8 @@ def main():
             if args.scheduled and marker.is_file():
                 pending_only = 0 <= time.time() - marker.stat().st_mtime < 3600
             sync(args.owner_id,args.owner_epoch,state=state,work_repository=args.work_repository,
-                 pending_only=pending_only)
+                 pending_only=pending_only, observation_delivery=(args.scheduled and
+                      os.environ.get("ARTHEXIS_OBSERVATION_DELIVERY_ENABLED") == "1"))
             if args.scheduled and not pending_only and args.work_repository is None:
                 marker.touch()
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
