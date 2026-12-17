@@ -700,3 +700,43 @@ def test_collector_policy_preserves_history_and_requires_current_association(pil
         refresh.accept_collector_receipt(**kw)
     assert ExecutionObservation.objects.count() == 2
     assert not ActionIntent.objects.exists() and not Execution.objects.exists()
+
+
+def test_collector_command_fences_os_and_owner_context(pilot, monkeypatch):
+    import io
+    import json
+
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    from apps.governance.models import OwnerState
+    from apps.governance.services import link_account
+    from apps.workflows.management.commands import observation_collect
+
+    owner, _, _ = pilot
+    first = record(pilot)
+    epoch = OwnerState.objects.get(pk=1).epoch
+    link_account(actor=owner, provider="gway-remote", subject="a"*24)
+    flags = dict(owner_id=owner.pk, owner_epoch=epoch, confirm_local_operator=True)
+    monkeypatch.setattr(observation_collect, "_local_boundary", lambda: False)
+    with pytest.raises(CommandError):
+        call_command("observation_collect", "pending", **flags)
+    monkeypatch.setattr(observation_collect, "_local_boundary", lambda: True)
+    for denied in (flags | {"owner_epoch": epoch+1}, flags | {"confirm_local_operator": False},
+                   flags | {"owner_id": owner.pk+1}):
+        with pytest.raises(CommandError):
+            call_command("observation_collect", "pending", **denied)
+    out = io.StringIO()
+    call_command("observation_collect", "pending", stdout=out, **flags)
+    hint = json.loads(out.getvalue())["hints"][0]
+    assert hint == {"execution_id": first["execution_id"], "expected_tail": first["digest"]}
+    monkeypatch.setattr(observation_collect.sys, "stdin", io.StringIO(json.dumps(hint)))
+    out = io.StringIO()
+    call_command("observation_collect", "plan", stdout=out, **flags)
+    assert json.loads(out.getvalue())["plan"]["operation"] == "agentops.task_status"
+    for invalid in ('{"execution_id":1,"execution_id":1}', '{"principal":"forged"}',
+                    '{"receipt":NaN}', " " * 18000):
+        monkeypatch.setattr(observation_collect.sys, "stdin", io.StringIO(invalid))
+        with pytest.raises(CommandError):
+            call_command("observation_collect", "plan", **flags)
+    assert ExecutionObservation.objects.count() == 1
