@@ -100,3 +100,69 @@ only an execution ID, never a task ID or receipt. Automatic triggering and
 live acceptance are not established by source changes. The intent itself
 neither schedules nor performs I/O.
 No new credentials, scheduler, provider registration or live data mutation.
+
+
+## Autonomous delivery continuation (#814)
+
+The existing `workflow.external.observed` SQL outbox event is a **hint**,
+not a provider observation or authorization. The private `event_hint` adapter
+resolves a persisted event under a current authenticated owner, validates its
+exact producer, type, payload, instance and tail sequence, and emits only
+`execution_id` and `expected_tail` if due. A terminal, superseded or early
+event emits nothing. Existing `due_hints` planning scans one page of at most
+four current owner-bound gway-001 executions; advance the cursor by examined
+ID (including terminal and not-due entries) and restart at zero on the next
+existing lifecycle pass. All candidates recheck the same strategic links,
+wait occurrence, cadence and immutable tail. A conflict denies delivery.
+Neither helper schedules, sends, publishes, claims or appends anything.
+
+The current SQL outbox/Celery dispatcher transports event IDs and has no
+authenticated GWay principal. The existing owner-local GitHub collector has
+repository/runtime collection authority, not the verified dual-scope
+Watchtower observation relay admission. Do not use a database owner object,
+a collector credential, a Feed publisher or an event payload to manufacture
+that admission. The paired private GWay hint adapter requires a currently
+verified read+execute credential and rechecks the tail before the source
+read. No public MCP operation, new scheduler, credential, grant or live
+automatic consumer is introduced. Wiring an autonomous consumer is blocked
+until an existing permitted lifecycle context is independently established.
+One-shot refresh remains production-accepted and unaffected.
+
+
+### Owner-authorized machine delivery
+
+The owner approved the scoped existing collector policy. Use the already
+installed `arthexis-catalog-sync.timer` on gway-001 (service account arthe)
+and existing pinned SSH connection to ABB (ubuntu with existing sudo access
+to arthexis). No new key, bearer, listener, sudo rule, provider registration,
+timer or generic execution permission is needed. This route does **not**
+claim a Watchtower OAuth principal. The collector runs the fixed GWay
+installed-source `collector_receipt` helper locally. It verifies host/user,
+installed provider registration and the exact live read-only task_status
+declaration in one bounded session. The receiver's private
+`observation_collect` management command checks ABB service-user boundary,
+explicit configured owner/epoch, unique active GWay association, current
+binding and tail. The association ID/version are fenced again during append.
+Owner flags identify the authorization anchor, not the authenticated caller.
+
+Trust model: the existing pinned SSH and sudo/OS trust boundary is the
+machine admission; trusted OS shell/service-account operators are already
+inside that boundary. This does not assert SSH peer attribution against an
+arbitrary operator who already controls those accounts. No public request can
+supply a collector receipt or claim its provenance. The persisted
+`collector-owned-agentops-v1` provenance distinguishes this route from
+`gateway-owned-agentops-v1`; the dedicated local governance audit
+`workflow.external.collect` records the actual local UID and owner anchor.
+Both routes share producer receipt verification, immutable append,
+freshness, backoff and terminal suppression. Historical digests are unchanged.
+
+The existing collector lock serializes one bounded page (up to four bindings)
+per scheduled cycle, with an atomic non-authoritative scan cursor in its
+existing private state directory. Stale hints are re-planned immediately
+before a read, lost append acknowledgments are not blindly retried, and
+later cycles re-plan the current tail. The existing collector configuration
+must explicitly opt in with `ARTHEXIS_OBSERVATION_DELIVERY_ENABLED=1`; default
+is disabled. No activation or installation is included in source acceptance.
+Previously documented HTTP dual-scope requirements remain unchanged for the
+interactive relay; the separately authorized private OS route does not use
+or reconstruct an operator bearer.
