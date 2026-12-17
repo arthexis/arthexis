@@ -1,24 +1,25 @@
 {% extends "admin/base_site.html" %}
 {% block content %}
-<p>Owner epoch {{ epoch }}. Replace exactly one local association, without issuing credentials or changing provider scopes.</p>
-<p>Verify the replacement public root identifier and both scopes independently through the existing Watchtower administrator flow. Never paste a bearer, OAuth token or private key here. A local association does not establish external provider authority.</p>
+<p>Owner epoch {{ epoch }}. Routine bearer renewal does not change your operator identity or local association. Use the migration form only if the existing association differs from Watchtower's enrolled persistent operator identity.</p>
+<p>Verify the enrolled stable operator identity independently through the existing Watchtower administrator flow. Never paste a bearer, OAuth token or private key here. A local association does not establish external provider authority.</p>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if migration_completed %}<p>The one-time compatibility migration is complete. Ordinary bearer renewal requires no further association changes.</p>{% endif %}
 {% for account in accounts %}
 <fieldset class="module">
 <h2>Association {{ account.pk }} · version {{ account.version }}</h2>
 <p>Current public root: <code>{{ account.subject }}</code></p>
-<form method="post">
+{% if not migration_completed %}<form method="post">
 {% csrf_token %}
 <input type="hidden" name="account_id" value="{{ account.pk }}">
 <input type="hidden" name="expected_epoch" value="{{ epoch }}">
 <input type="hidden" name="expected_version" value="{{ account.version }}">
-<p><label for="replacement-{{ account.pk }}">Replacement public root (24 lowercase hex characters)</label>
+<p><label for="replacement-{{ account.pk }}">Replacement public root (enrolled stable operator ID; 24 lowercase hex characters)</label>
 <input id="replacement-{{ account.pk }}" name="replacement_subject" type="text" minlength="24" maxlength="24" pattern="[0-9a-f]{24}" autocomplete="off" required></p>
-<p><label><input type="checkbox" name="confirmed" required> I independently verified this replacement and authorize retiring this local association now.</label></p>
-<input type="submit" value="Replace association">
-</form>
+<p><label><input type="checkbox" name="confirmed" required> I independently verified the enrolled stable identity, confirmed it differs from the current association and authorize this one-time migration.</label></p>
+<input type="submit" value="Migrate association once">
+</form>{% endif %}
 </fieldset>
 {% empty %}<p>No active GWay associations in this owner epoch. Do not use owner recovery merely to rotate a bearer.</p>{% endfor %}
 {% if truncated %}<p>Only the first 50 active associations are displayed.</p>{% endif %}
-<p>After replacement, reconnect normally and verify the owner-bound read plan before any refresh. A failed readback requires independent owner review, not automatic rollback or replay. Old provider credentials are not revoked here.</p>
+<p>After a necessary one-time migration, reconnect normally and verify the owner-bound read plan before any refresh. A failed readback requires independent owner review, not automatic rollback or replay. Old provider credentials are not revoked here.</p>
 {% endblock %}
