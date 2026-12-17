@@ -54,3 +54,35 @@ and #691. This is not a claim of whole-platform containment against a
 privileged host/database operator. No provider activation or deployment.
 
 Recovery also invalidates unpublished configuration reviews and increments their draft versions; published history is preserved.
+
+
+## GWay owner association rotation (GWay Remote #725)
+
+The current owner's authenticated Workbench contains **GWay owner associations**.
+This is a local association replacement, not issuance or proof of external
+authority. Use the existing independently authenticated Watchtower administrator
+and passkey-controlled combined issuer to verify the replacement public root ID
+and its read/execute scopes out of band. Never enter a bearer, OAuth token,
+credential digest or private key in this form. Reconnecting with an existing
+valid associated root is preferable and requires no replacement.
+
+The owner explicitly selects an active GWay association and confirms the
+independently verified replacement root. The command uses the current owner
+epoch and account version, validates the exact 24-hex public root ID and replaces
+one association atomically through existing governance link/revoke services.
+A peer superuser, delegate, stale form, duplicate or previously revoked subject
+cannot replace it. The previous row and its credential reference remain
+historical; the new row does not inherit that reference. Existing owner,
+epoch, execution bindings, observations, grants and historical receipts are
+not modified. There is no parallel active overlap for the selected association.
+
+Arthexis records the owner's association decision, not an assertion that
+Watchtower issued or authorized the replacement. Each real provider request
+must still pass the fixed authenticated relay and independently verified scope.
+After replacement, reconnect through the normal OAuth flow and verify the
+owner-bound observation plan with the new root before any refresh. If readback
+fails, stop and use independently authorized owner administration; never
+automatically reactivate an old root, replay an execution or reset the owner
+epoch. Retirement of an old bearer at Watchtower is a separate operator action
+after successful readback. This source change does not issue credentials,
+extend scopes or rotate any production account.
