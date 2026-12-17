@@ -691,7 +691,7 @@ def test_collector_policy_preserves_history_and_requires_current_association(pil
     assert task["history"][-1]["digest"] == first["digest"]
     assert refresh.collector_page(actor=owner, owner_epoch=epoch, after_id=0)["hints"] == []
     assert refresh.candidate(actor=owner, execution_id=execution_id) is None
-    assert GovernanceEvent.objects.filter(operation="workflow.external.collect",
+    assert GovernanceEvent.objects.filter(operation="workflow.external.collect", origin="local_operator",
                                          resource=f"external-execution:{execution_id}").exists()
     with pytest.raises(ConfigurationError):
         external.preview(**args(pilot, task["last_observed"]))
