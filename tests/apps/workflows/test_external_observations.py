@@ -638,3 +638,65 @@ def test_terminal_delivery_hint_stops_without_mutating_history(pilot):
         assert refresh.event_hint(actor=owner, event_id=event.event_id) is None
     assert refresh.due_hints(actor=owner)["hints"] == []
     assert list(ExecutionObservation.objects.order_by("pk").values()) == prior
+
+
+def test_collector_policy_preserves_history_and_requires_current_association(pilot):
+    import hashlib
+    import json
+
+    from apps.governance.models import GovernanceEvent, OwnerState
+    from apps.governance.services import link_account, revoke_account
+    from apps.workflows import observation_refresh as refresh
+
+    owner, instance, doc = pilot
+    first = record(pilot)
+    execution_id = first["execution_id"]
+    hint = {"execution_id": execution_id, "expected_tail": first["digest"]}
+    epoch = OwnerState.objects.get(pk=1).epoch
+    with pytest.raises(PermissionDenied):
+        refresh.collector_page(actor=owner, owner_epoch=epoch, after_id=0)
+    account = link_account(actor=owner, provider="gway-remote", subject="a"*24)
+    assert refresh.collector_page(actor=owner, owner_epoch=epoch, after_id=0)["hints"] == [hint]
+    with pytest.raises(PermissionDenied):
+        refresh.collector_plan(actor=owner, owner_epoch=epoch+1, hint=hint)
+    admitted = refresh.collector_plan(actor=owner, owner_epoch=epoch, hint=hint)
+    assert admitted["plan"]["task_id"] == doc["task_id"]
+    assert admitted["association"] == {"id": account.pk, "version": account.version}
+    assert refresh.collector_plan(actor=owner, owner_epoch=epoch,
+                                  hint=hint | {"expected_tail": "0"*64})["plan"] is None
+    now = timezone.now()
+    proof = dict(task_id=doc["task_id"], repository=doc["repository"],
+                 state="failed", workspace_digest="f"*64, request_digest="1"*64,
+                 cleanup_verified=True, error="compute_exit_nonzero", exit_code=1)
+    receipt = dict(request_id="e"*32, node=doc["node"], task_id=doc["task_id"],
+                   repository=doc["repository"], captured_at=stamp(now), availability="observed",
+                   status=dict(operation="compute", task_id=doc["task_id"],
+                               compute_repository=doc["repository"], state="failed", stage="failed",
+                               updated_at=(now-timedelta(seconds=1)).timestamp(),
+                               compute_workspace="f"*64, error="compute_exit_nonzero",
+                               compute_receipt=proof, compute_receipt_sha256=hashlib.sha256(
+                                   json.dumps(proof, sort_keys=True).encode()).hexdigest()))
+    kw = dict(actor=owner, owner_epoch=epoch, association=admitted["association"], **hint, receipt=receipt)
+    before = list(ExecutionObservation.objects.values())
+    with pytest.raises(PermissionDenied):
+        refresh.accept_collector_receipt(**(kw | {"association": {"id": account.pk, "version": 2}}))
+    with pytest.raises(ConfigurationError):
+        refresh.accept_collector_receipt(**(kw | {"receipt": receipt | {"task_id": "b"*32}}))
+    assert list(ExecutionObservation.objects.values()) == before
+    saved = refresh.accept_collector_receipt(**kw)
+    assert saved["sequence"] == 2 and refresh.accept_collector_receipt(**kw)["replayed"]
+    task = monitor.snapshot(actor=owner, instance_id=instance)["external_executions"][0]
+    assert task["provenance"] == external.COLLECTOR_PROVENANCE
+    assert task["last_observed"]["receipt_sha256"] == receipt["status"]["compute_receipt_sha256"]
+    assert task["history"][-1]["digest"] == first["digest"]
+    assert refresh.collector_page(actor=owner, owner_epoch=epoch, after_id=0)["hints"] == []
+    assert refresh.candidate(actor=owner, execution_id=execution_id) is None
+    assert GovernanceEvent.objects.filter(operation="workflow.external.collect",
+                                         resource=f"external-execution:{execution_id}").exists()
+    with pytest.raises(ConfigurationError):
+        external.preview(**args(pilot, task["last_observed"]))
+    revoke_account(actor=owner, account_id=account.pk, expected_version=account.version)
+    with pytest.raises(PermissionDenied):
+        refresh.accept_collector_receipt(**kw)
+    assert ExecutionObservation.objects.count() == 2
+    assert not ActionIntent.objects.exists() and not Execution.objects.exists()
