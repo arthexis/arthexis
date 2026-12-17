@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 
 from apps.demand.models import DriveAttempt
-from apps.governance.services import link_account, recover_owner_locally, revoke_account, rotate_gway_account
+from apps.governance.services import link_account, recover_owner_locally, revoke_account, migrate_gway_operator_association
 from apps.integrations.drive_provider import DriveProvider
 from tests.apps.demand.test_drives import context, checkpoint
 from tests.apps.integrations.test_context import _initialize
@@ -50,7 +50,7 @@ def test_owner_bound_candidate(setup, django_user_model):
     assert DriveAttempt.objects.count() == 1
 
 
-def test_rotated_owner_association_preserves_drive_receipt_and_scope(setup):
+def test_one_time_migration_preserves_drive_receipt_and_scope(setup):
     ctx, started = context(setup, "arthexis")
     owner = ctx["actor"]
     args = {k: v for k, v in ctx.items() if k != "actor"}
@@ -65,7 +65,7 @@ def test_rotated_owner_association_preserves_drive_receipt_and_scope(setup):
     replacement = "b" * 24
     inspect = {"drive_id": first["drive_id"]}
     assert rpc(provider(replacement), "inspect", inspect)["error"]["code"] == -32001
-    rotate_gway_account(actor=owner, account_id=account.pk, expected_epoch=account.owner_epoch,
+    migrate_gway_operator_association(actor=owner, account_id=account.pk, expected_epoch=account.owner_epoch,
                         expected_version=account.version, replacement_subject=replacement)
     assert rpc(old, "inspect", inspect)["error"]["code"] == -32001
     read = provider(replacement, scope="read")
