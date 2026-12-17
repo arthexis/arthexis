@@ -17,6 +17,8 @@ from .models import ExecutionObservation, ExternalExecution, Transition
 
 PROVENANCE = "owner-attested-agentops-v1"
 AUTHENTICATED_PROVENANCE = "gateway-owned-agentops-v1"
+COLLECTOR_PROVENANCE = "collector-owned-agentops-v1"
+AUTHENTICATED_PROVENANCES = frozenset({AUTHENTICATED_PROVENANCE, COLLECTOR_PROVENANCE})
 PROVIDER = "gway-agentops"
 MAX_BINDINGS = 16
 MAX_OBSERVATIONS = 256
@@ -66,9 +68,9 @@ def validate(document, *, now=None):
         "cleanup_verified", "metrics",
     })
     _require(type(document["schema_version"]) is int and document["schema_version"] == 1
-             and document["provenance"] in (PROVENANCE, AUTHENTICATED_PROVENANCE)
+             and document["provenance"] in ({PROVENANCE} | AUTHENTICATED_PROVENANCES)
              and document["provider"] == PROVIDER)
-    if document["provenance"] == AUTHENTICATED_PROVENANCE:
+    if document["provenance"] in AUTHENTICATED_PROVENANCES:
         _require(type(document.get("source_request_id")) is str
                  and TASK.fullmatch(document["source_request_id"]))
     else:
