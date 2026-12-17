@@ -41,7 +41,7 @@ def _binding(auth, execution_id):
 def _delay(row):
     failures = 0
     for item in row.observations.order_by("-sequence")[:4]:
-        if (item.document["provenance"] != evidence.AUTHENTICATED_PROVENANCE
+        if (item.document["provenance"] not in evidence.AUTHENTICATED_PROVENANCES
                 or item.document["availability"] == "observed"):
             break
         failures += 1
@@ -53,7 +53,7 @@ def candidate(*, actor, execution_id):
     auth = authorize(actor=actor, operation="workflow.external.preview",
                      resource=f"external-execution:{execution_id}")
     row, tail = _binding(auth, execution_id)
-    if (tail.document["provenance"] == evidence.AUTHENTICATED_PROVENANCE
+    if (tail.document["provenance"] in evidence.AUTHENTICATED_PROVENANCES
             and tail.document["state"] in evidence.TERMINAL):
         return None
     if tail.sequence >= evidence.MAX_OBSERVATIONS:
@@ -129,7 +129,7 @@ def due_hints(*, actor, after_id=0, limit=MAX_DELIVERY_PAGE):
     return {"hints": hints, "next_cursor": ids[-1] if len(ids) == limit else None}
 
 
-def _document(row, receipt):
+def _document(row, receipt, *, provenance):
     evidence._require(type(receipt) is dict and set(receipt) ==
                       {"request_id", "node", "task_id", "repository", "captured_at", "availability", "status"})
     evidence._require((receipt["node"], receipt["task_id"], receipt["repository"]) ==
@@ -156,7 +156,7 @@ def _document(row, receipt):
                         cleanup_verified=None, metrics={})
         if row.retry_of_id is not None:
             document["retry_of"] = row.retry_of_id
-    document.update(provenance=evidence.AUTHENTICATED_PROVENANCE,
+    document.update(provenance=provenance,
                     source_request_id=receipt["request_id"])
     evidence.validate(document)
     return document
@@ -169,10 +169,50 @@ def accept_gateway_receipt(*, actor, execution_id, expected_tail, receipt):
     must verify the bound task, operation and target before passing a receipt. No remote I/O
     occurs under the existing governance transaction.
     """
-    with local_operation(actor=actor, operation="workflow.external.import",
+    return _accept_receipt(actor=actor, execution_id=execution_id, expected_tail=expected_tail,
+                           receipt=receipt, provenance=evidence.AUTHENTICATED_PROVENANCE)
+
+
+def collector_plan(*, actor, owner_epoch, hint):
+    """Private owner-local collector preflight; no remote provider authority."""
+    auth = authorize(actor=actor, operation="workflow.external.collect",
+                     resource="external-observation-delivery")
+    if auth.owner_epoch != owner_epoch:
+        raise PermissionDenied("Collector owner epoch changed.")
+    evidence._require(type(hint) is dict and set(hint) == {"execution_id", "expected_tail"}
+                      and type(hint["expected_tail"]) is str
+                      and evidence.HEX.fullmatch(hint["expected_tail"]))
+    plan = candidate(actor=actor, execution_id=hint["execution_id"])
+    if plan is None or plan["expected_tail"] != hint["expected_tail"]:
+        return None
+    if plan["node"] != "gway-001":
+        raise PermissionDenied("Collector source unavailable.")
+    return plan
+
+
+def accept_collector_receipt(*, actor, owner_epoch, execution_id, expected_tail, receipt):
+    """Only the private trusted OS collector command may call this adapter.
+
+    The configured owner anchors the binding, not the machine's identity.
+    Collector provenance and the dedicated audit operation distinguish this
+    from a human OAuth or gateway-authenticated append.
+    """
+    return _accept_receipt(actor=actor, execution_id=execution_id, expected_tail=expected_tail,
+                           receipt=receipt, provenance=evidence.COLLECTOR_PROVENANCE,
+                           expected_epoch=owner_epoch)
+
+
+def _accept_receipt(*, actor, execution_id, expected_tail, receipt, provenance, expected_epoch=None):
+    collector = provenance == evidence.COLLECTOR_PROVENANCE
+    operation = "workflow.external.collect" if collector else "workflow.external.import"
+    with local_operation(actor=actor, operation=operation,
                          resource=f"external-execution:{execution_id}") as auth:
+        if collector and (type(expected_epoch) is not int or auth.owner_epoch != expected_epoch):
+            raise PermissionDenied("Collector owner epoch changed.")
         row, tail = _binding(auth, execution_id)
-        document = _document(row, receipt)
+        if collector and row.node != "gway-001":
+            raise PermissionDenied("Collector source unavailable.")
+        document = _document(row, receipt, provenance=provenance)
         previous = row.observations.filter(document__source_request_id=receipt["request_id"]).first()
         if previous is not None:
             if previous.document != document or previous.digest != evidence.digest(document):
