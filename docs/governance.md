@@ -64,6 +64,13 @@ authenticate or store bearers and does not change owner epoch or account
 associations on ordinary credential renewal. A stable ID matching the existing
 ExternalAccount requires no migration; use the existing owner-bound operations.
 
+Watchtower's ordinary `sudo gway-remote bearer issue --days 30` initializes
+the stable identity automatically on first issuance. If it reports ambiguous
+historical execute roots, the owner can see the existing public subject on the
+Workbench identity page and use `--adopt-existing-root` once. This preserves
+the existing association without changing Arthexis. No passkey is required
+for local console issuance.
+
 If independent Watchtower/Arthexis evidence establishes a mismatch at initial
 migration, the authenticated current owner can use the Workbench **GWay operator
 identity** page to migrate one association exactly once. Verify the enrolled
