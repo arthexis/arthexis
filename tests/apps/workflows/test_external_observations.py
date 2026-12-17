@@ -480,12 +480,12 @@ def test_owner_bound_refresh_relay(pilot, django_user_model):
         call("refresh", enriched)
 
 
-def test_owner_rotation_preserves_observation_tail_and_terminal_receipt(pilot):
+def test_owner_migration_preserves_observation_tail_and_terminal_receipt(pilot):
     import hashlib
     import json
 
     from apps.governance.models import OwnerState
-    from apps.governance.services import link_account, rotate_gway_account
+    from apps.governance.services import link_account, migrate_gway_operator_association
     from apps.integrations.drive_provider import invoke
 
     owner, instance, doc = pilot
@@ -499,7 +499,7 @@ def test_owner_rotation_preserves_observation_tail_and_terminal_receipt(pilot):
                       name="arthexis_observation_"+name, arguments=arguments)
 
     plan = call(account.subject, "plan", locator)["plan"]
-    replacement = rotate_gway_account(
+    replacement = migrate_gway_operator_association(
         actor=owner, account_id=account.pk, expected_epoch=account.owner_epoch,
         expected_version=account.version, replacement_subject="b"*24)
     assert OwnerState.objects.get(pk=1).epoch == account.owner_epoch
@@ -535,3 +535,27 @@ def test_owner_rotation_preserves_observation_tail_and_terminal_receipt(pilot):
     assert task["provenance"] == external.AUTHENTICATED_PROVENANCE
     assert len(task["history"]) == 2
     assert not ActionIntent.objects.exists() and not Execution.objects.exists()
+
+
+def test_stable_operator_reconnect_requires_no_association_change(pilot):
+    from apps.governance.models import ExternalAccount, OwnerState
+    from apps.governance.services import link_account
+    from apps.integrations.drive_provider import invoke
+
+    owner, _, doc = pilot
+    first = record(pilot)
+    stable = "a"*24
+    account = link_account(actor=owner, provider="gway-remote", subject=stable)
+    locator = {"execution_id": first["execution_id"]}
+    before = list(ExternalAccount.objects.values())
+    observations = list(ExecutionObservation.objects.values())
+    # The gateway verifies separate credentials and supplies the same stable ID.
+    # The receiver deliberately has no credential-specific rotation contract.
+    for scope in ("read", "execute", "read"):
+        result = invoke(principal=stable, scope=scope,
+                        name="arthexis_observation_plan", arguments=locator)
+        assert result["plan"]["task_id"] == doc["task_id"]
+        assert result["plan"]["expected_tail"] == first["digest"]
+    assert list(ExternalAccount.objects.values()) == before
+    assert list(ExecutionObservation.objects.values()) == observations
+    assert OwnerState.objects.get(pk=1).epoch == account.owner_epoch
