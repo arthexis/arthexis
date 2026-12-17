@@ -1,0 +1,27 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Issue or renew your bearer on Watchtower with <code>sudo gway-remote bearer issue --days 30</code>, then connect in ChatGPT. No action on this page is needed when the persistent operator ID matches your current association.</p>
+<p>Owner epoch {{ epoch }}. If first issuance reports ambiguous historical roots, use the current owner-associated public ID below with the one-time <code>--adopt-existing-root</code> option. Do not copy any bearer, token or private key here.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if migration_completed %}<p>The one-time compatibility migration is complete. Ordinary bearer renewal requires no further association changes.</p>{% endif %}
+{% for account in accounts %}
+<fieldset class="module">
+<h2>Association {{ account.pk }} · version {{ account.version }}</h2>
+<p>Current owner-associated public ID: <code>{{ account.subject }}</code></p>
+{% if not migration_completed %}<details{% if error %} open{% endif %}><summary>Exceptional one-time association mismatch</summary>
+<p>Only use this if Watchtower's persistent operator ID actually differs. A local association does not establish external provider authority.</p>
+<form method="post">
+{% csrf_token %}
+<input type="hidden" name="account_id" value="{{ account.pk }}">
+<input type="hidden" name="expected_epoch" value="{{ epoch }}">
+<input type="hidden" name="expected_version" value="{{ account.version }}">
+<p><label for="replacement-{{ account.pk }}">Replacement public root (enrolled stable operator ID; 24 lowercase hex characters)</label>
+<input id="replacement-{{ account.pk }}" name="replacement_subject" type="text" minlength="24" maxlength="24" pattern="[0-9a-f]{24}" autocomplete="off" required></p>
+<p><label><input type="checkbox" name="confirmed" required> I independently verified the enrolled stable identity, confirmed it differs from the current association and authorize this one-time migration.</label></p>
+<input type="submit" value="Migrate association once">
+</form></details>{% endif %}
+</fieldset>
+{% empty %}<p>No active GWay associations in this owner epoch. Do not use owner recovery merely to rotate a bearer.</p>{% endfor %}
+{% if truncated %}<p>Only the first 50 active associations are displayed.</p>{% endif %}
+<p>After a necessary one-time migration, reconnect normally and verify the owner-bound read plan before any refresh. A failed readback requires independent owner review, not automatic rollback or replay. Old provider credentials are not revoked here.</p>
+{% endblock %}

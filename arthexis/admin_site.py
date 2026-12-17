@@ -69,12 +69,14 @@ class ArthexisAdminSite(AdminSite):
         from apps.demand.product_architecture import view as product_architecture
 
         from arthexis.workbench_retirement import view as retirement_view
+        from apps.governance.rotation_views import rotate
 
         operations = [
             ("products/", product_catalog, "workbench-products"),
             ("products/repositories/<int:repository_id>/retirement/", retirement_view, "workbench-retirement"),
             ("products/<slug:key>/architecture/", product_architecture, "workbench-product-architecture"),
             ("inventory/", inventory_view, "workbench-inventory"),
+            ("governance/gway-accounts/", rotate, "gway-account-rotation"),
             ("search/", search_view, "workbench-search"),
             ("infrastructure/", infrastructure_view, "workbench-infrastructure"),
             ("infrastructure/plans/<int:plan_id>/", deployment_detail_view, "workbench-deployment-detail"),

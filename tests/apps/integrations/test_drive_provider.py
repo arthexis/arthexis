@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 
 from apps.demand.models import DriveAttempt
-from apps.governance.services import link_account, recover_owner_locally, revoke_account
+from apps.governance.services import link_account, recover_owner_locally, revoke_account, migrate_gway_operator_association
 from apps.integrations.drive_provider import DriveProvider
 from tests.apps.demand.test_drives import context, checkpoint
 from tests.apps.integrations.test_context import _initialize
@@ -47,4 +47,29 @@ def test_owner_bound_candidate(setup, django_user_model):
     other = django_user_model.objects.create_superuser(username="successor")
     recover_owner_locally(owner_id=other.pk, expected_epoch=1)
     assert rpc(write, "preview", args)["error"]["code"] == -32001
+    assert DriveAttempt.objects.count() == 1
+
+
+def test_one_time_migration_preserves_drive_receipt_and_scope(setup):
+    ctx, started = context(setup, "arthexis")
+    owner = ctx["actor"]
+    args = {k: v for k, v in ctx.items() if k != "actor"}
+    account = link_account(actor=owner, provider="gway-remote", subject=PRINCIPAL)
+    old = provider()
+    preview = call(old, "preview", args)
+    command = {**args, "expected_context_digest": preview["context_digest"],
+               "expected_sequence": 0, "command_id": str(uuid4()), "ttl_seconds": 600}
+    first = call(old, "prepare", command)
+    saved = call(old, "checkpoint", {"attempt_id": first["handoff"]["attempt_id"],
+                                     "report": checkpoint(ctx, first, started.pk)["report"]})
+    replacement = "b" * 24
+    inspect = {"drive_id": first["drive_id"]}
+    assert rpc(provider(replacement), "inspect", inspect)["error"]["code"] == -32001
+    migrate_gway_operator_association(actor=owner, account_id=account.pk, expected_epoch=account.owner_epoch,
+                        expected_version=account.version, replacement_subject=replacement)
+    assert rpc(old, "inspect", inspect)["error"]["code"] == -32001
+    read = provider(replacement, scope="read")
+    assert call(read, "inspect", inspect)["checkpoint"] == saved
+    assert rpc(read, "prepare", command)["error"]["code"] == -32001
+    assert call(provider(replacement), "inspect", inspect)["checkpoint"] == saved
     assert DriveAttempt.objects.count() == 1
