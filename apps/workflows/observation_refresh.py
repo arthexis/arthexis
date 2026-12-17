@@ -3,8 +3,10 @@ import json
 from datetime import timedelta
 
 from django.core.exceptions import PermissionDenied
+from django.db.models import F
 from django.utils import timezone
 
+from apps.events.models import EventEnvelope
 from apps.governance.services import authorize, local_operation
 
 from . import external_observations as evidence
@@ -15,6 +17,8 @@ TIMEOUT_SECONDS = 15
 INTERVAL_SECONDS = 60
 MAX_BACKOFF_SECONDS = 300
 MAX_REPLY_BYTES = 16384
+MAX_DELIVERY_PAGE = 4
+MAX_EXECUTION_ID = 2**53 - 1
 
 
 def _binding(auth, execution_id):
@@ -59,6 +63,70 @@ def candidate(*, actor, execution_id):
     return {"execution_id": row.pk, "expected_tail": tail.digest,
             "node": row.node, "task_id": row.task_id, "repository": row.repository.name,
             "operation": "agentops.task_status", "timeout_seconds": TIMEOUT_SECONDS}
+
+
+def _delivery_hint(plan):
+    if plan is None:
+        return None
+    return {key: plan[key] for key in ("execution_id", "expected_tail")}
+
+
+def event_hint(*, actor, event_id):
+    """Resolve an existing outbox event to a due hint, never to authority.
+
+    The caller must already have an authenticated owner context. The event
+    carries no provider receipt, principal, credential or execution grant.
+    A delivered event can be stale or not yet due; lifecycle reconciliation
+    uses due_hints for missed notifications and the ordinary cadence.
+    """
+    auth = authorize(actor=actor, operation="workflow.external.preview",
+                     resource="external-observation-delivery")
+    envelope = EventEnvelope.objects.filter(
+        event_id=event_id, event_type="workflow.external.observed",
+        producer="workflows").first()
+    if envelope is None:
+        return None
+    payload = envelope.payload
+    if (type(payload) is not dict
+            or set(payload) != {"instance_id", "execution_id", "sequence"}
+            or any(type(value) is not int or not 0 < value <= MAX_EXECUTION_ID
+                   for value in payload.values())):
+        return None
+    row, tail = _binding(auth, payload["execution_id"])
+    if (row.node != "gway-001" or row.provider != evidence.PROVIDER
+            or row.occurrence.instance_id != payload["instance_id"]
+            or tail.sequence != payload["sequence"]):
+        return None
+    plan = candidate(actor=actor, execution_id=row.pk)
+    if plan is None or plan["expected_tail"] != tail.digest:
+        return None
+    return _delivery_hint(plan)
+
+
+def due_hints(*, actor, after_id=0, limit=MAX_DELIVERY_PAGE):
+    """One bounded owner-scoped page for an already-admitted lifecycle.
+
+    No timer, queue, claim or provider read is created here. Page by examined
+    ID, including not-due/terminal bindings, so they cannot hide later work.
+    The existing candidate and append boundaries still decide each refresh.
+    """
+    auth = authorize(actor=actor, operation="workflow.external.preview",
+                     resource="external-observation-delivery")
+    if (type(after_id) is not int or not 0 <= after_id <= MAX_EXECUTION_ID
+            or type(limit) is not int or not 1 <= limit <= MAX_DELIVERY_PAGE):
+        raise ValueError("Invalid delivery page.")
+    ids = list(ExternalExecution.objects.filter(
+        pk__gt=after_id, actor_id=auth.actor_id, owner_epoch=auth.owner_epoch,
+        node="gway-001", provider=evidence.PROVIDER,
+        occurrence__instance__status="active",
+        occurrence__sequence=F("occurrence__instance__version"),
+    ).order_by("pk").values_list("pk", flat=True)[:limit])
+    hints = []
+    for execution_id in ids:
+        hint = _delivery_hint(candidate(actor=actor, execution_id=execution_id))
+        if hint is not None:
+            hints.append(hint)
+    return {"hints": hints, "next_cursor": ids[-1] if len(ids) == limit else None}
 
 
 def _document(row, receipt):
