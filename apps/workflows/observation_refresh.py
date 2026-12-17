@@ -226,7 +226,7 @@ def _accept_receipt(*, actor, execution_id, expected_tail, receipt, provenance, 
     collector = provenance == evidence.COLLECTOR_PROVENANCE
     operation = "workflow.external.collect" if collector else "workflow.external.import"
     with local_operation(actor=actor, operation=operation,
-                         resource=f"external-execution:{execution_id}") as auth:
+                         resource=f"external-execution:{execution_id}", audit_local=collector) as auth:
         if collector and (type(expected_epoch) is not int or auth.owner_epoch != expected_epoch):
             raise PermissionDenied("Collector owner epoch changed.")
         if collector and (type(association) is not dict
