@@ -10,10 +10,10 @@ from apps.configuration.models import Record
 from apps.configuration.services import (
     create_definition, create_record, publish_draft, read_record, review_draft, update_record,
 )
-from apps.governance.models import ExternalAccount, GovernanceEvent
+from apps.governance.models import Delegation, ExternalAccount, GovernanceEvent, OwnerState
 from apps.governance.services import (
     GovernanceConflict, authorize, bootstrap_owner, grant_task,
-    link_account, recover_owner_locally, revoke_account, revoke_task,
+    link_account, recover_owner_locally, revoke_account, revoke_task, rotate_gway_account,
 )
 
 pytestmark = pytest.mark.django_db
@@ -238,3 +238,75 @@ def test_recovery_invalidates_unpublished_reviews(identities):
         definition_id=approved.pk, expected_version=approved.version, actor=peer,
     )
     assert revision.published_by_id == peer.pk
+
+
+def test_gway_rotation_is_owner_version_fenced_and_preserves_history(identities):
+    owner, peer, delegate = identities
+    original_ref = uuid4()
+    old = link_account(actor=owner, provider="gway-remote", subject="a" * 24,
+                       credential_ref=original_ref)
+    unrelated = link_account(actor=owner, provider="github", subject="github-account")
+    recorded = link_account(actor=owner, provider="gway-remote", subject="c" * 24)
+    revoke_account(actor=owner, account_id=recorded.pk, expected_version=1)
+    before = list(GovernanceEvent.objects.values_list("pk", flat=True))
+    params = dict(account_id=old.pk, expected_epoch=1, expected_version=1,
+                  replacement_subject="b" * 24)
+    for actor in (peer, delegate):
+        with pytest.raises(PermissionDenied):
+            rotate_gway_account(actor=actor, **params)
+    for overrides in ({"expected_epoch": 2}, {"expected_version": 2},
+                      {"account_id": unrelated.pk}, {"replacement_subject": old.subject},
+                      {"replacement_subject": recorded.subject}):
+        with pytest.raises(GovernanceConflict):
+            rotate_gway_account(actor=owner, **{**params, **overrides})
+    with pytest.raises(ValueError):
+        rotate_gway_account(actor=owner, **{**params, "replacement_subject": "invalid"})
+    assert list(GovernanceEvent.objects.values_list("pk", flat=True)) == before
+    replacement = rotate_gway_account(actor=owner, **params)
+    old.refresh_from_db()
+    unrelated.refresh_from_db()
+    assert old.revoked_at is not None and old.version == 2
+    assert old.credential_ref == original_ref
+    assert unrelated.revoked_at is None
+    assert replacement.owner_epoch == 1 and replacement.credential_ref is None
+    assert replacement.subject == "b" * 24
+    assert OwnerState.objects.get(pk=1).owner_id == owner.pk
+    assert OwnerState.objects.get(pk=1).epoch == 1
+    assert Delegation.objects.count() == 0
+    events = GovernanceEvent.objects.exclude(pk__in=before).order_by("pk")
+    assert list(events.values_list("operation", "resource")) == [
+        ("account.link", f"account:{replacement.pk}"),
+        ("account.revoke", f"account:{old.pk}"),
+    ]
+    assert list(events.values_list("actor_id", "owner_epoch", "origin")) == [
+        (owner.pk, 1, "authenticated"), (owner.pk, 1, "authenticated")]
+    with pytest.raises(GovernanceConflict):
+        rotate_gway_account(actor=owner, **params)
+
+
+def test_gway_rotation_browser_requires_owner_csrf_and_confirmation(identities):
+    from django.test import Client
+    from django.urls import reverse
+
+    owner, peer, _ = identities
+    old = link_account(actor=owner, provider="gway-remote", subject="a" * 24)
+    url = reverse("admin:gway-account-rotation")
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(owner)
+    page = client.get(url)
+    assert page.status_code == 200 and "no-store" in page["Cache-Control"]
+    assert b"Replacement public root" in page.content
+    data = dict(account_id=old.pk, expected_epoch=1, expected_version=1,
+                replacement_subject="b" * 24)
+    assert client.post(url, {**data, "confirmed": "on"}).status_code == 403
+    csrf = client.cookies["csrftoken"].value
+    assert client.post(url, data, HTTP_X_CSRFTOKEN=csrf).status_code == 400
+    assert ExternalAccount.objects.count() == 1
+    client.force_login(peer)
+    assert client.get(url).status_code == 403
+    client.force_login(owner)
+    client.get(url)
+    csrf = client.cookies["csrftoken"].value
+    assert client.post(url, {**data, "confirmed": "on"}, HTTP_X_CSRFTOKEN=csrf).status_code == 302
+    assert ExternalAccount.objects.filter(revoked_at__isnull=True, subject="b" * 24).exists()
+    assert ExternalAccount.objects.filter(pk=old.pk, revoked_at__isnull=False).exists()
