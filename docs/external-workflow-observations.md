@@ -100,3 +100,30 @@ only an execution ID, never a task ID or receipt. Automatic triggering and
 live acceptance are not established by source changes. The intent itself
 neither schedules nor performs I/O.
 No new credentials, scheduler, provider registration or live data mutation.
+
+
+## Autonomous delivery continuation (#814)
+
+The existing `workflow.external.observed` SQL outbox event is a **hint**,
+not a provider observation or authorization. The private `event_hint` adapter
+resolves a persisted event under a current authenticated owner, validates its
+exact producer, type, payload, instance and tail sequence, and emits only
+`execution_id` and `expected_tail` if due. A terminal, superseded or early
+event emits nothing. Existing `due_hints` planning scans one page of at most
+four current owner-bound gway-001 executions; advance the cursor by examined
+ID (including terminal and not-due entries) and restart at zero on the next
+existing lifecycle pass. All candidates recheck the same strategic links,
+wait occurrence, cadence and immutable tail. A conflict denies delivery.
+Neither helper schedules, sends, publishes, claims or appends anything.
+
+The current SQL outbox/Celery dispatcher transports event IDs and has no
+authenticated GWay principal. The existing owner-local GitHub collector has
+repository/runtime collection authority, not the verified dual-scope
+Watchtower observation relay admission. Do not use a database owner object,
+a collector credential, a Feed publisher or an event payload to manufacture
+that admission. The paired private GWay hint adapter requires a currently
+verified read+execute credential and rechecks the tail before the source
+read. No public MCP operation, new scheduler, credential, grant or live
+automatic consumer is introduced. Wiring an autonomous consumer is blocked
+until an existing permitted lifecycle context is independently established.
+One-shot refresh remains production-accepted and unaffected.
