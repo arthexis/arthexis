@@ -68,6 +68,7 @@ def validate(document, *, now=None):
         "cleanup_verified", "metrics",
     })
     _require(type(document["schema_version"]) is int and document["schema_version"] == 1
+             and type(document["provenance"]) is str
              and document["provenance"] in ({PROVENANCE} | AUTHENTICATED_PROVENANCES)
              and document["provider"] == PROVIDER)
     if document["provenance"] in AUTHENTICATED_PROVENANCES:
