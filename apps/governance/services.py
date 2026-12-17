@@ -303,11 +303,11 @@ def revoke_account(*, actor, account_id, expected_version):
         return account
 
 
-def rotate_gway_account(*, actor, account_id, expected_epoch, expected_version, replacement_subject):
-    """Replace one local owner association, not a provider credential or grant.
+def migrate_gway_operator_association(*, actor, account_id, expected_epoch, expected_version, replacement_subject):
+    """One-time compatibility migration to Watchtower's enrolled stable principal.
 
-    The independent owner verifies the replacement root through Watchtower.
-    Only an actual authenticated provider request proves its provider authority.
+    Ordinary credential rotation must not call this service. Only the independent
+    owner can approve a mismatch of the existing association and stable identity.
     Preserve the retired association, owner epoch and historical receipts.
     """
     if (type(account_id) is not int or account_id < 1
@@ -321,6 +321,8 @@ def rotate_gway_account(*, actor, account_id, expected_epoch, expected_version, 
         current = _owner(state, actor)
         if state.epoch != expected_epoch:
             raise GovernanceConflict("Owner epoch changed.")
+        if GovernanceEvent.objects.filter(operation="account.gway_operator_migration").exists():
+            raise GovernanceConflict("Operator association migration already completed.")
         old = ExternalAccount.objects.filter(
             pk=account_id, owner_epoch=state.epoch, provider="gway-remote",
             revoked_at__isnull=True, version=expected_version,
@@ -340,6 +342,8 @@ def rotate_gway_account(*, actor, account_id, expected_epoch, expected_version, 
                     actor=current, provider="gway-remote", subject=replacement_subject,
                 )
                 revoke_account(actor=current, account_id=old.pk, expected_version=expected_version)
+                _event(Authority(current.pk, state.epoch), "account.gway_operator_migration",
+                       f"account:{replacement.pk}")
         except IntegrityError as exc:
             raise GovernanceConflict("Replacement already recorded.") from exc
         return replacement
