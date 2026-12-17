@@ -302,6 +302,10 @@ def test_gway_migration_browser_requires_owner_csrf_and_confirmation(identities)
     page = client.get(url)
     assert page.status_code == 200 and "no-store" in page["Cache-Control"]
     assert b"Replacement public root" in page.content
+    assert b"sudo gway-remote bearer issue --days 30" in page.content
+    assert b"Current owner-associated public ID" in page.content
+    assert b"Exceptional one-time association mismatch" in page.content
+    assert ExternalAccount.objects.count() == 1
     data = dict(account_id=old.pk, expected_epoch=1, expected_version=1,
                 replacement_subject="b" * 24)
     assert client.post(url, {**data, "confirmed": "on"}).status_code == 403
