@@ -7,6 +7,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from apps.events.models import EventEnvelope
+from apps.governance.models import ExternalAccount
 from apps.governance.services import authorize, local_operation
 
 from . import external_observations as evidence
@@ -173,24 +174,43 @@ def accept_gateway_receipt(*, actor, execution_id, expected_tail, receipt):
                            receipt=receipt, provenance=evidence.AUTHENTICATED_PROVENANCE)
 
 
+def _collector_account(auth):
+    accounts = list(ExternalAccount.objects.filter(
+        provider="gway-remote", owner_epoch=auth.owner_epoch, revoked_at__isnull=True,
+    ).order_by("pk")[:2])
+    if len(accounts) != 1:
+        raise PermissionDenied("Collector owner association unavailable.")
+    return {"id": accounts[0].pk, "version": accounts[0].version}
+
+
+def collector_page(*, actor, owner_epoch, after_id):
+    auth = authorize(actor=actor, operation="workflow.external.collect",
+                     resource="external-observation-delivery")
+    if type(owner_epoch) is not int or auth.owner_epoch != owner_epoch:
+        raise PermissionDenied("Collector owner epoch changed.")
+    _collector_account(auth)
+    return due_hints(actor=actor, after_id=after_id)
+
+
 def collector_plan(*, actor, owner_epoch, hint):
     """Private owner-local collector preflight; no remote provider authority."""
     auth = authorize(actor=actor, operation="workflow.external.collect",
                      resource="external-observation-delivery")
-    if auth.owner_epoch != owner_epoch:
+    if type(owner_epoch) is not int or auth.owner_epoch != owner_epoch:
         raise PermissionDenied("Collector owner epoch changed.")
+    association = _collector_account(auth)
     evidence._require(type(hint) is dict and set(hint) == {"execution_id", "expected_tail"}
                       and type(hint["expected_tail"]) is str
                       and evidence.HEX.fullmatch(hint["expected_tail"]))
     plan = candidate(actor=actor, execution_id=hint["execution_id"])
     if plan is None or plan["expected_tail"] != hint["expected_tail"]:
-        return None
+        return {"plan": None, "association": association}
     if plan["node"] != "gway-001":
         raise PermissionDenied("Collector source unavailable.")
-    return plan
+    return {"plan": plan, "association": association}
 
 
-def accept_collector_receipt(*, actor, owner_epoch, execution_id, expected_tail, receipt):
+def accept_collector_receipt(*, actor, owner_epoch, association, execution_id, expected_tail, receipt):
     """Only the private trusted OS collector command may call this adapter.
 
     The configured owner anchors the binding, not the machine's identity.
@@ -199,16 +219,21 @@ def accept_collector_receipt(*, actor, owner_epoch, execution_id, expected_tail,
     """
     return _accept_receipt(actor=actor, execution_id=execution_id, expected_tail=expected_tail,
                            receipt=receipt, provenance=evidence.COLLECTOR_PROVENANCE,
-                           expected_epoch=owner_epoch)
+                           expected_epoch=owner_epoch, association=association)
 
 
-def _accept_receipt(*, actor, execution_id, expected_tail, receipt, provenance, expected_epoch=None):
+def _accept_receipt(*, actor, execution_id, expected_tail, receipt, provenance, expected_epoch=None, association=None):
     collector = provenance == evidence.COLLECTOR_PROVENANCE
     operation = "workflow.external.collect" if collector else "workflow.external.import"
     with local_operation(actor=actor, operation=operation,
                          resource=f"external-execution:{execution_id}") as auth:
         if collector and (type(expected_epoch) is not int or auth.owner_epoch != expected_epoch):
             raise PermissionDenied("Collector owner epoch changed.")
+        if collector and (type(association) is not dict
+                          or set(association) != {"id", "version"}
+                          or any(type(value) is not int for value in association.values())
+                          or association != _collector_account(auth)):
+            raise PermissionDenied("Collector owner association changed.")
         row, tail = _binding(auth, execution_id)
         if collector and row.node != "gway-001":
             raise PermissionDenied("Collector source unavailable.")
