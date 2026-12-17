@@ -54,3 +54,41 @@ and #691. This is not a claim of whole-platform containment against a
 privileged host/database operator. No provider activation or deployment.
 
 Recovery also invalidates unpublished configuration reviews and increments their draft versions; published history is preserved.
+
+
+## Stable GWay operator identity (GWay Remote #725 / #1096)
+
+The GWay relay supplies the same authenticated operator principal across new
+operator bearer issuance, OAuth reconnect and refresh. Arthexis does not
+authenticate or store bearers and does not change owner epoch or account
+associations on ordinary credential renewal. A stable ID matching the existing
+ExternalAccount requires no migration; use the existing owner-bound operations.
+
+Watchtower's ordinary `sudo gway-remote bearer issue --days 30` initializes
+the stable identity automatically on first issuance. If it reports ambiguous
+historical execute roots, the owner can see the existing public subject on the
+Workbench identity page and use `--adopt-existing-root` once. This preserves
+the existing association without changing Arthexis. No passkey is required
+for local console issuance.
+
+If independent Watchtower/Arthexis evidence establishes a mismatch at initial
+migration, the authenticated current owner can use the Workbench **GWay operator
+identity** page to migrate one association exactly once. Verify the enrolled
+stable public root out of band first. Never enter a bearer, token, digest or
+private key in this form. This is not an alternative to Watchtower admission.
+The service uses the existing owner lock, exact current epoch/account version,
+and atomic governance link/revoke services plus an immutable migration event.
+The historical association and opaque credential reference remain preserved;
+no automatic receipt transfer, grant, owner reset or scope elevation. Peer
+superusers, delegates, stale forms and repeated migration attempts are denied.
+Once completed, the page displays association information without another form.
+
+The replacement is a local owner association decision, not a claim that an
+external credential is valid. Reconnect normally and verify an authenticated
+observation plan before any refresh. If readback fails, stop for independent
+owner review; do not replay, reset the owner epoch, reactivate old associations
+automatically or repeat migration. Retiring a provider bearer is separate and
+requires independent authorization. No routine association rotation mechanism
+is introduced. The GWay source PR retains legacy single-scope enforcement,
+and the Arthexis receiver remains unchanged. No production migration or
+credential issuance is authorized by this source change.

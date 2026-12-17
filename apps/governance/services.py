@@ -301,3 +301,49 @@ def revoke_account(*, actor, account_id, expected_version):
         account.save(update_fields=("revoked_at", "version"))
         _event(Authority(current.pk, state.epoch), "account.revoke", f"account:{account.pk}")
         return account
+
+
+def migrate_gway_operator_association(*, actor, account_id, expected_epoch, expected_version, replacement_subject):
+    """One-time compatibility migration to Watchtower's enrolled stable principal.
+
+    Ordinary credential rotation must not call this service. Only the independent
+    owner can approve a mismatch of the existing association and stable identity.
+    Preserve the retired association, owner epoch and historical receipts.
+    """
+    if (type(account_id) is not int or account_id < 1
+            or type(expected_epoch) is not int or expected_epoch < 1
+            or type(expected_version) is not int or expected_version < 1
+            or type(replacement_subject) is not str
+            or re.fullmatch(r"[0-9a-f]{24}", replacement_subject) is None):
+        raise ValueError("Invalid rotation selector.")
+    with _atomic():
+        state = _lock_owner()
+        current = _owner(state, actor)
+        if state.epoch != expected_epoch:
+            raise GovernanceConflict("Owner epoch changed.")
+        if GovernanceEvent.objects.filter(operation="account.gway_operator_migration").exists():
+            raise GovernanceConflict("Operator association migration already completed.")
+        old = ExternalAccount.objects.filter(
+            pk=account_id, owner_epoch=state.epoch, provider="gway-remote",
+            revoked_at__isnull=True, version=expected_version,
+        ).first()
+        if old is None or old.subject == replacement_subject:
+            raise GovernanceConflict("Association changed or replacement unavailable.")
+        if ExternalAccount.objects.filter(
+            owner_epoch=state.epoch, provider="gway-remote", subject=replacement_subject,
+        ).exists():
+            raise GovernanceConflict("Replacement already recorded.")
+        # Reuse the canonical owner checks and immutable governance events.
+        # The transaction prevents simultaneous admission of both associations.
+        # Never copy the previous external credential reference.
+        try:
+            with transaction.atomic():
+                replacement = link_account(
+                    actor=current, provider="gway-remote", subject=replacement_subject,
+                )
+                revoke_account(actor=current, account_id=old.pk, expected_version=expected_version)
+                _event(Authority(current.pk, state.epoch), "account.gway_operator_migration",
+                       f"account:{replacement.pk}")
+        except IntegrityError as exc:
+            raise GovernanceConflict("Replacement already recorded.") from exc
+        return replacement
