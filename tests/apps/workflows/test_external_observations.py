@@ -478,3 +478,60 @@ def test_owner_bound_refresh_relay(pilot, django_user_model):
     revoke_account(actor=owner, account_id=account.pk, expected_version=1)
     with pytest.raises(PermissionDenied):
         call("refresh", enriched)
+
+
+def test_owner_rotation_preserves_observation_tail_and_terminal_receipt(pilot):
+    import hashlib
+    import json
+
+    from apps.governance.models import OwnerState
+    from apps.governance.services import link_account, rotate_gway_account
+    from apps.integrations.drive_provider import invoke
+
+    owner, instance, doc = pilot
+    first = record(pilot)
+    locator = {"execution_id": first["execution_id"]}
+    prior = list(ExecutionObservation.objects.order_by("pk").values())
+    account = link_account(actor=owner, provider="gway-remote", subject="a"*24)
+
+    def call(subject, name, arguments, scope="read"):
+        return invoke(principal=subject, scope=scope,
+                      name="arthexis_observation_"+name, arguments=arguments)
+
+    plan = call(account.subject, "plan", locator)["plan"]
+    replacement = rotate_gway_account(
+        actor=owner, account_id=account.pk, expected_epoch=account.owner_epoch,
+        expected_version=account.version, replacement_subject="b"*24)
+    assert OwnerState.objects.get(pk=1).epoch == account.owner_epoch
+    assert list(ExecutionObservation.objects.order_by("pk").values()) == prior
+    with pytest.raises(PermissionDenied):
+        call(account.subject, "plan", locator)
+    updated = call(replacement.subject, "plan", locator)["plan"]
+    assert updated["expected_tail"] == plan["expected_tail"] == first["digest"]
+    assert updated["task_id"] == doc["task_id"]
+    now = timezone.now()
+    proof = dict(task_id=doc["task_id"], repository=doc["repository"],
+                 state="failed", workspace_digest="f"*64, request_digest="1"*64,
+                 cleanup_verified=True, error="compute_exit_nonzero", exit_code=1)
+    digest = hashlib.sha256(json.dumps(proof, sort_keys=True).encode()).hexdigest()
+    receipt = dict(request_id="f"*32, node=doc["node"], task_id=doc["task_id"],
+                   repository=doc["repository"], captured_at=stamp(now), availability="observed",
+                   status=dict(operation="compute", task_id=doc["task_id"],
+                               compute_repository=doc["repository"], state="failed", stage="failed",
+                               updated_at=(now-timedelta(seconds=1)).timestamp(),
+                               compute_workspace="f"*64, error="compute_exit_nonzero",
+                               compute_receipt=proof, compute_receipt_sha256=digest))
+    enriched = dict(locator, expected_tail=updated["expected_tail"], receipt_json=json.dumps(receipt))
+    with pytest.raises(PermissionDenied):
+        call(replacement.subject, "refresh", enriched)
+    with pytest.raises(PermissionDenied):
+        call(account.subject, "refresh", enriched, "execute")
+    result = call(replacement.subject, "refresh", enriched, "execute")
+    assert result["sequence"] == 2
+    assert list(ExecutionObservation.objects.order_by("pk").values())[:1] == prior
+    task = monitor.snapshot(actor=owner, instance_id=instance)["external_executions"][0]
+    assert task["last_observed"]["state"] == "failed"
+    assert task["last_observed"]["receipt_sha256"] == digest
+    assert task["provenance"] == external.AUTHENTICATED_PROVENANCE
+    assert len(task["history"]) == 2
+    assert not ActionIntent.objects.exists() and not Execution.objects.exists()
