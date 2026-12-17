@@ -13,7 +13,7 @@ from apps.configuration.services import (
 from apps.governance.models import Delegation, ExternalAccount, GovernanceEvent, OwnerState
 from apps.governance.services import (
     GovernanceConflict, authorize, bootstrap_owner, grant_task,
-    link_account, recover_owner_locally, revoke_account, revoke_task, rotate_gway_account,
+    link_account, recover_owner_locally, revoke_account, revoke_task, migrate_gway_operator_association,
 )
 
 pytestmark = pytest.mark.django_db
@@ -240,7 +240,7 @@ def test_recovery_invalidates_unpublished_reviews(identities):
     assert revision.published_by_id == peer.pk
 
 
-def test_gway_rotation_is_owner_version_fenced_and_preserves_history(identities):
+def test_gway_migration_is_owner_version_fenced_and_preserves_history(identities):
     owner, peer, delegate = identities
     original_ref = uuid4()
     old = link_account(actor=owner, provider="gway-remote", subject="a" * 24,
@@ -253,16 +253,16 @@ def test_gway_rotation_is_owner_version_fenced_and_preserves_history(identities)
                   replacement_subject="b" * 24)
     for actor in (peer, delegate):
         with pytest.raises(PermissionDenied):
-            rotate_gway_account(actor=actor, **params)
+            migrate_gway_operator_association(actor=actor, **params)
     for overrides in ({"expected_epoch": 2}, {"expected_version": 2},
                       {"account_id": unrelated.pk}, {"replacement_subject": old.subject},
                       {"replacement_subject": recorded.subject}):
         with pytest.raises(GovernanceConflict):
-            rotate_gway_account(actor=owner, **{**params, **overrides})
+            migrate_gway_operator_association(actor=owner, **{**params, **overrides})
     with pytest.raises(ValueError):
-        rotate_gway_account(actor=owner, **{**params, "replacement_subject": "invalid"})
+        migrate_gway_operator_association(actor=owner, **{**params, "replacement_subject": "invalid"})
     assert list(GovernanceEvent.objects.values_list("pk", flat=True)) == before
-    replacement = rotate_gway_account(actor=owner, **params)
+    replacement = migrate_gway_operator_association(actor=owner, **params)
     old.refresh_from_db()
     unrelated.refresh_from_db()
     assert old.revoked_at is not None and old.version == 2
@@ -277,14 +277,20 @@ def test_gway_rotation_is_owner_version_fenced_and_preserves_history(identities)
     assert list(events.values_list("operation", "resource")) == [
         ("account.link", f"account:{replacement.pk}"),
         ("account.revoke", f"account:{old.pk}"),
+        ("account.gway_operator_migration", f"account:{replacement.pk}"),
     ]
     assert list(events.values_list("actor_id", "owner_epoch", "origin")) == [
-        (owner.pk, 1, "authenticated"), (owner.pk, 1, "authenticated")]
+        (owner.pk, 1, "authenticated"), (owner.pk, 1, "authenticated"),
+        (owner.pk, 1, "authenticated")]
     with pytest.raises(GovernanceConflict):
-        rotate_gway_account(actor=owner, **params)
+        migrate_gway_operator_association(actor=owner, **params)
+    with pytest.raises(GovernanceConflict):
+        migrate_gway_operator_association(actor=owner, account_id=replacement.pk,
+                                         expected_epoch=1, expected_version=1,
+                                         replacement_subject="d"*24)
 
 
-def test_gway_rotation_browser_requires_owner_csrf_and_confirmation(identities):
+def test_gway_migration_browser_requires_owner_csrf_and_confirmation(identities):
     from django.test import Client
     from django.urls import reverse
 
@@ -310,3 +316,6 @@ def test_gway_rotation_browser_requires_owner_csrf_and_confirmation(identities):
     assert client.post(url, {**data, "confirmed": "on"}, HTTP_X_CSRFTOKEN=csrf).status_code == 302
     assert ExternalAccount.objects.filter(revoked_at__isnull=True, subject="b" * 24).exists()
     assert ExternalAccount.objects.filter(pk=old.pk, revoked_at__isnull=False).exists()
+
+    assert b"The one-time compatibility migration is complete." in client.get(url).content
+    assert b"Migrate association once" not in client.get(url).content
