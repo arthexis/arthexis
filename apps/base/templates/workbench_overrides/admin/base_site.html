@@ -7,7 +7,8 @@
     .wb-mobile-navigation { display: block; width: 100%; margin-top: .5rem; }
     .wb-mobile-navigation summary { cursor: pointer; padding: .5rem; }
     .wb-mobile-navigation .module { color: var(--body-fg); background: var(--body-bg); }
-    .wb-mobile-navigation a { color: var(--link-fg); }
+    /* These links sit in the header but use the content background. */
+    #header .wb-mobile-navigation .module a:any-link { color: var(--body-fg); }
 }
 </style>
 {% endblock %}
