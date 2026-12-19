@@ -191,9 +191,8 @@ python -m pytest -q tests/deploy
 
 Required compatibility CI runs the application suite on the deployed Python
 3.12 runtime for ordinary source changes, after compile and Django startup
-checks. Python 3.13 remains available through standalone manual compatibility
-CI dispatch with `include_python_313` enabled; PR and label-driven runs never
-select it. Equivalent pre-merge reuse requires the Python 3.12 job's exact
+checks. Manual and label-driven compatibility CI use the same deployed runtime.
+Equivalent pre-merge reuse requires the Python 3.12 job's exact
 successful evidence.
 Migration and reconciliation end-to-end coverage runs on Python 3.12. The
 package workflow also checks a clean wheel install and a fresh bundled install
