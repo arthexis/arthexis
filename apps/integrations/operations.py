@@ -65,7 +65,9 @@ def _skill(*, actor, **args):
     return get_skill(**args)
 
 
-CATALOG_MAX_NODES = 8192
+# The additive native ReleaseTrain schemas exceed the previous static budget.
+# Requests and result documents still use the ordinary codec limits.
+CATALOG_MAX_NODES = 12288
 
 
 def catalog_json(value):
