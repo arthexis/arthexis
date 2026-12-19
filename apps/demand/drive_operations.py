@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 
-from . import drive_contract as contract, drives, release_train_drive, issue_drive_source, issue_drives
+from . import drive_contract as contract, drives, release_train_drive, release_train_mcp, issue_drive_source, issue_drives
 from .product_operations import _validate
 from .product_results import BOOLEAN, HASH, ID, NULL_ID, STRING, array, nullable, obj
 
@@ -137,6 +137,20 @@ OPERATIONS = (
                   limit={"type": "integer", "minimum": 1, "maximum": 3}),
               obj(drive_id=UUID_TEXT, attempts=array(ATTEMPT, 3), next_cursor=NULL_ID),
               "drive.history"),
+    Operation("arthexis_drive_release_train_declare", release_train_mcp.declare,
+              obj(command_id=UUID_TEXT, document=release_train_mcp.MANIFEST),
+              release_train_mcp.DECLARATION, "release.train.declare", True),
+    Operation("arthexis_drive_release_train_describe", release_train_mcp.describe,
+              obj(key=text(80)), release_train_mcp.DESCRIPTION, "release.train.describe"),
+    Operation("arthexis_drive_release_train_inspect", release_train_mcp.inspect,
+              obj(key=text(80), expected_manifest_digest=HASH, checks=release_train_mcp.CHECK_OBSERVATIONS),
+              release_train_mcp.INSPECTION, "release.train.inspect", True),
+    Operation("arthexis_drive_release_train_binding_preview", release_train_drive.binding_preview,
+              obj(story_revision_id=ID),
+              obj(story_revision_id=ID, link_set_id=ID, link_set_digest=HASH, owner_epoch=ID,
+                  workflow_instance_ids=array(ID, 100), binding_id=NULL_ID, train_key=nullable(text(80)),
+                  manifest_digest=nullable(HASH), binding_digest=nullable(HASH), execution_authorized=BOOLEAN),
+              "drive.release_train.binding_preview"),
     Operation("arthexis_drive_release_train_bind", release_train_drive.bind,
               obj(story_revision_id=ID, link_set_id=ID, train_key=text(80),
                   expected_manifest_digest=HASH, command_id=UUID_TEXT),
