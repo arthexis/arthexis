@@ -169,3 +169,24 @@ automatically resubmitted. Ordinary deployment workflows remain responsible
 for installation. Track their existing receipt IDs and reconcile; the
 collector does not trigger deployment. Where an ordinary deployment is
 unavailable, the release remains blocked rather than dispatching an extra one.
+
+### Owner-bound ReleaseTrain setup in Chat
+
+The same native owner operations are available through the fixed Arthexis
+provider. Use `arthexis_drive_release_train_declare` with a canonical command
+UUID and the manifest document. It freezes a plan and returns the exact digest;
+it never checks CI, authorizes execution, or performs a deployment.
+`arthexis_drive_release_train_describe` reads the immutable plan and latest
+historical inspection digest. `arthexis_drive_release_train_binding_preview`
+returns the current reviewed story link-set identity and existing binding, if
+any. Use the exact returned IDs and digest with the existing bind operation.
+Binding changes the Drive context and requires a current handoff.
+
+`arthexis_drive_release_train_inspect` takes the train key, expected manifest
+digest and the existing closed array of check observations. It uses the same
+owner-imported inspection ledger as Admin; identical assessments reuse the
+same immutable receipt. A reported-green inspection is not native admission:
+the caller still verifies live required checks, base, head, reviews and
+mergeability at the existing native merge boundary. A stale or changed check
+cannot authorize a merge. No provider grants, source writes, external effects,
+or execution authorization are introduced by these four operations.
