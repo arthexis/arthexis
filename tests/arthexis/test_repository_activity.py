@@ -60,6 +60,42 @@ def test_catalog_activity(client):
     assert client.get(url, {"after_id":-1}).status_code == 400
 
 
+@pytest.mark.parametrize("count", [0, 8])
+def test_catalog_repository_count_links_have_distinct_accessible_names(client, count):
+    owner = get_user_model().objects.create_superuser(username="count-link-owner")
+    bootstrap_owner(actor=owner)
+    repos = [
+        Repository.objects.create(
+            provider="github-inventory-v1", external_id=i, name=f"example/repo-{i}",
+            enabled=False, status="inventory-only",
+        )
+        for i in (11, 22)
+    ]
+    revise(
+        actor=owner, key="example", expected_revision=0, command_id=uuid4(),
+        name="Example", lifecycle="active", metadata={},
+        components=[{"key": f"repo-{repo.external_id}", "repository_id": repo.pk} for repo in repos],
+    )
+    now = timezone.now().isoformat()
+    ingest(actor=owner, rows=[
+        {"external_id": repo.external_id, "name": repo.name, "captured_at": now,
+         "default_branch": "main", "main_exists": True, "open_prs": count,
+         "open_issues": count, "last_merge": None, "last_merge_pr": None,
+         "merge_complete": True}
+        for repo in repos
+    ])
+    client.force_login(owner)
+    response = client.get(reverse("admin:workbench-products"))
+    assert response.status_code == 200
+    for repo in repos:
+        for path, kind in (("pulls", "pull requests"), ("issues", "issues")):
+            link = (
+                f'<a href="https://github.com/{repo.name}/{path}" '
+                f'aria-label="{count} open {kind} for {repo.name}">{count}</a>'
+            )
+            assert response.content.count(link.encode()) == 1
+
+
 def test_receipt_projection_and_sidebar(client):
     from apps.demand.repository_deployment import ingest as import_receipts
     from apps.demand.models import RepositoryDeployment
