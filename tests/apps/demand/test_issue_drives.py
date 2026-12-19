@@ -14,7 +14,16 @@ pytestmark = pytest.mark.django_db
 def selected(django_user_model):
     owner = django_user_model.objects.create_superuser(username="issue-owner")
     bootstrap_owner(actor=owner)
-    repo = Repository.objects.create(provider="github-inventory-v1", external_id=12, name="arthexis/demo")
+    from apps.demand import inventory
+    document = dict(schema_version=1, source="owner-attested-github-inventory",
+        owner="arthexis", captured_on=timezone.now().date().isoformat(),
+        repositories=[dict(id=12, name="arthexis/demo", visibility="public",
+                           archived=False, default_branch="main")], issues=[], pull_requests=[])
+    preview = inventory.preview(actor=owner, document=document)
+    receipt = inventory.commit(actor=owner, document=document, expected_digest=preview["digest"])
+    assert receipt["provider_authority"] is False
+    repo = Repository.objects.get(provider=inventory.PROVIDER, external_id=12)
+    assert not repo.enabled and repo.status == "inventory-only"
     return owner, repo
 
 
@@ -41,6 +50,9 @@ def test_ingestion_reuses_native_drive(selected, django_user_model):
     assert first["pending_checkpoint"]
     assert issue_drives.start(**{**args, "command_id": uuid4()}) == first
     assert Drive.objects.count() == IssueDriveBinding.objects.count() == 1
+    repo.refresh_from_db()
+    assert not repo.enabled and repo.status == "inventory-only"
+    assert repo.poll_generation == 0
     other = django_user_model.objects.create_superuser(username="other")
     with pytest.raises(PermissionDenied):
         source.lookup(actor=other, locator=args["locator"])
@@ -113,3 +125,36 @@ def test_missing_issue(selected):
     assert result == {"status": "missing", "source_digest": None}
     with pytest.raises(ConfigurationError):
         issue_drives.preview(actor=owner, locator="arthexis/demo#7", source_digest="a"*64)
+
+
+@pytest.mark.parametrize("enabled,status", [
+    (True, "inventory-only"), (False, "archived"), (False, "retired"),
+    (False, "unknown"),
+])
+def test_noncanonical_issue_repository_is_denied(selected, enabled, status):
+    owner, repo = selected
+    repo.enabled, repo.status = enabled, status
+    repo.save(update_fields=["enabled", "status"])
+    with pytest.raises(ConfigurationError, match="outside active catalog"):
+        source.lookup(actor=owner, locator="arthexis/demo#7")
+    assert not IssueDriveSourceRequest.objects.exists()
+
+
+def test_ambiguous_catalog_identity_is_denied(selected):
+    owner, repo = selected
+    Repository.objects.create(provider=repo.provider, external_id=13,
+                              name="Arthexis/Demo", enabled=False, status="archived")
+    with pytest.raises(ConfigurationError, match="outside active catalog"):
+        source.lookup(actor=owner, locator="arthexis/demo#7")
+    assert not IssueDriveSourceRequest.objects.exists()
+
+
+def test_catalog_scope_is_rechecked_after_capture(selected):
+    owner, repo = selected
+    captured = capture(owner, repo)
+    repo.status = "retired"
+    repo.save(update_fields=["status"])
+    with pytest.raises(ConfigurationError, match="outside active catalog"):
+        issue_drives.preview(actor=owner, locator="arthexis/demo#7",
+                            source_digest=captured["source_digest"])
+    assert not IssueDriveBinding.objects.exists()
