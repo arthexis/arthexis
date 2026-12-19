@@ -67,8 +67,14 @@
       <tbody>
       {% for item in snapshot.demands %}
         <tr>
-          <td><a href="{% url 'admin:context-export' 'demand' item.id %}">#{{ item.id }}</a> &middot; {{ item.kind }}</td>
-          <td>{% if item.workflow_id %}<a href="{% url 'admin:workflow-monitor' item.workflow_id %}">{{ item.workflow_status }}</a>{% else %}{{ item.workflow_status }}{% endif %}{% if item.step %} &middot; {{ item.step }}{% endif %}</td>
+          <td>
+            <a href="{% url 'admin:context-export' 'demand' item.id %}">{% if item.title %}{{ item.title }}{% else %}{{ item.kind|capfirst }} #{{ item.id }}{% endif %}</a>
+            {% if item.title %}<div class="wb-muted">{{ item.kind|capfirst }} #{{ item.id }}</div>{% endif %}
+          </td>
+          <td>
+            {% if item.workflow_id %}<a href="{% url 'admin:workflow-monitor' item.workflow_id %}">{{ item.workflow_definition|default:"Workflow" }} #{{ item.workflow_id }}</a>{% endif %}
+            <div>{{ item.workflow_status }}{% if item.step %} &middot; {{ item.step }}{% endif %}</div>
+          </td>
           <td>{% if item.reservation_id %}Reserved #{{ item.reservation_id }}{% elif item.ready %}Ready for reservation{% else %}Not reserved{% endif %}{% if item.complete %}<br>Verified complete{% endif %}</td>
           <td>{% for blocker in item.blockers %}{{ blocker }}<br>{% empty %}<span class="wb-muted">No recorded blockers</span>{% endfor %}
           {% for issue in item.issues|slice:":2" %}<br>{{ issue.repository }} #{{ issue.number }}{% if issue.stale %} (stale){% endif %}{% endfor %}</td>
