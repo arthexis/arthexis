@@ -15,11 +15,9 @@ from arthexis.admin_site import render_operation
 
 # Inventory of not-yet-adapted domains, not a callable registry or authority.
 GAPS = (
-    ("Configuration", "Definition review, publication and governed record operations"),
-    ("Governance", "Delegations, revocation and external-account association"),
-    ("Packages", "Change package review, exact evidence and acceptance"),
-    ("Deployments", "Plan preview, freeze, approval, observations and uncertain receipts"),
-    ("Recovery", "Redacted diagnostics and publication; destructive recovery stays offline"),
+    ("Configuration and governance", "Bounded owner adapters available; full CLI parity and delegated interfaces remain separate"),
+    ("Packages and deployments", "Local review and fixture plan approval available; provider evidence ingestion and uncertain receipt reconciliation remain separate"),
+    ("Recovery", "Diagnostics available; publication and destructive recovery remain outside this adapter"),
     ("Fleet and incidents", "Reviewed evidence and authority-bound operations; GWay remains execution authority"),
     ("External presentation", "Versioned published projections and scoped intake are not activated"),
 )

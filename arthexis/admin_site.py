@@ -47,6 +47,7 @@ class ArthexisAdminSite(AdminSite):
 
     def get_urls(self):
         from arthexis.admin_capabilities import inventory
+        from arthexis.admin_owner_operations import operations as owner_operations
         from arthexis.mail_views import providers
         from apps.demand.views import dashboard
         from apps.demand import drive_views
@@ -85,6 +86,7 @@ class ArthexisAdminSite(AdminSite):
             ("packages/<int:package_id>/", detail_view, "workbench-package-detail"),
             ("inbox/", workbench_inbox, "workbench-inbox"),
             ("capabilities/", inventory, "capability-inventory"),
+            ("operations/", owner_operations, "owner-operations"),
             ("mail/", providers, "mail-providers"),
             ("workspace/", dashboard, "demand-workspace"),
             ("workspace/story/<int:item_id>/drive/", drive_views.story, "demand-drive-story"),

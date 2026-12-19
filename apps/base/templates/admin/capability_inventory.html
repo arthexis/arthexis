@@ -25,6 +25,8 @@
 <form method="post">{% csrf_token %}{{ form.as_p }}<input type="submit" value="Read"></form>
 {% if result %}<h3>Result</h3><pre>{{ result }}</pre>{% endif %}
 {% endif %}
+<h2>Governed local adapters</h2>
+<p><a href="{% url 'admin:owner-operations' %}">Configuration, governance, package, deployment and recovery diagnostics</a></p>
 <h2>Remaining coverage</h2>
 <ul>{% for domain, detail in gaps %}<li><strong>{{ domain }}</strong>: {{ detail }}</li>{% endfor %}</ul>
 {% endblock %}
