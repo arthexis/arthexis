@@ -6,7 +6,15 @@ from django.core.management.base import BaseCommand
 
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.integrations.drive_provider import DriveProvider
-from apps.integrations.operations import catalog_json
+
+
+# The code-generated 37-tool discovery manifest is larger than the fixture catalog.
+# No request, caller data, or tool result uses this special structural budget.
+DRIVE_CATALOG_MAX_NODES = 12288
+
+
+def drive_catalog_json(value):
+    return canonical_json(value, max_nodes=DRIVE_CATALOG_MAX_NODES)
 
 
 def socket_result(request, response):
@@ -56,7 +64,7 @@ class Command(BaseCommand):
                 # Only the static, code-generated discovery catalog needs the
                 # existing larger manifest budget. Keep all requests and tool
                 # results under the ordinary canonical JSON limits.
-                encode = (catalog_json if type(request) is dict
+                encode = (drive_catalog_json if type(request) is dict
                           and request.get("method") == "tools/list"
                           and "result" in response else canonical_json)
                 self.stdout.write(encode(response))
