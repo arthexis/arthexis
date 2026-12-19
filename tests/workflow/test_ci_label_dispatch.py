@@ -101,6 +101,7 @@ def test_checkout_jobs_fence_dispatched_head(name):
 @pytest.mark.parametrize(("version", "integration", "workflow", "expected"), [
     ("3.12", "false", "false", ["default", "migration", "reconciliation_e2e"]),
     ("3.12", "true", "false", ["integration", "migration", "reconciliation_e2e"]),
+    ("3.12", "false", "true", ["workflow"]),
     ("3.13", "false", "false", ["default"]),
     ("3.13", "true", "false", ["integration"]),
     ("3.13", "false", "true", ["workflow"]),
@@ -110,7 +111,10 @@ def test_compatibility_workflow_preserves_test_coverage(tmp_path, version, integ
     job = doc["jobs"]["tests"]
     script = next(step["run"] for step in job["steps"] if step.get("id") == "tests")
     classify = doc["jobs"]["classify"]["steps"][-1]["run"]
+    assert """matrix='["3.12"]'""" in classify
     assert """matrix='["3.12","3.13"]'""" in classify
+    assert doc[True]["workflow_dispatch"]["inputs"]["include_python_313"]["default"] is False
+    assert "github.event_name == 'workflow_dispatch' && !inputs.pr_number" in doc["jobs"]["classify"]["steps"][-1]["env"]["EXPLORE_PYTHON_313"]
     assert doc["jobs"]["compatibility"]["name"] == "python / Python compatibility"
 
     stub = tmp_path / "python"
@@ -125,14 +129,17 @@ def test_compatibility_workflow_preserves_test_coverage(tmp_path, version, integ
     assert [suites.get(marker, marker) for marker in result.stdout.splitlines()] == expected
 
 
-@pytest.mark.parametrize(("changed", "version_pr", "integration_pr", "matrix", "workflow_only", "mixed"), [
-    (".github/workflows/python-compatibility.yml", "false", "false", ["3.12", "3.13"], "false", "true"),
-    (".github/workflows/python-package.yml", "false", "false", ["3.13"], "true", "false"),
-    (".github/workflows/python-compatibility.yml", "true", "false", ["3.13"], "false", "false"),
-    (".github/workflows/python-package.yml", "false", "true", ["3.12", "3.13"], "false", "false"),
+@pytest.mark.parametrize(("changed", "version_pr", "integration_pr", "explore", "matrix", "workflow_only", "mixed"), [
+    (".github/workflows/python-compatibility.yml", "false", "false", "false", ["3.12"], "false", "true"),
+    (".github/workflows/python-compatibility.yml", "false", "false", "true", ["3.12", "3.13"], "false", "true"),
+    (".github/workflows/python-package.yml", "false", "false", "false", ["3.12"], "true", "false"),
+    (".github/workflows/python-package.yml", "false", "false", "true", ["3.12"], "true", "false"),
+    (".github/workflows/python-compatibility.yml", "true", "false", "false", ["3.12"], "false", "false"),
+    (".github/workflows/python-compatibility.yml", "true", "false", "true", ["3.12"], "false", "false"),
+    (".github/workflows/python-package.yml", "false", "true", "false", ["3.12"], "false", "false"),
 ])
 def test_compatibility_definition_exercises_its_own_matrix(
-    tmp_path, changed, version_pr, integration_pr, matrix, workflow_only, mixed
+    tmp_path, changed, version_pr, integration_pr, explore, matrix, workflow_only, mixed
 ):
     doc = yaml.safe_load((WORKFLOWS / "python-compatibility.yml").read_text())
     step = doc["jobs"]["classify"]["steps"][-1]
@@ -142,6 +149,7 @@ def test_compatibility_definition_exercises_its_own_matrix(
     output = tmp_path / "scope"
     env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
            "CHANGED_PATH": changed, "VERSION_PR": version_pr, "INTEGRATION_PR": integration_pr,
+           "EXPLORE_PYTHON_313": explore,
            "BASE_SHA": BASE, "HEAD_SHA": HEAD, "GITHUB_OUTPUT": str(output)}
     result = subprocess.run(["bash", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr

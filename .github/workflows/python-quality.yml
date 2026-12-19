@@ -79,7 +79,7 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         if: env.VERSION_PR != 'true' && steps.reuse.outputs.reuse != 'true'
         with:
-          python-version: '3.13'
+          python-version: '3.12'
           cache: pip
       - name: Install actionlint
         if: env.VERSION_PR != 'true' && steps.reuse.outputs.reuse != 'true'

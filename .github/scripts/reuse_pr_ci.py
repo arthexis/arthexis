@@ -11,7 +11,7 @@ SHA = re.compile(r"[a-f0-9]{40}")
 JOBS = {
     "python-quality.yml": ("python / Quality",),
     "python-package.yml": ("python / Package", "python / Clean install"),
-    "python-compatibility.yml": ("Tests (Python 3.12)", "Tests (Python 3.13)"),
+    "python-compatibility.yml": ("Tests (Python 3.12)",),
 }
 MARKER = "Reusable full CI v1"
 
