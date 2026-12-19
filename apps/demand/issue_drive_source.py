@@ -23,11 +23,18 @@ def identity(locator):
 
 def repository(locator):
     name, number = identity(locator)
-    rows = list(Repository.objects.filter(provider=PROVIDER, name__iexact=name, enabled=True)
-                .exclude(status="retired")[:2])
-    if len(rows) != 1 or RepositoryRetirement.objects.filter(repository=rows[0]).exists():
+    # The canonical GitHub inventory deliberately leaves repositories disabled:
+    # this owner-scoped exact read uses the existing collector, not fixture polling
+    # or provider execution authority. Resolve identity before checking lifecycle.
+    rows = list(Repository.objects.filter(provider=PROVIDER, name__iexact=name)[:2])
+    if len(rows) != 1:
         raise ConfigurationError("Issue repository is outside active catalog scope.")
-    return rows[0], number
+    repo = rows[0]
+    if (repo.enabled or repo.status != "inventory-only"
+            or not 0 < repo.external_id < 2**53
+            or RepositoryRetirement.objects.filter(repository=repo).exists()):
+        raise ConfigurationError("Issue repository is outside active catalog scope.")
+    return repo, number
 
 
 def _metadata_changed(row):
