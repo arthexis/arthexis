@@ -147,3 +147,20 @@ The source cache expires after five minutes; lookup again to refresh.
 A changed issue requires a new reviewed Story revision, not another Drive
 or Workflow. Resolve any stale outstanding attempt before preparing a
 new one. Ordinary catalog polling continues to exclude issue bodies.
+
+
+## Bounded continuation advisory
+
+`drive.inspect` includes an additive versioned `continuation` projection
+derived from the pinned handoff and current local evidence. Its digest binds
+the recommendation to the handoff and policy, and to the selected immutable
+train manifest, inspection and component evidence when applicable. A stale,
+expired, abandoned or blocked attempt requires review; a model checkpoint is
+not acceptance. A resolved checkpoint requires a fresh authorized handoff.
+For active train-bound attempts, the existing ReleaseTrain advisory prioritizes
+uncertain-effect reconciliation, changed source, failure and missing evidence
+before native admission. Observed activation suggests acceptance review, not
+issue closure. An unbound issue suggests inspection of existing work before
+implementation. The result does not acquire capacity, dispatch, merge, deploy,
+retry or approve an effect. Native admission, independently verified runtime
+acceptance and current owner authority remain mandatory.

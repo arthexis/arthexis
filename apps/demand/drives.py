@@ -208,6 +208,64 @@ def record_checkpoint(*, actor, attempt_id, report):
         return _receipt(saved)
 
 
+# These are advisory actions, not workflow transitions or provider permissions.
+# Prefer reconciliation and review over advancement whenever evidence is uncertain.
+_CONTINUATION_STEPS = (
+    "reconcile_existing_effect", "review_new_manifest", "review_native_failure",
+    "refresh_or_review_evidence", "reconcile_native_deployment",
+    "verify_runtime_activation", "verify_native_merge_admission", "verify_dependencies",
+)
+
+
+def _continuation(latest, receipt, abandonment, *, current, expired, binding):
+    """Project one bounded next action without creating effects or granting authority."""
+    plan = {"schema_version": 1, "handoff_digest": latest.digest,
+            "policy_digest": latest.document["policy_digest"], "action": "inspect_existing_work",
+            "binding_digest": None, "manifest_digest": None, "inspection_digest": None,
+            "component": None, "expected_head": None, "expected_base": None,
+            "observed_merge": None, "evidence_digest": None, "execution_authorized": False}
+    if not current:
+        plan["action"] = "review_changed_context"
+    elif expired:
+        plan["action"] = "review_expired_handoff"
+    elif abandonment:
+        plan["action"] = "review_abandoned_handoff"
+    elif receipt:
+        # Reports resolve an attempt, but never prove acceptance or authorize a
+        # transition. A fresh owner-directed handoff is required for later work.
+        if receipt.report["next_action"] == "stop":
+            plan["action"] = "stop"
+        elif receipt.state == "blocked":
+            plan["action"] = "resolve_blockers"
+        elif receipt.state == "awaiting_continuation" and receipt.report["next_action"] == "continue":
+            plan["action"] = "prepare_next_handoff"
+        else:
+            plan["action"] = "review_checkpoint"
+        plan["evidence_digest"] = receipt.digest
+    elif binding:
+        # Reuse fresh local ReleaseTrain projections, including effect
+        # reconciliation. Never turn a proposed action into native authority.
+        plan.update(binding_digest=binding.digest, manifest_digest=binding.train.digest)
+        try:
+            advisory = release_train_drive.advisory(binding)
+            plan["inspection_digest"] = advisory["inspection_digest"]
+            components = advisory["components"]
+            selected = next((row for step in _CONTINUATION_STEPS
+                             for row in components if row["next_step"] == step), None)
+            if selected:
+                plan.update(action=selected["next_step"], component=selected["key"],
+                            expected_head=selected["head"], expected_base=selected["base"],
+                            observed_merge=selected["merge_commit"], evidence_digest=digest(selected))
+            elif components and all(row["next_step"] == "activation_observed" for row in components):
+                plan["action"] = "review_acceptance"
+                plan["evidence_digest"] = digest([digest(row) for row in components])
+            else:
+                plan["action"] = "refresh_or_review_evidence"
+        except (ConfigurationError, GovernanceConflict):
+            plan["action"] = "refresh_or_review_evidence"
+    return {**plan, "digest": digest(plan)}
+
+
 def inspect(*, actor, drive_id):
     """Read latest handoff and checkpoint; never claim live chat progress."""
     _uuid(drive_id)
@@ -217,20 +275,26 @@ def inspect(*, actor, drive_id):
             raise ConfigurationError("Unknown drive.")
         latest = drive.attempts.order_by("-sequence").first()
         receipt = DriveCheckpoint.objects.filter(attempt=latest).first()
+        abandonment = DriveAbandonment.objects.filter(attempt=latest).first()
         current = False
+        binding = None
         try:
             story, product, workflow = _rows(latest.story_revision_id, latest.product_revision_id, drive.workflow_id)
-            pins, _ = _context(story, product, workflow, auth.owner_epoch)
+            pins, links = _context(story, product, workflow, auth.owner_epoch)
             current = all(latest.document[k] == v for k, v in pins.items())
+            if current:
+                binding = release_train_drive.resolve(story, links, auth.owner_epoch)
         except (ConfigurationError, GovernanceConflict):
-            pass
+            current = False
+        expired = _now() >= latest.document["expires_at"]
         return {"drive_id": str(drive.key), "sequence": latest.sequence,
-                "context_current": current,
-                "handoff_expired": _now() >= latest.document["expires_at"],
+                "context_current": current, "handoff_expired": expired,
                 "handoff": latest.document, "handoff_digest": latest.digest,
                 "checkpoint": _receipt(receipt) if receipt else None,
-                "abandonment": _abandonment(DriveAbandonment.objects.filter(attempt=latest).first()),
-                "chat_status": "unknown"}
+                "abandonment": _abandonment(abandonment),
+                "chat_status": "unknown",
+                "continuation": _continuation(latest, receipt, abandonment, current=current,
+                                              expired=expired, binding=binding)}
 
 
 def _resolved(attempt):

@@ -43,6 +43,19 @@ ABANDONMENT = obj(abandonment_id=ID, attempt_id=UUID_TEXT, reason=text(240),
 ATTEMPT = obj(sequence=ID, handoff=HANDOFF, handoff_digest=HASH,
               checkpoint=nullable(CHECKPOINT), abandonment=nullable(ABANDONMENT))
 
+CONTINUATION = obj(schema_version=VERSION, handoff_digest=HASH, policy_digest=HASH,
+    action=choice((*drives._CONTINUATION_STEPS, "inspect_existing_work", "review_changed_context",
+                   "review_expired_handoff", "review_abandoned_handoff", "stop",
+                   "resolve_blockers", "prepare_next_handoff", "review_checkpoint", "review_acceptance")),
+    binding_digest=nullable(HASH), manifest_digest=nullable(HASH), inspection_digest=nullable(HASH),
+    component=nullable(text(80)), expected_head=nullable(text(40)), expected_base=nullable(text(40)),
+    observed_merge=nullable(text(40)), evidence_digest=nullable(HASH),
+    execution_authorized=BOOLEAN, digest=HASH)
+INSPECT = obj(**ATTEMPT["properties"], drive_id=UUID_TEXT, context_current=BOOLEAN,
+              handoff_expired=BOOLEAN, chat_status=choice(("unknown",)), continuation=CONTINUATION)
+# Existing v1 inspection receipts without the additive advisory remain valid.
+INSPECT["required"].remove("continuation")
+
 
 LOCATOR = dict(drive_id=UUID_TEXT, attempt_id=UUID_TEXT, handoff_digest=HASH)
 TRAIN_EVIDENCE = dict(evidence_id=ID, evidence_digest=HASH, inspection_id=ID, inspection_digest=HASH)
@@ -118,8 +131,7 @@ OPERATIONS = (
     Operation("arthexis_drive_checkpoint", drives.record_checkpoint,
               obj(attempt_id=UUID_TEXT, report=REPORT), CHECKPOINT, "drive.checkpoint", True),
     Operation("arthexis_drive_inspect", drives.inspect, obj(drive_id=UUID_TEXT),
-              obj(**ATTEMPT["properties"], drive_id=UUID_TEXT, context_current=BOOLEAN,
-                  handoff_expired=BOOLEAN, chat_status=choice(("unknown",))), "drive.inspect"),
+              INSPECT, "drive.inspect"),
     Operation("arthexis_drive_history", drives.history,
               obj(drive_id=UUID_TEXT, after_sequence=SEQUENCE,
                   limit={"type": "integer", "minimum": 1, "maximum": 3}),

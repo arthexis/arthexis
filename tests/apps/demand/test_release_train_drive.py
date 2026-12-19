@@ -94,12 +94,23 @@ def test_advisory_rechecks_historical_ci_and_moved_head(setup):
     assert current["inspection_digest"] == receipt.digest
     assert current["components"][0]["head"] == row["head"]
     assert current["next_action"] == "verify_native_admission_and_transition"
+    plan = drive_operations.call(actor=ctx["actor"], operation="arthexis_drive_inspect",
+                                 arguments={"drive_id": handoff["drive_id"]})["continuation"]
+    assert plan["action"] == "verify_native_merge_admission"
+    assert plan["expected_head"] == row["head"] and plan["expected_base"] == row["base"]
+    assert plan["manifest_digest"] == train.digest
+    assert plan["inspection_digest"] == receipt.digest
+    assert not plan["execution_authorized"]
     capture(ctx["actor"], row, head="c"*40)
     moved = advisory(ctx, handoff)
     assert moved["inspection_id"] == receipt.pk
     assert moved["components"][0]["source"] == "revision_changed"
     assert moved["next_action"] == "review_new_manifest"
     assert moved["execution_authorized"] is False
+    new_plan = drive_operations.call(actor=ctx["actor"], operation="arthexis_drive_inspect",
+                                     arguments={"drive_id": handoff["drive_id"]})["continuation"]
+    assert new_plan["action"] == "review_new_manifest"
+    assert new_plan["digest"] != plan["digest"]
 
 
 def op(ctx, name, args):
@@ -149,6 +160,10 @@ def test_native_merge_and_deployment_reconcile_without_retry(setup):
     assert tracked["status"] == "reconcile_required"
     assert op(ctx, "track_effect", args) == tracked
     assert advisory(ctx, handoff)["next_action"] == "reconcile_existing_effects"
+    plan = drive_operations.call(actor=ctx["actor"], operation="arthexis_drive_inspect",
+                                 arguments={"drive_id": handoff["drive_id"]})["continuation"]
+    assert plan["action"] == "reconcile_existing_effect"
+    assert not plan["execution_authorized"]
     refresh = op(ctx, "refresh", loc)["tickets"][0]
     stamp = timezone.now().isoformat()
     github_work.reconcile(actor=ctx["actor"], repository_id=row["repository_id"], document={
