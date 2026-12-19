@@ -8,8 +8,10 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 
-from apps.demand import workspace
+from apps.configuration import services as config
+from apps.demand import services as demand, workspace
 from apps.demand.models import Issue, IssueLink, Repository
 from apps.governance.services import bootstrap_owner
 from apps.workflows import definitions, services as workflows
@@ -41,6 +43,85 @@ def test_overview_uses_bounded_local_projection(owner):
                   b"No local demand recorded.", b"No requests need attention based on recorded evidence."):
         assert label in response.content
     assert b'id="nav-sidebar"' in response.content
+
+
+def _demand_preview(response):
+    return response.content.split(b"<h2>Demand preview</h2>", 1)[1].split(b"</section>", 1)[0]
+
+
+def test_overview_demand_preview_names_identify_records_and_workflows(workspace_setup, client):
+    actor, schema, _ = workspace_setup
+    fixtures = [
+        make_request(workspace_setup, title="  Review <candidate>  "),
+        make_request(workspace_setup, title="Check rollout"),
+        make_request(workspace_setup),
+    ]
+    record = config.create_record(actor=actor, revision_id=schema.pk,
+                                  values={"title": "Not yet selected"}, relations={})
+    unselected = demand.create_demand(actor=actor, record_id=record.pk, kind="request")
+    fifth, fifth_workflow = make_request(workspace_setup, title="Fifth request")
+    excluded, excluded_workflow = make_request(workspace_setup, title="Outside preview")
+
+    client.force_login(actor)
+    with patch("apps.base.templatetags.workbench.workspace.dashboard",
+               wraps=workspace.dashboard) as projection:
+        response = client.get(reverse("admin:index"))
+    projection.assert_called_once_with(actor=actor, limit=5)
+    assert response.status_code == 200
+    preview = _demand_preview(response)
+    assert preview.count(b"<div>active &middot; review</div>") == 4
+    assert b">active</a>" not in preview
+    assert b"<candidate>" not in preview
+
+    positions = []
+    for (item, workflow_id), title in zip(
+        fixtures, ["Review <candidate>", "Check rollout", None]
+    ):
+        request_url = reverse("admin:context-export", args=("demand", item.pk))
+        workflow_url = reverse("admin:workflow-monitor", args=(workflow_id,))
+        label = escape(title) if title else f"Request #{item.pk}"
+        request_link = f'<a href="{request_url}">{label}</a>'.encode()
+        positions.append(preview.index(request_link))
+        row = next(row for row in preview.split(b"<tr>") if request_link in row)
+        assert f'<a href="{workflow_url}">request-flow #{workflow_id}</a>'.encode() in row
+        assert b"<div>active &middot; review</div>" in row
+        if title:
+            assert f'<div class="wb-muted">Request #{item.pk}</div>'.encode() in row
+
+    unselected_url = reverse("admin:context-export", args=("demand", unselected.pk))
+    unselected_link = f'<a href="{unselected_url}">Not yet selected</a>'.encode()
+    positions.append(preview.index(unselected_link))
+    row = next(row for row in preview.split(b"<tr>") if unselected_link in row)
+    assert row.count(b"<a ") == 1
+    assert b"<div>unselected</div>" in row
+
+    fifth_url = reverse("admin:context-export", args=("demand", fifth.pk))
+    fifth_link = f'<a href="{fifth_url}">Fifth request</a>'.encode()
+    positions.append(preview.index(fifth_link))
+    fifth_row = next(row for row in preview.split(b"<tr>") if fifth_link in row)
+    fifth_workflow_url = reverse("admin:workflow-monitor", args=(fifth_workflow,))
+    assert f'<a href="{fifth_workflow_url}">request-flow #{fifth_workflow}</a>'.encode() in fifth_row
+    assert positions == sorted(positions)
+    assert reverse("admin:context-export", args=("demand", excluded.pk)).encode() not in preview
+    assert reverse("admin:workflow-monitor", args=(excluded_workflow,)).encode() not in preview
+
+
+def test_overview_demand_preview_uses_workflow_id_if_definition_name_unavailable(workspace_setup, client):
+    actor, _, _ = workspace_setup
+    _, workflow_id = make_request(workspace_setup)
+    snapshot = workspace.dashboard(actor=actor, limit=5)
+    # Valid definitions always have a key; simulate missing display data at the
+    # projection boundary without constructing an invalid persisted definition.
+    snapshot["demands"][0]["workflow_definition"] = None
+
+    client.force_login(actor)
+    with patch("apps.base.templatetags.workbench.workspace.dashboard", return_value=snapshot):
+        response = client.get(reverse("admin:index"))
+    assert response.status_code == 200
+    preview = _demand_preview(response)
+    workflow_url = reverse("admin:workflow-monitor", args=(workflow_id,))
+    assert f'<a href="{workflow_url}">Workflow #{workflow_id}</a>'.encode() in preview
+    assert b"<div>active &middot; review</div>" in preview
 
 
 def test_navigation_available_on_specialized_and_native_views(owner):
