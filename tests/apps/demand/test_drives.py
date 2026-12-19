@@ -57,6 +57,9 @@ def test_persistent_checkpoint_replay_and_continuation(setup):
     handoff = drives.prepare(**args)
     assert drives.prepare(**args) == handoff
     assert drives.preview(**ctx)["pending_checkpoint"]
+    pending = drives.inspect(actor=ctx["actor"], drive_id=UUID(handoff["drive_id"]))
+    assert pending["continuation"]["action"] == "inspect_existing_work"
+    assert not pending["continuation"]["execution_authorized"]
     with pytest.raises(GovernanceConflict, match="unresolved"):
         drives.prepare(**prepare_args(ctx))
     data = checkpoint(ctx, handoff, started.pk)
@@ -67,6 +70,9 @@ def test_persistent_checkpoint_replay_and_continuation(setup):
     view = drives.inspect(actor=ctx["actor"], drive_id=UUID(handoff["drive_id"]))
     assert view["checkpoint"] == saved and view["context_current"]
     assert view["chat_status"] == "unknown"
+    assert view["continuation"]["action"] == "prepare_next_handoff"
+    assert view["continuation"]["handoff_digest"] == handoff["handoff_digest"]
+    assert not view["continuation"]["execution_authorized"]
     assert WorkflowInstance.objects.get(pk=started.instance_id).version == 1
     next_turn = drives.prepare(**prepare_args(ctx))
     assert next_turn["drive_id"] == handoff["drive_id"]
@@ -102,6 +108,7 @@ def test_invalid_evidence_stale_context_and_owner(setup, django_user_model):
         drives.record_checkpoint(**data)
     view = drives.inspect(actor=ctx["actor"], drive_id=UUID(handoff["drive_id"]))
     assert not view["context_current"] and view["checkpoint"] is None
+    assert view["continuation"]["action"] == "review_changed_context"
     recover_owner_locally(owner_id=other.pk, expected_epoch=1)
     with pytest.raises(GovernanceConflict):
         drives.record_checkpoint(**{**data, "actor": other})
@@ -128,6 +135,8 @@ def test_expired_or_superseded_handoff_requires_explicit_abandonment(setup, monk
     first = drives.prepare(**prepare_args(ctx))
     data = checkpoint(ctx, first, started.pk)
     monkeypatch.setattr(drives, "_now", lambda: first["handoff"]["expires_at"])
+    view = drives.inspect(actor=ctx["actor"], drive_id=UUID(first["drive_id"]))
+    assert view["continuation"]["action"] == "review_expired_handoff"
     with pytest.raises(ConfigurationError, match="expired"):
         drives.record_checkpoint(**data)
     with pytest.raises(GovernanceConflict, match="unresolved"):
@@ -157,3 +166,25 @@ def test_independent_products_can_hold_separate_handoffs(setup):
     saved = drives.record_checkpoint(**checkpoint(second, b, two.pk))
     assert saved["state"] == "awaiting_continuation"
     assert drives.preview(**first)["pending_checkpoint"]
+
+
+def test_continuation_stops_at_blocked_and_replays_advisory(setup):
+    from apps.configuration.codec import digest
+    from apps.demand import drive_operations
+
+    ctx, started = context(setup, "blocked-next")
+    handoff = drives.prepare(**prepare_args(ctx))
+    data = checkpoint(ctx, handoff, started.pk)
+    data["report"]["blockers"] = ["Independent evidence unavailable."]
+    data["report"]["next_action"] = "inspect"
+    receipt = drives.record_checkpoint(**data)
+    view = drive_operations.call(actor=ctx["actor"], operation="arthexis_drive_inspect",
+                                  arguments={"drive_id": handoff["drive_id"]})
+    plan = view["continuation"]
+    assert plan["action"] == "resolve_blockers"
+    assert plan["evidence_digest"] == receipt["digest"]
+    assert not plan["execution_authorized"]
+    assert plan["digest"] == digest({k: v for k, v in plan.items() if k != "digest"})
+    assert view == drive_operations.call(actor=ctx["actor"], operation="arthexis_drive_inspect",
+                                         arguments={"drive_id": handoff["drive_id"]})
+    assert DriveAttempt.objects.count() == DriveCheckpoint.objects.count() == 1
