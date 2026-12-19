@@ -121,9 +121,12 @@ and ChatGPT Plus acceptance remain separate from local tests.
 Use the owner-only Drive operations page or the equivalent MCP operations:
 
 1. Call `arthexis_drive_issue_lookup` with `locator` (a catalog-scoped
-   GitHub issue URL or `owner/repo#number`). A pending result queues an
-   exact source read through the existing catalog collector; repeat lookup
-   after capture. Closed and missing issues are not startable.
+   GitHub issue URL or `owner/repo#number`). The repository must be the
+   unique, non-retiring, non-archived canonical `github-inventory-v1`
+   inventory-only row. It remains disabled for fixture polling; issue
+   ingestion does not activate it or grant provider authority. A pending
+   result queues an exact source read through the existing catalog collector;
+   repeat lookup after capture. Closed and missing issues are not startable.
 2. Call `arthexis_drive_issue_preview` with the locator and returned
    `source_digest`. Review the original issue body, candidate products,
    unresolved requirements and existing mapping.
