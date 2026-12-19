@@ -3,7 +3,7 @@ from uuid import UUID
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
-from . import release_trains, repository_runtime
+from . import release_trains, repository_runtime, strategic_links
 from .models import ReleaseTrainDriveBinding, StrategicRevision
 from .products import _int
 
@@ -25,6 +25,39 @@ def resolve(story, links, epoch):
     return row
 
 
+def _current_story_links(story_revision_id, owner_epoch):
+    story = StrategicRevision.objects.filter(pk=story_revision_id, item__kind="story").first()
+    if (story is None or story.lifecycle == "archived"
+            or story.item.revisions.order_by("-number").first().pk != story.pk):
+        raise GovernanceConflict("Current active story required.")
+    links = story.link_sets.order_by("-number").first()
+    if (links is None or links.owner_epoch != owner_epoch
+            or not links.links.filter(kind="workflow").exists()):
+        raise GovernanceConflict("Current story link set with workflow required.")
+    return story, links
+
+
+def binding_preview(*, actor, story_revision_id):
+    """Discover only the current reviewed link set and any immutable attachment."""
+    _int(story_revision_id)
+    with local_operation(actor=actor, operation="drive.release_train.binding_preview",
+                         resource=f"story:{story_revision_id}") as auth:
+        story, links = _current_story_links(story_revision_id, auth.owner_epoch)
+        reviewed = strategic_links.inspect(actor=actor, key=story.item.key,
+                                            revision=story.number)["link_set"]
+        if reviewed["link_set_id"] != links.pk:
+            raise GovernanceConflict("Current story link set changed.")
+        binding = resolve(story, links, auth.owner_epoch)
+        return {"story_revision_id": story.pk, "link_set_id": links.pk,
+                "link_set_digest": reviewed["digest"], "owner_epoch": auth.owner_epoch,
+                "workflow_instance_ids": [link["target_id"] for link in reviewed["links"]
+                                          if link["kind"] == "workflow"],
+                "binding_id": binding.pk if binding else None,
+                "train_key": binding.train.key if binding else None,
+                "manifest_digest": binding.train.digest if binding else None,
+                "binding_digest": binding.digest if binding else None, "execution_authorized": False}
+
+
 def bind(*, actor, story_revision_id, link_set_id, train_key, expected_manifest_digest, command_id):
     """Attach an immutable manifest to an existing reviewed story link set."""
     _int(story_revision_id)
@@ -43,13 +76,8 @@ def bind(*, actor, story_revision_id, link_set_id, train_key, expected_manifest_
             if (prior.digest, prior.actor_id, prior.owner_epoch) != (fingerprint, auth.actor_id, auth.owner_epoch):
                 raise GovernanceConflict("Binding command conflicts.")
             return {**document, "binding_id": prior.pk, "binding_digest": fingerprint}
-        story = StrategicRevision.objects.filter(pk=story_revision_id, item__kind="story").first()
-        if (story is None or story.lifecycle == "archived"
-                or story.item.revisions.order_by("-number").first().pk != story.pk):
-            raise GovernanceConflict("Current active story required.")
-        links = story.link_sets.order_by("-number").first()
-        if (links is None or links.pk != link_set_id or links.owner_epoch != auth.owner_epoch
-                or not links.links.filter(kind="workflow").exists()):
+        story, links = _current_story_links(story_revision_id, auth.owner_epoch)
+        if links.pk != link_set_id:
             raise GovernanceConflict("Current story link set with workflow required.")
         if ReleaseTrainDriveBinding.objects.filter(link_set=links).exists():
             raise GovernanceConflict("Story link set already has a frozen train.")
