@@ -120,6 +120,8 @@ def test_guided_issue_review_prepares_existing_drive_and_preserves_history(selec
     reviewed_history = client.get(inspect_path)
     assert b"No current launch prompt is available" in reviewed_history.content
     assert b"Review issue source" in reviewed_history.content
+    assert b"Exact issue source status (recorded)" in reviewed_history.content
+    assert b"Do not treat this as active work" in reviewed_history.content
     assert b'id="drive-launch"' not in reviewed_history.content
     assert DriveAttempt.objects.count() == 1
     other = django_user_model.objects.create_superuser(username="unrelated-workbench-owner")
