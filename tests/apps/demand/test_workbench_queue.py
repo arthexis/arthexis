@@ -93,7 +93,10 @@ def test_guided_issue_review_prepares_existing_drive_and_preserves_history(selec
     assert f'href="{inspect_path}">Inspect / Continue</a>' in dashboard
     inspected = client.get(inspect_path)
     assert inspected.status_code == 200 and inspected.context["prompt"]
-    assert b'id="drive-launch"' in inspected.content
+    assert b'id="drive-launch" href="https://chatgpt.com/"' in inspected.content
+    assert b'id="drive-copy" disabled' in inspected.content
+    assert b'navigator.clipboard.writeText(prompt.value)' in inspected.content
+    assert b'/static/demand/drive.js' not in inspected.content
     assert b"Submit exact operation" not in inspected.content
     story_path = reverse("admin:demand-drive-story", args=[Drive.objects.get().story_id])
     eligible = client.get(story_path)

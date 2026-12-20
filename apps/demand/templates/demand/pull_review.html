@@ -1,5 +1,4 @@
 {% extends "admin/base_site.html" %}
-{% load static %}
 {% block content %}
 <p><a href="{% url 'admin:demand-workspace' %}">Workbench</a> · <a href="{{ pull.url }}">Open PR on GitHub</a> · <a href="{% url 'admin:demand-drive-list' %}">Ongoing Drives</a></p>
 <h2>{{ pull.repository }} #{{ pull.number }}</h2>
@@ -14,11 +13,6 @@
 {% if prompt %}
 <h3>{{ action }}</h3>
 <p>This reviewed selection prepares a Chat prompt, not a registered Drive or execution approval. Paste and submit the prompt yourself. Continue an existing governed Drive where applicable.</p>
-<textarea id="drive-prompt" aria-label="PR handoff prompt" readonly rows="12" style="box-sizing:border-box;width:100%;max-width:60rem">{{ prompt }}</textarea>
-<p><button type="button" id="drive-launch">Drive in Chat</button>
-<button type="button" id="drive-copy">Copy prompt</button>
-<a id="drive-open" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open chat</a></p>
-<p id="drive-feedback" role="status"></p>
-<script src="{% static 'demand/drive.js' %}" defer></script>
+{% include "demand/drive_controls.html" with prompt_rows=12 %}
 {% endif %}
 {% endblock %}
