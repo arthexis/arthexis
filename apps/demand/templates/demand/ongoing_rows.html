@@ -3,7 +3,7 @@
         <div>{{ item.product }}{% if item.product_lifecycle == 'planned' %} (planned){% endif %}{% if item.source_name %} · {{ item.source_name }} #{{ item.source_number }}{% endif %}</div>
         <div class="wb-work-muted">Attempt {{ item.sequence }} · {{ item.reason }} · Chat activity unknown{% if item.checkpoint %} · {{ item.checkpoint }}{% endif %}</div>
       </div><div class="wb-work-actions">
-        <a href="{% url 'admin:demand-drive-inspect' item.drive_id %}">Inspect / Continue</a>
+        <a href="{% url 'admin:demand-drive-inspect' item.drive_id %}">{% if item.closure_only %}Inspect historical Drive{% elif not item.context_current or item.handoff_expired %}Inspect / review context{% else %}Inspect / Continue{% endif %}</a>
         {% if item.locator and not item.context_current or item.locator and item.closure_review %}<a href="{% url 'admin:demand-drive-issue' %}?locator={{ item.locator|urlencode }}">Review source</a>{% endif %}
       </div></li>
     {% empty %}<li>No ongoing eligible Drive found. Review a current issue below.</li>{% endfor %}
