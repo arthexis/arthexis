@@ -1,7 +1,13 @@
 {% extends "admin/base_site.html" %}
 {% block content %}
 <p><a href="{% url 'admin:index' %}">Workbench</a> · <a href="{% url 'admin:demand-workspace' %}">Workspace</a></p>
+{% if closure_review %}
+<p>Recorded closures without a current affirmative open observation. Inspect historical evidence; do not prepare another handoff without source review.</p>
+<p><a href="{% url 'admin:demand-drive-list' %}">Ongoing Drives</a></p>
+{% else %}
 <p>Current-owner ongoing Drives, including explicitly prepared work for planned products. No live chat status or execution authority is implied.</p>
+<p><a href="{% url 'admin:demand-drive-list' %}?view=closure">Recorded closures needing review</a></p>
+{% endif %}
 <style>
   .wb-work-list { list-style:none; padding:0; margin:0; }
   .wb-work-list li { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; padding:.8rem 0; border-bottom:1px solid var(--hairline-color); }
@@ -12,7 +18,7 @@
 <ul class="wb-work-list">{% include 'demand/ongoing_rows.html' with items=page.object_list %}</ul>
 <p>{{ page.paginator.count }} eligible Drives · Page {{ page.number }} of {{ page.paginator.num_pages }}</p>
 <nav aria-label="Drive pages">
-  {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %}
-  {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}
+  {% if page.has_previous %}<a href="?{% if closure_review %}view=closure&amp;{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
+  {% if page.has_next %}<a href="?{% if closure_review %}view=closure&amp;{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
 </nav>
 {% endblock %}
