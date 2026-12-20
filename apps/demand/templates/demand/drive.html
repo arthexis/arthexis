@@ -40,9 +40,10 @@
 <script src="{% static 'demand/drive.js' %}" defer></script>
 {% else %}
 <p>No current launch prompt is available. Review the current story or issue source before preparing another handoff.</p>
+{% if issue_source_status %}<p>Exact issue source status (recorded): <strong>{{ issue_source_status }}</strong>. {% if issue_source_status == "closed" or issue_source_status == "missing" %}Do not treat this as active work unless a new source review establishes reopening.{% endif %}</p>{% endif %}
 {% if issue_locator %}<p><a class="button" href="{% url 'admin:demand-drive-issue' %}?locator={{ issue_locator|urlencode }}">Review issue source — {{ issue_locator }}</a></p>{% endif %}
 {% endif %}
-<p><a href="{% url 'admin:demand-drive-story' drive.story_id %}">Review current story / prepare continuation</a> · <a href="{% url 'admin:workflow-monitor' drive.workflow_id %}">Inspect workflow</a></p>
+<p><a href="{% url 'admin:demand-drive-story' drive.story_id %}">Review current story{% if result.context_current and not result.handoff_expired %} / prepare continuation{% endif %}</a> · <a href="{% url 'admin:workflow-monitor' drive.workflow_id %}">Inspect workflow</a></p>
 <h3>Checkpoint history</h3>
 {% for attempt in history.attempts %}
 <section><h4>Attempt {{ attempt.sequence }}</h4>
