@@ -179,7 +179,7 @@ def issue_review(request):
             error = "Issue review or start rejected. Refresh the exact source and inspect any existing Drive."
             status_code = 409
 
-    source_status, preview, products = "", None, []
+    source_status, preview, products, existing_drive_id = "", None, [], None
     if locator:
         try:
             repo, number = issue_drive_source.repository(locator)
@@ -195,11 +195,18 @@ def issue_review(request):
                 if preview:
                     products = list(ProductRevision.objects.filter(pk__in=preview["product_revision_ids"])
                                     .order_by("name", "pk"))
+                    if preview["story_revision_id"]:
+                        existing_drive_id = Drive.objects.filter(
+                            attempts__story_revision_id=preview["story_revision_id"],
+                            attempts__owner_epoch=auth.owner_epoch,
+                            workflow_id=preview["workflow_instance_id"],
+                        ).order_by("pk").values_list("key", flat=True).first()
         except (ConfigurationError, GovernanceConflict):
             error = "Issue is outside the admitted catalog or has an invalid locator."
             status_code = 400
     return render_operation(request, "demand/issue_review.html", {
         "title": "Review GitHub issue", "locator": locator, "source_status": source_status,
-        "preview": preview, "products": products, "command_id": str(uuid4()), "error": error,
+        "preview": preview, "products": products, "existing_drive_id": existing_drive_id,
+        "command_id": str(uuid4()), "error": error,
         "body_admitted": bool(preview and 0 < len(preview["source"]["body"].strip()) <= 4000),
     }, status=status_code)
