@@ -82,5 +82,13 @@
       <a href="{% url 'admin:demand-drive-issue' %}?locator={{ item.locator|urlencode }}">Review issue / Drive in Chat</a><a href="{{ item.url }}">GitHub</a></div></li>
       {% empty %}<li>No recent open issue observations in current product scope. Review any admitted issue by its URL above.</li>{% endfor %}</ul>
   </section>
+  {% if work.closure_total %}
+  <details>
+    <summary>Recorded closures needing review ({{ work.closure_total }})</summary>
+    <p>These Drives have closure evidence without a current affirmative open observation. They are not ongoing work. Review the source before considering continuation.</p>
+    <ul class="wb-work-list">{% include 'demand/ongoing_rows.html' with items=work.closure_review %}</ul>
+    <p><a href="{% url 'admin:demand-drive-list' %}?view=closure">All recorded closures needing review</a></p>
+  </details>
+  {% endif %}
   {% else %}<p role="status">Work projection unavailable. Review a known issue or Products.</p>{% endif %}
 </div>
