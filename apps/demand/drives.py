@@ -479,9 +479,19 @@ def release_train_track_effect(*, actor, drive_id, attempt_id, handoff_digest, c
 def release_train_reconcile(*, actor, drive_id, attempt_id, handoff_digest):
     from .models import ReleaseTrainEffect
 
+    _uuid(drive_id)
+    _uuid(attempt_id)
+    contract._digest(handoff_digest)
     with local_operation(actor=actor, operation="drive.release_train.reconcile",
                          resource=f"drive:{drive_id}") as auth:
-        binding = _active_release_binding(actor, drive_id, attempt_id, handoff_digest, auth.owner_epoch)
+        if DriveCheckpoint.objects.filter(attempt__drive__key=drive_id,
+                                          attempt__command_id=attempt_id).exists():
+            # A resolved checkpoint can observe later receipts, even after the
+            # source issue closes. It cannot renew the original handoff.
+            evidence = _historical_checkpoint_evidence(auth, drive_id, attempt_id, handoff_digest)
+            binding = evidence.binding
+        else:
+            binding = _active_release_binding(actor, drive_id, attempt_id, handoff_digest, auth.owner_epoch)
         rows = ReleaseTrainEffect.objects.filter(binding=binding, owner_epoch=auth.owner_epoch).order_by("pk")
         return {"binding_digest": binding.digest, "effects": [release_train_drive.effect_state(row) for row in rows],
                 "execution_authorized": False}
@@ -507,27 +517,48 @@ def release_train_refresh(*, actor, drive_id, attempt_id, handoff_digest):
         return {"binding_digest": binding.digest, "tickets": tickets, "execution_authorized": False}
 
 
-def release_train_checkpoint_reference(*, actor, drive_id, attempt_id, handoff_digest):
-    """Read historical scoped evidence without altering a resolved checkpoint."""
+def _historical_checkpoint_evidence(auth, drive_id, attempt_id, handoff_digest):
+    """Resolve an exact immutable reference without consulting mutable story/source pins."""
     from .models import ReleaseTrainCheckpointEvidence
 
+    evidence = ReleaseTrainCheckpointEvidence.objects.select_related(
+        "checkpoint__attempt", "binding__train", "binding__story_revision",
+        "binding__link_set", "inspection").filter(
+        checkpoint__attempt__drive__key=drive_id, checkpoint__attempt__command_id=attempt_id,
+        checkpoint__attempt__digest=handoff_digest, actor_id=auth.actor_id,
+        owner_epoch=auth.owner_epoch).first()
+    if evidence is None:
+        raise ConfigurationError("Checkpoint evidence unavailable.")
+    checkpoint = evidence.checkpoint
+    attempt = checkpoint.attempt
+    binding = evidence.binding
+    inspection = evidence.inspection
+    expected = digest({"checkpoint": checkpoint.digest, "binding": binding.digest,
+                       "inspection_id": inspection.pk, "inspection_digest": inspection.digest})
+    if (expected != evidence.digest or digest(attempt.document) != attempt.digest
+            or digest(checkpoint.report) != checkpoint.digest
+            or checkpoint.report.get("handoff_digest") != attempt.digest
+            or digest(inspection.document) != inspection.digest
+            or inspection.document.get("manifest_digest") != binding.train.digest
+            or inspection.train_id != binding.train_id
+            or binding.story_revision_id != attempt.story_revision_id
+            or any((row.actor_id, row.owner_epoch) != (auth.actor_id, auth.owner_epoch)
+                   for row in (attempt, checkpoint, binding, inspection))):
+        raise ConfigurationError("Checkpoint evidence integrity mismatch.")
+    resolved = release_train_drive.resolve(binding.story_revision, binding.link_set, auth.owner_epoch)
+    if resolved is None or resolved.pk != binding.pk:
+        raise ConfigurationError("Checkpoint binding integrity mismatch.")
+    return evidence
+
+
+def release_train_checkpoint_reference(*, actor, drive_id, attempt_id, handoff_digest):
+    """Read historical scoped evidence without altering a resolved checkpoint."""
     _uuid(drive_id)
     _uuid(attempt_id)
     contract._digest(handoff_digest)
     with local_operation(actor=actor, operation="drive.release_train.checkpoint_reference",
                          resource=f"drive:{drive_id}") as auth:
-        evidence = ReleaseTrainCheckpointEvidence.objects.select_related(
-            "checkpoint__attempt", "binding", "inspection").filter(
-            checkpoint__attempt__drive__key=drive_id, checkpoint__attempt__command_id=attempt_id,
-            checkpoint__attempt__digest=handoff_digest, actor_id=auth.actor_id,
-            owner_epoch=auth.owner_epoch).first()
-        if evidence is None:
-            raise ConfigurationError("Checkpoint evidence unavailable.")
-        expected = digest({"checkpoint": evidence.checkpoint.digest, "binding": evidence.binding.digest,
-                           "inspection_id": evidence.inspection_id, "inspection_digest": evidence.inspection.digest})
-        if (expected != evidence.digest or digest(evidence.inspection.document) != evidence.inspection.digest
-                or evidence.inspection.train_id != evidence.binding.train_id):
-            raise ConfigurationError("Checkpoint evidence integrity mismatch.")
+        evidence = _historical_checkpoint_evidence(auth, drive_id, attempt_id, handoff_digest)
         return {"evidence_id": evidence.pk, "evidence_digest": evidence.digest,
                 "inspection_id": evidence.inspection_id, "inspection_digest": evidence.inspection.digest}
 
