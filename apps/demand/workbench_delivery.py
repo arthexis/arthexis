@@ -47,8 +47,11 @@ def _inspection_checks(epoch):
                 [item["check_evidence"] for item in row.document["components"] if item["check_evidence"]],
                 components)
             for key, ci in evidence.items():
-                # Scope by frozen component identity; never copy another PR's checks.
-                checks.setdefault(_identity(components[key]), []).append(ci)
+                # Scope by frozen component AND revision; a check imported
+                # against a moved manifest cannot upgrade that PR to green.
+                component = components[key]
+                if (ci["head"], ci["base"]) == (component["head"], component["base"]):
+                    checks.setdefault(_identity(component), []).append(ci)
         except (ConfigurationError, GovernanceConflict, KeyError, TypeError, ValueError):
             continue
     return checks, len(rows) > INSPECTION_LIMIT
