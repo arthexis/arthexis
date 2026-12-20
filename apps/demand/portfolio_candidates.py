@@ -52,7 +52,8 @@ def _pull_evidence(entry, partition, graph_row):
     return result
 
 
-def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
+def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0, native_scope=None):
+    """Optional internal read-only scope applies before ranking and pagination."""
     _int(limit, maximum=20)
     with local_operation(actor=actor, operation="portfolio.candidates", resource="portfolio"):
         row, partitions, assessments = portfolio._load(snapshot_id)
@@ -98,6 +99,13 @@ def candidates(*, actor, snapshot_id, offset=0, limit=20, through_id=0):
                             demand_refs[identity].add(link["target_id"])
         by_repo = {p["repository_id"]: p for p in partitions}
         work = graph._work_load(graph_row)
+        if native_scope is not None:
+            # Use the sealed work membership as a query bound; never accept a
+            # scope as a different source of scores or native admission.
+            allowed = {kind: set(query.filter(pk__in=graph_row.work.filter(kind=kind)
+                       .values("native_id")).values_list("pk", flat=True))
+                       for kind, query in native_scope.items()}
+            work = [entry for entry in work if entry["native_id"] in allowed.get(entry["kind"], ())]
         paths = {}
         values = []
         for entry in work:

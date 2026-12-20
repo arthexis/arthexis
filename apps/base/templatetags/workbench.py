@@ -7,7 +7,7 @@ from django.contrib import admin
 from django.utils.dateparse import parse_datetime
 
 from apps.configuration.codec import ConfigurationError
-from apps.demand import attention, workspace
+from apps.demand import attention, workbench_queue, workspace
 from apps.governance.services import GovernanceConflict
 
 register = template.Library()
@@ -23,6 +23,18 @@ def workbench_overview(context):
         snapshot = workspace.dashboard(actor=request.user, limit=5)
         snapshot["attention"] = attention.overview_attention(actor=request.user)
         return snapshot
+    except (ConfigurationError, GovernanceConflict):
+        return None
+
+
+@register.simple_tag(takes_context=True)
+def workbench_work(context):
+    """Independent read-only work list; legacy workspace inventory is secondary."""
+    request = context.get("request")
+    if request is None or not admin.site.has_permission(request):
+        return None
+    try:
+        return workbench_queue.overview(actor=request.user)
     except (ConfigurationError, GovernanceConflict):
         return None
 

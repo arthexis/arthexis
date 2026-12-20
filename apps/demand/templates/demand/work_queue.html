@@ -1,0 +1,86 @@
+{% load workbench %}
+{% workbench_work as work %}
+<div class="wb-work">
+  <style>
+    .wb-work .wb-work-list { list-style:none; padding:0; margin:0; }
+    .wb-work .wb-work-list li { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; padding:.8rem 0; border-bottom:1px solid var(--hairline-color); }
+    .wb-work .wb-work-info { flex:1 1 18rem; min-width:0; overflow-wrap:anywhere; }
+    .wb-work .wb-work-actions { display:flex; flex-wrap:wrap; gap:.5rem 1rem; }
+    .wb-work .wb-work-muted { color:var(--body-quiet-color); }
+    .wb-work section { margin:1.5rem 0; min-width:0; }
+  </style>
+  <p><a class="button" href="{% url 'admin:demand-drive-issue' %}">Review a GitHub issue</a> · <a href="{% url 'admin:workbench-products' %}">Products and repository activity</a></p>
+  {% if work %}
+  <section aria-labelledby="work-ongoing">
+    <h2 id="work-ongoing">Ongoing Drives</h2>
+    <ul class="wb-work-list">
+    {% include 'demand/ongoing_rows.html' with items=work.ongoing %}
+    </ul>
+    {% if work.ongoing_total %}
+      <p><a href="{% url 'admin:demand-drive-list' %}">All ongoing Drives ({{ work.ongoing_total }})</a>{% if work.ongoing_total > work.ongoing|length %} — showing {{ work.ongoing|length }}{% endif %}</p>
+    {% endif %}
+  </section>
+  <section aria-labelledby="wb-attention-title">
+    <h2 id="wb-attention-title">Needs attention</h2>
+    <ul class="wb-work-list">
+    {% for item in work.attention %}
+        <li><div class="wb-work-info">
+          <strong>{% if item.workflow_id %}<a href="{% url 'admin:workflow-monitor' item.workflow_id %}">{{ item.title }}</a>
+          {% else %}<a href="{% url 'admin:context-export' 'demand' item.id %}">{{ item.title }}</a>{% endif %}</strong>
+          <div><strong>{{ item.status }}</strong>: {{ item.reason }}</div>
+        </div></li>
+    {% empty %}<li>{% if work.stale_attention %}No confirmed workflow attention; stale evidence is listed separately.{% else %}No requests need attention based on recorded evidence.{% endif %}</li>{% endfor %}
+    </ul>
+    {% if work.stale_attention %}
+    <details><summary>Stale or unknown local request evidence</summary><ul>
+      {% for item in work.stale_attention %}
+      <li><a href="{% url 'admin:context-export' 'demand' item.id %}">{{ item.title }}</a> — <strong>{{ item.status }}</strong>: {{ item.reason }}</li>
+      {% endfor %}
+    </ul></details>
+    {% endif %}
+    <p><a href="{% url 'admin:workbench-inbox' %}">Open work inbox</a></p>
+  </section>
+  {% if work.delivery or work.delivery_unavailable %}
+  <section aria-labelledby="work-delivery">
+    <h2 id="work-delivery">Delivery evidence</h2>
+    <p class="wb-work-muted">Current release bindings from the displayed Drives. A receipt or activation is not acceptance or execution approval.</p>
+    <ul class="wb-work-list">{% for item in work.delivery %}
+      <li><div class="wb-work-info"><strong>{{ item.repository }} #{{ item.number }}</strong>
+      <div>{{ item.train }} · {{ item.component }} · Source {{ item.source }} · CI {{ item.ci }}</div>
+      <div>{{ item.reason }}{% if item.blockers %} — {{ item.blockers|join:", " }}{% endif %}</div></div>
+      <a href="{% url 'admin:demand-drive-inspect' item.drive_id %}">Inspect Drive</a></li>
+      {% endfor %}</ul>
+    {% if work.delivery_truncated %}<p>Showing bounded release evidence; inspect ongoing Drives for additional components.</p>{% endif %}
+    {% if work.delivery_unavailable %}<p>Some release evidence could not be verified; inspect the Drive.</p>{% endif %}
+  </section>
+  {% endif %}
+  <section aria-labelledby="work-priority">
+    <h2 id="work-priority">Reviewed priority suggestions</h2>
+    <p class="wb-work-muted">{{ work.priority_status }}{% if work.priority_date %} Snapshot {{ work.priority_date }}.{% endif %}</p>
+    <ul class="wb-work-list">
+    {% for item in work.priority %}
+      <li><div class="wb-work-info"><strong>{{ item.title }}</strong><div>{{ item.repository }} #{{ item.number }}</div>
+      <div class="wb-work-muted">{% if item.mandatory %}Mandatory · {% endif %}{% if item.score_bp != None %}Reviewed score {{ item.score_bp }} bp · {% endif %}{{ item.advisory_action }} · Native observation {{ item.observed_at }}</div>{% if item.kind == 'pull' %}<div>{{ item.check_status }}{% if item.check_observed_at %} · {{ item.check_observed_at }}{% endif %} · {{ item.review_action }}</div>{% endif %}</div>
+      <div class="wb-work-actions"><a href="{{ item.url }}">GitHub</a>{% if item.locator %}<a href="{% url 'admin:demand-drive-issue' %}?locator={{ item.locator|urlencode }}">Review issue</a>{% endif %}</div></li>
+    {% empty %}<li>No current in-scope reviewed suggestions available. Recent work below is not priority-ranked.</li>{% endfor %}
+    </ul>
+  </section>
+  <section aria-labelledby="work-pulls">
+    <h2 id="work-pulls">Recorded open pull requests</h2>
+    <p class="wb-work-muted">In-scope observations from the past 24 hours. Checks are owner-imported exact-revision evidence; live native admission and mergeability still require verification.</p>
+    {% if work.check_truncated %}<p class="wb-work-muted">Check evidence scan bounded; unknown does not mean CI failed or is absent.</p>{% endif %}
+    <ul class="wb-work-list">{% for item in work.pulls %}
+      <li><div class="wb-work-info"><strong>{{ item.repository }} #{{ item.number }}</strong><div class="wb-work-muted">PR observed {{ item.observed_at }}</div><div>{{ item.check_status }}{% if item.check_observed_at %} · {{ item.check_observed_at }}{% endif %}</div></div><a href="{{ item.url }}">{{ item.review_action }}</a></li>
+      {% empty %}<li>No recent open PR evidence in the active product scope.</li>{% endfor %}</ul>
+  </section>
+  <section aria-labelledby="work-issues">
+    <h2 id="work-issues">Recently updated open issues</h2>
+    <p class="wb-work-muted">Unranked discovery across {{ work.repository_count }} active or maintenance product repositories. Updated in the past 30 days; exact source review required.</p>
+    <ul class="wb-work-list">{% for item in work.issues %}
+      <li><div class="wb-work-info"><strong>{{ item.title }}</strong><div>{{ item.repository }} #{{ item.number }}</div>
+      <div class="wb-work-muted">Updated {{ item.updated_at }} · observed {{ item.observed_at }}</div></div><div class="wb-work-actions">
+      <a href="{% url 'admin:demand-drive-issue' %}?locator={{ item.locator|urlencode }}">Review issue / Drive in Chat</a><a href="{{ item.url }}">GitHub</a></div></li>
+      {% empty %}<li>No recent open issue observations in current product scope. Review any admitted issue by its URL above.</li>{% endfor %}</ul>
+  </section>
+  {% else %}<p role="status">Work projection unavailable. Review a known issue or Products.</p>{% endif %}
+</div>

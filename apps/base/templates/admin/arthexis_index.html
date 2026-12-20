@@ -18,9 +18,10 @@
 {% block content %}
 {% workbench_overview as snapshot %}
 <div class="wb-overview">
-  <h2>Local development overview</h2>
-  <p class="wb-muted">Local coordination and recorded evidence only. No live provider calls. A reservation is not proof of execution.</p>
+  <h2>Development work</h2>
+  {% include 'demand/work_queue.html' %}
   {% if snapshot %}
+  <details class="wb-section"><summary>Capacity and provider admission</summary>
   <div class="wb-metrics" aria-label="Workspace capacity">
     <section class="wb-card">
       <h3>Reserved workstreams</h3>
@@ -40,27 +41,9 @@
       <p class="wb-muted">Execution remains governed by its provider.</p>
       <a href="{% url 'admin:capability-inventory' %}">Review capabilities</a>
     </section>
-  </div>
-  <section class="wb-section" aria-labelledby="wb-attention-title">
-    <h2 id="wb-attention-title">Needs attention</h2>
-    <p class="wb-muted">Up to five requests from recorded local evidence. Confirmed blockers come first.</p>
-    {% if snapshot.attention %}
-    <ul>
-      {% for item in snapshot.attention %}
-      <li>
-        {% if item.workflow_id %}<a href="{% url 'admin:workflow-monitor' item.workflow_id %}">{{ item.title }}</a>
-        {% else %}<a href="{% url 'admin:context-export' 'demand' item.id %}">{{ item.title }}</a>{% endif %}
-        <strong>{{ item.status }}</strong>: {{ item.reason }}
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p>No requests need attention based on recorded evidence.</p>
-    {% endif %}
-    <p><a href="{% url 'admin:workbench-inbox' %}">Open work inbox</a></p>
-  </section>
-  <section class="wb-section">
-    <h2>Demand preview</h2>
+  </div></details>
+  <details class="wb-section">
+    <summary>Demand inventory preview</summary>
     <p class="wb-muted">First five local demand items by ID, not a priority ranking.</p>
     <div class="wb-scroll"><table>
       <thead><tr><th scope="col">Demand</th><th scope="col">Workflow</th><th scope="col">Coordination</th><th scope="col">Evidence</th></tr></thead>
@@ -83,9 +66,9 @@
       </tbody>
     </table></div>
     <p><a href="{% url 'admin:demand-workspace' %}">Open full development workspace</a></p>
-  </section>
-  <section class="wb-section">
-    <h2>Repository evidence</h2>
+  </details>
+  <details class="wb-section">
+    <summary>Repository evidence inventory</summary>
     <p class="wb-muted">First five catalog entries by ID. Status refers to the local observation, not live CI or node health.</p>
     <div class="wb-scroll"><table>
       <thead><tr><th scope="col">Repository</th><th scope="col">Recorded status</th><th scope="col">Freshness</th></tr></thead>
@@ -93,7 +76,7 @@
         <tr><td><a href="{% url 'admin:demand-workspace' %}?repository_id={{ repo.id }}">{{ repo.name }}</a></td><td>{{ repo.status }}</td><td>{% if repo.stale %}Stale or unavailable{% else %}Within freshness window{% endif %}</td></tr>
       {% empty %}<tr><td colspan="3">No repository evidence recorded.</td></tr>{% endfor %}</tbody>
     </table></div>
-  </section>
+  </details>
   {% else %}
   <p role="status">Workspace projection unavailable. Use the existing workbench views to review local evidence.</p>
   {% endif %}
