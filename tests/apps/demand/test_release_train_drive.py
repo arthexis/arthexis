@@ -188,6 +188,75 @@ def test_native_merge_and_deployment_reconcile_without_retry(setup):
     assert advisory(ctx, handoff)["components"][0]["next_step"] == "verify_runtime_activation"
 
 
+
+def test_historical_checkpoint_reconciles_late_receipt_without_reopening(setup, monkeypatch, django_user_model):
+    from django.utils import timezone
+    from apps.demand import github_work, repository_deployment
+    from apps.demand.models import DriveAttempt, DriveCheckpoint, ReleaseTrainEffect
+    from tests.apps.demand.test_drives import checkpoint
+    from tests.apps.demand.test_release_trains import capture, checks
+
+    ctx, started = context(setup, "release-historical")
+    owner = ctx["actor"]
+    train = train_for(ctx, name="arthexis/arthexis")
+    binding(ctx, bind_args(ctx, train))
+    handoff = drives.prepare(**prepare_args(ctx))
+    loc = locator(handoff)
+    row = train.manifest["components"][0]
+    capture(owner, row)
+    refresh = op(ctx, "refresh", loc)["tickets"][0]
+    stamp = timezone.now().isoformat()
+    github_work.reconcile(actor=owner, repository_id=row["repository_id"], document={
+        "id": row["repository_id"], "name": row["repository"], "captured_at": stamp,
+        "issues": [], "refresh_id": refresh["refresh_id"], "pulls": [{"id": row["pull_id"],
+        "number": row["number"], "state": "merged", "head": row["head"],
+        "base": "c"*40, "updated_at": stamp, "merge_commit": "d"*40}]})
+    inspection = release_trains.inspect(actor=owner, key=train.key, checks=checks(train.manifest))
+    dep = {**loc, "component": "provider", "phase": "deployment", "target": "gway-001",
+           "request_id": "e"*32, "revision": "d"*40, "command_id": str(uuid4())}
+    pending = op(ctx, "track_effect", dep)
+    assert pending["status"] == "reconcile_required"
+    report = checkpoint(ctx, handoff, started.pk)["report"]
+    saved = op(ctx, "checkpoint", {"attempt_id": loc["attempt_id"], "report": report,
+        "inspection_id": inspection.pk, "inspection_digest": inspection.digest})
+
+    # The original handoff is resolved and expired, and its current source pins
+    # are unavailable. This must fence every action except historical reads.
+    monkeypatch.setattr(drives, "_now", lambda: handoff["handoff"]["expires_at"] + 1)
+
+    def changed_context(*args, **kwargs):
+        raise ConfigurationError("Fresh open issue source required.")
+
+    monkeypatch.setattr(drives, "_context", changed_context)
+    assert op(ctx, "reconcile", loc)["effects"] == [pending]
+    repository_deployment.ingest(actor=owner, rows=[{
+        "application": "arthexis", "external_id": row["repository_id"], "target": dep["target"],
+        "request_id": dep["request_id"], "revision": dep["revision"], "state": "succeeded", "exit_code": 0,
+        "finished_at": timezone.now().isoformat(), "declaration_sha256": "a"*64}])
+    result = op(ctx, "reconcile", loc)
+    observed = result["effects"][0]
+    assert observed["effect_id"] == pending["effect_id"]
+    assert observed["effect_digest"] == pending["effect_digest"]
+    assert observed["status"] == "terminal_success" and observed["receipt_id"]
+    assert not observed["retry_authorized"] and not result["execution_authorized"]
+    assert not observed["activation_verified"]
+    assert op(ctx, "reconcile", loc) == result
+    assert op(ctx, "checkpoint_reference", loc)["evidence_id"] == saved["evidence_id"]
+    for operation in ("context", "refresh"):
+        with pytest.raises(GovernanceConflict):
+            op(ctx, operation, loc)
+    with pytest.raises(GovernanceConflict):
+        op(ctx, "track_effect", dep)
+    with pytest.raises(ConfigurationError):
+        op(ctx, "reconcile", {**loc, "handoff_digest": "0"*64})
+    assert DriveAttempt.objects.count() == DriveCheckpoint.objects.count() == ReleaseTrainEffect.objects.count() == 1
+    assert DriveCheckpoint.objects.get().digest == saved["checkpoint"]["digest"]
+    other = django_user_model.objects.create_superuser(username="historical-new-owner")
+    recover_owner_locally(owner_id=other.pk, expected_epoch=1)
+    with pytest.raises(ConfigurationError):
+        op({**ctx, "actor": other}, "reconcile", loc)
+
+
 def test_collector_distinguishes_native_merge_from_synthetic_sha():
     from pathlib import Path
     import runpy

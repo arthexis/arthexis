@@ -164,3 +164,15 @@ issue closure. An unbound issue suggests inspection of existing work before
 implementation. The result does not acquire capacity, dispatch, merge, deploy,
 retry or approve an effect. Native admission, independently verified runtime
 acceptance and current owner authority remain mandatory.
+
+### Historical ReleaseTrain reconciliation
+
+A resolved ReleaseTrain checkpoint keeps its original report and inspection.
+If an already-correlated native deployment receipt arrives after the handoff
+expires or the source issue closes, call `arthexis_drive_release_train_reconcile`
+with that exact Drive, attempt and handoff digest. The historical path requires
+the original checkpoint evidence, current authenticated owner identity and epoch,
+and matching immutable binding/inspection digests. It only projects the existing
+effects and their receipts; no new attempt, checkpoint rewrite, current activation
+claim, retry, merge, deployment or story acceptance is authorized. An unresolved
+or abandoned attempt still requires the ordinary active-handoff checks.
