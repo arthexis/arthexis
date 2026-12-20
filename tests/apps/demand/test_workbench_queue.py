@@ -224,6 +224,10 @@ def test_exact_imported_ci_status_never_claims_native_admission(selected):
     assert observed()["ci"] == "stale"
     capture_pull(owner, component, head="c"*40)
     assert observed()["ci"] == "revision_changed"
+    ci = checks(train.manifest)
+    ci[0]["head"] = ci[0]["checks"][0]["head"] = "c"*40
+    release_trains.inspect(actor=owner, key=train.key, checks=ci)
+    assert observed()["ci"] == "unknown"  # A moved manifest cannot establish exact green.
 
 
 def test_real_rank_filters_more_than_twenty_higher_ranked_out_of_scope_rows(selected):
