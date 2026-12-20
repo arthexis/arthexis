@@ -1,13 +1,14 @@
 """Bounded Workbench work discovery; projection only, never native admission."""
 from datetime import timedelta
 
+from django.core.paginator import Paginator
 from django.db.models import Exists, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from apps.configuration.codec import ConfigurationError
 from apps.governance.services import GovernanceConflict, local_operation
 
-from . import attention, drives, issue_drive_source, portfolio_candidates
+from . import attention, drives, github_work, issue_drive_source, portfolio_candidates, workbench_delivery
 from .models import (
     DriveAttempt, Issue, IssueDriveBinding, IssueDriveSourceRequest, PortfolioPolicy,
     PortfolioSnapshot, ProductComponent, ProductRevision, PullRequest, Repository,
@@ -38,15 +39,17 @@ _ACTIONS = {
 }
 
 
+def _admitted_repositories():
+    return Repository.objects.filter(provider=github_work.PROVIDER, enabled=False,
+        status="inventory-only").exclude(pk__in=RepositoryRetirement.objects.values("repository_id"))
+
+
 def _active_repositories():
     newest = ProductRevision.objects.filter(product_id=OuterRef("product_id")).order_by("-number")
     products = ProductRevision.objects.filter(
         pk=Subquery(newest.values("pk")[:1]), lifecycle__in=("active", "maintenance"))
     components = ProductComponent.objects.filter(revision_id__in=products.values("pk"))
-    return Repository.objects.filter(
-        pk__in=components.values("repository_id"), provider="github-inventory-v1",
-        enabled=False, status="inventory-only",
-    ).exclude(pk__in=RepositoryRetirement.objects.values("repository_id"))
+    return _admitted_repositories().filter(pk__in=components.values("repository_id"))
 
 
 def _native(row, kind):
@@ -57,6 +60,9 @@ def _native(row, kind):
     is_issue = kind == "issue"
     return {
         "kind": kind, "repository": name, "number": number,
+        "native_id": row.pk, "repository_id": row.repository.external_id,
+        "external_id": row.external_id,
+        "projection": None if is_issue else row.live_projection,
         "title": row.title if is_issue else f"Pull request #{number}",
         "url": f"https://github.com/{name}/{'issues' if is_issue else 'pull'}/{number}",
         "locator": f"{name}#{number}" if is_issue else "",
@@ -65,12 +71,18 @@ def _native(row, kind):
     }
 
 
-def _ongoing(actor, epoch, repositories):
+def _ongoing_rows(epoch, now):
     latest = DriveAttempt.objects.filter(drive_id=OuterRef("drive_id")).order_by("-sequence")
     story = StrategicRevision.objects.filter(item_id=OuterRef("drive__story_id")).order_by("-number")
     product = ProductRevision.objects.filter(product_id=OuterRef("drive__product_id")).order_by("-number")
     source = IssueDriveBinding.objects.filter(
-        story_revision__item_id=OuterRef("drive__story_id")).order_by("-pk")
+        story_revision__item_id=OuterRef("drive__story_id"), owner_epoch=epoch).order_by("-pk")
+    bulk = Issue.objects.filter(repository_id=OuterRef("source_repo"), number=OuterRef("source_number"),
+                                provider=github_work.PROVIDER)
+    exact = IssueDriveSourceRequest.objects.filter(repository_id=OuterRef("source_repo"),
+                                                  number=OuterRef("source_number"), owner_epoch=epoch)
+    fresh_bulk = bulk.filter(observed_at__range=(now-github_work.MAX_AGE, now))
+    fresh_exact = exact.filter(captured_at__range=(now-github_work.MAX_AGE, now))
     rows = (DriveAttempt.objects.filter(pk=Subquery(latest.values("pk")[:1]),
         owner_epoch=epoch, drive__workflow__status="active")
         .annotate(story_lifecycle=Subquery(story.values("lifecycle")[:1]),
@@ -79,23 +91,33 @@ def _ongoing(actor, epoch, repositories):
                   source_number=Subquery(source.values("source__number")[:1]),
                   source_name=Subquery(source.values("source__repository__name")[:1]))
         .exclude(story_lifecycle="archived")
-        .filter(current_product_lifecycle__in=("active", "maintenance"))
-        .annotate(closed_source=Exists(Issue.objects.filter(
-            repository_id=OuterRef("source_repo"), number=OuterRef("source_number"),
-            provider="github-inventory-v1", state="closed", conflict=False)),
-            closed_lookup=Exists(IssueDriveSourceRequest.objects.filter(
-                repository_id=OuterRef("source_repo"), number=OuterRef("source_number"),
-                owner_epoch=epoch, status__in=("closed", "missing"))))
-        .filter(closed_source=False, closed_lookup=False)
+        .filter(current_product_lifecycle__in=("planned", "active", "maintenance"))
+        .annotate(
+            bulk_closed=Exists(fresh_bulk.filter(state="closed", conflict=False)),
+            bulk_uncertain=Exists(fresh_bulk.filter(Q(conflict=True) | ~Q(state="closed"))),
+            exact_closed=Exists(fresh_exact.filter(status__in=("closed", "missing"))),
+            exact_open=Exists(fresh_exact.filter(status="open")),
+            exact_pending=Exists(exact.filter(status="pending",
+                requested_at__range=(now-github_work.MAX_AGE, now))),
+            recorded_closed=Exists(bulk.filter(state="closed")),
+            recorded_exact_closed=Exists(exact.filter(status__in=("closed", "missing"))))
+        # Only current, uncontradicted closure may remove ongoing work. A stale
+        # closure, a fresh disagreement or an explicit refresh remains reviewable.
+        .exclude((Q(bulk_closed=True) | Q(exact_closed=True)) & Q(bulk_uncertain=False)
+                 & Q(exact_open=False) & Q(exact_pending=False))
         .exclude(abandonment__isnull=False)
         .exclude(checkpoint__report__next_action="stop")
         .select_related("story_revision", "product_revision", "drive")
         .order_by("-created_at", "-pk"))
-    # A native source belonging to excluded or retired inventory is not ongoing
-    # discovery work. Non-GitHub Drives still use their canonical workflow.
-    rows = rows.filter(Q(source_repo__isnull=True) | Q(source_repo__in=repositories.values("pk")))
+    # Explicitly prepared ongoing work can belong to a planned product. It
+    # need not qualify for NEW discovery, but a retired source is not active work.
+    return rows.filter(Q(source_repo__isnull=True) |
+                       Q(source_repo__in=_admitted_repositories().values("pk")))
+
+
+def _ongoing(actor, rows):
     result = []
-    for attempt in rows[:LIMIT]:
+    for attempt in rows:
         try:
             view = drives.inspect(actor=actor, drive_id=attempt.drive.key)
         except (ConfigurationError, GovernanceConflict):
@@ -103,10 +125,16 @@ def _ongoing(actor, epoch, repositories):
         action = view["continuation"]["action"] if view and view.get("continuation") else ""
         if action == "stop":
             continue
+        closure_review = attempt.recorded_closed or attempt.recorded_exact_closed
+        reason = ("Review stale or conflicting issue closure evidence" if closure_review
+                  else _ACTIONS.get(action, "Inspect recorded Drive evidence"))
         result.append({
             "title": attempt.story_revision.title, "product": attempt.product_revision.name,
             "drive_id": str(attempt.drive.key), "sequence": attempt.sequence,
-            "reason": _ACTIONS.get(action, "Inspect recorded Drive evidence"),
+            "reason": reason,
+            "story_revision_id": attempt.story_revision_id,
+            "product_lifecycle": attempt.current_product_lifecycle,
+            "closure_review": closure_review,
             "source_name": attempt.source_name, "source_number": attempt.source_number,
             "locator": f"{attempt.source_name}#{attempt.source_number}" if attempt.source_name else "",
             "checkpoint": view["checkpoint"]["state"] if view and view["checkpoint"] else "",
@@ -115,6 +143,15 @@ def _ongoing(actor, epoch, repositories):
             "chat_status": "unknown",
         })
     return result
+
+
+def ongoing_page(*, actor, page=1):
+    """Read-only paginated view of every eligible current-epoch Drive."""
+    with local_operation(actor=actor, operation="workspace.dashboard", resource="workspace") as auth:
+        paginator = Paginator(_ongoing_rows(auth.owner_epoch, timezone.now()), 20)
+        result = paginator.get_page(page)
+        result.object_list = _ongoing(actor, result.object_list)
+        return result
 
 
 def overview(*, actor):
@@ -126,22 +163,31 @@ def overview(*, actor):
             state="open", conflict=False, observed_at__gte=now-DISCOVERY_AGE, observed_at__lte=now)
         pulls = PullRequest.objects.filter(repository__in=repositories, live_projection__state="open",
             conflict=False, live_observed_at__gte=now-DISCOVERY_AGE, live_observed_at__lte=now)
-        ongoing = _ongoing(actor, auth.owner_epoch, repositories)
-        ongoing_sources = {(d["source_name"], d["source_number"]) for d in ongoing}
+        ongoing_rows = _ongoing_rows(auth.owner_epoch, now)
+        ongoing = _ongoing(actor, ongoing_rows[:LIMIT])
+        ongoing_total = ongoing_rows.count()
+        # Deduplicate against the complete ongoing population, not just its
+        # first eight visible rows. GitHub issue/PR numbers share one namespace.
+        ongoing_sources = IssueDriveBinding.objects.filter(
+            owner_epoch=auth.owner_epoch, source__repository_id=OuterRef("repository_id"),
+            source__number=OuterRef("number"),
+            story_revision__item_id__in=Subquery(ongoing_rows.values("drive__story_id")))
+        issues = issues.annotate(in_drive=Exists(ongoing_sources)).filter(in_drive=False)
         priority = []
         snapshot = PortfolioSnapshot.objects.filter(owner_epoch=auth.owner_epoch).order_by("-number").first()
         policy = PortfolioPolicy.objects.filter(owner_epoch=auth.owner_epoch).order_by("-number").first()
         priority_status = "No reviewed current-policy portfolio snapshot available."
         if snapshot and policy and snapshot.policy_id == policy.pk:
             try:
-                ranked = portfolio_candidates.candidates(actor=actor, snapshot_id=snapshot.pk, limit=20)
+                ranked = portfolio_candidates.candidates(actor=actor, snapshot_id=snapshot.pk, limit=LIMIT,
+                    native_scope={"issue": issues, "pull": pulls})
                 for item in ranked["items"]:
                     if not item["mandatory"] and item["score_bp"] is None:
                         continue
                     query = issues if item["kind"] == "issue" else pulls
                     row = query.select_related("repository").filter(pk=item["native_id"],
                         repository_id=item["repository_id"]).first()
-                    if row is None or (row.repository.name, row.number) in ongoing_sources:
+                    if row is None:
                         continue
                     entry = _native(row, item["kind"])
                     if entry:
@@ -157,8 +203,7 @@ def overview(*, actor):
         for row in issues.filter(remote_updated_at__gte=now-RECENT_AGE).select_related(
                 "repository").order_by("-remote_updated_at", "-pk")[:LIMIT * 3]:
             entry = _native(row, "issue")
-            if (entry and (entry["repository"], entry["number"]) not in ongoing_sources
-                    and ("issue", entry["repository"], entry["number"]) not in ranked_keys):
+            if entry and ("issue", entry["repository"], entry["number"]) not in ranked_keys:
                 recent_issues.append(entry)
             if len(recent_issues) >= LIMIT:
                 break
@@ -169,8 +214,10 @@ def overview(*, actor):
                 recent_pulls.append(entry)
             if len(recent_pulls) >= LIMIT:
                 break
+        delivery = workbench_delivery.overview(epoch=auth.owner_epoch, now=now,
+            ongoing=ongoing, pulls=[item for item in priority if item["kind"] == "pull"] + recent_pulls)
         local_attention = attention.overview_attention(actor=actor)
-        return {"ongoing": ongoing, "priority": priority, "priority_status": priority_status,
+        return {"ongoing": ongoing, "ongoing_total": ongoing_total, **delivery, "priority": priority, "priority_status": priority_status,
                 "priority_date": snapshot.created_at if priority else None,
                 "issues": recent_issues, "pulls": recent_pulls,
                 "repository_count": repositories.count(),
