@@ -11,7 +11,7 @@ from django.urls import reverse
 from arthexis.admin_site import render_operation
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
-from . import drive_contract, drive_operations, issue_drive_source
+from . import drive_contract, drive_operations, issue_drive_source, workbench_queue
 from .models import Drive, IssueDriveSourceRequest, ProductRevision, StrategicItem
 
 
@@ -197,7 +197,7 @@ def issue_review(request):
                                     .order_by("name", "pk"))
                     if preview["story_revision_id"]:
                         existing_drive_id = Drive.objects.filter(
-                            attempts__story_revision_id=preview["story_revision_id"],
+                            story__revisions__pk=preview["story_revision_id"],
                             attempts__owner_epoch=auth.owner_epoch,
                             workflow_id=preview["workflow_instance_id"],
                         ).order_by("pk").values_list("key", flat=True).first()
@@ -210,3 +210,12 @@ def issue_review(request):
         "command_id": str(uuid4()), "error": error,
         "body_admitted": bool(preview and 0 < len(preview["source"]["body"].strip()) <= 4000),
     }, status=status_code)
+
+
+@require_http_methods(["GET"])
+def ongoing(request):
+    """Review all eligible ongoing Drives without expanding the dashboard budget."""
+    result = workbench_queue.ongoing_page(actor=request.user, page=request.GET.get("page", 1))
+    return render_operation(request, "demand/ongoing_drives.html", {
+        "title": "Ongoing Drives", "page": result,
+    })
