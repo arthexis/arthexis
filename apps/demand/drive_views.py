@@ -20,16 +20,29 @@ def call(request, name, **arguments):
                                  arguments=arguments)
 
 
+def _story_source(item_id, epoch):
+    """Recorded source information for review, not native admission."""
+    binding = (IssueDriveBinding.objects.filter(story_revision__item_id=item_id, owner_epoch=epoch)
+               .select_related("source__repository").order_by("-pk").first())
+    if binding is None:
+        return {}
+    source = binding.source
+    status = (IssueDriveSourceRequest.objects.filter(repository=source.repository,
+              number=source.number, owner_epoch=epoch).values_list("status", flat=True).first())
+    return {"issue_locator": f"{source.repository.name}#{source.number}", "issue_source_status": status}
+
+
 @require_http_methods(["GET", "POST"])
 def story(request, item_id):
-    """Choose an explicitly linked product and workflow for a story."""
-    authorize(actor=request.user, operation="drive.preview", resource=f"story-item:{item_id}")
+    """Choose an eligible handoff or explicitly review a non-launchable story."""
+    auth = authorize(actor=request.user, operation="drive.preview", resource=f"story-item:{item_id}")
     item = StrategicItem.objects.filter(pk=item_id, kind="story").first()
     if item is None:
         raise Http404
     revision = item.revisions.order_by("-number").first()
     if revision is None:
         raise Http404
+    error, status = "", 200
     if request.method == "POST":
         try:
             args = loads(request.POST.get("arguments", ""))
@@ -38,10 +51,7 @@ def story(request, item_id):
             result = call(request, "prepare", **args)
             return redirect("admin:demand-drive-inspect", drive_id=result["drive_id"])
         except (ConfigurationError, GovernanceConflict, TypeError):
-            return render_operation(request, "demand/drive.html", {
-                "title": "Drive in Chat", "error": "Handoff rejected. Refresh and inspect existing attempts.",
-                "story": revision,
-            }, status=409)
+            error, status = "Handoff rejected. Review current source/context and existing attempts.", 409
     choices = []
     links = revision.link_sets.order_by("-number").first()
     if links:
@@ -61,9 +71,19 @@ def story(request, item_id):
                         "ttl_seconds": 86400,
                     }),
                 })
+    source = _story_source(item_id, auth.owner_epoch)
+    history = []
+    if not choices:
+        history = list(Drive.objects.filter(story=item, attempts__owner_epoch=auth.owner_epoch)
+                       .distinct().order_by("-pk")[:8])
+    title = "Prepare or review a Drive" if choices else "Story review"
+    if not choices and source.get("issue_source_status") == "closed":
+        title = "Story review — recorded closed issue"
     return render_operation(request, "demand/drive.html", {
-        "title": "Drive in Chat", "story": revision, "choices": choices,
-    })
+        "title": title,
+        "story": revision, "choices": choices, "historical_drives": history,
+        "error": error, **source,
+    }, status=status)
 
 
 @require_http_methods(["GET"])
@@ -85,16 +105,9 @@ def inspect(request, drive_id):
             prompt = drive_contract.launch_prompt(result["handoff"])
         except (ConfigurationError, GovernanceConflict):
             pass
-    source = (IssueDriveBinding.objects.filter(story_revision__item_id=drive.story_id,
-              owner_epoch=result["handoff"]["owner_epoch"])
-              .select_related("source__repository").order_by("-pk").first())
-    issue_locator = f"{source.source.repository.name}#{source.source.number}" if source else ""
-    source_status = (IssueDriveSourceRequest.objects.filter(repository=source.source.repository,
-        number=source.source.number, owner_epoch=result["handoff"]["owner_epoch"])
-        .values_list("status", flat=True).first() if source else None)
     return render_operation(request, "demand/drive.html", {
         "title": "Inspect Drive", "drive": drive, "result": result, "history": page, "prompt": prompt,
-        "issue_locator": issue_locator, "issue_source_status": source_status,
+        **_story_source(drive.story_id, result["handoff"]["owner_epoch"]),
     })
 
 
