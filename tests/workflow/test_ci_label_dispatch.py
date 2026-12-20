@@ -101,16 +101,16 @@ def test_checkout_jobs_fence_dispatched_head(name):
 @pytest.mark.parametrize(("version", "integration", "workflow", "expected"), [
     ("3.12", "false", "false", ["default", "migration", "reconciliation_e2e"]),
     ("3.12", "true", "false", ["integration", "migration", "reconciliation_e2e"]),
-    ("3.13", "false", "false", ["default"]),
-    ("3.13", "true", "false", ["integration"]),
-    ("3.13", "false", "true", ["workflow"]),
+    ("3.12", "false", "true", ["workflow"]),
 ])
 def test_compatibility_workflow_preserves_test_coverage(tmp_path, version, integration, workflow, expected):
     doc = yaml.safe_load((WORKFLOWS / "python-compatibility.yml").read_text())
     job = doc["jobs"]["tests"]
     script = next(step["run"] for step in job["steps"] if step.get("id") == "tests")
     classify = doc["jobs"]["classify"]["steps"][-1]["run"]
-    assert """matrix='["3.12","3.13"]'""" in classify
+    assert """matrix='["3.12"]'""" in classify
+    assert "include_python_313" not in doc[True]["workflow_dispatch"]["inputs"]
+    assert "3.13" not in classify
     assert doc["jobs"]["compatibility"]["name"] == "python / Python compatibility"
 
     stub = tmp_path / "python"
@@ -126,10 +126,10 @@ def test_compatibility_workflow_preserves_test_coverage(tmp_path, version, integ
 
 
 @pytest.mark.parametrize(("changed", "version_pr", "integration_pr", "matrix", "workflow_only", "mixed"), [
-    (".github/workflows/python-compatibility.yml", "false", "false", ["3.12", "3.13"], "false", "true"),
-    (".github/workflows/python-package.yml", "false", "false", ["3.13"], "true", "false"),
-    (".github/workflows/python-compatibility.yml", "true", "false", ["3.13"], "false", "false"),
-    (".github/workflows/python-package.yml", "false", "true", ["3.12", "3.13"], "false", "false"),
+    (".github/workflows/python-compatibility.yml", "false", "false", ["3.12"], "false", "true"),
+    (".github/workflows/python-package.yml", "false", "false", ["3.12"], "true", "false"),
+    (".github/workflows/python-compatibility.yml", "true", "false", ["3.12"], "false", "false"),
+    (".github/workflows/python-package.yml", "false", "true", ["3.12"], "false", "false"),
 ])
 def test_compatibility_definition_exercises_its_own_matrix(
     tmp_path, changed, version_pr, integration_pr, matrix, workflow_only, mixed

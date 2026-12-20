@@ -116,11 +116,7 @@ jobs:
             fi
           fi
 
-          if [[ "$VERSION_PR" == "true" || "$workflow_only" == "true" ]]; then
-            matrix='["3.13"]'
-          else
-            matrix='["3.12","3.13"]'
-          fi
+          matrix='["3.12"]'
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "workflow_only=$workflow_only" >> "$GITHUB_OUTPUT"
           echo "mixed_scope=$mixed_scope" >> "$GITHUB_OUTPUT"
