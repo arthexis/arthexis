@@ -56,7 +56,7 @@ class GovernanceEvent(ImmutableModel):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     operator = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                  on_delete=models.PROTECT, related_name="+")
-    channel = models.CharField(max_length=16, default="direct")
+    channel = models.CharField(max_length=16, default="legacy")
     owner_epoch = models.PositiveBigIntegerField()
     delegation = models.ForeignKey(
         Delegation, null=True, on_delete=models.PROTECT

@@ -4,7 +4,8 @@ This is an additive, default-unenrolled account path. Existing GWay provider
 operations retain their current canonical owner authority. Enrollment does not
 increase scopes, establish a new GWay credential, or make INTERCAL a Django
 superuser. Governance events retain the canonical owner and separately record
-the operator and channel. Anyone using the same enrolled GWay connection or
+the operator and channel. Historical rows are marked legacy rather than
+retroactively claiming a browser or MCP origin. Anyone using the same enrolled GWay connection or
 paired browser session is attributed to that identity; attribution is not proof
 of who physically clicked a control.
 

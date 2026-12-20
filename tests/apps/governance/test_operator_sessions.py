@@ -131,3 +131,15 @@ def test_rename_preserves_owner_recovery_and_association(enrolled, django_user_m
     assert (updated.owner_id, updated.epoch, updated.context_namespace) == (owner.pk, state.epoch, state.context_namespace)
     assert ops.valid_binding(bound, updated)
     assert Client().login(username="arthexis", password="fixture-owner-password")
+
+
+def test_conflicting_case_variant_is_not_taken_over(enrolled, django_user_model):
+    owner, account, bound = enrolled
+    django_user_model.objects.create_user(username="intercal")
+    with pytest.raises(PermissionDenied):
+        ops.enroll(account_id=account.pk, expected_epoch=1, expected_version=account.version)
+    django_user_model.objects.create_user(username="ADMIN")
+    with pytest.raises(PermissionDenied):
+        ops.rename_human_owner(expected_epoch=1, expected_username="admin")
+    owner.refresh_from_db()
+    assert owner.username == "admin"

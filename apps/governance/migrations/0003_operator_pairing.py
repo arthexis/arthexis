@@ -19,7 +19,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddField(
             model_name="governanceevent", name="channel",
-            field=models.CharField(default="direct", max_length=16),
+            field=models.CharField(default="legacy", max_length=16),
         ),
         migrations.CreateModel(
             name="OperatorBinding",

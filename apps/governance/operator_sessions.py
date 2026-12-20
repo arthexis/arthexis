@@ -90,7 +90,10 @@ def enroll(*, account_id, expected_epoch, expected_version):
                                                 version=expected_version).first()
         if account is None or not re.fullmatch(r"[0-9a-f]{24}", account.subject):
             _deny()
-        user = get_user_model().objects.filter(username__iexact=USERNAME).first()
+        candidates = list(get_user_model().objects.filter(username__iexact=USERNAME)[:2])
+        if len(candidates) > 1:
+            _deny()
+        user = candidates[0] if candidates else None
         if user is None:
             user = get_user_model()(username=USERNAME, is_staff=True, is_active=True)
             user.set_unusable_password()
@@ -218,9 +221,13 @@ def rename_human_owner(*, expected_epoch, expected_username):
             _deny()
         if U.objects.filter(username__iexact="arthexis").exclude(pk=owner.pk).exists():
             _deny()
-        legacy = U.objects.filter(username__iexact="admin").exclude(pk=owner.pk).first()
-        if legacy is not None and (legacy.is_active or legacy.is_staff or legacy.is_superuser
-                                   or legacy.has_usable_password() or legacy.email):
+        retired_candidates = list(U.objects.filter(username__iexact="admin").exclude(pk=owner.pk)[:2])
+        if len(retired_candidates) > 1:
+            _deny()
+        legacy = retired_candidates[0] if retired_candidates else None
+        if legacy is not None and (legacy.username != "admin" or legacy.is_active or legacy.is_staff
+                                   or legacy.is_superuser or legacy.has_usable_password() or legacy.email
+                                   or legacy.groups.exists() or legacy.user_permissions.exists()):
             _deny()
         if owner.username != "arthexis":
             owner.username = "arthexis"
