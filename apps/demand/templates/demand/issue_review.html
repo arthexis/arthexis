@@ -1,0 +1,47 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{% url 'admin:index' %}">Workbench</a> · <a href="{% url 'admin:demand-workspace' %}">Workspace</a></p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="operation" value="lookup">
+  <p><label for="issue-locator">GitHub issue URL or owner/repository#number</label><br>
+  <input id="issue-locator" name="locator" value="{{ locator }}" required maxlength="240" style="width:min(100%,36rem)"></p>
+  <button type="submit">Request exact issue source</button>
+</form>
+{% if source_status %}
+<p role="status">Source status: {{ source_status }}.
+  {% if source_status == "pending" %}The existing collector must complete the request. <a href="">Check result</a>.{% endif %}
+</p>
+{% endif %}
+{% if preview %}
+<h2>{{ preview.source.title }} · {{ locator }}</h2>
+<p>Source revision: {{ preview.source.updated_at }}</p>
+<div style="white-space:pre-wrap;overflow-wrap:anywhere">{{ preview.source.body }}</div>
+{% if preview.story_revision_id %}
+<p>An existing story is associated with this issue. Inspect it before preparing or amending a handoff.</p>
+{% endif %}
+{% if not body_admitted %}
+<p role="alert">The source is empty or exceeds the current Story outcome budget. Review the native issue before starting; its text will not be truncated.</p>
+{% else %}
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="operation" value="start">
+  <input type="hidden" name="locator" value="{{ locator }}">
+  <input type="hidden" name="source_digest" value="{{ preview.source_digest }}">
+  <input type="hidden" name="command_id" value="{{ command_id }}">
+  <p><label for="issue-product">Product</label><br>
+  <select id="issue-product" name="product_revision_id">
+    <option value="">Use the single admitted product or create a repository product if none exists</option>
+    {% for product in products %}<option value="{{ product.pk }}" {% if products|length == 1 %}selected{% endif %}>{{ product.name }} (revision {{ product.number }})</option>{% endfor %}
+  </select></p>
+  <p><label for="issue-criteria">Reviewed acceptance criteria (one per line)</label><br>
+  <textarea id="issue-criteria" name="criteria" required rows="4" maxlength="16000" style="width:min(100%,36rem)"></textarea></p>
+  <p><label for="issue-constraints">Constraints (one per line, optional)</label><br>
+  <textarea id="issue-constraints" name="constraints" rows="3" maxlength="16000" style="width:min(100%,36rem)"></textarea></p>
+  <p>Preparing a Drive records a governed handoff; it does not authorize execution or submit a chat message.</p>
+  <button type="submit">Prepare reviewed Drive</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}
