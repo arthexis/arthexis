@@ -189,8 +189,11 @@ python -m pytest -q tests/integration
 python -m pytest -q tests/deploy
 ```
 
-The supported compatibility workflow runs the application suite on Python 3.12
-and 3.13 for ordinary source changes, after compile and Django startup checks.
+Required compatibility CI runs the application suite on the deployed Python
+3.12 runtime for ordinary source changes, after compile and Django startup
+checks. Manual and label-driven compatibility CI use the same deployed runtime.
+Equivalent pre-merge reuse requires the Python 3.12 job's exact
+successful evidence.
 Migration and reconciliation end-to-end coverage runs on Python 3.12. The
 package workflow also checks a clean wheel install and a fresh bundled install
 on Python 3.12. Workflow-only and version-only fast paths retain their existing

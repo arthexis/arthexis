@@ -46,13 +46,13 @@ def resolve(native):
 def test_native_reuse(native):
     assert resolve(native) == dict(workflow=WORKFLOW, repository=123, pr=7,
                                   base=BASE, tested_sha=HEAD, merge_sha=MERGE,
-                                  tree=TREE, run_id=1, attempt=1, jobs=[1, 2])
+                                  tree=TREE, run_id=1, attempt=1, jobs=[1])
 
 
 @pytest.mark.parametrize("case", [
     "direct_push", "ambiguous_pr", "base_moved", "different_tree",
     "base_not_ancestor", "incomplete_runs", "failed_latest", "late_run",
-    "partial_matrix", "wrong_attempt", "missing_marker", "skipped_marker",
+    "partial_matrix", "wrong_runtime", "wrong_attempt", "missing_marker", "skipped_marker",
     "wrong_pr_marker", "duplicate_job", "incomplete_jobs",
 ])
 def test_uncertainty_requires_native_ci(native, case):
@@ -79,6 +79,8 @@ def test_uncertainty_requires_native_ci(native, case):
     elif case == "partial_matrix":
         jobs["jobs"].pop()
         jobs["total_count"] -= 1
+    elif case == "wrong_runtime":
+        jobs["jobs"][0]["name"] = "Tests (Python 3.13)"
     elif case == "wrong_attempt":
         jobs["jobs"][0]["run_attempt"] = 2
     elif case == "missing_marker":
