@@ -169,8 +169,10 @@ def overview(*, actor):
                 recent_pulls.append(entry)
             if len(recent_pulls) >= LIMIT:
                 break
+        local_attention = attention.overview_attention(actor=actor)
         return {"ongoing": ongoing, "priority": priority, "priority_status": priority_status,
                 "priority_date": snapshot.created_at if priority else None,
                 "issues": recent_issues, "pulls": recent_pulls,
                 "repository_count": repositories.count(),
-                "attention": attention.overview_attention(actor=actor)}
+                "attention": [item for item in local_attention if item["status"] != "Stale or unknown evidence"],
+                "stale_attention": [item for item in local_attention if item["status"] == "Stale or unknown evidence"]}
