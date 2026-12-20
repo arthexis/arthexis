@@ -19,7 +19,7 @@
 <p>Source revision: {{ preview.source.updated_at }}</p>
 <div style="white-space:pre-wrap;overflow-wrap:anywhere">{{ preview.source.body }}</div>
 {% if preview.story_revision_id %}
-<p>An existing story is associated with this issue. Inspect it before preparing or amending a handoff.</p>
+<p>An existing story is associated with this issue. {% if existing_drive_id %}<a href="{% url 'admin:demand-drive-inspect' existing_drive_id %}">Inspect / Continue existing Drive</a>.{% else %}Inspect it before preparing or amending a handoff.{% endif %}</p>
 {% endif %}
 {% if not body_admitted %}
 <p role="alert">The source is empty or exceeds the current Story outcome budget. Review the native issue before starting; its text will not be truncated.</p>
