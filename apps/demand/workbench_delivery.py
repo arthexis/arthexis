@@ -3,7 +3,7 @@ from django.db.models import OuterRef, Subquery
 
 from apps.configuration.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict
-from . import github_work, release_train_drive, release_trains
+from . import github_work, pull_handoff, release_train_drive, release_trains
 from .models import ReleaseTrainInspection
 from .repository_activity import _date
 
@@ -148,12 +148,19 @@ def _deliveries(epoch, ongoing):
     return result, truncated, unavailable
 
 
-def overview(*, epoch, now, ongoing, pulls):
-    """Annotate only selected in-scope PRs and bounded current release bindings."""
-    checks, check_truncated = _inspection_checks(epoch) if pulls else ({}, False)
+def annotate_pulls(*, epoch, now, pulls):
+    """Use identical evidence and intent policy on the queue and the direct review page."""
+    checks, truncated = _inspection_checks(epoch) if pulls else ({}, False)
     for pull in pulls:
         identity = (pull["repository"], pull["repository_id"], pull["external_id"], pull["number"])
         pull.update(_check_status(pull, checks.get(identity, []), now))
+        pull["pr_actions"] = pull_handoff.actions(pull)
+    return truncated
+
+
+def overview(*, epoch, now, ongoing, pulls):
+    """Annotate only selected in-scope PRs and bounded current release bindings."""
+    check_truncated = annotate_pulls(epoch=epoch, now=now, pulls=pulls)
     deliveries, delivery_truncated, delivery_unavailable = _deliveries(epoch, ongoing)
     return {"delivery": deliveries, "delivery_truncated": delivery_truncated,
             "check_truncated": check_truncated, "delivery_unavailable": delivery_unavailable}

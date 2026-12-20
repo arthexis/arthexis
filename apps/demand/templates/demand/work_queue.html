@@ -61,16 +61,16 @@
     {% for item in work.priority %}
       <li><div class="wb-work-info"><strong>{{ item.title }}</strong><div>{{ item.repository }} #{{ item.number }}</div>
       <div class="wb-work-muted">{% if item.mandatory %}Mandatory · {% endif %}{% if item.score_bp != None %}Reviewed score {{ item.score_bp }} bp · {% endif %}{{ item.advisory_action }} · Native observation {{ item.observed_at }}</div>{% if item.kind == 'pull' %}<div>{{ item.check_status }}{% if item.check_observed_at %} · {{ item.check_observed_at }}{% endif %} · {{ item.review_action }}</div>{% endif %}</div>
-      <div class="wb-work-actions"><a href="{{ item.url }}">GitHub</a>{% if item.locator %}<a href="{% url 'admin:demand-drive-issue' %}?locator={{ item.locator|urlencode }}">Review issue</a>{% endif %}</div></li>
+      <div class="wb-work-actions"><a href="{{ item.url }}">GitHub</a>{% if item.locator %}<a href="{% url 'admin:demand-drive-issue' %}?locator={{ item.locator|urlencode }}">Review issue</a>{% elif item.kind == 'pull' %}{% include 'demand/pull_actions.html' %}{% endif %}</div></li>
     {% empty %}<li>No current in-scope reviewed suggestions available. Recent work below is not priority-ranked.</li>{% endfor %}
     </ul>
   </section>
   <section aria-labelledby="work-pulls">
     <h2 id="work-pulls">Recorded open pull requests</h2>
-    <p class="wb-work-muted">In-scope observations from the past 24 hours. Checks are owner-imported exact-revision evidence; live native admission and mergeability still require verification.</p>
+    <p class="wb-work-muted">In-scope observations from the past 24 hours. Actions prepare Chat prompts; checks are owner-imported evidence, not live native admission. Closed and merged observations are excluded.</p>
     {% if work.check_truncated %}<p class="wb-work-muted">Check evidence scan bounded; unknown does not mean CI failed or is absent.</p>{% endif %}
     <ul class="wb-work-list">{% for item in work.pulls %}
-      <li><div class="wb-work-info"><strong>{{ item.repository }} #{{ item.number }}</strong><div class="wb-work-muted">PR observed {{ item.observed_at }}</div><div>{{ item.check_status }}{% if item.check_observed_at %} · {{ item.check_observed_at }}{% endif %}</div></div><a href="{{ item.url }}">{{ item.review_action }}</a></li>
+      <li><div class="wb-work-info"><strong>{{ item.repository }} #{{ item.number }}</strong><div class="wb-work-muted">PR observed {{ item.observed_at }}</div><div>{{ item.check_status }}{% if item.check_observed_at %} · {{ item.check_observed_at }}{% endif %}</div></div><div class="wb-work-actions">{% include 'demand/pull_actions.html' %}<a href="{{ item.url }}">GitHub</a></div></li>
       {% empty %}<li>No recent open PR evidence in the active product scope.</li>{% endfor %}</ul>
   </section>
   <section aria-labelledby="work-issues">
