@@ -95,8 +95,26 @@ def test_guided_issue_review_prepares_existing_drive_and_preserves_history(selec
     assert inspected.status_code == 200 and inspected.context["prompt"]
     assert b'id="drive-launch"' in inspected.content
     assert b"Submit exact operation" not in inspected.content
+    story_path = reverse("admin:demand-drive-story", args=[Drive.objects.get().story_id])
+    eligible = client.get(story_path)
+    assert eligible.context["title"] == "Prepare or review a Drive"
+    assert eligible.context["choices"][0]["preview"]["pending_checkpoint"]
+    assert f'href="{inspect_path}">Inspect existing handoff</a>' in eligible.content.decode()
     IssueDriveSourceRequest.objects.update(status="closed")
     assert not workbench_queue.overview(actor=owner)["ongoing"]
+    blocked = client.get(story_path)
+    assert blocked.context["title"] == "Story review — recorded closed issue"
+    assert not blocked.context["choices"] and blocked.context["issue_source_status"] == "closed"
+    assert b"No launchable Drive is available" in blocked.content
+    assert b"Review another GitHub issue" in blocked.content
+    assert inspect_path.encode() in blocked.content
+    assert b'id="drive-launch"' not in blocked.content
+    assert b"Prepare continuation</button>" not in blocked.content
+    rejected_story = client.post(story_path, {"arguments": "{}"})
+    assert rejected_story.status_code == 409
+    assert rejected_story.context["title"] == blocked.context["title"]
+    assert inspect_path.encode() in rejected_story.content
+    assert DriveAttempt.objects.count() == 1
     # Fresh reopening contradicts the old exact closure. Never promote the
     # already-bound issue into the new-work list or silently drop the Drive.
     now = timezone.now()
