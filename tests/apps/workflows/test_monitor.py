@@ -116,7 +116,7 @@ def test_manual_monitor_access_and_text_alternative(work, settings, django_user_
     owner, _, instance_id = work
     url = reverse("admin:workflow-monitor", args=(instance_id,))
     client = Client()
-    assert client.get(url).status_code == 403
+    assert client.get(url).status_code == 302
     other = django_user_model.objects.create_superuser(username="other")
     client.force_login(other)
     assert client.get(url).status_code == 403

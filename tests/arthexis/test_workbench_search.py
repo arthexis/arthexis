@@ -23,7 +23,7 @@ def test_navigation_and_exact_ids(setup, client, django_user_model):
     assert row["url"] == reverse("admin:workbench-package-detail", args=(package.pk,))
     assert operations.call(owner, "arthexis_workbench_search", {"query": str(package.pk)}) == exact
     url = reverse("admin:workbench-search")
-    assert client.get(url).status_code == 403
+    assert client.get(url).status_code == 302
     client.force_login(owner)
     result = client.get(url, {"q": str(package.pk)})
     assert result.status_code == 200

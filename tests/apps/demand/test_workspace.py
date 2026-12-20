@@ -160,7 +160,7 @@ def test_manual_dashboard_uses_owner_and_csrf(setup, django_user_model):
     owner, _, _ = setup
     client = Client(enforce_csrf_checks=True)
     url = reverse("admin:demand-workspace")
-    assert client.get(url).status_code == 403
+    assert client.get(url).status_code == 302
     delegate = django_user_model.objects.create_user(username="other")
     client.force_login(delegate)
     assert client.get(url).status_code == 403

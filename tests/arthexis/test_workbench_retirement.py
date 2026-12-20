@@ -26,7 +26,7 @@ def test_retirement_owner_confirmation_and_collector(catalog):
     repo.save(update_fields=["name"])
     client = Client(enforce_csrf_checks=True)
     url = reverse("admin:workbench-retirement", args=[repo.pk])
-    assert client.get(url).status_code == 403
+    assert client.get(url).status_code == 302
     client.force_login(owner)
     pending = client.get(url)
     assert not pending.context["plan"]["eligible"]

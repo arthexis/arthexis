@@ -1,5 +1,7 @@
 """Owner control plane, legacy route rejection and generic CRUD fences."""
 
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from django.contrib import admin
 from django.contrib.auth.models import User
@@ -23,7 +25,7 @@ def test_owner_only_admin_and_public_boundary(owner, django_user_model):
     client = Client()
     workspace = reverse("admin:demand-workspace")
     assert workspace == "/workbench/workspace/"
-    assert client.get(workspace).status_code == 403
+    assert client.get(workspace).status_code == 302
     for actor in (django_user_model.objects.create_user(username="ordinary"),
                   django_user_model.objects.create_superuser(username="unrelated")):
         client.force_login(actor)
@@ -86,3 +88,43 @@ def test_workbench_login_and_retired_admin_path():
     assert "no-store" in response["Cache-Control"]
     for path in ("/admin", "/admin/", "/admin/login/", "/admin/password_change/"):
         assert client.get(path).status_code == 404
+
+
+@pytest.mark.parametrize("public_web", [False, True])
+def test_anonymous_operational_views_preserve_login_destination(settings, public_web):
+    settings.PUBLIC_WEB = public_web
+    client = Client(enforce_csrf_checks=True)
+    # Exercise both the central Workbench routes and ModelAdmin extensions.
+    for name, args in (
+        ("workbench-products", ()),
+        ("workbench-product-architecture", ("fixture",)),
+        ("workbench-search", ()),
+        ("demand-workspace", ()),
+        ("demand-drive-pull", (2,)),
+        ("demand-drive-story", (13,)),
+        ("demand-drive-inspect", ("0f404c2d-9246-42c6-a502-d0e68e06b452",)),
+        ("demand-drive-operations", ()),
+        ("demand-drive-issue", ()),
+        ("demand-drive-list", ()),
+        ("workflow-monitor", (1,)),
+        ("workflow-command", (1,)),
+        ("context-export", ("workspace", 1)),
+        ("capability-inventory", ()),
+        ("demand_product_operations", ()),
+        ("demand_dependencysnapshot_explore", ()),
+        ("demand_portfoliosnapshot_map", ()),
+        ("demand_releasetrain_operations", ()),
+    ):
+        target = reverse("admin:" + name, args=args) + "?action=review&source=fixture%20value"
+        for request in (client.get, client.head):
+            response = request(target, secure=True)
+            assert response.status_code == 302, name
+            location = urlsplit(response.url)
+            assert not location.netloc
+            assert location.path == reverse("admin:login")
+            assert parse_qs(location.query) == {"next": [target]}
+            assert "no-store" in response["Cache-Control"]
+
+    # CSRF rejection is not a missing-authentication error and must remain 403.
+    assert client.post(reverse("admin:demand-workspace"), {"operation": "limit"},
+                       secure=True).status_code == 403

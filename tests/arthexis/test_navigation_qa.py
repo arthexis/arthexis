@@ -75,5 +75,5 @@ def test_workbench_navigation_gate(client, django_user_model):
         for invalid in ("q=a&q=b","next=https://example.invalid","utm_authority=owner"):
             assert client.get(url+"?"+invalid,secure=True).status_code == 400
     client.logout()
-    assert client.get(products+"?"+EXTERNAL_ATTRIBUTION,secure=True).status_code == 403
-    assert client.get(search+"?"+EXTERNAL_ATTRIBUTION,secure=True).status_code == 403
+    assert client.get(products+"?"+EXTERNAL_ATTRIBUTION,secure=True).status_code == 302
+    assert client.get(search+"?"+EXTERNAL_ATTRIBUTION,secure=True).status_code == 302

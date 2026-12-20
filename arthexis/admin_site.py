@@ -34,12 +34,14 @@ class ArthexisAdminSite(AdminSite):
         return True
 
     def operational_view(self, view):
-        """Apply Admin CSRF/cache policy and fail closed before domain handlers."""
+        """Redirect anonymous requests through Admin; deny unauthorized identities."""
         guarded = self.admin_view(view)
 
         @wraps(view)
         def wrapped(request, *args, **kwargs):
-            if not self.has_permission(request):
+            # Admin's own guard redirects anonymous visitors to login with next.
+            # Authenticated but unauthorized users must still fail closed.
+            if request.user.is_authenticated and not self.has_permission(request):
                 raise PermissionDenied("Owner administration required.")
             return guarded(request, *args, **kwargs)
 
