@@ -70,7 +70,7 @@ def test_boundary_cache_csrf_and_revocation(owner, django_user_model):
         if actor is not None:
             client.force_login(actor)
         response = client.get(url)
-        assert response.status_code == 403
+        assert response.status_code == (302 if actor is None else 403)
         assert "no-store" in response["Cache-Control"]
     client.force_login(owner)
     assert client.get(url).status_code == 200

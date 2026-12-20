@@ -167,7 +167,7 @@ def test_owner_boundary_transaction_and_manual_editor(setup, django_user_model, 
     assert not SimulationReceipt.objects.exists()
     client = Client(enforce_csrf_checks=True)
     url = reverse("admin:workflow-designer", args=(revision.definition_id,))
-    assert client.get(url).status_code == 403
+    assert client.get(url).status_code == 302
     client.force_login(owner)
     response = client.get(url)
     assert response.status_code == 200

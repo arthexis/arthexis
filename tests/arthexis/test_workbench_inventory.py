@@ -85,7 +85,7 @@ def test_admin_requires_owner_and_csrf(owner, document, django_user_model):
 
     c = Client(enforce_csrf_checks=True)
     url = reverse("admin:workbench-inventory")
-    assert c.get(url).status_code == 403
+    assert c.get(url).status_code == 302
     other = django_user_model.objects.create_superuser(username="other-admin")
     c.force_login(other)
     assert c.get(url).status_code == 403

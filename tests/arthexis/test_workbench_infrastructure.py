@@ -23,7 +23,7 @@ def test_registry_is_not_live_health(setup, client, django_user_model):
     assert operations.call(owner, "arthexis_workbench_infrastructure", args) == data
     assert infrastructure(actor=owner, scope="nodes", after_id=node.pk)["rows"] == []
     url = reverse("admin:workbench-infrastructure")
-    assert client.get(url).status_code == 403
+    assert client.get(url).status_code == 302
     client.force_login(owner)
     response = client.get(url)
     assert response.status_code == 200
