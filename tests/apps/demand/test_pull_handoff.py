@@ -53,7 +53,10 @@ def test_open_pr_handoff_is_read_only_and_closed_prs_disappear(selected, django_
     cache_count = RepositoryWorkCache.objects.count()
     response = client.get(url, {"action": "merge"})
     assert response.status_code == 200
-    assert b'id="drive-copy"' in response.content and b'id="drive-launch"' in response.content
+    assert b'id="drive-copy" disabled' in response.content
+    assert b'id="drive-launch" href="https://chatgpt.com/"' in response.content
+    assert b'navigator.clipboard.writeText(prompt.value)' in response.content
+    assert b'/static/demand/drive.js' not in response.content
     prompt = response.context["prompt"]
     assert "PR #8" in prompt and "a"*40 in prompt and "b"*40 in prompt
     assert "exact current head passes all required CI" in prompt

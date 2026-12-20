@@ -1,5 +1,4 @@
 {% extends "admin/base_site.html" %}
-{% load static %}
 {% block content %}
 <p><a href="{% url 'admin:index' %}">Workbench</a> · <a href="{% url 'admin:demand-drive-list' %}">Ongoing Drives</a> · <a href="{% url 'admin:demand-drive-issue' %}">Review a GitHub issue</a></p>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
@@ -48,12 +47,7 @@
 {% if result.abandonment %}<p>Abandoned: {{ result.abandonment.reason }}</p>{% endif %}
 {% if prompt %}
 <p>No execution authority granted. Paste and submit the locator yourself in ChatGPT.</p>
-<textarea id="drive-prompt" readonly rows="5" cols="70">{{ prompt }}</textarea>
-<p><button type="button" id="drive-launch">Drive in Chat</button>
-<button type="button" id="drive-copy">Copy prompt</button>
-<a id="drive-open" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open chat</a></p>
-<p id="drive-feedback" role="status"></p>
-<script src="{% static 'demand/drive.js' %}" defer></script>
+{% include "demand/drive_controls.html" with prompt_rows=5 %}
 {% else %}
 <p>No current launch prompt is available. Review the current story or issue source before preparing another handoff.</p>
 {% if issue_source_status %}<p>Exact issue source status (recorded): <strong>{{ issue_source_status }}</strong>. {% if issue_source_status == "closed" or issue_source_status == "missing" %}Do not treat this as active work unless a new source review establishes reopening.{% endif %}</p>{% endif %}
