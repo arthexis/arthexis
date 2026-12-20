@@ -12,7 +12,7 @@ from arthexis.admin_site import render_operation
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 from . import drive_contract, drive_operations, issue_drive_source, workbench_queue
-from .models import Drive, IssueDriveSourceRequest, ProductRevision, StrategicItem
+from .models import Drive, IssueDriveBinding, IssueDriveSourceRequest, ProductRevision, StrategicItem
 
 
 def call(request, name, **arguments):
@@ -85,15 +85,22 @@ def inspect(request, drive_id):
             prompt = drive_contract.launch_prompt(result["handoff"])
         except (ConfigurationError, GovernanceConflict):
             pass
+    source = (IssueDriveBinding.objects.filter(story_revision__item_id=drive.story_id,
+              owner_epoch=result["handoff"]["owner_epoch"])
+              .select_related("source__repository").order_by("-pk").first())
+    issue_locator = f"{source.source.repository.name}#{source.source.number}" if source else ""
+    source_status = (IssueDriveSourceRequest.objects.filter(repository=source.source.repository,
+        number=source.source.number, owner_epoch=result["handoff"]["owner_epoch"])
+        .values_list("status", flat=True).first() if source else None)
     return render_operation(request, "demand/drive.html", {
         "title": "Inspect Drive", "drive": drive, "result": result, "history": page, "prompt": prompt,
+        "issue_locator": issue_locator, "issue_source_status": source_status,
     })
 
 
 @require_http_methods(["GET", "POST"])
 def operations(request):
-    """Manual access to closed typed operations, including abandonment."""
-    from django import forms
+    """Advanced manual access to closed typed operations, including abandonment."""
 
     class DriveForm(forms.Form):
         operation = forms.ChoiceField(choices=[(op.name, op.name) for op in drive_operations.OPERATIONS])
@@ -107,18 +114,26 @@ def operations(request):
             status = 400
         else:
             try:
-                result = canonical_json(drive_operations.call(
-                    actor=request.user, operation=form.cleaned_data["operation"],
-                    arguments=loads(form.cleaned_data["arguments"])))
+                operation = form.cleaned_data["operation"]
+                arguments = loads(form.cleaned_data["arguments"])
+                if (operation == "arthexis_drive_issue_lookup" and
+                        (not isinstance(arguments, dict) or not isinstance(arguments.get("locator"), str)
+                         or not arguments["locator"].strip())):
+                    form.add_error("arguments", "An issue locator is required. Use Review a GitHub issue above, "
+                                   "or provide a locator in the exact arguments.")
+                    status = 400
+                else:
+                    result = canonical_json(drive_operations.call(
+                        actor=request.user, operation=operation, arguments=arguments))
             except ConfigurationError:
-                form.add_error("arguments", "Invalid or unavailable Drive operation.")
+                form.add_error("arguments", "Invalid or unavailable Drive operation. Check the selected schema.")
                 status = 400
             except GovernanceConflict:
                 form.add_error("arguments", "Conflicting Drive state. Inspect and refresh.")
                 status = 409
-    return render_operation(request, "admin/demand/product/operations.html", {
-        "title": "Drive operations", "catalog_label": "Strategic items",
-        "changelist_url_name": "admin:demand_strategicitem_changelist", "form": form,
+    return render_operation(request, "demand/drive_operations.html", {
+        "title": "Drive operations (advanced)", "form": form,
+        "show_advanced": request.method == "POST",
         "result": result, "catalog": ("[" + ",\n".join(canonical_json(op.declaration())
                                 for op in drive_operations.OPERATIONS) + "]"),
     }, status=status)
@@ -215,7 +230,10 @@ def issue_review(request):
 @require_http_methods(["GET"])
 def ongoing(request):
     """Review all eligible ongoing Drives without expanding the dashboard budget."""
-    result = workbench_queue.ongoing_page(actor=request.user, page=request.GET.get("page", 1))
+    closure_review = request.GET.get("view") == "closure"
+    result = workbench_queue.ongoing_page(actor=request.user, page=request.GET.get("page", 1),
+                                          closure_review=closure_review)
     return render_operation(request, "demand/ongoing_drives.html", {
-        "title": "Ongoing Drives", "page": result,
+        "title": "Recorded closure review" if closure_review else "Ongoing Drives",
+        "page": result, "closure_review": closure_review,
     })
