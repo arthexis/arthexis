@@ -89,9 +89,12 @@ def inspect(request, drive_id):
               owner_epoch=result["handoff"]["owner_epoch"])
               .select_related("source__repository").order_by("-pk").first())
     issue_locator = f"{source.source.repository.name}#{source.source.number}" if source else ""
+    source_status = (IssueDriveSourceRequest.objects.filter(repository=source.source.repository,
+        number=source.source.number, owner_epoch=result["handoff"]["owner_epoch"])
+        .values_list("status", flat=True).first() if source else None)
     return render_operation(request, "demand/drive.html", {
         "title": "Inspect Drive", "drive": drive, "result": result, "history": page, "prompt": prompt,
-        "issue_locator": issue_locator,
+        "issue_locator": issue_locator, "issue_source_status": source_status,
     })
 
 
