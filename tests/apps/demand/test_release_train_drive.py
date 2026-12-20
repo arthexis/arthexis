@@ -186,6 +186,13 @@ def test_native_merge_and_deployment_reconcile_without_retry(setup):
     assert result["status"] == "terminal_success" and result["receipt_id"]
     assert not result["activation_verified"] and not result["retry_authorized"]
     assert advisory(ctx, handoff)["components"][0]["next_step"] == "verify_runtime_activation"
+    from apps.demand import workbench_queue
+    from apps.demand.models import ReleaseTrainEffect, ReleaseTrainInspection
+    before = (ReleaseTrainEffect.objects.count(), ReleaseTrainInspection.objects.count())
+    delivery = workbench_queue.overview(actor=ctx["actor"])["delivery"]
+    assert delivery[0]["reason"] == "Verify runtime activation"
+    assert not delivery[0]["activation_verified"]
+    assert (ReleaseTrainEffect.objects.count(), ReleaseTrainInspection.objects.count()) == before
 
 
 

@@ -90,6 +90,8 @@ class ArthexisAdminSite(AdminSite):
             ("workspace/story/<int:item_id>/drive/", drive_views.story, "demand-drive-story"),
             ("workspace/drive/<uuid:drive_id>/", drive_views.inspect, "demand-drive-inspect"),
             ("workspace/drive/operations/", drive_views.operations, "demand-drive-operations"),
+            ("workspace/issue/", drive_views.issue_review, "demand-drive-issue"),
+            ("workspace/drives/", drive_views.ongoing, "demand-drive-list"),
             ("workspace/designer/", designer_views.index, "workflow-designer-index"),
             ("workspace/designer/<int:definition_id>/", designer_views.edit, "workflow-designer"),
             ("workspace/workflow/<int:instance_id>/", monitor_views.workflow_monitor, "workflow-monitor"),
