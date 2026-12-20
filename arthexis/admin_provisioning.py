@@ -44,3 +44,16 @@ def provision(username, email, *, initial_owner=False):
     if not user.has_usable_password():
         AdministratorSetup.objects.get_or_create(user=user, defaults={"email": user.email})
     return user, created
+
+
+@transaction.atomic
+def provision_seed_owner(email):
+    """Reconcile the persisted owner, not the historical bootstrap username.
+
+    Only an uninitialized database selects the legacy bootstrap name. Keep the
+    existing provision checks for unique email, canonical owner and active
+    superuser; a mismatched deployment configuration fails closed.
+    """
+    state = OwnerState.objects.select_related("owner").filter(pk=1).first()
+    username = state.owner.username if state is not None else "admin"
+    return provision(username, email, initial_owner=True)
