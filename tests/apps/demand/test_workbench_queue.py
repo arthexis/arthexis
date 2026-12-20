@@ -88,6 +88,13 @@ def test_guided_issue_review_prepares_existing_drive_and_preserves_history(selec
     assert work["ongoing"][0]["drive_id"] == str(Drive.objects.get().key)
     assert work["ongoing"][0]["chat_status"] == "unknown"
     assert work["ongoing"][0]["context_current"]
+    inspect_path = reverse("admin:demand-drive-inspect", args=[Drive.objects.get().key])
+    dashboard = client.get(reverse("admin:index")).content.decode()
+    assert f'href="{inspect_path}">Inspect / Continue</a>' in dashboard
+    inspected = client.get(inspect_path)
+    assert inspected.status_code == 200 and inspected.context["prompt"]
+    assert b'id="drive-launch"' in inspected.content
+    assert b"Submit exact operation" not in inspected.content
     IssueDriveSourceRequest.objects.update(status="closed")
     assert not workbench_queue.overview(actor=owner)["ongoing"]
     # Fresh reopening contradicts the old exact closure. Never promote the
@@ -101,7 +108,19 @@ def test_guided_issue_review_prepares_existing_drive_and_preserves_history(selec
     assert not reopened["issues"]
     Issue.objects.update(observed_at=now-timedelta(minutes=10))
     IssueDriveSourceRequest.objects.update(captured_at=now-timedelta(minutes=10))
-    assert workbench_queue.overview(actor=owner)["ongoing"][0]["closure_review"]
+    projection = workbench_queue.overview(actor=owner)
+    assert not projection["ongoing"] and projection["closure_review"][0]["closure_only"]
+    assert not projection["issues"]
+    assert not workbench_queue.ongoing_page(actor=owner).object_list
+    historical = workbench_queue.ongoing_page(actor=owner, closure_review=True)
+    assert historical.object_list[0]["drive_id"] == str(Drive.objects.get().key)
+    dashboard = client.get(reverse("admin:index")).content.decode()
+    assert dashboard.index("Recorded closures needing review") > dashboard.index("Recently updated open issues")
+    assert f'href="{inspect_path}">Inspect historical Drive</a>' in dashboard
+    reviewed_history = client.get(inspect_path)
+    assert b"No current launch prompt is available" in reviewed_history.content
+    assert b"Review issue source" in reviewed_history.content
+    assert b'id="drive-launch"' not in reviewed_history.content
     assert DriveAttempt.objects.count() == 1
     other = django_user_model.objects.create_superuser(username="unrelated-workbench-owner")
     client.force_login(other)
@@ -109,6 +128,49 @@ def test_guided_issue_review_prepares_existing_drive_and_preserves_history(selec
     csrf = Client(enforce_csrf_checks=True)
     csrf.force_login(owner)
     assert csrf.post(url, {"operation": "lookup", "locator": "arthexis/demo#7"}).status_code == 403
+
+
+def test_advanced_drive_console_routes_human_to_guided_entry(selected, django_user_model):
+    owner, repo = selected
+    client = Client()
+    client.force_login(owner)
+    url = reverse("admin:demand-drive-operations")
+    guided = reverse("admin:demand-drive-issue")
+    ongoing = reverse("admin:demand-drive-list")
+    response = client.get(url)
+    assert response.status_code == 200
+    assert f'href="{guided}">Review a GitHub issue</a>' in response.content.decode()
+    assert f'href="{ongoing}">Inspect ongoing Drives</a>' in response.content.decode()
+    assert not response.context["show_advanced"]
+    rejected = client.post(url, {"operation": "arthexis_drive_issue_lookup", "arguments": "{}"})
+    assert rejected.status_code == 400 and rejected.context["show_advanced"]
+    assert b"An issue locator is required" in rejected.content
+    assert IssueDriveSourceRequest.objects.count() == DriveAttempt.objects.count() == 0
+    queued = client.post(url, {"operation": "arthexis_drive_issue_lookup",
+                               "arguments": '{"locator":"arthexis/demo#7"}'})
+    assert queued.status_code == 200 and b"pending" in queued.content
+    assert IssueDriveSourceRequest.objects.count() == 1 and DriveAttempt.objects.count() == 0
+    other = django_user_model.objects.create_superuser(username="unrelated-console-owner")
+    client.force_login(other)
+    assert client.get(url).status_code == 403
+
+
+def test_immutable_closed_source_remains_review_only_during_refresh(selected):
+    owner, repo = selected
+    opened = capture(owner, repo)
+    drive = issue_drives.start(actor=owner, locator="arthexis/demo#7",
+        source_digest=opened["source_digest"], product_revision_id=None, feature_id=None,
+        criteria=["Tests pass"], constraints=[], execution_mode="automatic", command_id=uuid4())
+    past = timezone.now()-timedelta(minutes=10)
+    IssueDriveSourceRequest.objects.update(requested_at=past, captured_at=past)
+    assert capture(owner, repo, state="closed")["status"] == "closed"
+    assert not workbench_queue.overview(actor=owner)["ongoing"]
+    IssueDriveSourceRequest.objects.update(requested_at=past, captured_at=past)
+    assert issue_drive_source.lookup(actor=owner, locator="arthexis/demo#7")["status"] == "pending"
+    projection = workbench_queue.overview(actor=owner)
+    assert not projection["ongoing"]
+    assert projection["closure_total"] == 1 and projection["closure_review"][0]["drive_id"] == drive["drive_id"]
+    assert DriveAttempt.objects.count() == 1
 
 
 def test_reviewed_suggestions_keep_policy_order_and_filter_stale_work(selected, monkeypatch):
