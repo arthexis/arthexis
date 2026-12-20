@@ -153,7 +153,7 @@ def test_reviewed_suggestions_keep_policy_order_and_filter_stale_work(selected, 
 def _prepare_issue(owner, repo, number, product=None):
     locator = f"{repo.name}#{number}"
     request = issue_drive_source.lookup(actor=owner, locator=locator)
-    stamp = timezone.now().isoformat()
+    stamp = timezone.now().isoformat().replace("+00:00", "Z")
     source = {"id": number+1000, "repository_id": repo.external_id, "number": number,
               "title": f"Work {number}", "state": "open", "updated_at": stamp,
               "body": "Complete reviewed work."}
@@ -219,7 +219,7 @@ def test_exact_imported_ci_status_never_claims_native_admission(selected):
         assert observed()["ci"] == status
     assert observed()["review_action"] == "Review native merge admission"
     ci = checks(train.manifest)
-    ci[0]["captured_at"] = (timezone.now()-timedelta(minutes=6)).isoformat()
+    ci[0]["captured_at"] = (timezone.now()-timedelta(minutes=6)).isoformat().replace("+00:00", "Z")
     release_trains.inspect(actor=owner, key=train.key, checks=ci)
     assert observed()["ci"] == "stale"
     capture_pull(owner, component, head="c"*40)
@@ -240,7 +240,7 @@ def test_real_rank_filters_more_than_twenty_higher_ranked_out_of_scope_rows(sele
         repository=other, number=n, title=f"Excluded {n}", state="open", observed_at=now,
         remote_updated_at=now, payload_digest="a"*64) for n in range(1, 26)]
     native = {"id": 9876, "repository_id": repo.external_id, "number": 50,
-              "title": "Reviewed in scope", "state": "open", "updated_at": now.isoformat()}
+              "title": "Reviewed in scope", "state": "open", "updated_at": now.isoformat().replace("+00:00", "Z")}
     def fulfill(refresh_id=None):
         github_work.reconcile(actor=owner, repository_id=repo.external_id, document={
             "id": repo.external_id, "name": repo.name, "captured_at": timezone.now().isoformat(),
