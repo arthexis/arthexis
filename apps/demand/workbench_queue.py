@@ -52,6 +52,13 @@ def _active_repositories():
     return _admitted_repositories().filter(pk__in=components.values("repository_id"))
 
 
+def open_pulls(now):
+    """One discovery and action scope; a direct URL cannot broaden it."""
+    return PullRequest.objects.filter(repository__in=_active_repositories(),
+        live_projection__state="open", conflict=False,
+        live_observed_at__range=(now-DISCOVERY_AGE, now))
+
+
 def _native(row, kind):
     try:
         name, number = issue_drive_source.identity(f"{row.repository.name}#{row.number}")
@@ -180,8 +187,7 @@ def overview(*, actor):
         repositories = _active_repositories()
         issues = Issue.objects.filter(repository__in=repositories, provider="github-inventory-v1",
             state="open", conflict=False, observed_at__gte=now-DISCOVERY_AGE, observed_at__lte=now)
-        pulls = PullRequest.objects.filter(repository__in=repositories, live_projection__state="open",
-            conflict=False, live_observed_at__gte=now-DISCOVERY_AGE, live_observed_at__lte=now)
+        pulls = open_pulls(now)
         all_rows = _ongoing_rows(auth.owner_epoch, now)
         ongoing_rows = all_rows.exclude(_closure_only())
         closure_rows = all_rows.filter(_closure_only())
