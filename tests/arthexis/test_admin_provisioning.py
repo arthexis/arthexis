@@ -73,3 +73,43 @@ def test_ambiguous_delivery_not_replayed():
         deliver_pending()
     assert send.call_count == 1
     assert AdministratorSetup.objects.get(user=u).state == "uncertain"
+
+
+@pytest.mark.django_db
+@override_settings(DEFAULT_ADMIN_EMAIL=EMAIL, RECOVERY_EMAIL_ENABLED=False)
+def test_seed_preserves_renamed_owner_and_retired_admin(django_user_model):
+    from apps.governance import operator_sessions
+    from apps.governance.services import link_account
+
+    call_command("seed")
+    state = OwnerState.objects.get(pk=1)
+    owner = state.owner
+    owner.set_password("fixture-owner-password")
+    owner.save()
+    account = link_account(actor=owner, provider="gway-remote", subject="a" * 24)
+    bound = operator_sessions.enroll(account_id=account.pk, expected_epoch=state.epoch,
+                                     expected_version=account.version)
+    operator_sessions.rename_human_owner(expected_epoch=state.epoch, expected_username="admin")
+
+    for _ in range(2):
+        call_command("seed")
+    updated = OwnerState.objects.get(pk=1)
+    assert (updated.owner_id, updated.epoch, updated.context_namespace) == (
+        state.owner_id, state.epoch, state.context_namespace)
+    assert updated.owner.username == "arthexis" and updated.owner.email == EMAIL
+    assert updated.owner.check_password("fixture-owner-password")
+    assert operator_sessions.valid_binding(bound, updated)
+    assert AdministratorSetup.objects.filter(user=owner).count() == 1
+    retired = django_user_model.objects.get(username="admin")
+    assert not retired.is_active and not retired.is_staff and not retired.is_superuser
+    assert not retired.has_usable_password() and not retired.email
+    assert django_user_model.objects.count() == 3
+
+    with override_settings(DEFAULT_ADMIN_EMAIL="different@example.invalid"):
+        with pytest.raises(ValidationError):
+            call_command("seed")
+    updated.refresh_from_db()
+    assert updated.owner_id == state.owner_id and updated.owner.email == EMAIL
+    retired.refresh_from_db()
+    assert not retired.is_active and not retired.has_usable_password()
+    assert django_user_model.objects.count() == 3
