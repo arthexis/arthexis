@@ -1,0 +1,48 @@
+{# Shared, self-contained handoff controls. Production does not serve app static files. #}
+<textarea id="drive-prompt" aria-label="Chat handoff prompt" readonly rows="{{ prompt_rows|default:8 }}" style="box-sizing:border-box;width:100%;max-width:60rem">{{ prompt }}</textarea>
+<p><a class="button" id="drive-launch" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Drive in Chat</a>
+<button type="button" id="drive-copy" disabled>Copy prompt</button>
+<a id="drive-open" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open chat</a></p>
+<p id="drive-feedback" role="status">You can select and copy the prompt manually, then open ChatGPT and paste it yourself.</p>
+<script>
+"use strict";
+(() => {
+    const prompt = document.getElementById("drive-prompt");
+    const feedback = document.getElementById("drive-feedback");
+    const launch = document.getElementById("drive-launch");
+    const copyButton = document.getElementById("drive-copy");
+    if (!prompt || !feedback || !launch || !copyButton) return;
+
+    function copy(launching) {
+        const suffix = launching ? " If no chat opened, use Open chat. Nothing was submitted." : "";
+        function manualCopy() {
+            try {
+                prompt.focus();
+                prompt.select();
+            } catch (error) {
+                // Selection can also be unavailable; the prompt remains visible.
+            }
+            feedback.textContent = "Clipboard unavailable. Select and copy the prompt manually." + suffix;
+        }
+        try {
+            if (!navigator.clipboard || !navigator.clipboard.writeText) {
+                manualCopy();
+                return;
+            }
+            // Request clipboard access during the actual click, before navigation.
+            Promise.resolve(navigator.clipboard.writeText(prompt.value)).then(() => {
+                feedback.textContent = "Prompt copied. Paste and submit it yourself." + suffix;
+            }, manualCopy);
+        } catch (error) {
+            manualCopy();
+        }
+    }
+
+    copyButton.addEventListener("click", () => copy(false));
+    // Let the anchor perform its own native new-tab navigation even if copying
+    // fails or JavaScript is disabled. No synthetic click or delayed popup.
+    launch.addEventListener("click", () => copy(true));
+    copyButton.disabled = false;
+    feedback.textContent = "Drive in Chat copies the prompt and opens ChatGPT. Paste and submit it yourself.";
+})();
+</script>
