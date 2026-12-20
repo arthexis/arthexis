@@ -73,3 +73,40 @@ def test_one_time_migration_preserves_drive_receipt_and_scope(setup):
     assert rpc(read, "prepare", command)["error"]["code"] == -32001
     assert call(provider(replacement), "inspect", inspect)["checkpoint"] == saved
     assert DriveAttempt.objects.count() == 1
+
+
+def test_paired_operator_preserves_existing_drive_authority(setup, settings):
+    from django.test import Client
+    from django.urls import reverse
+    from apps.governance import operator_sessions
+    from apps.governance.models import GovernanceEvent
+
+    settings.PUBLIC_WEB = True
+    ctx, started = context(setup, "arthexis")
+    owner = ctx["actor"]
+    account = link_account(actor=owner, provider="gway-remote", subject=PRINCIPAL)
+    bound = operator_sessions.enroll(account_id=account.pk, expected_epoch=account.owner_epoch,
+                                       expected_version=account.version)
+    args = {k: v for k, v in ctx.items() if k != "actor"}
+    write = provider()
+    preview = call(write, "preview", args)
+    command = {**args, "expected_context_digest": preview["context_digest"],
+               "expected_sequence": 0, "command_id": str(uuid4()), "ttl_seconds": 600}
+    handoff = call(write, "prepare", command)
+    assert DriveAttempt.objects.get(command_id=command["command_id"]).actor_id == owner.pk
+    assert GovernanceEvent.objects.filter(operation="drive.prepare", actor=owner, operator=bound.user,
+                                          channel="mcp").exists()
+    browser = Client()
+    path = reverse("operator-login")
+    assert browser.post(path, {"action": "begin"}).status_code == 200
+    key = browser.session["operator_pair_key"]
+    result = write.handle({"jsonrpc": "2.0", "id": 42, "method": "tools/call",
+                           "params": {"name": "arthexis_browser_authenticate",
+                                      "arguments": {"challenge_id": key}}})
+    assert result["result"]["structuredContent"] == {"approved": True}
+    assert browser.post(path, {"action": "finish"}).status_code == 302
+    response = browser.get(reverse("admin:demand-drive-inspect", args=(handoff["drive_id"],)))
+    assert response.status_code == 200
+    for operation in ("drive.inspect", "drive.history", "drive.context"):
+        assert GovernanceEvent.objects.filter(operation=operation, actor=owner, operator=bound.user,
+                                              channel="browser").exists()
