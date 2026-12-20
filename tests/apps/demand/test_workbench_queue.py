@@ -7,7 +7,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.demand import products, workbench_queue
+from apps.demand import dependency_graph, portfolio, products, workbench_queue
 from apps.demand.models import Drive, DriveAttempt, Issue, IssueDriveSourceRequest, PullRequest, Repository
 from tests.apps.demand.test_issue_drives import capture, selected
 
@@ -79,6 +79,9 @@ def test_guided_issue_review_prepares_existing_drive_and_preserves_history(selec
     assert b"Drive in Chat" in prepared.content
     assert prepared.context["prompt"]
     assert DriveAttempt.objects.count() == 1
+    reviewed_again = client.get(url, {"locator": "arthexis/demo#7"})
+    assert reviewed_again.context["existing_drive_id"] == Drive.objects.get().key
+    assert b"Inspect / Continue existing Drive" in reviewed_again.content
     assert client.post(url, args, follow=True).context["result"]["sequence"] == 1
     work = workbench_queue.overview(actor=owner)
     assert len(work["ongoing"]) == 1
@@ -94,3 +97,41 @@ def test_guided_issue_review_prepares_existing_drive_and_preserves_history(selec
     csrf = Client(enforce_csrf_checks=True)
     csrf.force_login(owner)
     assert csrf.post(url, {"operation": "lookup", "locator": "arthexis/demo#7"}).status_code == 403
+
+
+def test_reviewed_suggestions_keep_policy_order_and_filter_stale_work(selected, monkeypatch):
+    owner, repo = selected
+    now = timezone.now()
+    products.revise(actor=owner, key="priority-product", expected_revision=0, command_id=uuid4(),
+        name="Priority product", lifecycle="active", metadata={},
+        components=[{"key": "repo", "repository_id": repo.pk}])
+    mandatory = issue(repo, 10, "Mandatory", now, now)
+    reviewed = issue(repo, 11, "Reviewed", now, now)
+    unassessed = issue(repo, 12, "Not assessed", now, now)
+    stale = issue(repo, 13, "Stale", now-timedelta(days=2), now-timedelta(days=2))
+    graph = dependency_graph.capture(actor=owner, expected_number=0, command_id=uuid4(),
+                                      coverage=[], edges=[])
+    document = {"weights": dict.fromkeys(portfolio.FACTORS, 0), "x_axis": "effort", "y_axis": "value"}
+    document["weights"]["value"] = 100
+    policy = portfolio.revise_policy(actor=owner, expected_number=0, command_id=uuid4(), document=document)
+    snapshot = portfolio.capture(actor=owner, expected_number=0, graph_id=graph["snapshot_id"],
+        policy_id=policy["policy_id"], command_id=uuid4(), assessments=[])
+
+    def candidate(row, score, required):
+        return {"kind": "issue", "native_id": row.pk, "repository_id": repo.pk,
+                "mandatory": required, "score_bp": score, "action": "investigate"}
+
+    def ranked(*, actor, snapshot_id, limit):
+        assert actor == owner and snapshot_id == snapshot["snapshot_id"] and limit == 20
+        return {"items": [candidate(stale, 9999, True), candidate(mandatory, None, True),
+                          candidate(reviewed, 8000, False), candidate(unassessed, None, False)]}
+
+    # The existing portfolio service owns rank calculation. Verify the dashboard
+    # respects its ordering, native scope and current-policy/assessment boundary.
+    monkeypatch.setattr(workbench_queue.portfolio_candidates, "candidates", ranked)
+    work = workbench_queue.overview(actor=owner)
+    assert [item["number"] for item in work["priority"]] == [10, 11]
+    assert [item["number"] for item in work["issues"]] == [12]
+    portfolio.revise_policy(actor=owner, expected_number=1, command_id=uuid4(),
+        document={**document, "weights": {**document["weights"], "value": 90, "effort": 10}})
+    assert not workbench_queue.overview(actor=owner)["priority"]
