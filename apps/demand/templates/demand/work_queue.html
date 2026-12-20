@@ -25,22 +25,24 @@
     {% empty %}<li>No ongoing eligible Drive found. Review a current issue below.</li>{% endfor %}
     </ul>
   </section>
-  <section aria-labelledby="work-attention">
-    <h2 id="work-attention">Needs attention</h2>
+  <section aria-labelledby="wb-attention-title">
+    <h2 id="wb-attention-title">Needs attention</h2>
     <ul class="wb-work-list">
     {% for item in work.attention %}
-      {% if item.status != "Stale or unknown evidence" %}
-        <li><div class="wb-work-info"><strong>{{ item.title }}</strong><div>{{ item.status }}: {{ item.reason }}</div></div>
-        {% if item.workflow_id %}<a href="{% url 'admin:workflow-monitor' item.workflow_id %}">Inspect workflow</a>
-        {% else %}<a href="{% url 'admin:context-export' 'demand' item.id %}">Inspect demand</a>{% endif %}</li>
-      {% endif %}
-    {% empty %}<li>No requests need attention based on recorded evidence.</li>{% endfor %}
+        <li><div class="wb-work-info">
+          <strong>{% if item.workflow_id %}<a href="{% url 'admin:workflow-monitor' item.workflow_id %}">{{ item.title }}</a>
+          {% else %}<a href="{% url 'admin:context-export' 'demand' item.id %}">{{ item.title }}</a>{% endif %}</strong>
+          <div><strong>{{ item.status }}</strong>: {{ item.reason }}</div>
+        </div></li>
+    {% empty %}<li>{% if work.stale_attention %}No confirmed workflow attention; stale evidence is listed separately.{% else %}No requests need attention based on recorded evidence.{% endif %}</li>{% endfor %}
     </ul>
+    {% if work.stale_attention %}
     <details><summary>Stale or unknown local request evidence</summary><ul>
-      {% for item in work.attention %}{% if item.status == "Stale or unknown evidence" %}
-      <li><a href="{% url 'admin:context-export' 'demand' item.id %}">{{ item.title }}</a> — {{ item.reason }}</li>
-      {% endif %}{% endfor %}
+      {% for item in work.stale_attention %}
+      <li><a href="{% url 'admin:context-export' 'demand' item.id %}">{{ item.title }}</a> — <strong>{{ item.status }}</strong>: {{ item.reason }}</li>
+      {% endfor %}
     </ul></details>
+    {% endif %}
     <p><a href="{% url 'admin:workbench-inbox' %}">Open work inbox</a></p>
   </section>
   <section aria-labelledby="work-priority">
