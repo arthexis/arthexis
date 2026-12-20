@@ -54,6 +54,9 @@ class ExternalAccount(models.Model):
 
 class GovernanceEvent(ImmutableModel):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    operator = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                 on_delete=models.PROTECT, related_name="+")
+    channel = models.CharField(max_length=16, default="direct")
     owner_epoch = models.PositiveBigIntegerField()
     delegation = models.ForeignKey(
         Delegation, null=True, on_delete=models.PROTECT
@@ -64,3 +67,34 @@ class GovernanceEvent(ImmutableModel):
     resource = models.CharField(max_length=180)
     task = models.CharField(max_length=80, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class OperatorBinding(models.Model):
+    """Explicit owner-local association of a passwordless operator to existing ingress."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    account = models.ForeignKey(ExternalAccount, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveBigIntegerField()
+    account_version = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("user",), condition=models.Q(revoked_at__isnull=True),
+                                    name="governance_operator_user_active"),
+            models.UniqueConstraint(fields=("account",), condition=models.Q(revoked_at__isnull=True),
+                                    name="governance_operator_account_active"),
+        ]
+
+
+class BrowserPairing(models.Model):
+    """Single-use approval bound to the originating server-side browser session."""
+
+    key = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    binding = models.ForeignKey(OperatorBinding, on_delete=models.PROTECT)
+    browser_digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    approved_at = models.DateTimeField(null=True, blank=True)
+    consumed_at = models.DateTimeField(null=True, blank=True)

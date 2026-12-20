@@ -8,8 +8,9 @@ from apps.configuration.codec import ConfigurationError
 from apps.demand import drive_operations, financial_relay, product_operations, webhook_lifecycle
 from apps.demand.product_operations import _validate
 from apps.demand.product_results import obj, ID, HASH, STRING, BOOLEAN, nullable
-from apps.governance.models import ExternalAccount, OwnerState
-from apps.governance.services import local_operation
+from apps.governance import operator_sessions
+from apps.governance.models import ExternalAccount
+from apps.governance.services import _atomic, _lock_owner, local_operation
 from apps.workflows import observation_refresh
 
 
@@ -56,9 +57,14 @@ WEBHOOK_OPERATIONS = tuple(drive_operations.Operation(
     "webhook."+action, action != "status") for action in webhook_lifecycle.ACTIONS)
 WEBHOOK_BY_NAME = {op.name: op for op in WEBHOOK_OPERATIONS}
 DEPENDENCY_BY_NAME = {op.name: op for op in product_operations.DEPENDENCY_OPERATIONS}
+BROWSER_AUTHENTICATE = drive_operations.Operation(
+    "arthexis_browser_authenticate", operator_sessions.approve,
+    obj(challenge_id=drive_operations.UUID_TEXT), obj(approved=BOOLEAN),
+    "operator.browser.approve", True,
+)
 LIVE_OPERATIONS = (*drive_operations.OPERATIONS, FINANCIAL_REVIEW, FINANCIAL_VERIFY,
                    *product_operations.DEPENDENCY_OPERATIONS, *WEBHOOK_OPERATIONS,
-                   OBSERVATION_PLAN, OBSERVATION_REFRESH)
+                   OBSERVATION_PLAN, OBSERVATION_REFRESH, BROWSER_AUTHENTICATE)
 LIVE_BY_NAME = {op.name: op for op in LIVE_OPERATIONS}
 
 
@@ -86,55 +92,68 @@ def invoke(*, principal, scope, name, arguments):
         raise ConfigurationError("Unknown Arthexis operation.")
     if LIVE_BY_NAME[name].write and scope != "execute":
         raise PermissionDenied("Execute scope required.")
-    state = OwnerState.objects.select_related("owner").filter(pk=1).first()
-    if state is None:
-        raise PermissionDenied("Owner unavailable.")
-    with local_operation(actor=state.owner, operation="mcp.drive", resource="integration") as auth:
-        if not ExternalAccount.objects.filter(
-            owner_epoch=auth.owner_epoch, provider="gway-remote", subject=principal,
+    with _atomic():
+        state = _lock_owner()
+        if state is None:
+            raise PermissionDenied("Owner unavailable.")
+        account = ExternalAccount.objects.filter(
+            owner_epoch=state.epoch, provider="gway-remote", subject=principal,
             revoked_at__isnull=True,
-        ).exists():
+        ).first()
+        if account is None:
             raise PermissionDenied("GWay account not associated.")
-        if name == FINANCIAL_REVIEW.name:
-            _validate(arguments, FINANCIAL_REVIEW.inputs)
-            result = financial_relay.review(actor=state.owner, **arguments)
-            _validate(result, FINANCIAL_REVIEW.outputs)
-            return result
-        if name == FINANCIAL_VERIFY.name:
-            # Public callers supply only the request ID. The authenticated
-            # Watchtower gateway inserts the resolved observation in transit.
-            _validate(arguments, FINANCIAL_REVIEW.inputs)
-            result = financial_relay.verify_gateway_receipt(actor=state.owner, **arguments)
-            _validate(result, FINANCIAL_VERIFY.outputs)
-            return result
-        if name == OBSERVATION_PLAN.name:
-            _validate(arguments, OBSERVATION_PLAN.inputs)
-            result = {"plan": observation_refresh.candidate(actor=state.owner, **arguments)}
-            _validate(result, OBSERVATION_PLAN.outputs)
-            return result
-        if name == OBSERVATION_REFRESH.name:
-            # Public input is only execution_id. The fixed gateway supplies
-            # independently read evidence; the pinned owner wire attests it.
-            _validate(arguments, OBSERVATION_INTERNAL)
-            try:
-                receipt = json.loads(arguments["receipt_json"])
-            except (ValueError, RecursionError) as exc:
-                raise ConfigurationError("Invalid observation receipt.") from exc
-            result = observation_refresh.accept_gateway_receipt(
-                actor=state.owner, execution_id=arguments["execution_id"],
-                expected_tail=arguments["expected_tail"], receipt=receipt)
-            result = {"outcome": "recorded", **result}
-            _validate(result, OBSERVATION_REFRESH.outputs)
-            return result
-        if name in WEBHOOK_BY_NAME:
-            op = WEBHOOK_BY_NAME[name]
-            _validate(arguments, op.inputs)
-            result = op.handler(actor=state.owner, **arguments)
-            _validate(result, op.outputs)
-            return result
-        if name in DEPENDENCY_BY_NAME:
-            return product_operations.call(actor=state.owner, operation=name, arguments=arguments)
-        return drive_operations.call(actor=state.owner, operation=name, arguments=arguments)
+        binding = operator_sessions.binding_for_account(account, state)
+        with operator_sessions.operator_context(binding, "mcp"):
+            with local_operation(actor=state.owner, operation="mcp.drive", resource="integration"):
+                return _dispatch(state, account, name, arguments)
+
+
+def _dispatch(state, account, name, arguments):
+    if name == BROWSER_AUTHENTICATE.name:
+        _validate(arguments, BROWSER_AUTHENTICATE.inputs)
+        result = operator_sessions.approve(account=account, **arguments)
+        _validate(result, BROWSER_AUTHENTICATE.outputs)
+        return result
+    if name == FINANCIAL_REVIEW.name:
+        _validate(arguments, FINANCIAL_REVIEW.inputs)
+        result = financial_relay.review(actor=state.owner, **arguments)
+        _validate(result, FINANCIAL_REVIEW.outputs)
+        return result
+    if name == FINANCIAL_VERIFY.name:
+        # Public callers supply only the request ID. The authenticated
+        # Watchtower gateway inserts the resolved observation in transit.
+        _validate(arguments, FINANCIAL_REVIEW.inputs)
+        result = financial_relay.verify_gateway_receipt(actor=state.owner, **arguments)
+        _validate(result, FINANCIAL_VERIFY.outputs)
+        return result
+    if name == OBSERVATION_PLAN.name:
+        _validate(arguments, OBSERVATION_PLAN.inputs)
+        result = {"plan": observation_refresh.candidate(actor=state.owner, **arguments)}
+        _validate(result, OBSERVATION_PLAN.outputs)
+        return result
+    if name == OBSERVATION_REFRESH.name:
+        # Public input is only execution_id. The fixed gateway supplies
+        # independently read evidence; the pinned owner wire attests it.
+        _validate(arguments, OBSERVATION_INTERNAL)
+        try:
+            receipt = json.loads(arguments["receipt_json"])
+        except (ValueError, RecursionError) as exc:
+            raise ConfigurationError("Invalid observation receipt.") from exc
+        result = observation_refresh.accept_gateway_receipt(
+            actor=state.owner, execution_id=arguments["execution_id"],
+            expected_tail=arguments["expected_tail"], receipt=receipt)
+        result = {"outcome": "recorded", **result}
+        _validate(result, OBSERVATION_REFRESH.outputs)
+        return result
+    if name in WEBHOOK_BY_NAME:
+        op = WEBHOOK_BY_NAME[name]
+        _validate(arguments, op.inputs)
+        result = op.handler(actor=state.owner, **arguments)
+        _validate(result, op.outputs)
+        return result
+    if name in DEPENDENCY_BY_NAME:
+        return product_operations.call(actor=state.owner, operation=name, arguments=arguments)
+    return drive_operations.call(actor=state.owner, operation=name, arguments=arguments)
 
 
 class DriveProvider:
