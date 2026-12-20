@@ -42,7 +42,7 @@ def test_catalog_activity(client):
     assert result["open_prs"] == 4 and result["open_issues"] == 7 and not result["complete"]
     assert result["last_merge"] == row["last_merge"]
     url = reverse("admin:workbench-products")
-    assert client.get(url).status_code == 403
+    assert client.get(url).status_code == 302
     other = get_user_model().objects.create_superuser(username="other")
     with pytest.raises(PermissionDenied):
         catalog(actor=other)

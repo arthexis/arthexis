@@ -1,8 +1,10 @@
 """PR handoff discovery and server-side intent policy."""
 from datetime import timedelta
 from uuid import uuid4
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -106,3 +108,37 @@ def test_ci_actions_match_current_evidence_on_queue_and_direct_page(selected, mo
     row.save(update_fields=["live_projection"])
     assert actions() == []
     assert client.get(url).status_code == 409
+
+
+def test_public_login_returns_to_exact_pr_handoff(selected, settings):
+    settings.PUBLIC_WEB = True
+    settings.SESSION_COOKIE_SECURE = True
+    settings.CSRF_COOKIE_SECURE = True
+    cache.clear()
+    owner, repo = selected
+    owner.set_password("fixture-owner-password")
+    owner.save(update_fields=["password"])
+    _product(owner, repo)
+    row = _pull(repo, 8)
+    target = reverse("admin:demand-drive-pull", args=[row.pk]) + "?action=review&utm_source=chatgpt.com"
+    browser = Client(enforce_csrf_checks=True)
+    redirected = browser.get(target, secure=True)
+    assert redirected.status_code == 302
+    assert parse_qs(urlsplit(redirected.url).query) == {"next": [target]}
+    login = browser.get(redirected.url, secure=True)
+    assert login.status_code == 200
+    assert login.context["next"] == target
+    assert "no-store" in login["Cache-Control"]
+    result = browser.post(redirected.url, {
+        "username": owner.username, "password": "fixture-owner-password",
+        "next": target, "csrfmiddlewaretoken": login.cookies["csrftoken"].value,
+    }, secure=True, HTTP_ORIGIN="https://testserver")
+    assert result.status_code == 302
+    assert result.url == target
+    page = browser.get(result.url, secure=True)
+    assert page.status_code == 200
+    assert page.context["title"] == "PR in Chat"
+    assert "PR #8" in page.context["prompt"]
+    assert not DriveAttempt.objects.exists()
+    browser.logout()
+    assert browser.get(target, secure=True).url == redirected.url

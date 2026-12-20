@@ -29,7 +29,7 @@ def test_approval_inbox_exact_owner_evidence(setup, client, django_user_model):
     assert "standard" not in canonical_json(expected)
     assert operations.call(owner, "arthexis_workbench_inbox", params) == expected
     url = reverse("admin:workbench-inbox")
-    assert client.get(url).status_code == 403
+    assert client.get(url).status_code == 302
     client.force_login(owner)
     response = client.get(url, params)
     assert response.status_code == 200

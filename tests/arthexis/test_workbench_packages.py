@@ -37,7 +37,7 @@ def test_multirepo_detail_tracks_canonical_acceptance(setup, client):
     assert operations.call(owner, "arthexis_development_package_detail",
                            {"package_id": package.pk}) == data
     url = reverse("admin:workbench-package-detail", args=(package.pk,))
-    assert client.get(url).status_code == 403
+    assert client.get(url).status_code == 302
     client.force_login(owner)
     response = client.get(url)
     assert response.status_code == 200

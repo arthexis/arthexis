@@ -17,7 +17,7 @@ def test_architecture_navigation_and_snapshot(client, django_user_model):
     products.revise(actor=owner, key="pilot", expected_revision=0, command_id=uuid4(), name="Pilot",
         lifecycle="active", metadata={}, components=[{"key":"core","repository_id":a.pk,"role":"core","purpose":"Main service"}])
     url=reverse("admin:workbench-product-architecture", args=["pilot"])
-    assert client.get(url).status_code==403
+    assert client.get(url).status_code==302
     client.force_login(owner)
     assert url.encode() in client.get(reverse("admin:workbench-products")).content
     assert b"No dependency snapshot captured yet" in client.get(url).content

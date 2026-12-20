@@ -26,7 +26,7 @@ def test_index_and_verified_detail_parity(work, client, django_user_model):
     assert detail == monitor.snapshot(actor=owner, instance_id=instance_id)
     assert "never-render-this" not in str(detail)
     url = reverse("admin:workbench-workflows")
-    assert client.get(url).status_code == 403
+    assert client.get(url).status_code == 302
     client.force_login(owner)
     response = client.get(url, args)
     assert response.status_code == 200
