@@ -4,14 +4,30 @@
 <p><a href="{% url 'admin:index' %}">Workbench</a> · <a href="{% url 'admin:demand-drive-list' %}">Ongoing Drives</a> · <a href="{% url 'admin:demand-drive-issue' %}">Review a GitHub issue</a></p>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% if story %}
-<h2>{{ story.title }}</h2><p>{{ story.outcome }}</p>
+<h2>{{ story.title }}</h2>
+{% if choices %}
+<p>Choose an eligible product and workflow. Preparing a Drive creates the prompt; inspect a prepared handoff to copy it or open ChatGPT.</p>
+{% else %}
+<section aria-label="Drive availability">
+  <p role="status"><strong>No launchable Drive is available for this story.</strong>
+  {% if issue_source_status == "closed" %}The linked issue was recorded closed; review its source only if you believe it has reopened.
+  {% elif issue_source_status == "missing" %}The linked issue was recorded missing; review its source before considering a new handoff.
+  {% else %}No current product/workflow combination passed handoff preview. Review the current source, links, or existing attempts before preparing work.{% endif %}</p>
+  {% if issue_locator %}<p>Linked issue: {{ issue_locator }}{% if issue_source_status %} · Recorded source: {{ issue_source_status }}{% endif %}.
+  <a href="{% url 'admin:demand-drive-issue' %}?locator={{ issue_locator|urlencode }}">Review issue source</a></p>{% endif %}
+  {% if historical_drives %}<p>Existing Drives (inspect recorded state):</p>
+  <ul>{% for existing in historical_drives %}<li><a href="{% url 'admin:demand-drive-inspect' existing.key %}">Inspect Drive {{ existing.key }}</a></li>{% endfor %}</ul>{% endif %}
+  <p><a class="button" href="{% url 'admin:demand-drive-issue' %}">Review another GitHub issue</a> · <a href="{% url 'admin:demand-drive-list' %}">Back to ongoing Drives</a></p>
+</section>
+{% endif %}
+<p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ story.outcome }}</p>
 <h3>Acceptance criteria</h3>
 <ul>{% for criterion in story.criteria %}<li>{{ criterion }}</li>{% empty %}<li>No criteria recorded.</li>{% endfor %}</ul>
 <h3>Constraints</h3>
 <ul>{% for constraint in story.constraints %}<li>{{ constraint }}</li>{% empty %}<li>No constraints recorded.</li>{% endfor %}</ul>
 {% for choice in choices %}
 <section><h3>{{ choice.product }} — {{ choice.workflow }}</h3>
-{% if choice.preview.drive_id %}<p><a href="{% url 'admin:demand-drive-inspect' choice.preview.drive_id %}">Inspect existing Drive</a></p>{% endif %}
+{% if choice.preview.drive_id %}<p><a href="{% url 'admin:demand-drive-inspect' choice.preview.drive_id %}">Inspect existing handoff</a></p>{% endif %}
 {% if choice.preview.pending_checkpoint %}
 <p>Previous handoff unresolved. Inspect before preparing another.</p>
 {% else %}
@@ -21,7 +37,7 @@
 </form>
 {% endif %}
 </section>
-{% empty %}<p>No eligible current product and workflow links.</p>{% endfor %}
+{% endfor %}
 {% endif %}
 {% if result %}
 <h2>{{ drive.story.key }} — {{ drive.product.key }}</h2>
