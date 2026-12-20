@@ -1,7 +1,7 @@
 {% extends "admin/base_site.html" %}
 {% load static %}
 {% block content %}
-<p><a href="{% url 'admin:demand_strategicitem_changelist' %}">Strategic items</a> · <a href="{% url 'admin:demand-drive-operations' %}">Drive operations</a></p>
+<p><a href="{% url 'admin:index' %}">Workbench</a> · <a href="{% url 'admin:demand-drive-list' %}">Ongoing Drives</a> · <a href="{% url 'admin:demand-drive-issue' %}">Review a GitHub issue</a></p>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% if story %}
 <h2>{{ story.title }}</h2><p>{{ story.outcome }}</p>
@@ -30,7 +30,6 @@
 {% if result.handoff_expired %}<p>Handoff expired.</p>{% endif %}
 {% if result.checkpoint %}<p>Checkpoint: {{ result.checkpoint.state }} (unverified; acceptance not evaluated)</p>{% endif %}
 {% if result.abandonment %}<p>Abandoned: {{ result.abandonment.reason }}</p>{% endif %}
-<p><a href="{% url 'admin:demand-drive-story' drive.story_id %}">Continue / current story</a> · <a href="{% url 'admin:workflow-monitor' drive.workflow_id %}">Inspect workflow</a></p>
 {% if prompt %}
 <p>No execution authority granted. Paste and submit the locator yourself in ChatGPT.</p>
 <textarea id="drive-prompt" readonly rows="5" cols="70">{{ prompt }}</textarea>
@@ -39,7 +38,11 @@
 <a id="drive-open" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open chat</a></p>
 <p id="drive-feedback" role="status"></p>
 <script src="{% static 'demand/drive.js' %}" defer></script>
+{% else %}
+<p>No current launch prompt is available. Review the current story or issue source before preparing another handoff.</p>
+{% if issue_locator %}<p><a class="button" href="{% url 'admin:demand-drive-issue' %}?locator={{ issue_locator|urlencode }}">Review issue source — {{ issue_locator }}</a></p>{% endif %}
 {% endif %}
+<p><a href="{% url 'admin:demand-drive-story' drive.story_id %}">Review current story / prepare continuation</a> · <a href="{% url 'admin:workflow-monitor' drive.workflow_id %}">Inspect workflow</a></p>
 <h3>Checkpoint history</h3>
 {% for attempt in history.attempts %}
 <section><h4>Attempt {{ attempt.sequence }}</h4>
@@ -53,4 +56,5 @@
 {% endfor %}
 {% if history.next_cursor %}<p><a href="?after={{ history.next_cursor }}">Next attempts</a></p>{% endif %}
 {% endif %}
+<details><summary>Advanced Drive operations</summary><p>For typed diagnostic operations, not ordinary Drive launch or continuation.</p><p><a href="{% url 'admin:demand-drive-operations' %}">Open advanced operations console</a> · <a href="{% url 'admin:demand_strategicitem_changelist' %}">Strategic items</a></p></details>
 {% endblock %}
