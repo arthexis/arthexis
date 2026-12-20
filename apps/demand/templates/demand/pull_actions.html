@@ -1,0 +1,1 @@
+{% for action in item.pr_actions %}<a href="{% url 'admin:demand-drive-pull' item.native_id %}?action={{ action.key }}" aria-label="{{ action.label }} in Chat for {{ item.repository }} pull request {{ item.number }}">{{ action.label }} in Chat</a>{% endfor %}

@@ -1,0 +1,24 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block content %}
+<p><a href="{% url 'admin:demand-workspace' %}">Workbench</a> · <a href="{{ pull.url }}">Open PR on GitHub</a> · <a href="{% url 'admin:demand-drive-list' %}">Ongoing Drives</a></p>
+<h2>{{ pull.repository }} #{{ pull.number }}</h2>
+<p>Recorded open PR — observed {{ pull.observed_at }}. Verify native state before acting.</p>
+<dl>
+  <dt>Head</dt><dd><code>{{ pull.projection.head }}</code></dd>
+  <dt>Base</dt><dd><code>{{ pull.projection.base }}</code></dd>
+  <dt>CI evidence</dt><dd>{{ pull.check_status }}{% if pull.check_observed_at %} · {{ pull.check_observed_at }}{% endif %}</dd>
+</dl>
+<p>{% for option in pull.pr_actions %}<a href="?action={{ option.key }}"{% if option.label == action %} aria-current="page"{% endif %}>{{ option.label }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if prompt %}
+<h3>{{ action }}</h3>
+<p>This reviewed selection prepares a Chat prompt, not a registered Drive or execution approval. Paste and submit the prompt yourself. Continue an existing governed Drive where applicable.</p>
+<textarea id="drive-prompt" aria-label="PR handoff prompt" readonly rows="12" style="box-sizing:border-box;width:100%;max-width:60rem">{{ prompt }}</textarea>
+<p><button type="button" id="drive-launch">Drive in Chat</button>
+<button type="button" id="drive-copy">Copy prompt</button>
+<a id="drive-open" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open chat</a></p>
+<p id="drive-feedback" role="status"></p>
+<script src="{% static 'demand/drive.js' %}" defer></script>
+{% endif %}
+{% endblock %}
