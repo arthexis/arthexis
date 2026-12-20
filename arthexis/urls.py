@@ -6,7 +6,7 @@ from django.urls import path, re_path
 
 from arthexis.markdown_site import markdown_document
 from arthexis.public_web import home, public_view, readiness
-from arthexis import password_recovery
+from arthexis import operator_login, password_recovery
 from apps.demand.github_webhook import receive
 
 
@@ -22,6 +22,7 @@ urlpatterns = [
     path("health/", health, name="health"),
     path("_public-web-ready/", readiness, name="public-web-ready"),
     *password_recovery.urlpatterns,
+    path("workbench/operator-login/", operator_login.pair, name="operator-login"),
     path("workbench/", admin.site.urls),
     re_path(r"^(?P<document>.+\.md)$", markdown_document, name="markdown-document"),
 ]

@@ -32,6 +32,8 @@ class Authority:
     owner_epoch: int
     delegation_id: int | None = None
     task: str = ""
+    operator_id: int | None = None
+    channel: str = "direct"
 
 
 def _deny():
@@ -75,6 +77,7 @@ def _lock_owner():
 def _event(authority, operation, resource, *, local=False):
     GovernanceEvent.objects.create(
         actor_id=authority.actor_id, owner_epoch=authority.owner_epoch,
+        operator_id=authority.operator_id, channel="local" if local else authority.channel,
         delegation_id=authority.delegation_id, task=authority.task,
         operation=operation, resource=resource,
         origin="local_operator" if local else "authenticated",
@@ -224,6 +227,11 @@ def _authorize(state, actor, operation, resource, delegation_id, task):
     ).exists():
         _deny()
     if delegation_id is None and task is None:
+        from .operator_sessions import resolve_attribution
+
+        attributed = resolve_attribution(state, current, operation)
+        if attributed is not None:
+            return attributed
         _owner(state, current)
         return Authority(current.pk, state.epoch)
     if (

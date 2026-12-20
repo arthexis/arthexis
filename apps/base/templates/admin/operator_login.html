@@ -1,0 +1,15 @@
+{% extends "admin/base_site.html" %}
+{% block title %}INTERCAL browser pairing{% endblock %}
+{% block content %}
+<h1>INTERCAL browser pairing</h1>
+<p>Use this browser and the existing authenticated Arthexis MCP connection. No password is needed.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if challenge_id %}
+<p>Approve this exact request with <code>arthexis_browser_authenticate</code> over the existing execute connection.</p>
+<p>Pairing ID: <code>{{ challenge_id }}</code></p>
+<p>The request expires after two minutes and can only be completed from this browser session.</p>
+<form method="post">{% csrf_token %}<button type="submit" name="action" value="finish">Complete sign-in</button></form>
+{% endif %}
+<form method="post">{% csrf_token %}<button type="submit" name="action" value="begin">Start new pairing</button></form>
+<p><a href="{% url 'admin:login' %}">Human administrator login</a></p>
+{% endblock %}
