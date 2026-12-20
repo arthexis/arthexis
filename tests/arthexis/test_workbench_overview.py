@@ -38,7 +38,7 @@ def test_overview_uses_bounded_local_projection(owner):
     projection.assert_called_once_with(actor=owner, limit=5)
     assert response.status_code == 200
     assert "no-store" in response["Cache-Control"]
-    for label in (b"Local development overview", b"Reserved workstreams", b"0 / 3",
+    for label in (b"Development work", b"Reserved workstreams", b"0 / 3",
                   b"fixture/repository", b"Stale or unavailable", b"Native model evidence",
                   b"No local demand recorded.", b"No requests need attention based on recorded evidence."):
         assert label in response.content
@@ -46,7 +46,7 @@ def test_overview_uses_bounded_local_projection(owner):
 
 
 def _demand_preview(response):
-    return response.content.split(b"<h2>Demand preview</h2>", 1)[1].split(b"</section>", 1)[0]
+    return response.content.split(b"<summary>Demand inventory preview</summary>", 1)[1].split(b"</details>", 1)[0]
 
 
 def test_overview_demand_preview_names_identify_records_and_workflows(workspace_setup, client):
@@ -144,7 +144,7 @@ def test_unrelated_superuser_never_receives_dashboard_projection(owner, django_u
         with patch("apps.base.templatetags.workbench.workspace.dashboard") as projection:
             response = c.get(reverse("admin:index"), follow=True)
         projection.assert_not_called()
-        assert b"Local development overview" not in response.content
+        assert b"Development work" not in response.content
         assert b"Strategic portfolio" not in response.content
 
 
@@ -177,6 +177,7 @@ def test_attention_prioritizes_new_confirmed_failure_beyond_inventory_preview(wo
     assert response.status_code == 200
     attention = response.content.split(b'<h2 id="wb-attention-title">Needs attention</h2>', 1)[1].split(b"</section>", 1)[0]
     assert attention.index(b"New blocked work") < attention.index(b"Routine 0")
+    assert b"<details><summary>Stale or unknown local request evidence</summary>" in attention
     assert b"Routine 1" not in attention
     assert attention.count(b"<strong>Blocked</strong>") == 1
     assert b"<strong>Stale or unknown evidence</strong>" in attention
