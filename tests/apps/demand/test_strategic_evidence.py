@@ -3,12 +3,14 @@ from uuid import uuid4
 import pytest
 
 from apps.configuration import services as config
-from apps.configuration.codec import ConfigurationError
+from apps.configuration.codec import ConfigurationError, digest
+from apps.events.services import publish
+from apps.workflows.models import SimulationReceipt
 from apps.demand import strategic_links as links, strategy
 from apps.workflows import services
 from tests.apps.demand.test_strategy import _args
 from tests.apps.demand.test_strategic_links import _entry, _hierarchy, _replace
-from tests.apps.workflows.test_designer import _choices, _graph, _publish, _simulate
+from tests.apps.workflows.test_designer import _graph, _publish
 from tests.apps.workflows.test_services import _args as transition_args, _start, setup
 
 pytestmark = pytest.mark.django_db
@@ -39,7 +41,13 @@ def test_simulation_and_actual_workflow_have_distinct_evidence(setup):
     owner, subject, child = setup
     first, second = _hierarchy(owner)
     revision = _publish(owner, _graph(child))
-    simulation = _simulate(setup, revision, _choices())
+    command = uuid4()
+    result = {"status": "success", "effects": False, "graph_digest": revision.digest}
+    simulation = SimulationReceipt.objects.create(
+        revision=revision, subject=subject, subject_version=subject.version, command_id=command,
+        request_digest=digest({}), result=result, result_digest=digest(result), actor=owner, owner_epoch=1,
+        event=publish(event_type="workflow.simulated", producer="workflows",
+                      payload={"revision_id": revision.pk, "command_id": str(command)}))
     _replace(owner, "first", [_entry("workflow_revision", revision.pk), _entry("simulation", simulation.pk)])
     args = dict(actor=owner, key="first", revision=1, link_revision=1, verifications=[
         {"criterion": 0, "kind": "simulation", "evidence_id": simulation.pk,

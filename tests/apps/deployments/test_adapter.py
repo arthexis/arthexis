@@ -5,7 +5,8 @@ from uuid import uuid4
 import pytest
 from django.core.exceptions import PermissionDenied
 
-from apps.demand import services as demand, workspace
+from tests.apps.demand.legacy_workspace import select, reserve
+from apps.demand import services as demand
 from apps.demand.models import Repository
 from apps.deployments import adapter, services
 from apps.deployments.models import DeploymentDecision, DeploymentPlan
@@ -42,10 +43,8 @@ def work(setup):
     item = plan.package.demand
     started = workflows.start(actor=owner, revision_id=revision.pk, subject_id=item.record_id,
                               expected_subject_version=item.record.version, command_id=uuid4())
-    workspace.select_workflow(actor=owner, demand_id=item.pk, workflow_id=started.instance_id,
-                              expected_version=workspace.dashboard(actor=owner)["version"])
-    workspace.reserve(actor=owner, demand_id=item.pk,
-                      expected_version=workspace.dashboard(actor=owner)["version"], command_id=uuid4())
+    select(item, started.instance_id)
+    reserve(item)
     return owner, plan, started.instance_id, args
 
 

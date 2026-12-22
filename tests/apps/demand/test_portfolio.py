@@ -51,13 +51,12 @@ def test_portfolio_census_scoring_and_trajectory(django_user_model):
             assert not entry["provider_complete"]
         offset = page["next_cursor"]
     assert len(seen) == 510 and observed == 1
-    ranked = portfolio.rank(actor=owner, snapshot_id=snapshot["snapshot_id"])
-    assert ranked["items"][0]["score_bp"] == 8600
-    assert ranked["items"][1]["score_bp"] is None
+    query = dict(snapshot_id=snapshot["snapshot_id"], section="investments")
+    original = portfolio.inspect(actor=owner, **query)
+    assert {item["score_bp"] for item in original["items"]} == {8600, None}
     policy2 = {**policy, "weights": {**policy["weights"], "value": 20, "effort": 80}}
     two = portfolio.revise_policy(actor=owner, expected_number=1, command_id=uuid4(), document=policy2)
-    alternate = portfolio.rank(actor=owner, snapshot_id=snapshot["snapshot_id"], alternate_policy_id=two["policy_id"])
-    assert alternate["what_if"] and alternate["items"][0]["score_bp"] == 8200
+    assert portfolio.inspect(actor=owner, **query) == original
     next_snapshot = portfolio.capture(**{**args, "expected_number": 1, "policy_id": two["policy_id"], "command_id": uuid4()})
     history = portfolio.trajectory(actor=owner, item_id=first["item_id"], limit=1)
     assert not history["items"][0]["policy_changed"]
@@ -68,7 +67,7 @@ def test_portfolio_census_scoring_and_trajectory(django_user_model):
     assert PortfolioSnapshot.objects.count() == 2
     other = django_user_model.objects.create_superuser(username="not-owner")
     with pytest.raises(PermissionDenied):
-        portfolio.rank(actor=other, snapshot_id=snapshot["snapshot_id"])
+        portfolio.inspect(actor=other, **query)
     with pytest.raises(ConfigurationError):
         portfolio.revise_policy(actor=owner, expected_number=2, command_id=uuid4(),
                                document={**policy, "weights": dict.fromkeys(portfolio.FACTORS, 0)})

@@ -314,25 +314,6 @@ def inspect(*, actor, snapshot_id, section, offset=0, limit=30):
         return {**_summary(row), "section": section, **graph._page(values, offset, limit)}
 
 
-def rank(*, actor, snapshot_id, alternate_policy_id=None, offset=0, limit=30):
-    """Explain assessed investments; unscored and archived items remain visible."""
-    _int(limit, maximum=30)
-    if alternate_policy_id is not None:
-        _int(alternate_policy_id)
-    with local_operation(actor=actor, operation="portfolio.rank", resource="portfolio"):
-        row, _, assessments = _load(snapshot_id)
-        policy = row.policy if alternate_policy_id is None else PortfolioPolicy.objects.filter(pk=alternate_policy_id).first()
-        if policy is None:
-            raise ConfigurationError("Unknown alternate policy.")
-        _policy_view(policy)
-        values = [{**entry, **_score(entry, policy.document)} for entry in assessments]
-        values.sort(key=lambda entry: (entry["lifecycle"] == "archived", not entry["mandatory"],
-            entry["score_bp"] is None, -(entry["score_bp"] or 0), entry["item_id"]))
-        return {**_summary(row), "evaluated_policy_id": policy.pk, "policy_digest": policy.digest,
-                "what_if": policy.pk != row.policy_id, "interpretation": "advisory_investment_order_not_work_admission",
-                **graph._page(values, offset, limit)}
-
-
 def trajectory(*, actor, item_id, offset=0, limit=20):
     """Historical investment points with explicit discontinuities when policy changes."""
     _int(item_id)

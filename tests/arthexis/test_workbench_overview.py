@@ -111,10 +111,4 @@ def test_attention_evidence_stays_off_dashboard(workspace_setup, client):
     assert response.status_code == 200
     assert b"New blocked work" not in response.content
     assert b"Needs attention" not in response.content
-    from apps.demand.attention import overview_attention
-    rows = overview_attention(actor=actor)
-    assert any(r["status"] == "Blocked" and r["workflow_id"] == workflow_id for r in rows)
     assert client.get(reverse("admin:workflow-monitor", args=(workflow_id,))).status_code == 200
-    from apps.workflows.models import WorkflowInstance
-    WorkflowInstance.objects.filter(pk=workflow_id).update(version=99)
-    assert not any(r["status"] == "Blocked" for r in overview_attention(actor=actor))

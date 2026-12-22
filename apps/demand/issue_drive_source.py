@@ -1,6 +1,5 @@
-"""Explicit issue source reads, never authority from GitHub prose."""
+"""Verify bound issue sources and finish outstanding collector requests."""
 import re
-from uuid import uuid4
 
 from django.utils import timezone
 from apps.configuration.codec import ConfigurationError, digest
@@ -44,24 +43,6 @@ def _metadata_changed(row):
     return bool(observed and (observed.external_id != row.source.external_id or observed.conflict
         or observed.remote_updated_at > _date(row.source.document["updated_at"])
         or observed.state != row.source.document["state"]))
-
-
-def lookup(*, actor, locator):
-    """Queue an exact source read or return its current owner-scoped revision."""
-    with local_operation(actor=actor, operation="drive.issue.lookup", resource="catalog") as auth:
-        repo, number = repository(locator)
-        row = IssueDriveSourceRequest.objects.filter(repository=repo, number=number).first()
-        now = timezone.now()
-        if (not row or row.owner_epoch != auth.owner_epoch or
-                row.status != "pending" and _metadata_changed(row) or
-                now - row.requested_at > MAX_AGE and
-                (row.captured_at is None or now - row.captured_at > MAX_AGE)):
-            row, _ = IssueDriveSourceRequest.objects.update_or_create(repository=repo, number=number,
-                defaults=dict(request_id=uuid4(), requested_at=now, owner_epoch=auth.owner_epoch,
-                              status="pending", captured_at=None, source=None))
-        return {"status": row.status, "request_id": str(row.request_id),
-                "source": row.source.document if row.source_id else None,
-                "source_digest": row.source.digest if row.source_id else None}
 
 
 def pending(*, actor):
