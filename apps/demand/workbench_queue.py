@@ -8,10 +8,10 @@ from django.utils import timezone
 from apps.configuration.codec import ConfigurationError
 from apps.governance.services import GovernanceConflict, local_operation
 
-from . import attention, drives, github_work, issue_drive_source, portfolio_candidates, workbench_delivery
+from . import drives, github_work, issue_drive_source, workbench_delivery
 from .models import (
-    DriveAttempt, Issue, IssueDriveBinding, IssueDriveSource, IssueDriveSourceRequest, PortfolioPolicy,
-    PortfolioSnapshot, ProductComponent, ProductRevision, PullRequest, Repository,
+    DriveAttempt, Issue, IssueDriveBinding, IssueDriveSource, IssueDriveSourceRequest,
+    ProductComponent, ProductRevision, PullRequest, Repository,
     RepositoryRetirement, StrategicRevision,
 )
 
@@ -181,7 +181,7 @@ def ongoing_page(*, actor, page=1, closure_review=False):
 
 
 def overview(*, actor):
-    """Rank only reviewed policy suggestions; distinguish recency from priority."""
+    """List current repository observations and retained delivery evidence."""
     with local_operation(actor=actor, operation="workspace.dashboard", resource="workspace") as auth:
         now = timezone.now()
         repositories = _active_repositories()
@@ -202,55 +202,25 @@ def overview(*, actor):
             source__number=OuterRef("number"),
             story_revision__item_id__in=Subquery(all_rows.values("drive__story_id")))
         issues = issues.annotate(in_drive=Exists(ongoing_sources)).filter(in_drive=False)
-        priority = []
-        snapshot = PortfolioSnapshot.objects.filter(owner_epoch=auth.owner_epoch).order_by("-number").first()
-        policy = PortfolioPolicy.objects.filter(owner_epoch=auth.owner_epoch).order_by("-number").first()
-        priority_status = "No reviewed current-policy portfolio snapshot available."
-        if snapshot and policy and snapshot.policy_id == policy.pk:
-            try:
-                ranked = portfolio_candidates.candidates(actor=actor, snapshot_id=snapshot.pk, limit=LIMIT,
-                    native_scope={"issue": issues, "pull": pulls})
-                for item in ranked["items"]:
-                    if not item["mandatory"] and item["score_bp"] is None:
-                        continue
-                    query = issues if item["kind"] == "issue" else pulls
-                    row = query.select_related("repository").filter(pk=item["native_id"],
-                        repository_id=item["repository_id"]).first()
-                    if row is None:
-                        continue
-                    entry = _native(row, item["kind"])
-                    if entry:
-                        priority.append({**entry, "mandatory": item["mandatory"],
-                            "score_bp": item["score_bp"], "advisory_action": item["action"].replace("_", " ")})
-                    if len(priority) >= LIMIT:
-                        break
-                priority_status = "Historical portfolio suggestions; exact readiness must be reviewed."
-            except (ConfigurationError, GovernanceConflict):
-                priority_status = "Reviewed portfolio evidence unavailable."
-        ranked_keys = {(r["kind"], r["repository"], r["number"]) for r in priority}
         recent_issues = []
         for row in issues.filter(remote_updated_at__gte=now-RECENT_AGE).select_related(
                 "repository").order_by("-remote_updated_at", "-pk")[:LIMIT * 3]:
             entry = _native(row, "issue")
-            if entry and ("issue", entry["repository"], entry["number"]) not in ranked_keys:
+            if entry:
                 recent_issues.append(entry)
             if len(recent_issues) >= LIMIT:
                 break
         recent_pulls = []
         for row in pulls.select_related("repository").order_by("-live_projection__updated_at", "-pk")[:LIMIT * 2]:
             entry = _native(row, "pull")
-            if entry and ("pull", entry["repository"], entry["number"]) not in ranked_keys:
+            if entry:
                 recent_pulls.append(entry)
             if len(recent_pulls) >= LIMIT:
                 break
         delivery = workbench_delivery.overview(epoch=auth.owner_epoch, now=now,
-            ongoing=ongoing, pulls=[item for item in priority if item["kind"] == "pull"] + recent_pulls)
-        local_attention = attention.overview_attention(actor=actor)
+            ongoing=ongoing, pulls=recent_pulls)
         return {"ongoing": ongoing, "ongoing_total": ongoing_total,
                 "closure_review": closure_review, "closure_total": closure_total,
-                **delivery, "priority": priority, "priority_status": priority_status,
-                "priority_date": snapshot.created_at if priority else None,
+                **delivery,
                 "issues": recent_issues, "pulls": recent_pulls,
-                "repository_count": repositories.count(),
-                "attention": [item for item in local_attention if item["status"] != "Stale or unknown evidence"],
-                "stale_attention": [item for item in local_attention if item["status"] == "Stale or unknown evidence"]}
+                "repository_count": repositories.count()}

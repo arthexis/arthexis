@@ -45,8 +45,8 @@ def test_open_pr_handoff_is_read_only_and_closed_prs_disappear(selected, django_
     client.force_login(owner)
     url = reverse("admin:demand-drive-pull", args=[row.pk])
     dashboard = client.get(reverse("admin:demand-workspace")).content.decode()
-    assert f'{url}?action=review' in dashboard and f'{url}?action=ci' in dashboard
-    assert f'{url}?action=merge' in dashboard
+    assert "?action=" not in dashboard
+    assert "https://github.com/arthexis/demo/pull/8" in dashboard
     for excluded in (closed, merged, stale, conflict, out_of_scope):
         hidden_url = reverse("admin:demand-drive-pull", args=[excluded.pk])
         assert hidden_url not in dashboard
@@ -55,21 +55,12 @@ def test_open_pr_handoff_is_read_only_and_closed_prs_disappear(selected, django_
     cache_count = RepositoryWorkCache.objects.count()
     response = client.get(url, {"action": "merge"})
     assert response.status_code == 200
-    assert b'id="drive-copy" disabled' in response.content
-    assert b'id="drive-launch" href="https://chatgpt.com/"' in response.content
-    assert b'navigator.clipboard.writeText(prompt.value)' in response.content
-    assert b'/static/demand/drive.js' not in response.content
-    prompt = response.context["prompt"]
-    assert "PR #8" in prompt and "a"*40 in prompt and "b"*40 in prompt
-    assert "exact current head passes all required CI" in prompt
-    assert "ordinary configured deployment" in prompt
-    assert "only after acceptance" in prompt
-    assert "not a Drive checkpoint" in prompt
-    assert "stop and report the change" in prompt
+    assert b"https://github.com/arthexis/demo/pull/8" in response.content
+    assert b"chatgpt.com" not in response.content and "prompt" not in response.context
     assert client.post(url, {"action": "merge"}).status_code == 405
     assert not DriveAttempt.objects.exists()
     assert RepositoryWorkCache.objects.count() == cache_count
-    assert client.get(url, {"action": "deploy_now"}).status_code == 409
+    assert client.get(url, {"action": "deploy_now"}).status_code == 200
     assert b'id="drive-launch"' not in client.get(url, {"action": "deploy_now"}).content
     row.live_projection = {**row.live_projection, "state": "merged"}
     row.save(update_fields=["live_projection"])
@@ -95,19 +86,13 @@ def test_ci_actions_match_current_evidence_on_queue_and_direct_page(selected, mo
                 "check_observed_at": now}
 
     monkeypatch.setattr(workbench_delivery, "_check_status", check)
-    def actions():
-        return [item["key"] for item in workbench_queue.overview(actor=owner)["pulls"][0]["pr_actions"]]
-    assert actions() == ["review", "ci"]
-    assert client.get(url, {"action": "ci"}).status_code == 200
-    assert client.get(url, {"action": "merge"}).status_code == 409
-    status = "reported_green"
-    assert actions() == ["review", "merge"]
-    assert client.get(url, {"action": "ci"}).status_code == 409
-    assert client.get(url, {"action": "merge"}).status_code == 200
-    row.live_projection = {**row.live_projection, "head": "invalid"}
-    row.save(update_fields=["live_projection"])
-    assert actions() == []
-    assert client.get(url).status_code == 409
+
+    for status in ("failed", "reported_green"):
+        evidence = workbench_queue.overview(actor=owner)["pulls"][0]
+        assert evidence["ci"] == status and "pr_actions" not in evidence
+        response = client.get(url, {"action": "merge"})
+        assert response.context["pull"]["ci"] == status
+        assert "prompt" not in response.context
 
 
 def test_public_login_returns_to_exact_pr_handoff(selected, settings):
@@ -137,8 +122,8 @@ def test_public_login_returns_to_exact_pr_handoff(selected, settings):
     assert result.url == target
     page = browser.get(result.url, secure=True)
     assert page.status_code == 200
-    assert page.context["title"] == "PR in Chat"
-    assert "PR #8" in page.context["prompt"]
+    assert page.context["title"] == "Pull request evidence"
+    assert page.context["pull"]["number"] == 8 and "prompt" not in page.context
     assert not DriveAttempt.objects.exists()
     browser.logout()
     assert browser.get(target, secure=True).url == redirected.url

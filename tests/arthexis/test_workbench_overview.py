@@ -8,10 +8,8 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import escape
 
-from apps.configuration import services as config
-from apps.demand import services as demand, workspace
+from apps.demand import workspace
 from apps.demand.models import Issue, IssueLink, Repository
 from apps.governance.services import bootstrap_owner
 from apps.workflows import definitions, services as workflows
@@ -32,96 +30,32 @@ def test_overview_uses_bounded_local_projection(owner):
     Repository.objects.create(external_id=42, name="fixture/repository")
     c = Client()
     c.force_login(owner)
-    with patch("apps.base.templatetags.workbench.workspace.dashboard",
-               wraps=workspace.dashboard) as projection:
+    with patch("apps.base.templatetags.workbench.workspace.repository_preview",
+               wraps=workspace.repository_preview) as projection:
         response = c.get(reverse("admin:index"))
     projection.assert_called_once_with(actor=owner, limit=5)
     assert response.status_code == 200
     assert "no-store" in response["Cache-Control"]
-    for label in (b"Development work", b"Reserved workstreams", b"0 / 3",
-                  b"fixture/repository", b"Stale or unavailable", b"Native model evidence",
-                  b"No local demand recorded.", b"No requests need attention based on recorded evidence."):
+    for label in (b"Repository coordination", b"Release trains", b"Dependencies",
+                  b"fixture/repository", b"Stale or unavailable", b"Native model evidence"):
         assert label in response.content
+    for retired in (b"Reserved workstreams", b"Demand inventory preview", b"Needs attention",
+                    b"Reviewed priority suggestions", b"Manual coordination"):
+        assert retired not in response.content
     assert b'id="nav-sidebar"' in response.content
 
 
-def _demand_preview(response):
-    return response.content.split(b"<summary>Demand inventory preview</summary>", 1)[1].split(b"</details>", 1)[0]
-
-
-def test_overview_demand_preview_names_identify_records_and_workflows(workspace_setup, client):
-    actor, schema, _ = workspace_setup
-    fixtures = [
-        make_request(workspace_setup, title="  Review <candidate>  "),
-        make_request(workspace_setup, title="Check rollout"),
-        make_request(workspace_setup),
-    ]
-    record = config.create_record(actor=actor, revision_id=schema.pk,
-                                  values={"title": "Not yet selected"}, relations={})
-    unselected = demand.create_demand(actor=actor, record_id=record.pk, kind="request")
-    fifth, fifth_workflow = make_request(workspace_setup, title="Fifth request")
-    excluded, excluded_workflow = make_request(workspace_setup, title="Outside preview")
-
-    client.force_login(actor)
-    with patch("apps.base.templatetags.workbench.workspace.dashboard",
-               wraps=workspace.dashboard) as projection:
-        response = client.get(reverse("admin:index"))
-    projection.assert_called_once_with(actor=actor, limit=5)
-    assert response.status_code == 200
-    preview = _demand_preview(response)
-    assert preview.count(b"<div>active &middot; review</div>") == 4
-    assert b">active</a>" not in preview
-    assert b"<candidate>" not in preview
-
-    positions = []
-    for (item, workflow_id), title in zip(
-        fixtures, ["Review <candidate>", "Check rollout", None]
-    ):
-        request_url = reverse("admin:context-export", args=("demand", item.pk))
-        workflow_url = reverse("admin:workflow-monitor", args=(workflow_id,))
-        label = escape(title) if title else f"Request #{item.pk}"
-        request_link = f'<a href="{request_url}">{label}</a>'.encode()
-        positions.append(preview.index(request_link))
-        row = next(row for row in preview.split(b"<tr>") if request_link in row)
-        assert f'<a href="{workflow_url}">request-flow #{workflow_id}</a>'.encode() in row
-        assert b"<div>active &middot; review</div>" in row
-        if title:
-            assert f'<div class="wb-muted">Request #{item.pk}</div>'.encode() in row
-
-    unselected_url = reverse("admin:context-export", args=("demand", unselected.pk))
-    unselected_link = f'<a href="{unselected_url}">Not yet selected</a>'.encode()
-    positions.append(preview.index(unselected_link))
-    row = next(row for row in preview.split(b"<tr>") if unselected_link in row)
-    assert row.count(b"<a ") == 1
-    assert b"<div>unselected</div>" in row
-
-    fifth_url = reverse("admin:context-export", args=("demand", fifth.pk))
-    fifth_link = f'<a href="{fifth_url}">Fifth request</a>'.encode()
-    positions.append(preview.index(fifth_link))
-    fifth_row = next(row for row in preview.split(b"<tr>") if fifth_link in row)
-    fifth_workflow_url = reverse("admin:workflow-monitor", args=(fifth_workflow,))
-    assert f'<a href="{fifth_workflow_url}">request-flow #{fifth_workflow}</a>'.encode() in fifth_row
-    assert positions == sorted(positions)
-    assert reverse("admin:context-export", args=("demand", excluded.pk)).encode() not in preview
-    assert reverse("admin:workflow-monitor", args=(excluded_workflow,)).encode() not in preview
-
-
-def test_overview_demand_preview_uses_workflow_id_if_definition_name_unavailable(workspace_setup, client):
+def test_workspace_archive_keeps_escaped_evidence_and_workflow_links(workspace_setup, client):
     actor, _, _ = workspace_setup
-    _, workflow_id = make_request(workspace_setup)
-    snapshot = workspace.dashboard(actor=actor, limit=5)
-    # Valid definitions always have a key; simulate missing display data at the
-    # projection boundary without constructing an invalid persisted definition.
-    snapshot["demands"][0]["workflow_definition"] = None
-
+    item, workflow_id = make_request(workspace_setup, title="Review <candidate>")
     client.force_login(actor)
-    with patch("apps.base.templatetags.workbench.workspace.dashboard", return_value=snapshot):
-        response = client.get(reverse("admin:index"))
+    assert b"candidate" not in client.get(reverse("admin:index")).content
+    response = client.get(reverse("admin:demand-workspace"))
     assert response.status_code == 200
-    preview = _demand_preview(response)
-    workflow_url = reverse("admin:workflow-monitor", args=(workflow_id,))
-    assert f'<a href="{workflow_url}">Workflow #{workflow_id}</a>'.encode() in preview
-    assert b"<div>active &middot; review</div>" in preview
+    assert b"Review &lt;candidate&gt;" in response.content
+    assert reverse("admin:context-export", args=("demand", item.pk)).encode() in response.content
+    assert reverse("admin:workflow-monitor", args=(workflow_id,)).encode() in response.content
+    assert b"Ready for reservation" not in response.content
 
 
 def test_navigation_available_on_specialized_and_native_views(owner):
@@ -131,7 +65,7 @@ def test_navigation_available_on_specialized_and_native_views(owner):
         response = c.get(reverse(name))
         assert response.status_code == 200
         assert b'id="nav-sidebar"' in response.content
-        assert b"Development workspace" in response.content
+        assert b"Repository and demand history" in response.content
         assert b"Strategic portfolio" in response.content
         assert b"Model evidence" in response.content
 
@@ -141,14 +75,14 @@ def test_unrelated_superuser_never_receives_dashboard_projection(owner, django_u
     for actor in (None, django_user_model.objects.create_superuser(username="other-admin")):
         if actor:
             c.force_login(actor)
-        with patch("apps.base.templatetags.workbench.workspace.dashboard") as projection:
+        with patch("apps.base.templatetags.workbench.workspace.repository_preview") as projection:
             response = c.get(reverse("admin:index"), follow=True)
         projection.assert_not_called()
-        assert b"Development work" not in response.content
+        assert b"Repository coordination" not in response.content
         assert b"Strategic portfolio" not in response.content
 
 
-def test_attention_prioritizes_new_confirmed_failure_beyond_inventory_preview(workspace_setup, client):
+def test_attention_evidence_stays_off_dashboard(workspace_setup, client):
     actor, schema, routine = workspace_setup
     older = [make_request(workspace_setup, title=f"Routine {n}") for n in range(6)]
     repo = Repository.objects.create(external_id=99, name="fixture/stale", observed_at=None)
@@ -175,21 +109,12 @@ def test_attention_prioritizes_new_confirmed_failure_beyond_inventory_preview(wo
     client.force_login(actor)
     response = client.get(reverse("admin:index"))
     assert response.status_code == 200
-    attention = response.content.split(b'<h2 id="wb-attention-title">Needs attention</h2>', 1)[1].split(b"</section>", 1)[0]
-    assert attention.index(b"New blocked work") < attention.index(b"Routine 0")
-    assert b"<details><summary>Stale or unknown local request evidence</summary>" in attention
-    assert b"Routine 1" not in attention
-    assert attention.count(b"<strong>Blocked</strong>") == 1
-    assert b"<strong>Stale or unknown evidence</strong>" in attention
-    assert b"The current workflow has a recorded failure." in attention
-    url = reverse("admin:workflow-monitor", args=(workflow_id,))
-    assert f'<a href="{url}">New blocked work</a>'.encode() in attention
-    assert client.get(url).status_code == 200
-
-    # A status alone is not proof if the workflow no longer matches its current transition.
+    assert b"New blocked work" not in response.content
+    assert b"Needs attention" not in response.content
+    from apps.demand.attention import overview_attention
+    rows = overview_attention(actor=actor)
+    assert any(r["status"] == "Blocked" and r["workflow_id"] == workflow_id for r in rows)
+    assert client.get(reverse("admin:workflow-monitor", args=(workflow_id,))).status_code == 200
     from apps.workflows.models import WorkflowInstance
-
     WorkflowInstance.objects.filter(pk=workflow_id).update(version=99)
-    changed = client.get(reverse("admin:index")).content
-    assert b"<strong>Blocked</strong>" not in changed
-    assert b"<strong>Evidence unavailable</strong>" in changed
+    assert not any(r["status"] == "Blocked" for r in overview_attention(actor=actor))

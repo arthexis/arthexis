@@ -166,13 +166,13 @@ def test_manual_dashboard_uses_owner_and_csrf(setup, django_user_model):
     assert client.get(url).status_code == 403
     client.force_login(owner)
     page = client.get(url)
-    assert page.status_code == 200 and b"Capacity: 0 / 3" in page.content
+    assert page.status_code == 200 and b"Capacity:" not in page.content
     data = {"operation": "limit", "expected_version": "1", "limit": "2"}
     assert client.post(url, data).status_code == 403
     data["csrfmiddlewaretoken"] = client.cookies["csrftoken"].value
-    assert client.post(url, data).status_code == 302
-    assert workspace.dashboard(actor=owner)["limit"] == 2
-    assert client.post(url, data).status_code == 409
+    for operation in ("limit", "reserve", "release", "select", "dependency"):
+        assert client.post(url, {**data, "operation": operation}).status_code == 410
+    assert workspace.dashboard(actor=owner)["limit"] == 3
 
 
 def test_transitive_prerequisite_completion_is_current(setup):

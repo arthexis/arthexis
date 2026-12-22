@@ -9,5 +9,5 @@
 <td>{{ row.version }}</td><td>{{ row.recorded_decision|default_if_none:"None" }}{% if row.decision_sequence %} (v{{ row.decision_sequence }}){% endif %}</td></tr>
 {% empty %}<tr><td colspan="4">No local development packages on this page.</td></tr>{% endfor %}</tbody></table></div>
 {% if snapshot.next_cursor %}<p><a href="?after_id={{ snapshot.next_cursor }}">Next page</a></p>{% endif %}
-<p><a href="{% url 'admin:demand-workspace' %}">Development workspace</a></p>
+<p><a href="{% url 'admin:demand-workspace' %}">Repository and demand history</a></p>
 {% endblock %}
