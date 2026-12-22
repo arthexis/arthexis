@@ -1,16 +1,15 @@
 import json
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from django.test import Client
 from django.urls import reverse
 
-from apps.demand import feedback
 from apps.demand.models import FeedbackReceipt, FeedbackTriage
 from apps.governance.models import OwnerState
 from apps.integrations.product_fixture import FeedbackFixtureProvider, ProductFixtureProvider
 from apps.integrations.provider import FixturePrincipal
-from tests.apps.demand.test_feedback import sample
+from tests.apps.demand.test_feedback import archived_receipt, sample
 from tests.apps.deployments.test_plans import setup
 from tests.apps.integrations.test_context import _initialize, _rpc
 
@@ -54,7 +53,7 @@ def test_feedback_owner_admission_and_exact_approval(sample, django_user_model):
         assert client.post(url, {"operation": operation, "arguments": json.dumps(args)}).status_code == 400
     assert not FeedbackReceipt.objects.exists() and not FeedbackTriage.objects.exists()
     # Reconstruct a historical receipt through the domain fixture.
-    feedback.submit_manual(actor=owner, command_id=UUID(envelope["event_id"]), envelope=envelope)
+    archived_receipt(envelope)
     receipt = FeedbackReceipt.objects.get()
     name = "arthexis_feedback_erase_text"
     args = {"receipt_pk": receipt.pk, "command_id": str(uuid4())}

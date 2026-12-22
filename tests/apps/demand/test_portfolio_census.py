@@ -5,10 +5,10 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.configuration.codec import ConfigurationError
-from apps.demand import dependency_graph as graph, portfolio, portfolio_candidates, portfolio_effort, portfolio_census as census
+from apps.configuration.codec import ConfigurationError, digest
+from apps.demand import dependency_graph as graph, portfolio, portfolio_effort, portfolio_census as census
 from apps.demand import strategic_links, strategy
-from apps.demand.models import Issue, Repository, StrategicRevision
+from apps.demand.models import DependencyWork, PortfolioWorkEstimate, Issue, Repository, StrategicRevision
 from apps.governance.services import bootstrap_owner
 from tests.apps.demand.test_dependency_graph import cover, edge, stamp
 from tests.apps.demand.test_strategy import _args
@@ -42,26 +42,15 @@ def test_census_and_shared_work(django_user_model):
     p = portfolio.revise_policy(actor=owner, expected_number=0, command_id=uuid4(), document=policy)
     snap = portfolio.capture(actor=owner, expected_number=0, graph_id=graph_view["snapshot_id"],
                              policy_id=p["policy_id"], command_id=uuid4(), assessments=assessments)
-    result = portfolio_candidates.candidates(actor=owner, snapshot_id=snap["snapshot_id"])
-    assert result["unique_candidate_count"] == 1 and result["linked_investment_reference_count"] == 2
-    assert result["items"][0]["score_bp"] == 9000 and result["items"][0]["affected_repository_count"] == 1
-    assert result["effort_total"] is None
-    estimate_args = dict(actor=owner, snapshot_id=snap["snapshot_id"], kind="issue", native_id=issue.pk,
-                         expected_number=0, effort_minutes=90, readiness="ready", reason="Owner estimated",
-                         command_id=uuid4())
-    estimate = portfolio_effort.revise(**estimate_args)
-    assert portfolio_effort.revise(**estimate_args) == estimate
-    ranked = portfolio_candidates.candidates(actor=owner, snapshot_id=snap["snapshot_id"],
-                                             through_id=estimate["estimate_id"])
-    assert ranked["effort_total"] == 90 and ranked["linked_investment_reference_count"] == 2
-    assert ranked["items"][0]["action"] == "implement_issue"
-    second = portfolio_effort.revise(**{**estimate_args, "expected_number": 1,
-        "effort_minutes": 120, "readiness": "blocked", "command_id": uuid4()})
-    assert portfolio_candidates.candidates(actor=owner, snapshot_id=snap["snapshot_id"],
-        through_id=estimate["estimate_id"]) == ranked
-    assert portfolio_candidates.candidates(actor=owner, snapshot_id=snap["snapshot_id"],
-        through_id=second["estimate_id"])["items"][0]["action"] == "unblock"
-    assert portfolio_effort.watermark(actor=owner, snapshot_id=snap["snapshot_id"])["through_id"] == second["estimate_id"]
+    work = DependencyWork.objects.get(snapshot_id=graph_view["snapshot_id"], kind="issue", native_id=issue.pk)
+    for index, minutes in enumerate((90, 120)):
+        document = dict(snapshot_id=snap["snapshot_id"], work_id=work.pk, work_digest=work.digest,
+                        kind="issue", native_id=issue.pk, expected_number=index, effort_minutes=minutes,
+                        readiness="ready", reason="Archived estimate")
+        estimate = PortfolioWorkEstimate.objects.create(snapshot_id=snap["snapshot_id"], work=work,
+            number=index+1, document=document, digest=digest(document), command_id=uuid4(),
+            actor=owner, owner_epoch=1)
+    assert portfolio_effort.watermark(actor=owner, snapshot_id=snap["snapshot_id"])["through_id"] == estimate.pk
     assert portfolio_effort.history(actor=owner, snapshot_id=snap["snapshot_id"], kind="issue",
         native_id=issue.pk)["total"] == 2
     def entry(repo, status="included", issues=0):
@@ -103,14 +92,14 @@ def test_census_and_shared_work(django_user_model):
     client = Client()
     client.force_login(owner)
     response = client.get(reverse("admin:demand_portfoliosnapshot_map"),
-                         {"snapshot_id": later["snapshot_id"], "item_id": result["items"][0]["investment_ids"][0]})
+                         {"snapshot_id": later["snapshot_id"], "item_id": investment["item_id"]})
     assert response.status_code == 200 and b"Historical trajectory" in response.content
     assert len(response.context["trail_points"]) == 2 and len(response.context["trail_edges"]) == 1
 
     changed_policy = portfolio.revise_policy(actor=owner, expected_number=1, command_id=uuid4(), document=policy)
     changed = portfolio.capture(actor=owner, expected_number=2, graph_id=graph_view["snapshot_id"],
         policy_id=changed_policy["policy_id"], command_id=uuid4(), assessments=assessments)
-    query = {"snapshot_id": changed["snapshot_id"], "item_id": result["items"][0]["investment_ids"][0]}
+    query = {"snapshot_id": changed["snapshot_id"], "item_id": investment["item_id"]}
     response = client.get(reverse("admin:demand_portfoliosnapshot_map"), query)
     assert response.status_code == 200
     assert len(response.context["trail_points"]) == 3 and len(response.context["trail_edges"]) == 1

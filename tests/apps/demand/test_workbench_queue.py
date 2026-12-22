@@ -182,14 +182,14 @@ def test_immutable_closed_source_remains_review_only_during_refresh(selected):
     assert capture(owner, repo, state="closed")["status"] == "closed"
     assert not workbench_queue.overview(actor=owner)["ongoing"]
     IssueDriveSourceRequest.objects.update(requested_at=past, captured_at=past)
-    assert issue_drive_source.lookup(actor=owner, locator="arthexis/demo#7")["status"] == "pending"
+    assert issue_drives.lookup(actor=owner, locator="arthexis/demo#7")["status"] == "pending"
     projection = workbench_queue.overview(actor=owner)
     assert not projection["ongoing"]
     assert projection["closure_total"] == 1 and projection["closure_review"][0]["drive_id"] == drive["drive_id"]
     assert DriveAttempt.objects.count() == 1
 
 
-def test_dashboard_ignores_ranking_and_filters_stale_work(selected, monkeypatch):
+def test_dashboard_ignores_ranking_and_filters_stale_work(selected):
     owner, repo = selected
     now = timezone.now()
     products.revise(actor=owner, key="priority-product", expected_revision=0, command_id=uuid4(),
@@ -207,8 +207,6 @@ def test_dashboard_ignores_ranking_and_filters_stale_work(selected, monkeypatch)
     snapshot = portfolio.capture(actor=owner, expected_number=0, graph_id=graph["snapshot_id"],
         policy_id=policy["policy_id"], command_id=uuid4(), assessments=[])
 
-    from apps.demand import portfolio_candidates
-    monkeypatch.setattr(portfolio_candidates, "candidates", lambda **kw: pytest.fail("ranking invoked"))
     work = workbench_queue.overview(actor=owner)
     assert [item["number"] for item in work["issues"]] == [12, 11, 10]
     assert "priority" not in work
@@ -216,7 +214,7 @@ def test_dashboard_ignores_ranking_and_filters_stale_work(selected, monkeypatch)
 
 def _prepare_issue(owner, repo, number, product=None):
     locator = f"{repo.name}#{number}"
-    request = issue_drive_source.lookup(actor=owner, locator=locator)
+    request = issue_drives.lookup(actor=owner, locator=locator)
     stamp = timezone.now().isoformat().replace("+00:00", "Z")
     source = {"id": number+1000, "repository_id": repo.external_id, "number": number,
               "title": f"Work {number}", "state": "open", "updated_at": stamp,
@@ -294,8 +292,8 @@ def test_exact_imported_ci_status_never_claims_native_admission(selected):
     assert observed()["ci"] == "unknown"  # A moved manifest cannot establish exact green.
 
 
-def test_real_rank_filters_more_than_twenty_higher_ranked_out_of_scope_rows(selected):
-    from apps.demand import portfolio_candidates, product_approval, strategic_links, strategy
+def test_overview_ignores_out_of_scope_assessments(selected):
+    from apps.demand import product_approval, strategic_links, strategy
     from apps.demand.models import StrategicRevision
     from tests.apps.demand.test_strategy import _args
 
@@ -351,8 +349,6 @@ def test_real_rank_filters_more_than_twenty_higher_ranked_out_of_scope_rows(sele
     policy = portfolio.revise_policy(actor=owner, expected_number=0, command_id=uuid4(), document=document)
     snapshot = portfolio.capture(actor=owner, expected_number=0, graph_id=graph["snapshot_id"],
         policy_id=policy["policy_id"], command_id=uuid4(), assessments=assessments)
-    unfiltered = portfolio_candidates.candidates(actor=owner, snapshot_id=snapshot["snapshot_id"], limit=20)
-    assert len(unfiltered["items"]) == 20 and all(item["mandatory"] for item in unfiltered["items"])
     projection = workbench_queue.overview(actor=owner)
     assert "priority" not in projection
     assert [row["number"] for row in projection["issues"]] == [50]

@@ -76,22 +76,6 @@ def drilldown(*, actor, snapshot_id, item_id, offset=0, limit=30):
                 **graph._page(refs, offset, limit)}
 
 
-def capacity(*, actor, snapshot_id, item_id):
-    _int(item_id)
-    with local_operation(actor=actor, operation="portfolio.scope.capacity", resource="portfolio"):
-        row, _, _ = portfolio._load(snapshot_id)
-        refs = _scope(row, item_id)
-        demands = {r["target_id"] for r in refs if r["kind"] == "demand"}
-        evidence = row.workspace_evidence
-        active = set(evidence.get("active_demand_ids", []))
-        return {"snapshot_id": row.pk, "item_id": item_id, "snapshot_digest": row.digest,
-                "workspace_evidence": evidence, "workspace_digest": digest(evidence) if evidence else None,
-                "linked_active_count": len(active & demands) if evidence else None,
-                "other_active_count": len(active - demands) if evidence else None,
-                "switching_cost_minutes": None,
-                "interpretation": "observed_procedural_slots_and_context_exposure_not_time_or_provider_admission"}
-
-
 def compare(*, actor, before_id, after_id, section, offset=0, limit=30):
     _int(limit, maximum=30)
     with local_operation(actor=actor, operation="portfolio.scope.compare", resource="portfolio"):

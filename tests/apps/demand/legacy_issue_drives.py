@@ -1,5 +1,5 @@
 """Build pre-retirement issue histories for tests only."""
-from uuid import UUID, uuid5
+from uuid import UUID, uuid4, uuid5
 from apps.configuration.codec import ConfigurationError, digest
 from apps.configuration import services as config
 from apps.configuration.models import Definition, Revision
@@ -15,6 +15,24 @@ GRAPH = {"schema_version": 1, "subject": {"definition": KEY, "revision": 1},
          "start": "work", "steps": {
              "work": {"kind": "wait", "edges": {"continue": {"target": "done"}}},
              "done": {"kind": "terminal", "result": "success"}}}
+
+
+def lookup(*, actor, locator):
+    """Queue an exact source read or return its current owner-scoped revision."""
+    with local_operation(actor=actor, operation="drive.issue.lookup", resource="catalog") as auth:
+        repo, number = sources.repository(locator)
+        row = sources.IssueDriveSourceRequest.objects.filter(repository=repo, number=number).first()
+        now = sources.timezone.now()
+        if (not row or row.owner_epoch != auth.owner_epoch or
+                row.status != "pending" and sources._metadata_changed(row) or
+                now - row.requested_at > sources.MAX_AGE and
+                (row.captured_at is None or now - row.captured_at > sources.MAX_AGE)):
+            row, _ = sources.IssueDriveSourceRequest.objects.update_or_create(repository=repo, number=number,
+                defaults=dict(request_id=uuid4(), requested_at=now, owner_epoch=auth.owner_epoch,
+                              status="pending", captured_at=None, source=None))
+        return {"status": row.status, "request_id": str(row.request_id),
+                "source": row.source.document if row.source_id else None,
+                "source_digest": row.source.digest if row.source_id else None}
 
 
 def _candidates(repo):

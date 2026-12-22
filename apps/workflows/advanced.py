@@ -1,12 +1,8 @@
-"""Structured v2 graph validation and deterministic, effect-free simulation.
+"""Validate bounded v2 graphs and pinned sequential child revisions."""
 
-Advanced graphs pin sequential child revisions. Simulation has no provider adapter;
-live parent commands use the same pinned structure and separate token occurrences.
-"""
-
-from apps.configuration.codec import ConfigurationError, canonical_json, digest
+from apps.configuration.codec import ConfigurationError, digest
 from apps.configuration.schema import identifier
-from .graph import _keys, edge_for, subject_reference, validate_graph
+from .graph import _keys, subject_reference, validate_graph
 from .models import WorkflowRevision
 
 MAX_NODES = 32
@@ -105,7 +101,7 @@ def validate(graph, subject, *, lookup=None):
             if target in joins and joins[target] != source:
                 raise ConfigurationError("Join cannot be entered outside its fork.")
     if budget > MAX_TRACE:
-        raise ConfigurationError("Expanded graph exceeds simulation trace budget.")
+        raise ConfigurationError("Expanded graph exceeds trace budget.")
     skeleton = {
         "schema_version": 1, "subject": graph["subject"], "start": start,
         "steps": {key: ({"kind": "terminal", "result": steps[key]["result"]}
@@ -115,99 +111,3 @@ def validate(graph, subject, *, lookup=None):
     }
     validate_graph(skeleton, subject.document)
     return pins
-
-
-def simulate(graph, subject, values, choices):
-    """Deterministic token simulation; choices are explicit occurrence outcomes.
-
-    Branches are separate tokens scheduled round-robin in stable name order.
-    Failure/cancellation cancels remaining siblings before exactly one join.
-    No DB mutation, provider call, clock, or arbitrary code.
-    """
-    pins = validate(graph, subject)
-    canonical_json(choices)
-    if type(choices) is not dict or len(choices) > MAX_TRACE:
-        raise ConfigurationError("Invalid simulation choices.")
-    consumed, trace = set(), []
-
-    def record(token, step, outcome):
-        if len(trace) >= MAX_TRACE:
-            raise ConfigurationError("Simulation trace budget exceeded.")
-        trace.append([token, step, outcome])
-
-    def choose(token, step, child):
-        key = token + "/" + step
-        if key not in choices or key in consumed:
-            raise ConfigurationError("Missing or repeated occurrence choice: " + key)
-        consumed.add(key)
-        outcome = choices[key]
-        if outcome == "@cancel":
-            record(token, step, outcome)
-            return None
-        target = edge_for(child, step, outcome, values)
-        record(token, step, outcome)
-        return target
-
-    def children(refs):
-        # Each child has its own stable correlation token and revision pin.
-        active = {token: [pins[ref["id"]].graph, pins[ref["id"]].graph["start"]]
-                  for token, ref in sorted(refs.items())}
-        for token, (_, step) in active.items():
-            record(token, step, "@start")
-        while active:
-            for token in list(active):
-                child, step = active[token]
-                node = child["steps"][step]
-                if node["kind"] == "terminal":
-                    result = node["result"]
-                    record(token, step, result)
-                    del active[token]
-                else:
-                    target = choose(token, step, child)
-                    if target is not None:
-                        active[token][1] = target
-                        continue
-                    result = "cancelled"
-                    del active[token]
-                if result != "success":
-                    for sibling, (_, position) in active.items():
-                        record(sibling, position, "@sibling-cancel")
-                    return result
-        return "success"
-
-    token, step = "root", graph["start"]
-    joined = None
-    while True:
-        node = graph["steps"][step]
-        kind = node["kind"]
-        if kind == "terminal":
-            result = node["result"]
-            record(token, step, result)
-            break
-        if kind in ("wait", "decision"):
-            target = choose(token, step, graph)
-            if target is None:
-                result = "cancelled"
-                break
-            step = target
-        elif kind == "fork":
-            record(token, step, "@fork")
-            joined = children({step + ":" + name: ref for name, ref in node["branches"].items()})
-            step = node["join"]
-        elif kind == "join":
-            if joined is None:
-                raise ConfigurationError("Join without correlated tokens.")
-            record(token, step, joined)
-            step = node["edges"][joined]["target"]
-            joined = None
-        else:
-            result = "success"
-            for index in range(node.get("count", 1)):
-                result = children({step + ":" + str(index + 1): node["revision"]})
-                if result != "success":
-                    break
-            record(token, step, result)
-            step = node["edges"][result]["target"]
-    if consumed != choices.keys():
-        raise ConfigurationError("Unused simulation choices.")
-    return {"status": result, "trace": trace, "effects": False, "graph_digest": digest(graph)}
