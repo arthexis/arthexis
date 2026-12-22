@@ -102,32 +102,24 @@ neither schedules nor performs I/O.
 No new credentials, scheduler, provider registration or live data mutation.
 
 
-## Autonomous delivery continuation (#814)
+## Consumer audit (#839)
 
-The existing `workflow.external.observed` SQL outbox event is a **hint**,
-not a provider observation or authorization. The private `event_hint` adapter
-resolves a persisted event under a current authenticated owner, validates its
-exact producer, type, payload, instance and tail sequence, and emits only
-`execution_id` and `expected_tail` if due. A terminal, superseded or early
-event emits nothing. Existing `due_hints` planning scans one page of at most
-four current owner-bound gway-001 executions; advance the cursor by examined
-ID (including terminal and not-due entries) and restart at zero on the next
-existing lifecycle pass. All candidates recheck the same strategic links,
-wait occurrence, cadence and immutable tail. A conflict denies delivery.
-Neither helper schedules, sends, publishes, claims or appends anything.
+The SQL event `workflow.external.observed` remains audit evidence. There
+was no subscriber connecting the outbox to the private gateway hint adapter.
+Both unused adapters were retired. The collector scans up to four eligible
+bindings per page through `due_hints`, advancing by examined ID including
+terminal and early entries. It rechecks the expected tail before delivery.
 
-The current SQL outbox/Celery dispatcher transports event IDs and has no
-authenticated GWay principal. The existing owner-local GitHub collector has
-repository/runtime collection authority, not the verified dual-scope
-Watchtower observation relay admission. Do not use a database owner object,
-a collector credential, a Feed publisher or an event payload to manufacture
-that admission. The paired private GWay hint adapter requires a currently
-verified read+execute credential and rechecks the tail before the source
-read. No public MCP operation, new scheduler, credential, grant or live
-automatic consumer is introduced. Wiring an autonomous consumer is blocked
-until an existing permitted lifecycle context is independently established.
-One-shot refresh remains production-accepted and unaffected.
+Interactive `arthexis_observation_refresh` still uses
+`arthexis_observation_plan` under current owner authorization. Both the
+interactive relay and the scheduled collector have produced authenticated
+receipts. A terminal authenticated observation suppresses further reads.
 
+GitHub refresh hints belong to a separate queue. The enrolled webhook and
+catalog collector refresh GitHub work evidence consumed by ReleaseTrain
+inspection and Drive binding. Preserve the lifecycle controls, authenticated
+receiver, queue processing and scheduled repair together. Repository retirement
+also uses the webhook collector. Neither observation path grants GitHub access.
 
 ### Owner-authorized machine delivery
 
