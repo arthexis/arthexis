@@ -1,18 +1,16 @@
 """Owner-only Drive navigation using the same typed contract as MCP."""
-from urllib.parse import urlencode
 from uuid import uuid4
 
 from django import forms
-from django.http import Http404, HttpResponseBadRequest
+from django.http import Http404
 from django.shortcuts import redirect
 from django.views.decorators.http import require_http_methods
-from django.urls import reverse
 
 from arthexis.admin_site import render_operation
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 from . import drive_contract, drive_operations, issue_drive_source, workbench_queue
-from .models import Drive, IssueDriveBinding, IssueDriveSourceRequest, ProductRevision, StrategicItem
+from .models import Drive, IssueDriveBinding, IssueDriveSourceRequest, StrategicItem
 
 
 def call(request, name, **arguments):
@@ -129,15 +127,8 @@ def operations(request):
             try:
                 operation = form.cleaned_data["operation"]
                 arguments = loads(form.cleaned_data["arguments"])
-                if (operation == "arthexis_drive_issue_lookup" and
-                        (not isinstance(arguments, dict) or not isinstance(arguments.get("locator"), str)
-                         or not arguments["locator"].strip())):
-                    form.add_error("arguments", "An issue locator is required. Use Review a GitHub issue above, "
-                                   "or provide a locator in the exact arguments.")
-                    status = 400
-                else:
-                    result = canonical_json(drive_operations.call(
-                        actor=request.user, operation=operation, arguments=arguments))
+                result = canonical_json(drive_operations.call(
+                    actor=request.user, operation=operation, arguments=arguments))
             except ConfigurationError:
                 form.add_error("arguments", "Invalid or unavailable Drive operation. Check the selected schema.")
                 status = 400
@@ -152,92 +143,30 @@ def operations(request):
     }, status=status)
 
 
-class IssueReviewForm(forms.Form):
-    locator = forms.CharField(max_length=240, label="GitHub issue URL or owner/repository#number")
-
-
-class IssueStartForm(IssueReviewForm):
-    source_digest = forms.RegexField(r"^[a-f0-9]{64}$", widget=forms.HiddenInput)
-    command_id = forms.UUIDField(widget=forms.HiddenInput)
-    product_revision_id = forms.IntegerField(required=False, min_value=1)
-    criteria = forms.CharField(widget=forms.Textarea(attrs={"rows": 4}), max_length=16000)
-    constraints = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), max_length=16000,
-                                  required=False)
-
-    def clean(self):
-        values = super().clean()
-        for key in ("criteria", "constraints"):
-            if key in values:
-                entries = [line.strip() for line in values[key].splitlines() if line.strip()]
-                if len(entries) > 64 or any(len(entry) > 500 for entry in entries):
-                    self.add_error(key, "Use at most 64 lines, each at most 500 characters.")
-                elif key == "criteria" and not entries:
-                    self.add_error(key, "Record at least one reviewed acceptance criterion.")
-                else:
-                    values[key] = entries
-        return values
-
-
 @require_http_methods(["GET", "POST"])
 def issue_review(request):
-    """Owner-selected issue lookup and explicit reviewed handoff; GET never queues work."""
+    """Keep old owner links readable without queuing or preparing work."""
     auth = authorize(actor=request.user, operation="drive.issue.preview", resource="catalog")
+    context = {"title": "GitHub issue history"}
     locator = request.GET.get("locator", "")
-    error = ""
-    status_code = 200
     if request.method == "POST":
-        operation = request.POST.get("operation")
-        if operation not in ("lookup", "start"):
-            return HttpResponseBadRequest("Unknown issue review operation.")
-        form = (IssueReviewForm(request.POST) if operation == "lookup" else IssueStartForm(request.POST))
-        if not form.is_valid():
-            return render_operation(request, "demand/issue_review.html", {
-                "title": "Review GitHub issue", "locator": request.POST.get("locator", ""),
-                "error": "Invalid fields. Review the issue again before starting.",
-            }, status=400)
-        locator = form.cleaned_data["locator"]
-        try:
-            if operation == "lookup":
-                call(request, "issue_lookup", locator=locator)
-                return redirect(reverse("admin:demand-drive-issue") + "?" + urlencode({"locator": locator}))
-            args = {**form.cleaned_data, "command_id": str(form.cleaned_data["command_id"])}
-            result = call(request, "issue_start", **args, feature_id=None, execution_mode="automatic")
-            return redirect("admin:demand-drive-inspect", drive_id=result["drive_id"])
-        except (ConfigurationError, GovernanceConflict):
-            error = "Issue review or start rejected. Refresh the exact source and inspect any existing Drive."
-            status_code = 409
-
-    source_status, preview, products, existing_drive_id = "", None, [], None
+        return render_operation(request, "demand/issue_review.html", context, status=410)
     if locator:
         try:
             repo, number = issue_drive_source.repository(locator)
-            locator = f"{repo.name}#{number}"
-            source = IssueDriveSourceRequest.objects.filter(repository=repo, number=number,
-                owner_epoch=auth.owner_epoch).select_related("source").first()
-            source_status = source.status if source else "not requested"
-            if source and source.status == "open" and source.source_id:
-                try:
-                    preview = call(request, "issue_preview", locator=locator, source_digest=source.source.digest)
-                except (ConfigurationError, GovernanceConflict):
-                    source_status = "refresh required"
-                if preview:
-                    products = list(ProductRevision.objects.filter(pk__in=preview["product_revision_ids"])
-                                    .order_by("name", "pk"))
-                    if preview["story_revision_id"]:
-                        existing_drive_id = Drive.objects.filter(
-                            story__revisions__pk=preview["story_revision_id"],
-                            attempts__owner_epoch=auth.owner_epoch,
-                            workflow_id=preview["workflow_instance_id"],
-                        ).order_by("pk").values_list("key", flat=True).first()
         except (ConfigurationError, GovernanceConflict):
-            error = "Issue is outside the admitted catalog or has an invalid locator."
-            status_code = 400
-    return render_operation(request, "demand/issue_review.html", {
-        "title": "Review GitHub issue", "locator": locator, "source_status": source_status,
-        "preview": preview, "products": products, "existing_drive_id": existing_drive_id,
-        "command_id": str(uuid4()), "error": error,
-        "body_admitted": bool(preview and 0 < len(preview["source"]["body"].strip()) <= 4000),
-    }, status=status_code)
+            raise Http404 from None
+        context["github_url"] = f"https://github.com/{repo.name}/issues/{number}"
+        binding = IssueDriveBinding.objects.filter(
+            source__repository=repo, source__number=number,
+            owner_epoch=auth.owner_epoch).order_by("-pk").first()
+        if binding:
+            context["existing_drive_id"] = Drive.objects.filter(
+                story__revisions__pk=binding.story_revision_id,
+                attempts__owner_epoch=auth.owner_epoch,
+                workflow_id=binding.workflow_id,
+            ).order_by("pk").values_list("key", flat=True).first()
+    return render_operation(request, "demand/issue_review.html", context)
 
 
 @require_http_methods(["GET"])

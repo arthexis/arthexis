@@ -3,7 +3,8 @@ import pytest
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from apps.configuration.codec import ConfigurationError
-from apps.demand import issue_drive_source as source, issue_drives
+from apps.demand import issue_drive_source as source
+from tests.apps.demand import legacy_issue_drives as issue_drives
 from apps.demand.models import Repository, IssueDriveBinding, Drive, IssueDriveSourceRequest
 from apps.governance.services import bootstrap_owner
 
