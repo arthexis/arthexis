@@ -15,7 +15,8 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.configuration import services as config
-from apps.demand import services as demand, workspace
+from tests.apps.demand.legacy_workspace import select
+from apps.demand import services as demand
 from apps.governance.models import GovernanceEvent
 from apps.governance.services import bootstrap_owner, recover_owner_locally
 from apps.workflows import definitions, executions, monitor, services
@@ -51,8 +52,7 @@ def work(django_user_model, settings):
     started = services.start(actor=owner, revision_id=revision.pk, subject_id=subject.pk,
                              expected_subject_version=1, command_id=uuid4())
     item = demand.create_demand(actor=owner, record_id=subject.pk, kind="request")
-    workspace.select_workflow(actor=owner, demand_id=item.pk, workflow_id=started.instance_id,
-                              expected_version=1)
+    select(item, started.instance_id)
     return owner, subject, started.instance_id
 
 

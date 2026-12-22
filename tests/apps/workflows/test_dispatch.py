@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from apps.configuration import services as config
 from apps.configuration.codec import ConfigurationError, canonical_json
+from tests.apps.demand.legacy_workspace import select, reserve, release
 from apps.demand import changes, services as demand, workspace
 from apps.demand.change_fixtures import FixturePull
 from apps.demand.fixture_provider import FixtureSource, Page
@@ -64,10 +65,8 @@ def _work(setup):
     demand.link_issue(actor=owner, demand_id=item.pk, issue_id=issue.pk)
     started = services.start(actor=owner, revision_id=revision.pk, subject_id=subject.pk,
                              expected_subject_version=1, command_id=uuid4())
-    workspace.select_workflow(actor=owner, demand_id=item.pk, workflow_id=started.instance_id,
-                              expected_version=workspace.dashboard(actor=owner)["version"])
-    reservation = workspace.reserve(actor=owner, demand_id=item.pk,
-        expected_version=workspace.dashboard(actor=owner)["version"], command_id=uuid4())
+    select(item, started.instance_id)
+    reservation = reserve(item)
     package = changes.create_package(actor=owner, demand_id=item.pk, record_id=record().pk)
     line = changes.add_line(actor=owner, package_id=package.pk, expected_version=1, record_id=record().pk)
     changes.link_pull(actor=owner, package_id=package.pk, expected_version=2,
@@ -237,8 +236,7 @@ def test_stale_package_scope_and_reservation_block_before_delivery(setup):
         executions.preview(actor=owner, instance_id=args["instance_id"], action=args["action"],
                            inputs={**args["inputs"], "head": "f" * 40})
     claimed = _claim(owner, queued)
-    workspace.release(actor=owner, reservation_id=first[1].pk,
-                      expected_version=workspace.dashboard(actor=owner)["version"], reason="Stop")
+    release(first[1])
     with pytest.raises(WorkflowConflict):
         executions.dispatch(actor=owner, execution_id=claimed.pk,
                             expected_version=claimed.version, fence=claimed.fence)
@@ -271,8 +269,7 @@ def test_releasing_local_reservation_does_not_release_provider_capacity(setup):
     first = _work(setup)
     queued, _ = _queued(first)
     active = _launch(owner, queued)
-    workspace.release(actor=owner, reservation_id=first[1].pk,
-                      expected_version=workspace.dashboard(actor=owner)["version"], reason="Local handoff")
+    release(first[1])
     assert workspace.dashboard(actor=owner)["reserved"] == 0
     second, _ = _queued(_work(setup), stamp=_stamp(1))
     rejected = _launch(owner, second)

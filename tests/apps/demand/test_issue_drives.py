@@ -29,14 +29,14 @@ def selected(django_user_model):
 
 
 def capture(owner, repo, *, state="open", body="Implement change. Acceptance: tests pass."):
-    lookup = source.lookup(actor=owner, locator="arthexis/demo#7")
+    lookup = issue_drives.lookup(actor=owner, locator="arthexis/demo#7")
     now = timezone.now()
     stamp = now.isoformat().replace("+00:00", "Z")
     doc = dict(request_id=lookup["request_id"], id=repo.external_id, name=repo.name,
                number=7, captured_at=stamp, issue=dict(id=123, repository_id=repo.external_id,
                number=7, title="Implement change", state=state, updated_at=stamp, body=body))
     source.finish(actor=owner, document=doc)
-    return source.lookup(actor=owner, locator="https://github.com/arthexis/demo/issues/7")
+    return issue_drives.lookup(actor=owner, locator="https://github.com/arthexis/demo/issues/7")
 
 
 def test_ingestion_reuses_native_drive(selected, django_user_model):
@@ -56,7 +56,7 @@ def test_ingestion_reuses_native_drive(selected, django_user_model):
     assert repo.poll_generation == 0
     other = django_user_model.objects.create_superuser(username="other")
     with pytest.raises(PermissionDenied):
-        source.lookup(actor=other, locator=args["locator"])
+        issue_drives.lookup(actor=other, locator=args["locator"])
     IssueDriveSourceRequest.objects.update(status="closed")
     with pytest.raises(ConfigurationError):
         issue_drives.start(**args)
@@ -66,7 +66,7 @@ def test_locator_and_closed_source(selected):
     owner, repo = selected
     for bad in ("https://example.com/arthexis/demo/issues/7", "arthexis/demo#0", "other/demo#7"):
         with pytest.raises(ConfigurationError):
-            source.lookup(actor=owner, locator=bad)
+            issue_drives.lookup(actor=owner, locator=bad)
     result = capture(owner, repo, state="closed")
     with pytest.raises(ConfigurationError):
         issue_drives.preview(actor=owner, locator="arthexis/demo#7", source_digest=result["source_digest"])
@@ -120,7 +120,7 @@ def test_source_revision_checkpoint_and_stale_handoff(selected):
 
 def test_missing_issue(selected):
     owner, repo = selected
-    lookup = source.lookup(actor=owner, locator="arthexis/demo#7")
+    lookup = issue_drives.lookup(actor=owner, locator="arthexis/demo#7")
     result = source.finish(actor=owner, document=dict(request_id=lookup["request_id"],
         id=repo.external_id, name=repo.name, number=7, captured_at=timezone.now().isoformat(), issue=None))
     assert result == {"status": "missing", "source_digest": None}
@@ -137,7 +137,7 @@ def test_noncanonical_issue_repository_is_denied(selected, enabled, status):
     repo.enabled, repo.status = enabled, status
     repo.save(update_fields=["enabled", "status"])
     with pytest.raises(ConfigurationError, match="outside active catalog"):
-        source.lookup(actor=owner, locator="arthexis/demo#7")
+        issue_drives.lookup(actor=owner, locator="arthexis/demo#7")
     assert not IssueDriveSourceRequest.objects.exists()
 
 
@@ -146,7 +146,7 @@ def test_ambiguous_catalog_identity_is_denied(selected):
     Repository.objects.create(provider=repo.provider, external_id=13,
                               name="Arthexis/Demo", enabled=False, status="archived")
     with pytest.raises(ConfigurationError, match="outside active catalog"):
-        source.lookup(actor=owner, locator="arthexis/demo#7")
+        issue_drives.lookup(actor=owner, locator="arthexis/demo#7")
     assert not IssueDriveSourceRequest.objects.exists()
 
 

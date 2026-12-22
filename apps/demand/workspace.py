@@ -1,21 +1,17 @@
-"""Local workstream coordination. Never reserve or dispatch a provider."""
+"""Workspace projections and prerequisite checks for live dispatch."""
 
-from uuid import UUID
-
-from django.db.models import F, Q
 from django.utils import timezone
 
-from apps.configuration.codec import ConfigurationError, digest
-from apps.events.services import publish
-from apps.governance.services import authorize, local_operation
-from apps.workflows.models import ChildToken, Execution, Transition, WorkflowInstance
+from apps.configuration.codec import ConfigurationError
+from apps.governance.services import local_operation
+from apps.workflows.models import Execution, Transition, WorkflowInstance
 
 from .contracts import positive
 from .models import (
     DemandItem, Dependency, Issue, Repository, Reservation, WorkspaceEntry,
-    WorkspaceEvent, WorkspacePolicy,
+    WorkspacePolicy,
 )
-from .services import DemandConflict, FRESHNESS_WINDOW
+from .services import FRESHNESS_WINDOW
 
 MAX_GRAPH_EDGES = 10000
 MAX_PAGE = 50
@@ -25,120 +21,6 @@ DEFAULT_LIMIT = 3
 
 def _policy():
     return WorkspacePolicy.objects.filter(pk=1).first()
-
-
-def _claim(version):
-    positive(version)
-    policy, _ = WorkspacePolicy.objects.get_or_create(pk=1)
-    if WorkspacePolicy.objects.filter(pk=1, version=version).update(version=F("version") + 1) != 1:
-        raise DemandConflict("Workspace changed; refresh.")
-    policy.refresh_from_db()
-    return policy
-
-
-def _event(policy, auth, operation, evidence):
-    envelope = publish(
-        event_type="demand.workspace.changed", producer="demand",
-        payload={"sequence": policy.version, "operation": operation},
-    )
-    return WorkspaceEvent.objects.create(
-        sequence=policy.version, operation=operation, actor_id=auth.actor_id,
-        owner_epoch=auth.owner_epoch, evidence=evidence, event=envelope,
-    )
-
-
-def _reason(value, *, required=False):
-    if type(value) is not str or len(value) > 240 or any(ord(c) < 32 for c in value):
-        raise ConfigurationError("Invalid bounded reason.")
-    value = value.strip()
-    if required and not value:
-        raise ConfigurationError("An explicit reason is required.")
-    return value
-
-
-def _demand(pk):
-    positive(pk)
-    item = DemandItem.objects.filter(pk=pk).select_related("record").first()
-    if item is None:
-        raise DemandConflict("Demand unavailable.")
-    return item
-
-
-def set_limit(*, actor, limit, expected_version, reason=""):
-    if type(limit) is not int or not 1 <= limit <= 100:
-        raise ConfigurationError("Capacity must be between 1 and 100.")
-    reason = _reason(reason)
-    with local_operation(actor=actor, operation="workspace.capacity.configure", resource="workspace") as auth:
-        policy = _claim(expected_version)
-        active = Reservation.objects.filter(released_at__isnull=True).count()
-        if limit < active and not reason:
-            raise DemandConflict("Reducing capacity below reservations requires an override reason.")
-        previous = policy.limit
-        policy.limit = limit
-        policy.save(update_fields=("limit",))
-        _event(policy, auth, "capacity.configure", {"previous": previous, "limit": limit,
-                                                  "active": active, "reason": reason})
-        return policy
-
-
-def select_workflow(*, actor, demand_id, workflow_id, expected_version):
-    positive(workflow_id)
-    with local_operation(actor=actor, operation="workspace.workflow.select", resource=f"demand:{demand_id}") as auth:
-        policy = _claim(expected_version)
-        item = _demand(demand_id)
-        workflow = WorkflowInstance.objects.filter(pk=workflow_id, subject_id=item.record_id).first()
-        if workflow is None or ChildToken.objects.filter(instance=workflow).exists() or WorkspaceEntry.objects.filter(Q(demand=item) | Q(workflow=workflow)).exists():
-            raise DemandConflict("Matching unselected workflow required.")
-        entry = WorkspaceEntry.objects.create(demand=item, workflow=workflow)
-        _event(policy, auth, "workflow.select", {"demand_id": item.pk, "workflow_id": workflow.pk})
-        return entry
-
-
-def _cycle(demand_id, prerequisite_id):
-    # Bound the full graph scan; refuse edits if integrity cannot be verified.
-    edges = list(Dependency.objects.filter(active=True).values_list("demand_id", "prerequisite_id")[:MAX_GRAPH_EDGES + 1])
-    if len(edges) > MAX_GRAPH_EDGES:
-        raise DemandConflict("Dependency graph exceeds verification budget.")
-    graph = {}
-    for source, target in edges:
-        graph.setdefault(source, []).append(target)
-    pending, seen = [prerequisite_id], set()
-    while pending:
-        node = pending.pop()
-        if node == demand_id:
-            return True
-        if node not in seen:
-            seen.add(node)
-            pending.extend(graph.get(node, ()))
-    return False
-
-
-def set_dependency(*, actor, demand_id, prerequisite_id, active, expected_version, reason=""):
-    if type(active) is not bool:
-        raise ConfigurationError("Dependency state must be boolean.")
-    reason = _reason(reason, required=not active)
-    with local_operation(actor=actor, operation="workspace.dependency.configure", resource=f"demand:{demand_id}") as auth:
-        policy = _claim(expected_version)
-        item, prerequisite = _demand(demand_id), _demand(prerequisite_id)
-        edge = Dependency.objects.filter(demand=item, prerequisite=prerequisite).first()
-        if active and (edge is None or not edge.active) and item.prerequisites.filter(active=True).count() >= MAX_PREREQUISITES:
-            raise DemandConflict("Too many direct prerequisites.")
-        if active and _cycle(item.pk, prerequisite.pk):
-            raise DemandConflict("Dependency would create a cycle.")
-        if edge is None:
-            if not active:
-                raise DemandConflict("Dependency unavailable.")
-            edge = Dependency.objects.create(demand=item, prerequisite=prerequisite)
-        else:
-            if edge.active == active:
-                raise DemandConflict("Dependency already in requested state.")
-            edge.active = active
-            edge.save(update_fields=("active",))
-        _event(policy, auth, "dependency.configure", {
-            "demand_id": item.pk, "prerequisite_id": prerequisite.pk,
-            "active": active, "reason": reason,
-        })
-        return edge
 
 
 def _completion(item):
@@ -198,82 +80,6 @@ def _blockers(item, workflow):
             if not _completion(edge.prerequisite):
                 blockers.append(f"prerequisite:{edge.prerequisite_id}")
     return blockers
-
-
-def reserve(*, actor, demand_id, expected_version, command_id, override_reason=""):
-    """Reserve one business slot. Only capacity may be overridden."""
-    positive(demand_id)
-    positive(expected_version)
-    if not isinstance(command_id, UUID):
-        raise ConfigurationError("Command ID must be a UUID.")
-    reason = _reason(override_reason)
-    from . import github_work, work_admission
-
-    operation, resource = "workspace.reserve", f"demand:{demand_id}"
-    auth = authorize(actor=actor, operation=operation, resource=resource)
-
-    def fingerprint(authority):
-        return digest({"demand": demand_id, "version": expected_version,
-                       "reason": reason, "actor": authority.actor_id, "epoch": authority.owner_epoch})
-
-    def replay(authority):
-        prior = Reservation.objects.filter(command_id=command_id).first()
-        if prior is not None and prior.request_digest != fingerprint(authority):
-            raise DemandConflict("Command ID reused for different intent.")
-        return prior
-
-    # A durable receipt is historical evidence, not a fresh work admission.
-    if replay(auth) is not None:
-        with local_operation(actor=actor, operation=operation, resource=resource) as current_auth:
-            prior = replay(current_auth)
-            if prior is not None:
-                return prior
-    scope = work_admission.demand_scope(demand_id)
-    key = f"reserve:{command_id}"
-    github_work.prepare(actor=actor, repository_ids=scope, key=key)
-    with local_operation(actor=actor, operation=operation, resource=resource) as auth:
-        prior = replay(auth)
-        if prior is not None:
-            return prior
-        if work_admission.demand_scope(demand_id) != scope:
-            raise DemandConflict("Reservation work scope changed; refresh.")
-        work = github_work.evidence(scope, key=key)
-        policy = _claim(expected_version)
-        item = _demand(demand_id)
-        entry = WorkspaceEntry.objects.filter(demand=item).select_related("workflow").first()
-        if item.kind != "request" or _blockers(item, entry.workflow if entry else None):
-            raise DemandConflict("Request is not procedurally ready.")
-        if Reservation.objects.filter(demand=item, released_at__isnull=True).exists():
-            raise DemandConflict("Request already reserved.")
-        active = Reservation.objects.filter(released_at__isnull=True).count()
-        if active >= policy.limit and not reason:
-            raise DemandConflict("Procedural capacity exhausted.")
-        reservation = Reservation.objects.create(
-            demand=item, command_id=command_id, request_digest=fingerprint(auth),
-            override_reason=reason, owner_epoch=auth.owner_epoch,
-        )
-        _event(policy, auth, "reservation.acquire", {
-            "reservation_id": reservation.pk, "demand_id": item.pk,
-            "active_before": active, "limit": policy.limit, "override_reason": reason,
-            **({"github_work": work} if work else {}),
-        })
-        return reservation
-
-
-def release(*, actor, reservation_id, expected_version, reason):
-    """Release a procedural slot, never cancel or reconcile external work."""
-    positive(reservation_id)
-    reason = _reason(reason, required=True)
-    with local_operation(actor=actor, operation="workspace.release", resource=f"reservation:{reservation_id}") as auth:
-        policy = _claim(expected_version)
-        reservation = Reservation.objects.filter(pk=reservation_id, released_at__isnull=True).first()
-        if reservation is None:
-            raise DemandConflict("Active reservation unavailable.")
-        reservation.released_at = timezone.now()
-        reservation.save(update_fields=("released_at",))
-        _event(policy, auth, "reservation.release", {"reservation_id": reservation.pk,
-                                                    "demand_id": reservation.demand_id, "reason": reason})
-        return reservation
 
 
 def _bounds(cursor, limit):

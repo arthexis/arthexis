@@ -10,24 +10,25 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.demand import dependency_graph as graph, portfolio, portfolio_census, portfolio_scope, products
-from apps.demand import portfolio_candidates, portfolio_effort, strategic_links, strategy, workspace
+from apps.demand import strategic_links, strategy
 from apps.demand.models import Issue, IssueLink, ProductRevision, Repository
 from apps.governance.models import OwnerState
 from apps.integrations.product_fixture import PortfolioScopeFixtureProvider
 from apps.integrations.provider import FixturePrincipal
 from tests.apps.integrations.test_context import _initialize, _rpc
 from tests.apps.demand.test_strategy import _args
-from tests.apps.demand.test_workspace import make_request, reserve, setup, version
+from tests.apps.demand.test_workspace import make_request, setup
+from tests.apps.demand.legacy_workspace import reserve, release
 
 pytestmark = pytest.mark.django_db
 
 
-def test_historical_scope_and_capacity(setup):
+def test_historical_scope(setup):
     owner, _, _ = setup
     request, _ = make_request(setup)
     other, _ = make_request(setup)
-    reservation = reserve(owner, request)
-    reserve(owner, other)
+    reservation = reserve(request)
+    reserve(other)
     repo = Repository.objects.create(external_id=77, name="fixture/product")
     issue = Issue.objects.create(provider=repo.provider, repository=repo, external_id=101,
         number=1, title="Fixture work", state="open", remote_updated_at=timezone.now(),
@@ -52,27 +53,11 @@ def test_historical_scope_and_capacity(setup):
     scope = portfolio_scope.drilldown(**query)
     kinds = {r["kind"] for r in scope["items"]}
     assert {"initiative", "investment", "feature", "product_revision", "component", "repository", "demand", "issue"} <= kinds
-    capacity = portfolio_scope.capacity(**query)
-    assert capacity["workspace_evidence"]["active"] == 2
-    assert capacity["workspace_evidence"]["available"] == 1
-    assert capacity["linked_active_count"] == 1 and capacity["other_active_count"] == 1
-    assert capacity["switching_cost_minutes"] is None
-    assert capacity["workspace_evidence"]["observed_context_changes"] == 1
-    estimate = portfolio_effort.revise(actor=owner, snapshot_id=before["snapshot_id"], kind="issue",
-        native_id=issue.pk, expected_number=0, effort_minutes=90, readiness="ready",
-        reason="Planning", command_id=uuid4())
-    candidates = portfolio_candidates.candidates(actor=owner, snapshot_id=before["snapshot_id"],
-        through_id=estimate["estimate_id"])
-    candidate = candidates["items"][0]
-    assert candidate["capacity_context"] == "existing_context" and candidate["available_slots"] == 1
-    assert candidate["investment_ids"] == [investment["item_id"]]
-    assert candidate["other_active_contexts"] == 1 and candidate["switching_cost_minutes"] is None
 
-    workspace.release(actor=owner, reservation_id=reservation.pk, expected_version=version(owner), reason="Completed")
+    release(reservation)
     strategic_links.replace(actor=owner, key="feature", revision=1, expected_link_revision=1,
         links=[], reason="Supersede request", command_id=uuid4())
     assert portfolio_scope.drilldown(**query) == scope
-    assert portfolio_scope.capacity(**query) == capacity
     assert portfolio.capture(**args) == before
     repo.enabled = False
     repo.save(update_fields=["enabled"])

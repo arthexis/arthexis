@@ -1,4 +1,4 @@
-# EH-07A — advanced graph designer and simulation foundation
+# EH-07A — archived designs and live graph validation
 
 Issue #679. The same WorkflowDefinition/WorkflowRevision publication services
 validate schema v1 sequential graphs and schema v2 structured advanced graphs.
@@ -11,17 +11,10 @@ no alternate entrance to that join. Join, loop and subworkflow nodes must
 declare explicit success, failure and cancellation routes. Counted loops
 have at most eight iterations. Expanded trace budget is 160 records.
 
-Simulation runs deterministic round-robin branch scheduling, one explicit
-choice per occurrence (e.g. fork:alpha/review), distinct loop occurrences,
-fail-fast sibling cancellation and exactly one correlated join. Missing,
-extra or invalid choices fail closed; no execution intents or provider
-calls. Root and child cancellation are explicit via @cancel. All decisions
-are simulated, not evidence of actual execution. Owner-admitted simulation
-receipts bind revision, subject version, exact command and owner epoch;
-same command cannot be reused for a different simulation. Replay reads
-immutable committed results and verifies the result digest and pinned graph;
-does not run the simulation again or require current subject values.
-No raw record values are copied into receipts.
+Historical simulation receipts remain available for strategic evidence.
+Verification checks the result digest, pinned graph, subject version and
+absence of effects. A successful simulation cannot establish implementation
+or publication. New simulations and replay have been removed.
 
 Under #839, existing /workbench/workspace/designer/ links are read-only.
 The owner can inspect saved drafts, layouts and published revision digests.
