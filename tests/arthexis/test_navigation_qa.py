@@ -51,13 +51,14 @@ def test_workbench_navigation_gate(client, django_user_model):
     client.force_login(owner)
     origin = client.get(reverse("admin:index"), secure=True)
     assert origin.status_code == 200
+    for retired in ("admin:workbench-infrastructure", "admin:workflow-designer-index"):
+        assert reverse(retired).encode() not in origin.content
     for route, title, marker in (
         ("admin:workbench-products","Product catalog",b"Filters and sort"),
         ("admin:workbench-search","Search Workbench",b'role="search"'),
         ("admin:workbench-inbox","Work inbox",b"Work inbox"),
         ("admin:workbench-packages","Development packages",b"Development packages"),
         ("admin:workbench-workflows","Workflow monitor",b"Workflow monitor"),
-        ("admin:workbench-infrastructure","Infrastructure and deployments",b"Infrastructure and deployments"),
     ):
         assert_navigation(client,origin,route,title,marker)
 

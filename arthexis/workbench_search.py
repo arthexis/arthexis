@@ -19,10 +19,8 @@ NAVIGATION = (
     ("Development packages", "admin:workbench-packages"),
     ("Products", "admin:workbench-products"),
     ("Workflow monitor", "admin:workbench-workflows"),
-    ("Workflow designer", "admin:workflow-designer-index"),
     ("Strategic portfolio", "admin:demand_strategicitem_operations"),
     ("Dependencies", "admin:demand_dependencysnapshot_operations"),
-    ("Infrastructure and deployments", "admin:workbench-infrastructure"),
     ("Operations and capabilities", "admin:capability-inventory"),
     ("Mail configuration", "admin:mail-providers"),
 )

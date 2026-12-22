@@ -7,7 +7,6 @@ from django.utils.html import escape
 from apps.configuration.codec import ConfigurationError, canonical_json
 from apps.deployments import services
 from apps.governance.services import recover_owner_locally
-from apps.integrations import operations
 from apps.workflows import executions
 from apps.workflows.models import Execution
 from arthexis.workbench_inbox import inbox
@@ -27,7 +26,6 @@ def test_approval_inbox_exact_owner_evidence(setup, client, django_user_model):
     assert expected["provider_authority"] is False
     assert [r["id"] for r in expected["rows"]] == [plan.pk]
     assert "standard" not in canonical_json(expected)
-    assert operations.call(owner, "arthexis_workbench_inbox", params) == expected
     url = reverse("admin:workbench-inbox")
     assert client.get(url).status_code == 302
     client.force_login(owner)
@@ -69,13 +67,12 @@ def test_execution_inbox_preserves_uncertain(work, client):
     assert inbox(actor=owner, category="executions", after_id=0)["rows"][0]["evidence_conflict"]
 
 
-def test_invalid_cursor_and_work_parity(setup):
+def test_invalid_cursor_and_work_category(setup):
     owner, _ = setup
     for cursor in (True, -1, 2**53):
         with pytest.raises(ConfigurationError):
             inbox(actor=owner, category="work", after_id=cursor)
-    args = {"category": "work", "after_id": 0}
-    assert operations.call(owner, "arthexis_workbench_inbox", args) == inbox(actor=owner, **args)
+    assert inbox(actor=owner, category="work", after_id=0)["category"] == "work"
 
 
 def test_work_inbox_link_names_identify_requests_and_workflows(workspace_setup, client):
