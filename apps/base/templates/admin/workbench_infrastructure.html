@@ -1,13 +1,13 @@
 {% extends "admin/base_site.html" %}
 {% block content %}
-<p>Local registry and simulated deployment evidence only. GWay remains the fleet and execution authority. No live health checks are performed here.</p>
+<p>Historical records only. Use GWay Remote for fleet health and deployments.</p>
 <nav aria-label="Infrastructure scope" style="display:flex;gap:1rem;margin:1rem 0">
 <a href="?scope=nodes"{% if snapshot.scope == "nodes" %} aria-current="page"{% endif %}>Node registry</a>
-<a href="?scope=plans"{% if snapshot.scope == "plans" %} aria-current="page"{% endif %}>Deployment plans</a></nav>
+<a href="?scope=plans"{% if snapshot.scope == "plans" %} aria-current="page"{% endif %}>Archived plans</a></nav>
 <div style="overflow-x:auto"><table style="width:100%">
 {% if snapshot.scope == "nodes" %}
 <thead><tr><th>Node</th><th>Role</th><th>Registry state</th><th>Runtime health</th></tr></thead>
-<tbody>{% for row in snapshot.rows %}<tr><td>{{ row.display_name }}<br>{{ row.identifier }}</td><td>{{ row.role }}</td><td>{% if row.active %}Active registration{% else %}Inactive registration{% endif %}</td><td>Unknown — not probed</td></tr>
+<tbody>{% for row in snapshot.rows %}<tr><td>{{ row.display_name }}<br>{{ row.identifier }}</td><td>{{ row.role }}</td><td>{% if row.active %}Recorded active{% else %}Recorded inactive{% endif %}</td><td>Unknown — not probed</td></tr>
 {% empty %}<tr><td colspan="4">No local node records.</td></tr>{% endfor %}</tbody>
 {% else %}
 <thead><tr><th>Simulated plan</th><th>Package</th><th>Recorded approval</th><th>Owner epoch</th></tr></thead>

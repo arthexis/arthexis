@@ -60,7 +60,7 @@ def view(request):
     if not form.is_valid():
         return HttpResponseBadRequest("Invalid infrastructure page.")
     return render_operation(request, "admin/workbench_infrastructure.html", {
-        "title": "Infrastructure and deployments",
+        "title": "Registry and deployment archive",
         "snapshot": infrastructure(actor=request.user, scope=form.cleaned_data["scope"] or "nodes",
                                    after_id=form.cleaned_data["after_id"] or 0),
     })
@@ -77,5 +77,5 @@ def detail_view(request, plan_id):
     except ConfigurationError:
         return HttpResponse("Deployment evidence unavailable or inconsistent.", status=409)
     return render_operation(request, "admin/workbench_deployment_detail.html", {
-        "title": f"Deployment plan #{plan_id}", "snapshot": data,
+        "title": f"Archived deployment plan #{plan_id}", "snapshot": data,
     })

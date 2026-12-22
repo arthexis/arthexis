@@ -171,15 +171,19 @@ def test_owner_boundary_transaction_and_manual_editor(setup, django_user_model, 
     client.force_login(owner)
     response = client.get(url)
     assert response.status_code == 200
-    assert b"Text alternative" in response.content and b"Move left" in response.content
+    assert b"Stored graph" in response.content and b"Move left" not in response.content
     assert b"no-store" in response["Cache-Control"].encode()
     data = designer.describe(actor=owner, definition_id=revision.definition_id)
     form = {"operation": "layout", "expected_version": "0", "expected_digest": data["digest"],
             "coordinates": '{"fork":[20,40]}'}
     assert client.post(url, form).status_code == 403
     form["csrfmiddlewaretoken"] = client.cookies["csrftoken"].value
-    assert client.post(url, form).status_code == 302
-    assert designer.describe(actor=owner, definition_id=revision.definition_id)["layout"] == {"fork": [20, 40]}
+    for operation in ("document", "layout", "review", "publish", "simulate", "start", "diff"):
+        assert client.post(url, {**form, "operation": operation}).status_code == 410
+    archive = reverse("admin:workflow-designer-index")
+    assert b"Create validated draft" not in client.get(archive).content
+    assert client.post(archive, form).status_code == 410
+    assert designer.describe(actor=owner, definition_id=revision.definition_id) == data
 
 
 def test_owner_recovery_invalidates_designer_review(setup, django_user_model):

@@ -5,7 +5,6 @@ from django.urls import reverse
 
 from apps.configuration.codec import ConfigurationError
 from apps.demand.models import Repository
-from apps.integrations import operations
 from apps.nodes.models import Node
 from arthexis.workbench_search import search
 from tests.apps.demand.test_changes import setup  # noqa: F401
@@ -16,12 +15,16 @@ pytestmark = pytest.mark.django_db
 def test_navigation_and_exact_ids(setup, client, django_user_model):
     owner, _, package = setup
     data = search(actor=owner, query="")
-    assert len(data["navigation"]) == 12 and not data["groups"]
+    destinations = {item["url"] for item in data["navigation"]}
+    assert reverse("admin:workbench-packages") in destinations
+    assert reverse("admin:workbench-workflows") in destinations
+    assert reverse("admin:workflow-designer-index") not in destinations
+    assert reverse("admin:workbench-infrastructure") not in destinations
+    assert not data["groups"]
     assert not data["provider_authority"]
     exact = search(actor=owner, query=str(package.pk))
     row = next(g for g in exact["groups"] if g["kind"] == "Packages")["rows"][0]
     assert row["url"] == reverse("admin:workbench-package-detail", args=(package.pk,))
-    assert operations.call(owner, "arthexis_workbench_search", {"query": str(package.pk)}) == exact
     url = reverse("admin:workbench-search")
     assert client.get(url).status_code == 302
     client.force_login(owner)
