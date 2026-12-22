@@ -224,7 +224,6 @@ class PortfolioSnapshotAdmin(ProductAdmin):
 
         class MapForm(forms.Form):
             snapshot_id = forms.IntegerField(min_value=1)
-            alternate_policy_id = forms.IntegerField(min_value=1, required=False)
             item_id = forms.IntegerField(min_value=1, required=False)
             history_offset = forms.IntegerField(min_value=0, required=False)
             scope_offset = forms.IntegerField(min_value=0, required=False)
@@ -237,16 +236,16 @@ class PortfolioSnapshotAdmin(ProductAdmin):
         form = MapForm(request.GET or None, initial={"snapshot_id": latest})
         result, history, points = None, None, []
         trail_points, trail_edges = [], []
-        scope, capacity, comparison = None, None, None
+        scope, comparison = None, None
         axes = None
         regions = None
         status = 200
         if request.GET and form.is_valid():
             data = form.cleaned_data
             try:
-                result = portfolio.rank(actor=request.user, snapshot_id=data["snapshot_id"],
-                    alternate_policy_id=data["alternate_policy_id"], offset=data["offset"] or 0)
-                policy = result["evaluated_policy_id"]
+                result = portfolio.inspect(actor=request.user, snapshot_id=data["snapshot_id"],
+                                           section="investments", offset=data["offset"] or 0)
+                policy = result["policy_id"]
                 from .models import PortfolioPolicy
                 axes = PortfolioPolicy.objects.get(pk=policy).document
                 region_policy = axes.get("regions", {"x_split": 50, "y_split": 50,
@@ -269,7 +268,6 @@ class PortfolioSnapshotAdmin(ProductAdmin):
                 if data["item_id"]:
                     scope = portfolio_scope.drilldown(actor=request.user, snapshot_id=data["snapshot_id"],
                         item_id=data["item_id"], offset=data["scope_offset"] or 0)
-                    capacity = portfolio_scope.capacity(actor=request.user, snapshot_id=data["snapshot_id"], item_id=data["item_id"])
                     history = portfolio.trajectory(actor=request.user, item_id=data["item_id"],
                                                    offset=data["history_offset"] or 0)
                     previous = None
@@ -294,10 +292,10 @@ class PortfolioSnapshotAdmin(ProductAdmin):
             status = 400
         request.current_app = self.admin_site.name
         return render(request, "admin/demand/portfoliosnapshot/map.html", {
-            **self.admin_site.each_context(request), "title": "Strategic investment map",
+            **self.admin_site.each_context(request), "title": "Historical investment map",
             "form": form, "result": result, "points": points, "history": history,
             "axes": axes if result else None, "trail_points": trail_points, "trail_edges": trail_edges,
-            "scope": scope, "capacity": capacity, "comparison": comparison, "regions": regions,
+            "scope": scope, "comparison": comparison, "regions": regions,
         }, status=status)
 
 
@@ -336,7 +334,7 @@ class FeedbackCohortAdmin(ProductAdmin):
     catalog_operations = product_operations.FEEDBACK_OPERATIONS
     operation_url_name = "demand_feedbackcohort_operations"
     changelist_url_name = "admin:demand_feedbackcohort_changelist"
-    catalog_title = "Product feedback triage"
+    catalog_title = "Product feedback history"
     catalog_label = "Feedback cohorts"
     initial_operation = "arthexis_feedback_inbox"
 
