@@ -1,6 +1,6 @@
 {% extends "admin/base_site.html" %}
 {% block content %}
-<p><a href="{% url 'admin:index' %}">Workbench</a> · <a href="{% url 'admin:demand-drive-list' %}">Ongoing Drives</a> · <a href="{% url 'admin:demand-drive-issue' %}">Review a GitHub issue</a></p>
+<p><a href="{% url 'admin:index' %}">Workbench</a> · <a href="{% url 'admin:demand-drive-list' %}">Ongoing Drives</a></p>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% if story %}
 <h2>{{ story.title }}</h2>
@@ -16,7 +16,7 @@
   <a href="{% url 'admin:demand-drive-issue' %}?locator={{ issue_locator|urlencode }}">Review issue source</a></p>{% endif %}
   {% if historical_drives %}<p>Existing Drives (inspect recorded state):</p>
   <ul>{% for existing in historical_drives %}<li><a href="{% url 'admin:demand-drive-inspect' existing.key %}">Inspect Drive {{ existing.key }}</a></li>{% endfor %}</ul>{% endif %}
-  <p><a class="button" href="{% url 'admin:demand-drive-issue' %}">Review another GitHub issue</a> · <a href="{% url 'admin:demand-drive-list' %}">Back to ongoing Drives</a></p>
+  <p><a href="{% url 'admin:demand-drive-list' %}">Back to ongoing Drives</a></p>
 </section>
 {% endif %}
 <p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ story.outcome }}</p>

@@ -1,10 +1,10 @@
 {% extends "admin/base_site.html" %}
 {% block content %}
 <p>To start or resume work, use the guided views. No JSON arguments are required there.</p>
-<p><a class="button" href="{% url 'admin:demand-drive-issue' %}">Review a GitHub issue</a> · <a href="{% url 'admin:demand-drive-list' %}">Inspect ongoing Drives</a> · <a href="{% url 'admin:index' %}">Workbench</a></p>
+<p><a href="{% url 'admin:demand-drive-list' %}">Inspect ongoing Drives</a> · <a href="{% url 'admin:index' %}">Workbench</a></p>
 <details {% if show_advanced %}open{% endif %}>
   <summary>Advanced typed operations</summary>
-  <p>For diagnostics and explicit governed operations only. A lookup requires an exact issue locator, for example <code>{"locator":"owner/repository#123"}</code>.</p>
+  <p>For diagnostics and explicit governed operations only.</p>
   <form method="post">{% csrf_token %}
     {{ form.as_p }}
     <button type="submit">Submit exact operation</button>

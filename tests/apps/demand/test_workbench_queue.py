@@ -7,7 +7,8 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.demand import dependency_graph, github_work, issue_drive_source, issue_drives, portfolio, products, workbench_queue
+from apps.demand import dependency_graph, github_work, issue_drive_source, portfolio, products, workbench_queue
+from tests.apps.demand import legacy_issue_drives as issue_drives
 from apps.demand.models import Drive, DriveAttempt, Issue, IssueDriveSourceRequest, ProductRevision, PullRequest, Repository
 from tests.apps.demand.test_issue_drives import capture, selected
 
@@ -50,11 +51,11 @@ def test_workbench_current_scope_precedes_capacity(selected):
         assert "Recently updated priority not assessed" in content
         assert "Old stale request" not in content
         assert "Unmapped inventory" not in content
-        assert "Review issue / Drive in Chat" in content
+        assert "Review issue / Drive in Chat" not in content
     assert IssueDriveSourceRequest.objects.count() == DriveAttempt.objects.count() == 0
 
 
-def test_guided_issue_review_prepares_existing_drive_and_preserves_history(selected, django_user_model):
+def test_retired_issue_review_preserves_history(selected, django_user_model):
     owner, repo = selected
     client = Client()
     client.force_login(owner)
@@ -62,27 +63,19 @@ def test_guided_issue_review_prepares_existing_drive_and_preserves_history(selec
     response = client.get(url, {"locator": "arthexis/demo#7"})
     assert response.status_code == 200
     assert IssueDriveSourceRequest.objects.count() == 0
-    queued = client.post(url, {"operation": "lookup", "locator": "arthexis/demo#7"}, follow=True)
-    assert queued.status_code == 200 and queued.context["source_status"] == "pending"
-    assert DriveAttempt.objects.count() == 0
+    from django.core.management import get_commands
+    assert "issue_drive" not in get_commands()
+    for operation in ("lookup", "start"):
+        assert client.post(url, {"operation": operation, "locator": "arthexis/demo#7"}).status_code == 410
+    assert IssueDriveSourceRequest.objects.count() == DriveAttempt.objects.count() == 0
     captured = capture(owner, repo)
+    issue_drives.start(actor=owner, locator="arthexis/demo#7", source_digest=captured["source_digest"],
+        product_revision_id=None, feature_id=None, criteria=["Tests pass"], constraints=[],
+        execution_mode="automatic", command_id=uuid4())
     reviewed = client.get(url, {"locator": "arthexis/demo#7"})
-    assert reviewed.context["preview"]["source_digest"] == captured["source_digest"]
-    assert reviewed.context["body_admitted"]
-    args = {"operation": "start", "locator": "arthexis/demo#7",
-            "source_digest": captured["source_digest"], "command_id": str(uuid4()),
-            "criteria": "Tests pass", "constraints": "No bypass"}
-    rejected = client.post(url, {**args, "source_digest": "0"*64})
-    assert rejected.status_code == 409 and DriveAttempt.objects.count() == 0
-    prepared = client.post(url, args, follow=True)
-    assert prepared.status_code == 200
-    assert b"Drive in Chat" in prepared.content
-    assert prepared.context["prompt"]
-    assert DriveAttempt.objects.count() == 1
-    reviewed_again = client.get(url, {"locator": "arthexis/demo#7"})
-    assert reviewed_again.context["existing_drive_id"] == Drive.objects.get().key
-    assert b"Inspect / Continue existing Drive" in reviewed_again.content
-    assert client.post(url, args, follow=True).context["result"]["sequence"] == 1
+    assert reviewed.context["existing_drive_id"] == Drive.objects.get().key
+    assert b"Inspect historical Drive" in reviewed.content
+    assert b"https://github.com/arthexis/demo/issues/7" in reviewed.content
     work = workbench_queue.overview(actor=owner)
     assert len(work["ongoing"]) == 1
     assert work["ongoing"][0]["drive_id"] == str(Drive.objects.get().key)
@@ -109,7 +102,7 @@ def test_guided_issue_review_prepares_existing_drive_and_preserves_history(selec
     assert blocked.context["title"] == "Story review — recorded closed issue"
     assert not blocked.context["choices"] and blocked.context["issue_source_status"] == "closed"
     assert b"No launchable Drive is available" in blocked.content
-    assert b"Review another GitHub issue" in blocked.content
+    assert b"Review another GitHub issue" not in blocked.content
     assert inspect_path.encode() in blocked.content
     assert b'id="drive-launch"' not in blocked.content
     assert b"Prepare continuation</button>" not in blocked.content
@@ -153,7 +146,7 @@ def test_guided_issue_review_prepares_existing_drive_and_preserves_history(selec
     assert csrf.post(url, {"operation": "lookup", "locator": "arthexis/demo#7"}).status_code == 403
 
 
-def test_advanced_drive_console_routes_human_to_guided_entry(selected, django_user_model):
+def test_advanced_drive_console_rejects_retired_operations(selected, django_user_model):
     owner, repo = selected
     client = Client()
     client.force_login(owner)
@@ -162,17 +155,17 @@ def test_advanced_drive_console_routes_human_to_guided_entry(selected, django_us
     ongoing = reverse("admin:demand-drive-list")
     response = client.get(url)
     assert response.status_code == 200
-    assert f'href="{guided}">Review a GitHub issue</a>' in response.content.decode()
+    assert guided not in response.content.decode()
     assert f'href="{ongoing}">Inspect ongoing Drives</a>' in response.content.decode()
     assert not response.context["show_advanced"]
     rejected = client.post(url, {"operation": "arthexis_drive_issue_lookup", "arguments": "{}"})
     assert rejected.status_code == 400 and rejected.context["show_advanced"]
-    assert b"An issue locator is required" in rejected.content
+    assert "operation" in rejected.context["form"].errors
     assert IssueDriveSourceRequest.objects.count() == DriveAttempt.objects.count() == 0
     queued = client.post(url, {"operation": "arthexis_drive_issue_lookup",
                                "arguments": '{"locator":"arthexis/demo#7"}'})
-    assert queued.status_code == 200 and b"pending" in queued.content
-    assert IssueDriveSourceRequest.objects.count() == 1 and DriveAttempt.objects.count() == 0
+    assert queued.status_code == 400
+    assert IssueDriveSourceRequest.objects.count() == 0 and DriveAttempt.objects.count() == 0
     other = django_user_model.objects.create_superuser(username="unrelated-console-owner")
     client.force_login(other)
     assert client.get(url).status_code == 403

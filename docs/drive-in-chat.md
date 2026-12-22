@@ -116,38 +116,14 @@ The units are stopped with arthexis.service and reject activation-pending
 or revision-mismatched requests. Live deployment, real principal association
 and ChatGPT Plus acceptance remain separate from local tests.
 
-## Drive an existing GitHub issue
+## Historical issue Drives
 
-Use the owner-only Drive operations page or the equivalent MCP operations:
-
-1. Call `arthexis_drive_issue_lookup` with `locator` (a catalog-scoped
-   GitHub issue URL or `owner/repo#number`). The repository must be the
-   unique, non-retiring, non-archived canonical `github-inventory-v1`
-   inventory-only row. It remains disabled for fixture polling; issue
-   ingestion does not activate it or grant provider authority. A pending
-   result queues an exact source read through the existing catalog collector;
-   repeat lookup after capture. Closed and missing issues are not startable.
-2. Call `arthexis_drive_issue_preview` with the locator and returned
-   `source_digest`. Review the original issue body, candidate products,
-   unresolved requirements and existing mapping.
-3. Call `arthexis_drive_issue_start` with those same pins, reviewed
-   `criteria` and `constraints` arrays, `product_revision_id` and
-   `feature_id` (nullable for unambiguous/default mapping),
-   `execution_mode: "automatic"` and a new nonzero `command_id` UUID.
-   The result contains the ordinary Drive identity and current pins.
-4. Inspect the Drive and resolve its current handoff using the existing
-   context/checkpoint operations. The context contains exact source
-   provenance; no issue body, handoff or checkpoint grants execution.
-
-For the local CLI, invoke `manage.py issue_drive lookup|preview|start`
-with the existing owner ID, epoch and `--confirm-local-operator`, supplying
-the same JSON arguments on stdin. The web surface uses the same typed contracts.
-
-The source cache expires after five minutes; lookup again to refresh.
-A changed issue requires a new reviewed Story revision, not another Drive
-or Workflow. Resolve any stale outstanding attempt before preparing a
-new one. Ordinary catalog polling continues to exclude issue bodies.
-
+Track new work in GitHub. The issue lookup, preview and start tools and
+the issue_drive command have been retired. Existing Workbench issue links
+open a read-only page with the GitHub link and any matching owner Drive.
+Old submissions return HTTP 410. Inspect and history retain their original
+receipts and source provenance. ReleaseTrain uses the shared Drive contract
+and remains available. No database migration is required.
 
 ## Bounded continuation advisory
 
