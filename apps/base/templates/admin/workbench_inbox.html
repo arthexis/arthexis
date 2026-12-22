@@ -33,7 +33,7 @@
 <td>{% if row.complete %}Verified complete{% elif row.reservation_id %}Reserved #{{ row.reservation_id }}{% elif row.ready %}Ready for local reservation{% else %}Not reserved{% endif %}</td>
 <td>{{ row.blockers|join:", "|default:"No recorded blockers" }}</td></tr>
 {% empty %}<tr><td colspan="4">No local requests on this page.</td></tr>{% endfor %}
-</tbody></table><p><a href="{% url 'admin:demand-workspace' %}">Manage workstreams</a></p>
+</tbody></table><p><a href="{% url 'admin:demand-workspace' %}">View demand history</a></p>
 {% elif snapshot.category == "executions" %}
 <h2>Execution follow-up</h2>
 <p>Recorded non-terminal states, not live provider status. Uncertain delivery must be reconciled, never replayed.</p>

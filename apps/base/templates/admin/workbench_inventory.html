@@ -13,5 +13,5 @@
 {% if result.receipt_id %}<p>Receipt #{{ result.receipt_id }}{% if result.replayed %} (existing receipt){% endif %}</p>{% endif %}
 <dl>{% for label, count in result.counts.items %}<dt>{{ label }}</dt><dd>{{ count }}</dd>{% endfor %}</dl>
 {% endif %}
-<p><a href="{% url 'admin:demand-workspace' %}">Development workspace</a></p>
+<p><a href="{% url 'admin:demand-workspace' %}">Repository and demand history</a></p>
 {% endblock %}
