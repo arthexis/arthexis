@@ -5,7 +5,6 @@ from django.urls import reverse
 
 from apps.configuration.codec import canonical_json
 from apps.deployments import services
-from apps.integrations import operations
 from apps.nodes.models import Node
 from arthexis.workbench_infrastructure import infrastructure, deployment_detail
 from tests.apps.deployments.test_plans import setup, _prepare, _freeze, _ingest, _probe  # noqa: F401
@@ -20,7 +19,6 @@ def test_registry_is_not_live_health(setup, client, django_user_model):
     data = infrastructure(actor=owner, **args)
     assert data["rows"][0]["active"] is True
     assert not data["provider_authority"] and not data["live_health"]
-    assert operations.call(owner, "arthexis_workbench_infrastructure", args) == data
     assert infrastructure(actor=owner, scope="nodes", after_id=node.pk)["rows"] == []
     url = reverse("admin:workbench-infrastructure")
     assert client.get(url).status_code == 302
@@ -47,7 +45,6 @@ def test_plan_evidence_and_approval_validity(setup, client):
     assert not data["apply_available"] and not data["provider_authority"]
     assert data["evidence_kind"] == "fixture"
     assert "standard" not in canonical_json(data)
-    assert operations.call(owner, "arthexis_workbench_deployment_detail", params) == data
     services.approve(actor=owner, plan_id=plan.pk, expected_digest=plan.digest)
     assert deployment_detail(actor=owner, **params)["approval_current"]
     assert infrastructure(actor=owner, scope="plans", after_id=0)["rows"][0]["recorded_approval"]

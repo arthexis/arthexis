@@ -13,7 +13,7 @@ complete operation census and does not imply live MCP availability.
 | Root and OCPP health | Existing health endpoints, not lifecycle ingress |
 | OCPP WebSocket | Existing charger protocol and independent admission; unchanged |
 | Demand workspace | Owner Admin workspace, shared services |
-| Workflow designer and commands | Owner Admin workspace, service-level approval and version fences |
+| Workflow history and commands | Read-only definition archive and owner-checked monitor commands |
 | Workflow monitor WebSocket | Admin path; fresh session, origin and owner epoch checks |
 | Context export/check, skills and core fixture catalog | Owner Admin and shared unregistered fixture read services |
 | Product, strategic and dependency records | Read-only registered identities, exact shared local operation forms and separate fixture capabilities |

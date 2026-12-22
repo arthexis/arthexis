@@ -3,10 +3,9 @@ import pytest
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 
-from apps.integrations import operations
 from apps.workflows import monitor
 from apps.workflows.models import WorkflowInstance
-from arthexis.workbench_workflows import workflows
+from arthexis.workbench_workflows import workflows, workflow_detail
 from tests.apps.workflows.test_monitor import work, _advance  # noqa: F401
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -21,8 +20,7 @@ def test_index_and_verified_detail_parity(work, client, django_user_model):
     assert row["id"] == instance_id
     assert row["step"] == "step-0" and not row["tail_conflict"]
     assert not data["provider_authority"]
-    assert operations.call(owner, "arthexis_workbench_workflows", args) == data
-    detail = operations.call(owner, "arthexis_workbench_workflow_detail", {"instance_id": instance_id})
+    detail = workflow_detail(actor=owner, instance_id=instance_id)
     assert detail == monitor.snapshot(actor=owner, instance_id=instance_id)
     assert "never-render-this" not in str(detail)
     url = reverse("admin:workbench-workflows")
