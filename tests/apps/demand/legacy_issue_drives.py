@@ -1,4 +1,4 @@
-"""Compose selected issue provenance with the ordinary Story Drive ledger."""
+"""Build pre-retirement issue histories for tests only."""
 from uuid import UUID, uuid5
 from apps.configuration.codec import ConfigurationError, digest
 from apps.configuration import services as config
@@ -6,8 +6,8 @@ from apps.configuration.models import Definition, Revision
 from apps.governance.services import GovernanceConflict, local_operation
 from apps.workflows import definitions, services
 from apps.workflows.models import WorkflowDefinition, WorkflowRevision
-from . import drives, issue_drive_source as sources, products, strategy, strategic_links
-from .models import IssueDriveBinding, ProductRevision, StrategicItem, StrategicRevision
+from apps.demand import drives, issue_drive_source as sources, products, strategy, strategic_links
+from apps.demand.models import IssueDriveBinding, ProductRevision, StrategicItem, StrategicRevision
 
 KEY = "github-issue-drive-v1"
 SUBJECT = {"schema_version": 1, "kind": "record", "fields": [{"id": "ready", "type": "boolean"}]}
