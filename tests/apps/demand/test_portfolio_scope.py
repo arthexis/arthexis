@@ -85,7 +85,7 @@ def test_historical_scope_and_capacity(setup):
     client.force_login(owner)
     page = client.get(reverse("admin:demand_portfoliosnapshot_map"), {"snapshot_id": after["snapshot_id"],
         "item_id": investment["item_id"], "compare_before_id": before["snapshot_id"], "compare_section": "repositories"})
-    assert page.status_code == 200 and b"Snapshot comparison" in page.content and b"Captured workstream capacity" in page.content
+    assert page.status_code == 200 and b"Snapshot comparison" in page.content and b"Captured workstream capacity" not in page.content
     response = client.get(reverse("admin:demand_portfoliopolicy_operations"))
     assert response.status_code == 200
     state = OwnerState.objects.get(pk=1)
@@ -100,6 +100,13 @@ def test_historical_scope_and_capacity(setup):
     out = StringIO()
     cli = dict(owner_id=owner.pk, owner_epoch=state.epoch, confirm_local_operator=True,
                arguments=json.dumps(rpc_args), stdout=out)
+    retired = "arthexis_portfolio_scope_capacity"
+    assert retired not in {tool["name"] for tool in _rpc(fixture, "tools/list")["result"]["tools"]}
+    assert _rpc(fixture, "tools/call", {"name": retired, "arguments": {
+        "snapshot_id": rpc_args["snapshot_id"], "item_id": rpc_args["item_id"]}})["error"]["code"] == -32602
+    for operation in (retired, "arthexis_portfolio_rank", "arthexis_portfolio_candidates"):
+        with pytest.raises(CommandError):
+            call_command("portfolio", operation, **cli)
     call_command("portfolio", name, **cli)
     assert json.loads(out.getvalue()) == scope
     with pytest.raises(CommandError):

@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.configuration.codec import ConfigurationError, canonical_json
 
-from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_candidates, portfolio_effort, portfolio_scope, feedback
+from . import products, releases, release_support, strategy, strategic_links, dependency_graph, dependency_extract, portfolio, portfolio_census, portfolio_effort, portfolio_scope, feedback
 from . import portfolio_sustainability, portfolio_energy_funding, portfolio_financial_evidence
 from apps.energy import purchases, payment_evidence, reversals, consumption, allocation
 from .product_results import RESULTS
@@ -190,7 +190,6 @@ DEPENDENCY_OPERATIONS = (
         "source_revision": {"type": "string", "maxLength": 40}, "observed_at": {"type": "string", "maxLength": 40},
         "module_map": {"type": "object"}, "files": {"type": "array", "maxItems": 12, "items": _object({"path": GRAPH_KEY, "content": {"type": "string", "maxLength": 16384}})}}, dependency_extract.extract),
 )
-PORTFOLIO_FACTOR = {"type": ["integer", "null"], "minimum": 0, "maximum": 100}
 PORTFOLIO_AXIS = {"type": "string", "enum": list(portfolio.FACTORS)}
 PORTFOLIO_PAGE = {"offset": CURSOR, "limit": {**LIMIT, "maximum": 30}}
 PORTFOLIO_OPERATIONS = (
@@ -199,36 +198,14 @@ PORTFOLIO_OPERATIONS = (
         "document": _object({"weights": _object({key: {"type": "integer", "minimum": 0, "maximum": 100}
                                                   for key in portfolio.FACTORS}),
                              "x_axis": PORTFOLIO_AXIS, "y_axis": PORTFOLIO_AXIS})}, portfolio.revise_policy, True),
-    ProductOperation("arthexis_portfolio_policy_revise_visual", "portfolio.policy.revise", {
-        "expected_number": CURSOR, "command_id": COMMAND,
-        "document": _object({"weights": _object({key: {"type": "integer", "minimum": 0, "maximum": 100}
-                                                for key in portfolio.FACTORS}),
-            "x_axis": PORTFOLIO_AXIS, "y_axis": PORTFOLIO_AXIS,
-            "visual": _object({"size": {"type": "string", "enum": ["equal", *portfolio.FACTORS]},
-                "color": {"type": "string", "enum": ["mandatory", "lifecycle", "score"]},
-                "shape": {"type": "string", "enum": ["equal", "mandatory", "assessment"]}})})}, portfolio.revise_policy, True),
-    ProductOperation("arthexis_portfolio_policy_revise_regions", "portfolio.policy.revise", {
-        "expected_number": CURSOR, "command_id": COMMAND,
-        "document": _object({"weights": _object({key: {"type": "integer", "minimum": 0, "maximum": 100}
-                                                for key in portfolio.FACTORS}),
-            "x_axis": PORTFOLIO_AXIS, "y_axis": PORTFOLIO_AXIS,
-            "visual": _object({"size": {"type": "string", "enum": ["equal", *portfolio.FACTORS]},
-                "color": {"type": "string", "enum": ["mandatory", "lifecycle", "score"]},
-                "shape": {"type": "string", "enum": ["equal", "mandatory", "assessment"]}}),
-            "regions": _object({"x_split": {"type": "integer", "minimum": 1, "maximum": 99},
-                "y_split": {"type": "integer", "minimum": 1, "maximum": 99},
-                "labels": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "string", "maxLength": 40}}})})}, portfolio.revise_policy, True),
     ProductOperation("arthexis_portfolio_capture", "portfolio.capture", {
         "expected_number": CURSOR, "graph_id": ID, "policy_id": ID, "command_id": COMMAND,
-        "assessments": {"type": "array", "maxItems": 100, "items": _object({
-            "revision_id": ID, "factors": _object({key: PORTFOLIO_FACTOR for key in portfolio.FACTORS}),
-            "mandatory": {"type": "boolean"}, "reason": {"type": "string", "maxLength": 240}})}}, portfolio.capture, True),
+        # Financial and census evidence require a seal, without new scores.
+        "assessments": {"type": "array", "maxItems": 0, "items": {"type": "object"}}}, portfolio.capture, True),
     ProductOperation("arthexis_portfolio_list", "portfolio.list",
         {"after_id": CURSOR, "limit": {**LIMIT, "maximum": 30}}, portfolio.list_snapshots),
     ProductOperation("arthexis_portfolio_inspect", "portfolio.inspect", {"snapshot_id": ID, **PORTFOLIO_PAGE,
         "section": {"type": "string", "enum": ["repositories", "investments"]}}, portfolio.inspect),
-    ProductOperation("arthexis_portfolio_rank", "portfolio.rank", {"snapshot_id": ID, **PORTFOLIO_PAGE,
-        "alternate_policy_id": NULL_ID}, portfolio.rank),
     ProductOperation("arthexis_portfolio_trajectory", "portfolio.trajectory", {"item_id": ID, "offset": CURSOR,
         "limit": {**LIMIT, "maximum": 20}}, portfolio.trajectory),
 )
@@ -271,13 +248,7 @@ CENSUS_OPERATIONS = (
         {"census_id": CENSUS_ID, "repository_id": ID, "manifest_digest": DIGEST,
          "page_digests": {"type": "array", "maxItems": 334, "items": DIGEST}}, portfolio_census.verify_detail),
 )
-PORTFOLIO_OPERATIONS += (ProductOperation("arthexis_portfolio_candidates", "portfolio.candidates",
-    {"snapshot_id": ID, "offset": CURSOR, "limit": {**LIMIT, "maximum": 20}, "through_id": CURSOR}, portfolio_candidates.candidates),
-    ProductOperation("arthexis_portfolio_effort_revise", "portfolio.effort.revise", {
-        "snapshot_id": ID, "kind": {"type": "string", "enum": ["issue", "pull"]}, "native_id": ID,
-        "expected_number": CURSOR, "effort_minutes": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000000},
-        "readiness": {"type": "string", "enum": list(portfolio_effort.READINESS)},
-        "reason": {"type": "string", "maxLength": 240}, "command_id": COMMAND}, portfolio_effort.revise, True),
+PORTFOLIO_OPERATIONS += (
     ProductOperation("arthexis_portfolio_effort_history", "portfolio.effort.history", {
         "snapshot_id": ID, "kind": {"type": "string", "enum": ["issue", "pull"]}, "native_id": ID,
         "offset": CURSOR, "limit": {**LIMIT, "maximum": 20}}, portfolio_effort.history),
@@ -286,32 +257,16 @@ PORTFOLIO_OPERATIONS += (ProductOperation("arthexis_portfolio_candidates", "port
 SCOPE_OPERATIONS = (
     ProductOperation("arthexis_portfolio_scope_drilldown", "portfolio.scope.drilldown",
         {"snapshot_id": ID, "item_id": ID, **PORTFOLIO_PAGE}, portfolio_scope.drilldown),
-    ProductOperation("arthexis_portfolio_scope_capacity", "portfolio.scope.capacity",
-        {"snapshot_id": ID, "item_id": ID}, portfolio_scope.capacity),
     ProductOperation("arthexis_portfolio_scope_compare", "portfolio.scope.compare",
         {"before_id": ID, "after_id": ID, "section": {"type": "string", "enum": ["repositories", "investments"]},
          **PORTFOLIO_PAGE}, portfolio_scope.compare),
 )
 FEEDBACK_PAGE = {"after_id": CURSOR, "limit": {**LIMIT, "maximum": 30}}
-FEEDBACK_TEXT = {"type": "string", "maxLength": 240}
 FEEDBACK_OPERATIONS = (
-    ProductOperation("arthexis_feedback_submit_manual", "feedback.manual", {"command_id": COMMAND,
-        "envelope": _object({"schema_version": {"type": "integer", "enum": [1]},
-            "product_id": ID, "release_id": ID, "component_id": ID, "event_id": COMMAND,
-            "kind": {"type": "string", "enum": ["incident", "suggestion"]},
-            "code": {"type": "string", "maxLength": 32},
-            "severity": {"type": "string", "enum": list(feedback.SEVERITIES)},
-            "observed_at": {"type": "string", "maxLength": 40}, "summary": FEEDBACK_TEXT})},
-        feedback.submit_manual, True),
     ProductOperation("arthexis_feedback_inbox", "feedback.inbox",
         {"product_id": ID, **FEEDBACK_PAGE}, feedback.inbox),
     ProductOperation("arthexis_feedback_receipts", "feedback.receipts",
         {"cohort_id": ID, **FEEDBACK_PAGE}, feedback.receipts),
-    ProductOperation("arthexis_feedback_triage", "feedback.triage",
-        {"cohort_id": ID, "expected_number": CURSOR, "reviewed_through_id": ID, "status": {"type": "string", "enum": list(feedback.STATUSES)},
-         "demand_id": NULL_ID, "issue_id": NULL_ID, "record_id": NULL_ID,
-         "demand_kind": {"type": ["string", "null"], "enum": ["proposal", "request"]},
-         "reason": FEEDBACK_TEXT, "command_id": COMMAND}, feedback.triage, True),
     ProductOperation("arthexis_feedback_history", "feedback.history",
         {"cohort_id": ID, **FEEDBACK_PAGE}, feedback.history),
     ProductOperation("arthexis_feedback_erase_text", "feedback.erase",
