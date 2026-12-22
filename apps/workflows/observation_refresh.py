@@ -6,7 +6,6 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import F
 from django.utils import timezone
 
-from apps.events.models import EventEnvelope
 from apps.governance.models import ExternalAccount
 from apps.governance.services import authorize, local_operation
 
@@ -70,38 +69,6 @@ def _delivery_hint(plan):
     if plan is None:
         return None
     return {key: plan[key] for key in ("execution_id", "expected_tail")}
-
-
-def event_hint(*, actor, event_id):
-    """Resolve an existing outbox event to a due hint, never to authority.
-
-    The caller must already have an authenticated owner context. The event
-    carries no provider receipt, principal, credential or execution grant.
-    A delivered event can be stale or not yet due; lifecycle reconciliation
-    uses due_hints for missed notifications and the ordinary cadence.
-    """
-    auth = authorize(actor=actor, operation="workflow.external.preview",
-                     resource="external-observation-delivery")
-    envelope = EventEnvelope.objects.filter(
-        event_id=event_id, event_type="workflow.external.observed",
-        producer="workflows").first()
-    if envelope is None:
-        return None
-    payload = envelope.payload
-    if (type(payload) is not dict
-            or set(payload) != {"instance_id", "execution_id", "sequence"}
-            or any(type(value) is not int or not 0 < value <= MAX_EXECUTION_ID
-                   for value in payload.values())):
-        return None
-    row, tail = _binding(auth, payload["execution_id"])
-    if (row.node != "gway-001" or row.provider != evidence.PROVIDER
-            or row.occurrence.instance_id != payload["instance_id"]
-            or tail.sequence != payload["sequence"]):
-        return None
-    plan = candidate(actor=actor, execution_id=row.pk)
-    if plan is None or plan["expected_tail"] != tail.digest:
-        return None
-    return _delivery_hint(plan)
 
 
 def due_hints(*, actor, after_id=0, limit=MAX_DELIVERY_PAGE):
