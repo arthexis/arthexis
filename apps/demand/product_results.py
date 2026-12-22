@@ -150,14 +150,10 @@ PORTFOLIO_SUMMARY = dict(snapshot_id=ID, number=ID, digest=HASH, graph_id=ID, po
     provider_census_verified=BOOLEAN, analysis_consumption_verified=BOOLEAN)
 RESULTS.update({
     "arthexis_portfolio_policy_revise": obj(policy_id=ID, number=ID, digest=HASH, document={"type": "object"}),
-    "arthexis_portfolio_policy_revise_visual": obj(policy_id=ID, number=ID, digest=HASH, document={"type": "object"}),
-    "arthexis_portfolio_policy_revise_regions": obj(policy_id=ID, number=ID, digest=HASH, document={"type": "object"}),
     "arthexis_portfolio_capture": obj(**PORTFOLIO_SUMMARY),
     "arthexis_portfolio_list": page("snapshots", obj(**PORTFOLIO_SUMMARY)),
     "arthexis_portfolio_inspect": obj(**PORTFOLIO_SUMMARY, section=STRING, **GRAPH_PAGE,
         items=array({"type": "object"}, 30)),
-    "arthexis_portfolio_rank": obj(**PORTFOLIO_SUMMARY, evaluated_policy_id=ID, policy_digest=HASH,
-        what_if=BOOLEAN, interpretation=STRING, **GRAPH_PAGE, items=array({"type": "object"}, 30)),
     "arthexis_portfolio_trajectory": obj(item_id=ID, **GRAPH_PAGE, items=array({"type": "object"}, 20)),
 })
 
@@ -178,18 +174,6 @@ RESULTS.update({
         **GRAPH_PAGE, page_digest=HASH, items=array({"type": "object"}, 30)),
     "arthexis_portfolio_census_verify": obj(census_id=STRING, manifest_digest=HASH, expected_pages=COUNT,
         submitted_pages=COUNT, manifest_transcript_verified=BOOLEAN, analysis_consumption_verified=BOOLEAN),
-    "arthexis_portfolio_candidates": obj(**PORTFOLIO_SUMMARY, unique_candidate_count=COUNT,
-        linked_investment_reference_count=COUNT, effort_total=nullable(COUNT), known_effort_minutes=COUNT,
-        unknown_effort_count=COUNT, effort_unit=STRING, through_id=COUNT, interpretation=STRING,
-        **GRAPH_PAGE, items=array(obj(kind=STRING, native_id=ID, repository_id=ID, number=ID, action=STRING,
-            investment_ids=array(ID, 30), investment_reference_count=COUNT, investment_ids_truncated=BOOLEAN,
-            score_bp=nullable(COUNT), mandatory=BOOLEAN, affected_repository_count=COUNT, dependency_coverage=STRING,
-            affected_repository_keys=array(STRING, 10), affected_keys_truncated=BOOLEAN, readiness=STRING, issue_evidence=STRING,
-            estimate_id=NULL_ID, estimate_digest=nullable(HASH),
-            pull_evidence=obj(status=STRING, observation_id=NULL_ID, digest=nullable(HASH), head=NULL_SHA, base=NULL_SHA, draft=nullable(BOOLEAN), mergeability=STRING,
-                              blocker_count=COUNT, blockers=array(STRING, 10)),
-            effort=nullable(COUNT), capacity_context=STRING, available_slots=nullable(COUNT),
-            other_active_contexts=nullable(COUNT), switching_cost_minutes=nullable(COUNT), reason=STRING, counterargument=STRING), 20)),
 })
 
 
@@ -199,7 +183,6 @@ WORK_ESTIMATE = obj(estimate_id=ID, number=ID, digest=HASH, snapshot_id=ID, work
 RESULTS.update({
     "arthexis_portfolio_partition_verify": obj(repository_id=ID, manifest_digest=HASH,
         expected_pages=COUNT, submitted_pages=COUNT, detail_transcript_verified=BOOLEAN, analysis_consumption_verified=BOOLEAN),
-    "arthexis_portfolio_effort_revise": WORK_ESTIMATE,
     "arthexis_portfolio_effort_history": obj(snapshot_id=ID, **GRAPH_PAGE, items=array(WORK_ESTIMATE, 20)),
     "arthexis_portfolio_effort_watermark": obj(snapshot_id=ID, through_id=COUNT),
 })
@@ -218,10 +201,6 @@ RESULTS.update({
 RESULTS.update({
     "arthexis_portfolio_scope_drilldown": obj(snapshot_id=ID, snapshot_digest=HASH, item_id=ID, scope_digest=HASH,
         **GRAPH_PAGE, items=array(obj(kind=STRING, target_id=ID, strategic_revision_id=ID), 30)),
-    "arthexis_portfolio_scope_capacity": obj(snapshot_id=ID, snapshot_digest=HASH, item_id=ID,
-        workspace_evidence={"type": "object"}, workspace_digest=nullable(HASH),
-        linked_active_count=nullable(COUNT), other_active_count=nullable(COUNT),
-        switching_cost_minutes=nullable(COUNT), interpretation=STRING),
     "arthexis_portfolio_scope_compare": obj(before_id=ID, after_id=ID, before_digest=HASH, after_digest=HASH,
         policy_changed=BOOLEAN, section=STRING, **GRAPH_PAGE, items=array(obj(provider=STRING, identity=ID,
         status=STRING, before_digest=nullable(HASH), after_digest=nullable(HASH),
@@ -233,13 +212,11 @@ RESULTS.update({
 FEEDBACK_TRIAGE = obj(cohort_id=ID, number=ID, reviewed_through_id=ID, status=STRING, demand_id=NULL_ID, issue_id=NULL_ID,
     reason=STRING, actor_id=ID, owner_epoch=ID, digest=HASH)
 RESULTS.update({
-    "arthexis_feedback_submit_manual": obj(receipt_id=STRING, status=STRING),
     "arthexis_feedback_inbox": page("cohorts", obj(cohort_id=ID, product_id=ID, release_id=ID, component_id=ID,
         kind=STRING, code=STRING, fingerprint=HASH, count=COUNT, unreviewed_count=COUNT, latest_receipt_id=ID,
         latest_received_at=STRING, triage=nullable(FEEDBACK_TRIAGE))),
     "arthexis_feedback_receipts": page("receipts", obj(id=ID, receipt_id=STRING, severity=STRING,
         observed_at=STRING, received_at=STRING, summary=nullable(STRING), text_state=STRING)),
-    "arthexis_feedback_triage": FEEDBACK_TRIAGE,
     "arthexis_feedback_history": page("revisions", FEEDBACK_TRIAGE),
     "arthexis_feedback_erase_text": obj(receipt_pk=ID, erased=BOOLEAN),
 })

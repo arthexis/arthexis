@@ -60,6 +60,10 @@ def test_portfolio_manual_approval_and_fixture_parity(django_user_model):
     name = "arthexis_portfolio_capture"
     args = {"expected_number": 0, "graph_id": graph["snapshot_id"], "policy_id": result["policy_id"],
             "command_id": str(uuid4()), "assessments": []}
+    scored = {**args, "assessments": [{"revision_id": 1, "mandatory": False,
+              "reason": "Rank this", "factors": dict.fromkeys(portfolio.FACTORS, 50)}]}
+    rejected = client.post(url, {"operation": name, "arguments": json.dumps(scored)})
+    assert rejected.status_code == 400 and "approval_digest" not in rejected.context["form"].initial
     approval = approve(name, args)
     assert PortfolioSnapshot.objects.count() == 0
     assert rpc(name, {**args, "expected_number": 1, "approval_id": approval})["error"]["code"] == -32001
@@ -75,39 +79,21 @@ def test_portfolio_manual_approval_and_fixture_parity(django_user_model):
     args = {"snapshot_id": result["snapshot_id"], "kind": "issue", "native_id": issue.pk,
             "expected_number": 0, "effort_minutes": 90, "readiness": "ready",
             "reason": "Owner-reviewed estimate", "command_id": str(uuid4())}
-    assert rpc(name, args)["error"]["code"] == -32001
-    approval = approve(name, args)
+    retired = {
+        name: args,
+        "arthexis_portfolio_policy_revise_visual": {},
+        "arthexis_portfolio_policy_revise_regions": {},
+        "arthexis_portfolio_candidates": {},
+        "arthexis_portfolio_rank": {},
+    }
+    for operation, payload in retired.items():
+        assert operation not in {tool["name"] for tool in tools}
+        assert rpc(operation, payload)["error"]["code"] == -32602
+        assert client.post(url, {"operation": operation, "arguments": json.dumps(payload)}).status_code == 400
     assert PortfolioWorkEstimate.objects.count() == 0
-    assert rpc(name, {**args, "effort_minutes": 91, "approval_id": approval})["error"]["code"] == -32001
-    estimate = rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"]
-    assert rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"] == estimate
-    assert PortfolioWorkEstimate.objects.count() == 1
-    query = {"snapshot_id": result["snapshot_id"], "offset": 0, "limit": 20, "through_id": estimate["estimate_id"]}
-    manual = client.post(url, {"operation": "arthexis_portfolio_candidates", "arguments": json.dumps(query)})
-    candidates = rpc("arthexis_portfolio_candidates", query)["result"]["structuredContent"]
-    assert json.loads(manual.context["result"]) == candidates
-    assert candidates["effort_total"] == 90
-    assert candidates["items"][0]["action"] == "implement_issue"
-
-    name = "arthexis_portfolio_policy_revise_visual"
-    args = {"expected_number": 1, "command_id": str(uuid4()),
-            "document": {**policy, "visual": {"size": "effort", "color": "lifecycle", "shape": "assessment"}}}
-    approval = approve(name, args)
-    tampered = {**args, "document": {**args["document"], "visual": {**args["document"]["visual"], "size": "value"}}}
-    assert rpc(name, {**tampered, "approval_id": approval})["error"]["code"] == -32001
-    visual = rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"]
-    assert visual["document"] == args["document"]
-    assert rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"] == visual
-
-    name = "arthexis_portfolio_policy_revise_regions"
-    args = {"expected_number": 2, "command_id": str(uuid4()),
-            "document": {**visual["document"], "regions": {"x_split": 35, "y_split": 70,
-                "labels": ["Explore", "Defer", "Accelerate", "Invest"]}}}
-    approval = approve(name, args)
-    changed = {**args, "document": {**args["document"], "regions": {**args["document"]["regions"], "x_split": 36}}}
-    assert rpc(name, {**changed, "approval_id": approval})["error"]["code"] == -32001
-    region = rpc(name, {**args, "approval_id": approval})["result"]["structuredContent"]
-    assert region["document"] == args["document"]
+    history = {"snapshot_id": result["snapshot_id"], "kind": "issue", "native_id": issue.pk,
+               "offset": 0, "limit": 20}
+    assert rpc("arthexis_portfolio_effort_history", history)["result"]["structuredContent"]["items"] == []
 
 
 def test_generated_catalog_budget_does_not_expand_configuration_limit():
