@@ -15,7 +15,7 @@ MAX_ID = 2**53 - 1
 NAVIGATION = (
     ("Overview", "admin:index"),
     ("Work inbox", "admin:workbench-inbox"),
-    ("Development workspace", "admin:demand-workspace"),
+    ("Repository and demand history", "admin:demand-workspace"),
     ("Development packages", "admin:workbench-packages"),
     ("Products", "admin:workbench-products"),
     ("Workflow monitor", "admin:workbench-workflows"),

@@ -4,9 +4,6 @@
 {% block extrastyle %}{{ block.super }}
 <style>
 .wb-overview { max-width: 90rem; }
-.wb-overview .wb-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem; margin: 1rem 0; }
-.wb-overview .wb-card { border: 1px solid var(--hairline-color); border-radius: .5rem; padding: 1rem; background: var(--body-bg); min-width: 0; }
-.wb-overview .wb-number { font-size: 1.75rem; font-weight: 600; line-height: 1.4; }
 .wb-overview .wb-muted { color: var(--body-quiet-color); }
 .wb-overview .wb-scroll { overflow-x: auto; }
 .wb-overview table { width: 100%; }
@@ -18,55 +15,9 @@
 {% block content %}
 {% workbench_overview as snapshot %}
 <div class="wb-overview">
-  <h2>Development work</h2>
+  <h2>Repository coordination</h2>
   {% include 'demand/work_queue.html' %}
   {% if snapshot %}
-  <details class="wb-section"><summary>Capacity and provider admission</summary>
-  <div class="wb-metrics" aria-label="Workspace capacity">
-    <section class="wb-card">
-      <h3>Reserved workstreams</h3>
-      <div class="wb-number">{{ snapshot.reserved }} / {{ snapshot.limit }}</div>
-      <a href="{% url 'admin:workbench-inbox' %}">Open work inbox</a>
-      <br><a href="{% url 'admin:demand-workspace' %}">Manage workstreams</a>
-    </section>
-    <section class="wb-card">
-      <h3>Available capacity</h3>
-      <div class="wb-number">{{ snapshot.available }}</div>
-      {% if snapshot.over_capacity %}<p>{{ snapshot.over_capacity }} above limit</p>{% endif %}
-      <p class="wb-muted">Workspace version {{ snapshot.version }}</p>
-    </section>
-    <section class="wb-card">
-      <h3>Provider admission</h3>
-      <div class="wb-number">Separate</div>
-      <p class="wb-muted">Execution remains governed by its provider.</p>
-      <a href="{% url 'admin:capability-inventory' %}">Review capabilities</a>
-    </section>
-  </div></details>
-  <details class="wb-section">
-    <summary>Demand inventory preview</summary>
-    <p class="wb-muted">First five local demand items by ID, not a priority ranking.</p>
-    <div class="wb-scroll"><table>
-      <thead><tr><th scope="col">Demand</th><th scope="col">Workflow</th><th scope="col">Coordination</th><th scope="col">Evidence</th></tr></thead>
-      <tbody>
-      {% for item in snapshot.demands %}
-        <tr>
-          <td>
-            <a href="{% url 'admin:context-export' 'demand' item.id %}">{% if item.title %}{{ item.title }}{% else %}{{ item.kind|capfirst }} #{{ item.id }}{% endif %}</a>
-            {% if item.title %}<div class="wb-muted">{{ item.kind|capfirst }} #{{ item.id }}</div>{% endif %}
-          </td>
-          <td>
-            {% if item.workflow_id %}<a href="{% url 'admin:workflow-monitor' item.workflow_id %}">{{ item.workflow_definition|default:"Workflow" }} #{{ item.workflow_id }}</a>{% endif %}
-            <div>{{ item.workflow_status }}{% if item.step %} &middot; {{ item.step }}{% endif %}</div>
-          </td>
-          <td>{% if item.reservation_id %}Reserved #{{ item.reservation_id }}{% elif item.ready %}Ready for reservation{% else %}Not reserved{% endif %}{% if item.complete %}<br>Verified complete{% endif %}</td>
-          <td>{% for blocker in item.blockers %}{{ blocker }}<br>{% empty %}<span class="wb-muted">No recorded blockers</span>{% endfor %}
-          {% for issue in item.issues|slice:":2" %}<br>{{ issue.repository }} #{{ issue.number }}{% if issue.stale %} (stale){% endif %}{% endfor %}</td>
-        </tr>
-      {% empty %}<tr><td colspan="4">No local demand recorded.</td></tr>{% endfor %}
-      </tbody>
-    </table></div>
-    <p><a href="{% url 'admin:demand-workspace' %}">Open full development workspace</a></p>
-  </details>
   <details class="wb-section">
     <summary>Repository evidence inventory</summary>
     <p class="wb-muted">First five catalog entries by ID. Status refers to the local observation, not live CI or node health.</p>
@@ -81,7 +32,7 @@
   <p role="status">Workspace projection unavailable. Use the existing workbench views to review local evidence.</p>
   {% endif %}
   <section class="wb-section">
-    <h2>Plan and operate</h2>
+    <h2>Project resources</h2>
     <div class="wb-links">
       <a href="{% url 'admin:workbench-packages' %}">Development packages</a>
       <a href="{% url 'admin:demand_releasetrain_changelist' %}">Release trains</a>
@@ -89,8 +40,6 @@
       <a href="{% url 'admin:demand_strategicitem_operations' %}">Strategic portfolio</a>
       <a href="{% url 'admin:demand_dependencysnapshot_operations' %}">Dependencies</a>
       <a href="{% url 'admin:workbench-workflows' %}">Workflow monitor</a>
-      <a href="{% url 'admin:workflow-designer-index' %}">Workflow designer</a>
-      <a href="{% url 'admin:workbench-infrastructure' %}">Infrastructure and deployments</a>
       <a href="{% url 'admin:capability-inventory' %}">Capability inventory</a>
       <a href="{% url 'admin:mail-providers' %}">Mail providers</a>
     </div>

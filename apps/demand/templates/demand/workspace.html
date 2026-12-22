@@ -11,46 +11,25 @@ small{color:#555} .scroll{overflow-x:auto} .warn{color:#923500}
 {% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'admin:demand-workspace' %}">Workspace</a></div>{% endblock %}
 {% block content %}
 
-<h1>Development workspace</h1>
+<h1>Repository and demand history</h1>
 {% include "demand/work_queue.html" %}
-<p><a href="{% url 'admin:workflow-designer-index' %}">Workflow designer</a></p>
 <p><a href="{% url 'admin:context-export' 'workspace' 1 %}">Share workspace context with agent (JSON)</a></p>
-<p>Local procedural coordination · fixture issue evidence only · no provider admission</p>
-<details><summary>Capacity: {{ snapshot.reserved }} / {{ snapshot.limit }}</summary>
-<section>
-<p>{{ snapshot.available }} available; {{ snapshot.over_capacity }} above limit. Workspace version {{ snapshot.version }}.</p>
-<form method="post">{% csrf_token %}<input type="hidden" name="operation" value="limit">
-<input type="hidden" name="expected_version" value="{{ snapshot.version }}">
-<label>Limit <input type="number" name="limit" min="1" max="100" value="{{ snapshot.limit }}" required></label>
-<label>Override reason <input name="reason" maxlength="240"></label><button>Set limit</button></form>
-</section></details>
-<details {% if repository_filter or after_id %}open{% endif %}><summary>Demand inventory</summary><section>
+<p>Read-only records. Manage current work in GitHub.</p>
+<details {% if repository_filter or after_id %}open{% endif %}><summary>Demand history</summary><section>
 <form method="get"><label>Repository catalog ID <input type="number" min="1" name="repository_id" value="{{ repository_filter }}"></label><button>Filter</button> <a href="{% url 'admin:demand-workspace' %}">Clear</a></form>
 <div class="scroll"><table><thead><tr><th>Demand</th><th>Workflow / milestones</th><th>Dependencies / blockers</th><th>Issue observations</th><th>Reservation</th></tr></thead><tbody>
 {% for item in snapshot.demands %}
-<tr><td>#{{ item.id }} · {{ item.kind }}<br><small>Record {{ item.record_id }}</small><br><a href="{% url 'admin:context-export' 'demand' item.id %}">Share demand context</a><br><a href="{% url 'admin:context-export' 'record' item.record_id %}">Share record context</a></td>
-<td>{{ item.workflow_status }}{% if item.workflow_id %}<br><a href="{% url 'admin:context-export' 'workflow' item.workflow_id %}">Share workflow context</a><br><a href="{% url 'admin:workflow-monitor' item.workflow_id %}">Live workflow monitor</a>{% endif %}{% if item.step %} · {{ item.step }}{% endif %}{% if item.complete %}<br>Verified complete{% endif %}
+<tr><td>{{ item.title|default:item.kind }} · #{{ item.id }}<br><small>Record {{ item.record_id }}</small><br><a href="{% url 'admin:context-export' 'demand' item.id %}">Share demand context</a><br><a href="{% url 'admin:context-export' 'record' item.record_id %}">Share record context</a></td>
+<td>{{ item.workflow_status }}{% if item.workflow_id %}<br><a href="{% url 'admin:context-export' 'workflow' item.workflow_id %}">Share workflow context</a><br><a href="{% url 'admin:workflow-monitor' item.workflow_id %}">Live workflow monitor · {{ item.workflow_definition|default:"Workflow" }} #{{ item.workflow_id }}</a>{% endif %}{% if item.step %} · {{ item.step }}{% endif %}{% if item.complete %}<br>Verified complete{% endif %}
 {% for milestone in item.milestones %}<br><small>{{ milestone.sequence }}. {{ milestone.target_step }} ({{ milestone.outcome }})</small>{% endfor %}
-{% if item.workflow_candidates %}<br><small>Selectable instances: {{ item.workflow_candidates|join:", " }}</small>{% endif %}</td>
+</td>
 <td>{% if item.prerequisite_ids %}Requires {{ item.prerequisite_ids|join:", " }}<br>{% endif %}
-{% for blocker in item.blockers %}<span class="warn">{{ blocker }}</span><br>{% endfor %}{% if item.ready %}Ready for reservation{% endif %}</td>
+{% for blocker in item.blockers %}<span class="warn">{{ blocker }}</span><br>{% endfor %}</td>
 <td>{% for issue in item.issues %}{{ issue.repository }} #{{ issue.number }}: {{ issue.title }} <a href="{% url 'admin:context-export' 'issue' issue.id %}">Share issue context</a>{% if issue.stale %} <span class="warn">(stale)</span>{% endif %}<br>{% empty %}None linked{% endfor %}{% if item.more_issues %}<small>More linked issues</small>{% endif %}</td>
 <td>{% if item.reservation_id %}#{{ item.reservation_id }}{% else %}Not reserved{% endif %}</td></tr>
 {% empty %}<tr><td colspan="5">No demand on this page.</td></tr>{% endfor %}
 </tbody></table></div>
 {% if snapshot.next_cursor %}<a href="?after_id={{ snapshot.next_cursor }}&amp;repository_after_id={{ repository_after_id }}&amp;repository_id={{ repository_filter }}">Next demand page</a>{% endif %}
-</section></details>
-<details><summary>Manual coordination</summary><section>
-<form method="post">{% csrf_token %}<input type="hidden" name="operation" value="select"><input type="hidden" name="expected_version" value="{{ snapshot.version }}">
-<label>Demand ID <input type="number" min="1" name="demand_id" required></label><label>Workflow instance ID <input type="number" min="1" name="workflow_id" required></label><button>Select workflow</button></form>
-<form method="post">{% csrf_token %}<input type="hidden" name="operation" value="dependency"><input type="hidden" name="expected_version" value="{{ snapshot.version }}">
-<label>Demand ID <input type="number" min="1" name="demand_id" required></label><label>Prerequisite ID <input type="number" min="1" name="prerequisite_id" required></label>
-<label>Relationship <select name="active"><option value="yes">Add</option><option value="no">Remove</option></select></label><label>Removal reason <input name="reason" maxlength="240"></label><button>Update dependency</button></form>
-<form method="post">{% csrf_token %}<input type="hidden" name="operation" value="reserve"><input type="hidden" name="expected_version" value="{{ snapshot.version }}"><input type="hidden" name="command_id" value="{{ command_id }}">
-<label>Request ID <input type="number" min="1" name="demand_id" required></label><label>Capacity override reason <input name="override_reason" maxlength="240"></label><button>Reserve workstream</button></form>
-<form method="post">{% csrf_token %}<input type="hidden" name="operation" value="release"><input type="hidden" name="expected_version" value="{{ snapshot.version }}">
-<label>Reservation ID <input type="number" min="1" name="reservation_id" required></label><label>Release reason <input name="reason" maxlength="240" required></label><button>Release workstream</button></form>
-<p><small>Reservations and releases do not admit, cancel or attest any provider execution.</small></p>
 </section></details>
 <details {% if repository_filter or repository_after_id %}open{% endif %}><summary>Repository catalog</summary><section><table><thead><tr><th>ID</th><th>Repository</th><th>Observation</th></tr></thead><tbody>
 {% for repository in snapshot.repositories %}<tr><td>{{ repository.id }}</td><td><a href="?repository_id={{ repository.id }}">{{ repository.name }}</a><br><a href="{% url 'admin:context-export' 'repository' repository.id %}">Share repository context</a></td><td>{{ repository.status }}{% if repository.stale %} · stale{% endif %}</td></tr>{% empty %}<tr><td colspan="3">No repositories on this page.</td></tr>{% endfor %}

@@ -1,4 +1,21 @@
-# EH-03B — global workspace and procedural capacity
+# Workbench coordination and historical records
+
+Under #839 the owner overview shows current GitHub observations, delivery
+evidence, active Drives and historical closures. Use GitHub for PR review
+and merge decisions. Existing in-scope PR links show recorded checks and
+the native GitHub URL. An old action parameter cannot generate a prompt.
+
+The owner-only /workbench/workspace/ route retains GET pagination, catalog
+filters, recorded milestones, workflow links and context exports. The page
+has no capacity or planning controls. Authenticated submissions with valid
+CSRF protection return HTTP 410. The read-only inbox still supplies evidence
+links for Packages. ReleaseTrain, checkpoint history, and owner authorization
+continue to use their existing contracts.
+
+## Historical domain behavior (EH-03B)
+
+The following describes retained internal services and stored evidence.
+These operations are no longer offered on the workspace page.
 
 Issue #672. Local owner-only domain operations, no provider admission, remote
 calls, dispatch, deployment or credential change. All state remains in SQLite.
@@ -39,7 +56,3 @@ is no automated fairness scheduler in this milestone. The owner may choose
 which ready request to reserve. No delegated dashboard access is exposed yet.
 Shared services are the future MCP/manual contracts (#673/#691); live browser
 updates and advanced monitor are #674. No OCPP routes or behavior changed.
-
-The authenticated /admin/workspace/ manual dashboard uses GET pagination and CSRF-protected POST forms for limit, workflow selection, dependency changes, reserve and release. The views invoke the same owner-admitted services as future MCP adapters, with no caller-supplied actor or arbitrary service selection. Direct prerequisites are capped at 100 per demand; larger graphs require separate review. No live updates or provider routes are added.
-
-Completion evidence must remain valid throughout the transitive prerequisite closure. The dashboard's ready flag requires available procedural capacity; owner override remains explicit. Authentication is checked before processing manual request fields, and portable identifier bounds apply to form inputs.

@@ -288,6 +288,21 @@ def _stale(issue, cutoff):
             or repo.observed_at is None or repo.observed_at < cutoff)
 
 
+def _repository_rows(repos, cutoff):
+    return [{"id": repo.pk, "external_id": repo.external_id, "name": repo.name,
+                              "status": repo.status, "stale": not repo.enabled or repo.status != "complete"
+                              or repo.observed_at is None or repo.observed_at < cutoff}
+                             for repo in repos]
+
+
+def repository_preview(*, actor, limit=5):
+    """Read bounded catalog evidence without evaluating demand or capacity."""
+    _bounds(0, limit)
+    with local_operation(actor=actor, operation="workspace.dashboard", resource="workspace"):
+        repos = Repository.objects.order_by("pk")[:limit]
+        return {"repositories": _repository_rows(repos, timezone.now() - FRESHNESS_WINDOW)}
+
+
 def dashboard(*, actor, after_id=0, repository_after_id=0, limit=25, repository_id=None):
     """Owner-scoped bounded read model. No inferred completion or admission."""
     _bounds(after_id, limit)
@@ -339,9 +354,6 @@ def dashboard(*, actor, after_id=0, repository_after_id=0, limit=25, repository_
             "available": max(0, capacity - active), "over_capacity": max(0, active - capacity),
             "provider_admission": False, "demands": rows,
             "next_cursor": items[limit - 1].pk if len(items) > limit else None,
-            "repositories": [{"id": repo.pk, "external_id": repo.external_id, "name": repo.name,
-                              "status": repo.status, "stale": not repo.enabled or repo.status != "complete"
-                              or repo.observed_at is None or repo.observed_at < cutoff}
-                             for repo in repos[:limit]],
+            "repositories": _repository_rows(repos[:limit], cutoff),
             "repository_next_cursor": repos[limit - 1].pk if len(repos) > limit else None,
         }

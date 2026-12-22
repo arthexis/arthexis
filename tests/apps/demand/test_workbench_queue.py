@@ -40,14 +40,14 @@ def test_workbench_current_scope_precedes_capacity(selected):
     assert [row["number"] for row in work["issues"]] == [3]
     assert [row["number"] for row in work["pulls"]] == [6]
     assert work["repository_count"] == 1
-    assert not work["priority"] and "No reviewed" in work["priority_status"]
+    assert "priority" not in work and "attention" not in work
     client = Client()
     client.force_login(owner)
     for route in ("admin:index", "admin:demand-workspace"):
         response = client.get(reverse(route))
         assert response.status_code == 200
         content = response.content.decode()
-        assert content.index('id="work-ongoing"') < content.index("<summary>Capacity")
+        assert 'id="work-ongoing"' in content and "<summary>Capacity" not in content
         assert "Recently updated priority not assessed" in content
         assert "Old stale request" not in content
         assert "Unmapped inventory" not in content
@@ -189,7 +189,7 @@ def test_immutable_closed_source_remains_review_only_during_refresh(selected):
     assert DriveAttempt.objects.count() == 1
 
 
-def test_reviewed_suggestions_keep_policy_order_and_filter_stale_work(selected, monkeypatch):
+def test_dashboard_ignores_ranking_and_filters_stale_work(selected, monkeypatch):
     owner, repo = selected
     now = timezone.now()
     products.revise(actor=owner, key="priority-product", expected_revision=0, command_id=uuid4(),
@@ -207,25 +207,11 @@ def test_reviewed_suggestions_keep_policy_order_and_filter_stale_work(selected, 
     snapshot = portfolio.capture(actor=owner, expected_number=0, graph_id=graph["snapshot_id"],
         policy_id=policy["policy_id"], command_id=uuid4(), assessments=[])
 
-    def candidate(row, score, required):
-        return {"kind": "issue", "native_id": row.pk, "repository_id": repo.pk,
-                "mandatory": required, "score_bp": score, "action": "investigate"}
-
-    def ranked(*, actor, snapshot_id, limit, native_scope):
-        assert actor == owner and snapshot_id == snapshot["snapshot_id"] and limit == workbench_queue.LIMIT
-        assert set(native_scope["issue"].values_list("pk", flat=True)) == {mandatory.pk, reviewed.pk, unassessed.pk}
-        return {"items": [candidate(mandatory, None, True),
-                          candidate(reviewed, 8000, False), candidate(unassessed, None, False)]}
-
-    # The existing portfolio service owns rank calculation. Verify the dashboard
-    # respects its ordering, native scope and current-policy/assessment boundary.
-    monkeypatch.setattr(workbench_queue.portfolio_candidates, "candidates", ranked)
+    from apps.demand import portfolio_candidates
+    monkeypatch.setattr(portfolio_candidates, "candidates", lambda **kw: pytest.fail("ranking invoked"))
     work = workbench_queue.overview(actor=owner)
-    assert [item["number"] for item in work["priority"]] == [10, 11]
-    assert [item["number"] for item in work["issues"]] == [12]
-    portfolio.revise_policy(actor=owner, expected_number=1, command_id=uuid4(),
-        document={**document, "weights": {**document["weights"], "value": 90, "effort": 10}})
-    assert not workbench_queue.overview(actor=owner)["priority"]
+    assert [item["number"] for item in work["issues"]] == [12, 11, 10]
+    assert "priority" not in work
 
 
 def _prepare_issue(owner, repo, number, product=None):
@@ -368,5 +354,5 @@ def test_real_rank_filters_more_than_twenty_higher_ranked_out_of_scope_rows(sele
     unfiltered = portfolio_candidates.candidates(actor=owner, snapshot_id=snapshot["snapshot_id"], limit=20)
     assert len(unfiltered["items"]) == 20 and all(item["mandatory"] for item in unfiltered["items"])
     projection = workbench_queue.overview(actor=owner)
-    assert [(row["number"], row["score_bp"]) for row in projection["priority"]] == [(50, 7000)]
-    assert not projection["issues"]
+    assert "priority" not in projection
+    assert [row["number"] for row in projection["issues"]] == [50]
