@@ -90,7 +90,7 @@ LIVE_WORK_WRITES = frozenset({
 LOCAL_OR_HISTORICAL_WRITES = frozenset({
     "arthexis_product_revise", "arthexis_release_declare", "arthexis_installation_link",
     "arthexis_support_revise", "arthexis_strategy_revise",
-    "arthexis_dependency_capture", "arthexis_dependency_incremental",
+    "arthexis_dependency_capture",
     "arthexis_portfolio_policy_revise", "arthexis_portfolio_capture",
     "arthexis_portfolio_census_append",
     "arthexis_portfolio_census_append_identities",

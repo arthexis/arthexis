@@ -265,11 +265,11 @@ def capture(*, actor, expected_number, graph_id, policy_id, command_id, assessme
         if policy is None:
             raise ConfigurationError("Unknown scoring policy.")
         _policy_view(policy)
-        graph_row, nodes, _ = graph._load(graph_id)
+        graph_row, nodes, _, membership = graph._load_sealed(graph_id)
         if graph_row.seal_version != 2:
             raise ConfigurationError("Sealed native work membership required.")
         work = defaultdict(list)
-        for entry in graph._work_load(graph_row):
+        for entry in membership:
             work[entry["repository_id"]].append(entry)
         partitions = sorted((_partition(node, work[node["native_id"]], graph_row)
                              for node in nodes if node["kind"] == "repository"),

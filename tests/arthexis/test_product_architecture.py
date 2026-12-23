@@ -1,7 +1,8 @@
 from uuid import uuid4
 import pytest
 from django.urls import reverse
-from apps.demand import products, dependency_graph as graph, dependency_extract
+from apps.demand import products, dependency_graph as graph
+from tests.apps.demand.test_dependency_graph import cover, edge, stamp
 from apps.demand.models import Repository, DependencySnapshot
 from apps.governance.services import bootstrap_owner
 from django.utils import timezone
@@ -21,10 +22,9 @@ def test_architecture_navigation_and_snapshot(client, django_user_model):
     client.force_login(owner)
     assert url.encode() in client.get(reverse("admin:workbench-products")).content
     assert b"No dependency snapshot captured yet" in client.get(url).content
-    evidence=dependency_extract.extract(actor=owner, repository_id=a.pk, source_revision="a"*40,
-        observed_at=timezone.now().isoformat().replace("+00:00","Z"),
-        files=[{"path":"requirements.txt","content":"lib @ https://github.com/example/repo-2.git@v1"}])
-    graph.capture(actor=owner, expected_number=0, command_id=uuid4(), coverage=[evidence["coverage"]], edges=evidence["edges"])
+    observed = stamp()
+    graph.capture(actor=owner, expected_number=0, command_id=uuid4(),
+                  coverage=[cover(a, observed, "partial")], edges=[edge(a, b, observed)])
     response=client.get(url+"?utm_source=chatgpt.com")
     assert response.status_code==200 and "no-store" in response["Cache-Control"]
     assert b"Main service" in response.content and b"cross-product" in response.content
@@ -49,10 +49,9 @@ def test_architecture_diagram_and_target_receipts(client, django_user_model):
     products.revise(actor=owner, key="pilot", expected_revision=0, command_id=uuid4(), name="Pilot",
         lifecycle="active", metadata={}, components=[{"key":"core","repository_id":a.pk}])
     now=timezone.now()
-    evidence=dependency_extract.extract(actor=owner, repository_id=a.pk, source_revision="a"*40,
-        observed_at=now.isoformat().replace("+00:00","Z"),
-        files=[{"path":"requirements.txt","content":"lib @ https://github.com/example/external.git@v1"}])
-    graph.capture(actor=owner, expected_number=0, command_id=uuid4(), coverage=[evidence["coverage"]], edges=evidence["edges"])
+    observed = stamp()
+    graph.capture(actor=owner, expected_number=0, command_id=uuid4(),
+                  coverage=[cover(a, observed, "partial")], edges=[edge(a, b, observed)])
     success={"application":"lcd_sound","external_id":123,"target":"gway-001","request_id":uuid4().hex,
              "revision":"a"*40,"state":"succeeded","exit_code":0,
              "finished_at":(now-timedelta(hours=2)).isoformat(),"declaration_sha256":"c"*64}
