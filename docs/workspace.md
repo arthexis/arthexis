@@ -23,3 +23,8 @@ successful terminal transition for the current subject version and valid
 evidence for child groups. Changing the subject invalidates that evidence.
 The dashboard reports incomplete prerequisites, stale issues, occupancy
 and workflow status in pages of up to 50 demands and repositories.
+
+The inbox keeps recorded requests and execution follow-up. Legacy approval
+bookmarks open the deployment archive at the same cursor. The archive lists
+all recorded plans, including previously approved plans. Use the package
+detail page for its frozen plan references. No approval queue remains.
