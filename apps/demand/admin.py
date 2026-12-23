@@ -361,7 +361,8 @@ class ReleaseTrainForm(forms.Form):
 
 @admin.register(ReleaseTrain)
 class ReleaseTrainAdmin(admin.ModelAdmin):
-    list_display = ("key", "digest", "owner_epoch", "created_at")
+    list_display = ("status_link", "digest", "owner_epoch", "created_at")
+    list_display_links = None
     search_fields = ("key",)
     actions = None
     change_list_template = "admin/demand/releasetrain/change_list.html"
@@ -386,8 +387,31 @@ class ReleaseTrainAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
+    @admin.display(description="Train", ordering="key")
+    def status_link(self, obj):
+        return format_html('<a href="{}">{}</a>',
+                           reverse("admin:demand_releasetrain_status", args=(obj.pk,)), obj.key)
+
+    def status(self, request, train_id):
+        from django.http import HttpResponse
+        from django.shortcuts import get_object_or_404
+        from .release_train_status import snapshot
+
+        _owner(request)
+        train = get_object_or_404(self.get_queryset(request), pk=train_id)
+        try:
+            data = snapshot(request.user, train.key, request.GET.get("inspection"))
+        except ConfigurationError:
+            return HttpResponse("Release evidence unavailable or inconsistent.", status=409)
+        request.current_app = self.admin_site.name
+        return render(request, "admin/demand/releasetrain/status.html", {
+            **self.admin_site.each_context(request), "title": f"Release train · {train.key}", **data,
+        })
+
     def get_urls(self):
         return [
+            path("<int:train_id>/status/", self.admin_site.operational_view(require_http_methods(["GET"])(self.status)),
+                 name="demand_releasetrain_status"),
             path("operations/", self.admin_site.operational_view(require_http_methods(["GET", "POST"])(self.operations)),
                  name="demand_releasetrain_operations"),
         ] + super().get_urls()
