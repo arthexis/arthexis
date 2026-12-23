@@ -2,6 +2,8 @@
 {% block extrastyle %}{{ block.super }}<style>
 
 
+#external-executions, #failure-history {overflow-wrap:anywhere}
+#external-executions pre {white-space:pre-wrap;overflow-wrap:anywhere}
 section{border:1px solid #ddd;background:var(--body-bg);padding:1rem;margin:1rem 0}
 h1,h2{margin-bottom:.5rem}  .scroll{overflow:auto;max-height:520px}
 table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:.5rem;border-bottom:1px solid #ddd}
@@ -22,7 +24,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .blocked{fill:#fce8
 <div id="projection">
 <section><h2>Committed state</h2><p id="summary">Revision {{ snapshot.revision_id }} · sequence {{ snapshot.sequence }} · {{ snapshot.step }} · {{ snapshot.status }}</p>
 <p id="subject">Subject version {{ snapshot.subject_version }}</p>
-<p id="operational" role="status" data-state="{{ snapshot.operational.state }}">{% if snapshot.operational.state == "blocked" %}Blocked — external attempt failed or cancelled{% elif snapshot.operational.state == "ready_for_retry" %}Ready for retry — correction reviewed{% elif snapshot.operational.state == "queued" %}Queued on provider — awaiting dispatch{% elif snapshot.operational.state == "waiting_resources" %}Waiting for resources — provider resumes automatically{% else %}{{ snapshot.operational.state }}{% endif %}</p></section>
+<p id="operational" role="status" data-state="{{ snapshot.operational.state }}">{% if snapshot.operational.state == "blocked" %}Blocked — external attempt failed or cancelled. Review the cause and confirm a correction before retrying.{% elif snapshot.operational.state == "ready_for_retry" %}Ready for retry — correction reviewed{% elif snapshot.operational.state == "queued" %}Queued on provider — awaiting dispatch{% elif snapshot.operational.state == "waiting_resources" %}Waiting for resources — provider resumes automatically{% else %}{{ snapshot.operational.state }}{% endif %}</p></section>
 <section><h2>Failure history and recovery</h2>
 <p id="failure-count">{{ snapshot.operational.failure_count }} failed attempts · {{ snapshot.operational.cancelled_count }} cancelled · {{ snapshot.operational.recovered_count }} corrections reviewed</p>
 <p id="retry-slots">{% for slot in snapshot.operational.retry_slots %}Retry attempt #{{ slot.execution_id }}: use retry_of={{ slot.recovery_id }} in the next task observation. {% endfor %}</p>
@@ -60,7 +62,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .blocked{fill:#fce8
 <p>Observations identify their provenance; owner-attested snapshots are not authenticated provider reads. Neither grants execution authority. Open a task for its diagnostic and receipt history.</p>
 <div id="external-executions">
 {% for task in snapshot.external_executions %}
-<details data-task="{{ task.id }}"><summary>{{ task.step }} · {{ task.node }} · {{ task.last_observed.state|default:"unknown" }} · {{ task.freshness }}{% if task.last_observed.state == "waiting_resources" %} · {{ task.last_observed.reason }}{% endif %}</summary>
+<details data-task="{{ task.id }}"><summary>Attempt #{{ task.id }} · {{ task.step }} · {{ task.node }} · {{ task.last_observed.state|default:"unknown" }} · {{ task.freshness }}{% if task.last_observed %} · Observed {{ task.last_observed.captured_at }}{% if task.last_observed.diagnostic or task.last_observed.reason %} · {{ task.last_observed.diagnostic|default:task.last_observed.reason }}{% endif %}{% endif %}</summary>
 <p>{{ task.repository }} · {{ task.task_id }} · {{ task.provenance }}{% if task.retry_of %} · retry of correction #{{ task.retry_of }}{% endif %}</p>
 {% for row in task.history %}<pre>{{ row.document }} — {{ row.digest }} — received {{ row.received_at }}</pre>{% endfor %}
 </details>
@@ -154,7 +156,7 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .blocked{fill:#fce8
     el("subject").textContent = "Subject version "+s.subject_version;
     const op=s.operational, status=el("operational");
     status.dataset.state=op.state;
-    const labels={blocked:"Blocked — external attempt failed or cancelled",ready_for_retry:"Ready for retry — correction reviewed",queued:"Queued on provider — awaiting dispatch",waiting_resources:"Waiting for resources — provider resumes automatically",in_progress:"External attempt in progress",unknown:"External state unknown or stale",verified_success:"Successful attempt recorded",waiting:"Waiting for evidence"};
+    const labels={blocked:"Blocked — external attempt failed or cancelled. Review the cause and confirm a correction before retrying.",ready_for_retry:"Ready for retry — correction reviewed",queued:"Queued on provider — awaiting dispatch",waiting_resources:"Waiting for resources — provider resumes automatically",in_progress:"External attempt in progress",unknown:"External state unknown or stale",verified_success:"Successful attempt recorded",waiting:"Waiting for evidence"};
     status.textContent=labels[op.state]||op.state;
     el("failure-count").textContent=op.failure_count+" failed attempts · "+op.cancelled_count+" cancelled · "+op.recovered_count+" corrections reviewed";
     list("failure-causes",op.by_cause.map(row=>row.cause+": "+row.count));
@@ -195,7 +197,13 @@ svg .current{fill:#dceaff;stroke:#155bb0;stroke-width:3} svg .blocked{fill:#fce8
     const nodes = (s.external_executions || []).map(task => {
       const details = document.createElement("details"), summary = document.createElement("summary");
       details.dataset.task = String(task.id); details.open = open.has(details.dataset.task);
-      summary.textContent = task.step+" · "+task.node+" · "+(task.last_observed?.state || "unknown")+" · "+task.freshness+(task.last_observed?.state==="waiting_resources"?" · "+task.last_observed.reason:"");
+      const observed = task.last_observed;
+      const parts = ["Attempt #"+task.id, task.step, task.node, observed?.state || "unknown", task.freshness];
+      if (observed) {
+        parts.push("Observed "+observed.captured_at);
+        if (observed.diagnostic || observed.reason) parts.push(observed.diagnostic || observed.reason);
+      }
+      summary.textContent = parts.join(" · ");
       const p = document.createElement("p");
       p.textContent = task.repository+" · "+task.task_id+" · "+task.provenance+(task.retry_of?" · retry of correction #"+task.retry_of:"");
       details.append(summary,p);
