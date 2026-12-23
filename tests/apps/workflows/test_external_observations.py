@@ -199,7 +199,7 @@ def test_normalize_producer_receipt_and_identity(pilot):
     assert external.normalize_task_status(status=raw, **kw)["exit_code"] is None
 
 
-def test_blocked_recover_retry_chain_and_metrics(pilot, monkeypatch):
+def test_blocked_recover_retry_chain_and_metrics(pilot, monkeypatch, client):
     from apps.workflows import failure_recovery as recovery, services
     from apps.workflows.models import FailureRecovery
 
@@ -242,6 +242,19 @@ def test_blocked_recover_retry_chain_and_metrics(pilot, monkeypatch):
     assert snapshot()["operational"]["state"] == "blocked"
     assert snapshot()["operational"]["failure_count"] == 2
     assert snapshot()["operational"]["by_cause"][0]["count"] == 2
+    client.force_login(owner)
+    page = client.get(reverse("admin:workflow-monitor", args=[instance]))
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert "confirm a correction before retrying" in html
+    for task in snapshot()["external_executions"]:
+        observed = task["last_observed"]
+        marker = f'<details data-task="{task["id"]}"><summary>'
+        summary = html.split(marker, 1)[1].split("</summary>", 1)[0]
+        assert summary.startswith(f'Attempt #{task["id"]} · ')
+        assert f'Observed {observed["captured_at"]}' in summary
+        if observed["state"] == "failed":
+            assert observed["diagnostic"] in summary
     assert record(pilot, retry)["replayed"]
     second = correct(second_task)
     assert snapshot()["operational"]["state"] == "ready_for_retry"
@@ -337,7 +350,7 @@ def test_queue_wait_resume_does_not_count_as_failure(pilot, monkeypatch):
     client.force_login(owner)
     page = client.get(reverse("admin:workflow-monitor", args=(instance,)))
     assert page.status_code == 200 and b"Waiting for resources" in page.content
-    assert b"resource_load" in page.content
+    assert b"resource_load</summary>" in page.content
     assert observe("running") == "in_progress"
     now += timedelta(minutes=6)
     assert monitor.snapshot(actor=owner, instance_id=instance)["operational"]["state"] == "unknown"

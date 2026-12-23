@@ -59,7 +59,12 @@ def test_pairing_full_browser_and_mcp(enrolled):
     response = browser.post(path, {"action": "finish", "csrfmiddlewaretoken": csrf})
     assert response.status_code == 302
     assert response.url == reverse("admin:workbench-products")
-    assert browser.get(response.url).status_code == 200
+    catalog = browser.get(response.url)
+    assert catalog.status_code == 200
+    monitor = reverse("admin:workbench-workflows")
+    assert monitor.encode() not in catalog.content
+    assert browser.get(monitor).status_code == 403
+    assert browser.get(reverse("admin:workflow-monitor", args=[1])).status_code == 403
     assert browser.get(reverse("admin:gway-account-rotation")).status_code == 403
     assert browser.post(response.url, {"csrfmiddlewaretoken": browser.cookies["csrftoken"].value}).status_code == 403
     assert browser.get(reverse("admin:password_change")).status_code == 403
