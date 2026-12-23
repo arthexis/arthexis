@@ -290,7 +290,7 @@ def capture(*, actor, expected_number, command_id, coverage, edges, freshness_da
         return _summary(row)
 
 
-def _load(snapshot_id):
+def _load_sealed(snapshot_id):
     _int(snapshot_id)
     row = DependencySnapshot.objects.filter(pk=snapshot_id).first()
     if row is None:
@@ -308,9 +308,14 @@ def _load(snapshot_id):
         if e.consumer.snapshot_id != row.pk or e.supplier.snapshot_id != row.pk or digest(item) != e.digest:
             raise GovernanceConflict("Graph edge integrity mismatch.")
         edges.append(item)
-    if len(nodes) != row.node_count or len(edges) != row.edge_count or _snapshot_seal(row.seal_version, row.freshness_days, nodes, edges, _work_load(row)) != row.digest:
+    work = _work_load(row)
+    if len(nodes) != row.node_count or len(edges) != row.edge_count or _snapshot_seal(row.seal_version, row.freshness_days, nodes, edges, work) != row.digest:
         raise GovernanceConflict("Graph snapshot seal mismatch.")
-    return row, nodes, edges
+    return row, nodes, edges, work
+
+
+def _load(snapshot_id):
+    return _load_sealed(snapshot_id)[:3]
 
 
 def _page(values, offset, limit):
@@ -323,12 +328,13 @@ def _page(values, offset, limit):
 def inspect(*, actor, snapshot_id, section, offset=0, limit=50):
     """Complete deterministic pages of immutable snapshots."""
     with local_operation(actor=actor, operation="dependency.inspect", resource="dependency:graph"):
-        row, nodes, edges = _load(snapshot_id)
+        row, nodes, edges, work = _load_sealed(snapshot_id)
         if section not in ("nodes", "edges", "coverage", "work"):
             raise ConfigurationError("Unknown graph section.")
-        values = nodes if section == "nodes" else edges if section == "edges" else [n for n in nodes if n["kind"] == "repository"]
-        if section == "work":
-            values = _work_load(row)
+        if section == "coverage":
+            values = [n for n in nodes if n["kind"] == "repository"]
+        else:
+            values = {"nodes": nodes, "edges": edges, "work": work}[section]
         return {**_summary(row), "section": section, **_page(values, offset, limit)}
 
 
@@ -371,28 +377,6 @@ def _scc(forward, reverse):
     return sorted(groups)
 
 
-def impact(*, actor, snapshot_id, root, direction, offset=0, limit=50):
-    """Upstream suppliers or downstream consumers; inferred paths are not blockers."""
-    if direction not in ("upstream", "downstream"):
-        raise ConfigurationError("Unknown impact direction.")
-    with local_operation(actor=actor, operation="dependency.impact", resource="dependency:graph"):
-        row, nodes, edges = _load(snapshot_id)
-        forward, reverse = _adjacency(nodes, edges)
-        if type(root) is not str or root not in forward:
-            raise ConfigurationError("Unknown graph node.")
-        adjacency = forward if direction == "upstream" else reverse
-        distance, queue = {root: 0}, deque([root])
-        while queue:
-            key = queue.popleft()
-            for neighbor in sorted(adjacency[key]):
-                if neighbor not in distance:
-                    distance[neighbor] = distance[key]+1
-                    queue.append(neighbor)
-        values = [{"key": key, "distance": distance[key]} for key in sorted(distance, key=lambda k: (distance[k], k)) if key != root]
-        return {**_summary(row), "root": root, "direction": direction,
-                "interpretation": "potential_impact_not_admission", **_page(values, offset, limit)}
-
-
 def cycles(*, actor, snapshot_id, offset=0, limit=20):
     """Page cyclic members rather than returning unbounded nested components."""
     with local_operation(actor=actor, operation="dependency.cycles", resource="dependency:graph"):
@@ -410,24 +394,6 @@ def list_snapshots(*, actor, after_id=0, limit=50):
         rows = list(DependencySnapshot.objects.filter(pk__gt=after_id).order_by("pk")[:limit+1])
         return {"snapshots": [_summary(row) for row in rows[:limit]],
                 "next_cursor": rows[limit-1].pk if len(rows) > limit else None}
-
-
-def incremental(*, actor, base_snapshot_id, command_id, coverage, edges, freshness_days=None):
-    """Replace explicit consumer partitions; reuse unchanged evidence with original timestamps."""
-    observed = _coverage(coverage)
-    explicit = _external_edges(edges)
-    changed = {f"repository:{pk}" for pk in observed}
-    if not changed or any(e["consumer"] not in changed for e in explicit):
-        raise ConfigurationError("Incremental updates require explicit changed repository partitions.")
-    with local_operation(actor=actor, operation="dependency.incremental", resource="dependency:graph"):
-        base, nodes, old_edges = _load(base_snapshot_id)
-        retained = [n["observation"]["extraction"] for n in nodes if n["kind"] == "repository"
-                    and n["key"] not in changed and n["observation"]["extraction"] is not None]
-        inherited = [e for e in old_edges if e["kind"] not in KINDS[-3:] and e["consumer"] not in changed]
-        # Native links are regenerated, not carried over from old snapshots.
-        return capture(actor=actor, expected_number=base.number, command_id=command_id,
-                       coverage=retained + list(observed.values()), edges=inherited + explicit,
-                       freshness_days=base.freshness_days if freshness_days is None else freshness_days)
 
 
 def _strength(edge, nodes, now, freshness_days=7):
@@ -514,7 +480,7 @@ def affected(*, actor, snapshot_id, root, offset=0, limit=50):
     """Potential associated retained work, not claims of current state or publication."""
     from .models import ReleaseArtifact, StrategicLinkSet
     with local_operation(actor=actor, operation="dependency.affected", resource="dependency:graph"):
-        row, nodes, edges = _load(snapshot_id)
+        row, nodes, edges, membership = _load_sealed(snapshot_id)
         best, _ = _paths(nodes, edges, root, "downstream", row.created_at, row.freshness_days)
         references = set()
         components = []
@@ -532,7 +498,7 @@ def affected(*, actor, snapshot_id, root, offset=0, limit=50):
                     raise GovernanceConflict("Graph strategic link identity mismatch.")
                 for link in _link_integrity(link_set):
                     references.add((link["kind"], link["target_id"]))
-        for work in _work_load(row):
+        for work in membership:
             if f"repository:{work['repository_id']}" in best:
                 references.add((work["kind"], work["native_id"]))
         # Releases and artifacts are immutable declarations; select only those existing at capture.
