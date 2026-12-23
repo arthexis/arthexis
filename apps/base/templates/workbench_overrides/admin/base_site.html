@@ -1,4 +1,14 @@
 {% extends "admin/base_site.html" %}
+{% block branding %}
+{% if request.operator_binding %}
+<div id="site-name"><a href="{% url 'admin:workbench-products' %}">{{ site_header }}</a></div>
+{% else %}{{ block.super }}{% endif %}
+{% endblock %}
+{% block breadcrumbs %}
+{% if request.operator_binding %}
+<div class="breadcrumbs"><a href="{% url 'admin:workbench-products' %}">Products</a>{% if title %} &rsaquo; {{ title }}{% endif %}</div>
+{% else %}{{ block.super }}{% endif %}
+{% endblock %}
 {% block extrastyle %}{{ block.super }}
 <style>
 .wb-mobile-navigation { display: none; }
@@ -14,6 +24,7 @@
 {% endblock %}
 {% block nav-global %}{{ block.super }}
 {% if has_permission %}
+{% if not request.operator_binding %}
 <a class="wb-search-link" id="wb-search-shortcut" href="{% url 'admin:workbench-search' %}" aria-keyshortcuts="Control+k Meta+k">Search (Ctrl/⌘ K)</a>
 <script>
 document.addEventListener("keydown", function(event) {
@@ -26,6 +37,7 @@ document.addEventListener("keydown", function(event) {
     }
 });
 </script>
+{% endif %}
 <details class="wb-mobile-navigation">
   <summary>Workbench navigation</summary>
   {% include "admin/workbench_navigation.html" %}
