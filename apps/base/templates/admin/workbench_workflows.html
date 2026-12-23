@@ -7,11 +7,11 @@
 <a href="?scope=history"{% if snapshot.scope == "history" %} aria-current="page"{% endif %}>History</a>
 </nav>
 <div style="overflow-x:auto"><table style="width:100%">
-<thead><tr><th scope="col">Workflow</th><th scope="col">Pinned revision</th><th scope="col">Step / state</th><th scope="col">Evidence</th></tr></thead>
+<thead><tr><th scope="col">Workflow</th><th scope="col">Pinned revision</th><th scope="col">Step / state</th></tr></thead>
 <tbody>{% for row in snapshot.rows %}
-<tr><td><a href="{% url 'admin:workflow-monitor' row.id %}">#{{ row.id }} {{ row.definition }}</a></td>
-<td>{{ row.revision_number }} (#{{ row.revision_id }})</td><td>{{ row.step }} / {{ row.status }}<br>Sequence {{ row.version }}</td>
-<td>{% if row.tail_conflict %}Transition tail mismatch. {% endif %}{% if row.possible_delivery %}Possible delivery; reconcile, do not replay. {% endif %}<a href="{% url 'admin:workflow-monitor' row.id %}">Inspect full evidence</a></td></tr>
-{% empty %}<tr><td colspan="4">No workflow instances in this scope.</td></tr>{% endfor %}</tbody></table></div>
+<tr><th scope="row"><a href="{% url 'admin:workflow-monitor' row.id %}">Inspect evidence for {{ row.definition }} #{{ row.id }}</a></th>
+<td>{{ row.revision_number }} (#{{ row.revision_id }})</td><td>{{ row.step }} / {{ row.status }}<br>Sequence {{ row.version }}
+{% if row.tail_conflict %}<br>Transition tail mismatch.{% endif %}{% if row.possible_delivery %}<br>Possible delivery; reconcile, do not replay.{% endif %}</td></tr>
+{% empty %}<tr><td colspan="3">No workflow instances in this scope.</td></tr>{% endfor %}</tbody></table></div>
 {% if snapshot.next_cursor %}<p><a href="?scope={{ snapshot.scope }}&amp;after_id={{ snapshot.next_cursor }}">Next page</a></p>{% endif %}
 {% endblock %}
