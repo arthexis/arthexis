@@ -35,7 +35,7 @@
 {% empty %}<tr><td colspan="3">No frozen plans recorded.</td></tr>{% endfor %}
 </tbody></table></div>
 {% if snapshot.more_deployment_plans %}<p>Older plans exist outside this preview.</p>{% endif %}
-<p><a href="{% url 'admin:workbench-inbox' %}?category=approvals">Authorization review</a> &middot; <a href="{% url 'admin:capability-inventory' %}">Review available operations</a></p>
+<p><a href="{% url 'admin:workbench-infrastructure' %}?scope=plans">Archived deployment plans</a> &middot; <a href="{% url 'admin:capability-inventory' %}">Review available operations</a></p>
 </section>
 </div>
 {% endblock %}
