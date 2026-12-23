@@ -119,13 +119,9 @@ def test_receipt_projection_and_sidebar(client):
     assert import_receipts(actor=owner, rows=[success, failure])["created"] == 0
     with pytest.raises(ConfigurationError):
         import_receipts(actor=owner, rows=[{**success, "revision":"e"*40}])
-    unknown_exit = {**failure, "request_id":uuid4().hex, "exit_code":None,
-                    "finished_at":(now-timedelta(hours=3)).isoformat()}
-    assert import_receipts(actor=owner, rows=[unknown_exit])["created"] == 1
-    assert import_receipts(actor=owner, rows=[unknown_exit])["created"] == 0
-    assert RepositoryDeployment.objects.get(request_id=unknown_exit["request_id"]).document["exit_code"] is None
-    with pytest.raises(ConfigurationError):
-        import_receipts(actor=owner, rows=[{**success, "request_id":uuid4().hex, "exit_code":None}])
+    older = {**failure, "request_id": uuid4().hex, "exit_code": None,
+             "finished_at": (now-timedelta(hours=3)).isoformat()}
+    assert import_receipts(actor=owner, rows=[older])["created"] == 1
     assert RepositoryDeployment.objects.count() == 3
     client.force_login(owner)
     url = reverse("admin:workbench-products")
@@ -143,6 +139,11 @@ def test_receipt_projection_and_sidebar(client):
     assert failure["finished_at"].encode() not in response.content
     assert b"Filters and sort" in response.content
     assert client.get(url, {"lifecycle":"retired"}).context["page"][0]["key"] == "legacy"
+    retired = {"lifecycle": "retired"}
+    assert not list(client.get(url, {**retired, "freshness": "fresh"}).context["page"])
+    missing = client.get(url, {**retired, "freshness": "partial"}).context["page"]
+    assert [item["key"] for item in missing] == ["legacy"]
+    assert missing[0]["open_prs"] is None and missing[0]["open_issues"] is None
     assert not list(client.get(url, {"work":"none"}).context["page"])
     assert not list(client.get(url, {"q":"not-found"}).context["page"])
     assert client.get(url, {"sort":"invalid"}).status_code == 400

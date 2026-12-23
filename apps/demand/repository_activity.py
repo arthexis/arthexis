@@ -118,7 +118,9 @@ def catalog(*, actor):
                 "open_prs":sum(r["data"]["open_prs"] for r in known) if known else None,
                 "open_issues":sum(r["data"]["open_issues"] for r in known) if known else None,
                 "last_merge":max(merges,key=_date) if merges else None,
-                "complete":len(known)==len(rows) and all(r["data"]["merge_complete"] for r in known),
+                "complete": 0 < len(known) == len(rows) and all(
+                    r["data"]["merge_complete"] for r in known
+                ),
                 "stale":any(r["stale"] for r in known),
                 "last_deploy":last_deploy, "last_attempt":last_attempt,
                 "deployment_coverage":len(attempted)})
