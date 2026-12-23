@@ -4,8 +4,7 @@ from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 from django.utils.html import escape
 
-from apps.configuration.codec import ConfigurationError, canonical_json
-from apps.deployments import services
+from apps.configuration.codec import ConfigurationError
 from apps.governance.services import recover_owner_locally
 from apps.workflows import executions
 from apps.workflows.models import Execution
@@ -17,34 +16,36 @@ from tests.apps.workflows.test_executions import work, _queue, _claim  # noqa: F
 pytestmark = pytest.mark.django_db
 
 
-def test_approval_inbox_exact_owner_evidence(setup, client, django_user_model):
+def test_legacy_approval_link_opens_owner_archive(setup, client, django_user_model):
     args = _prepare(setup)
     owner = args["actor"]
     plan, _ = _freeze(args)
-    params = {"category": "approvals", "after_id": 0}
-    expected = inbox(actor=owner, **params)
-    assert expected["provider_authority"] is False
-    assert [r["id"] for r in expected["rows"]] == [plan.pk]
-    assert "standard" not in canonical_json(expected)
     url = reverse("admin:workbench-inbox")
-    assert client.get(url).status_code == 302
+    archive = reverse("admin:workbench-infrastructure") + "?scope=plans"
+    params = {"category": "approvals", "after_id": 0}
+    with pytest.raises(ConfigurationError):
+        inbox(actor=owner, **params)
+    assert client.get(url, params).status_code == 302
     client.force_login(owner)
-    response = client.get(url, params)
+    response = client.get(url, params, follow=True)
+    assert response.redirect_chain == [(archive + "&after_id=0", 302)]
     assert response.status_code == 200
-    assert response.context["snapshot"] == expected
     assert "no-store" in response["Cache-Control"]
+    detail = reverse("admin:workbench-deployment-detail", args=(plan.pk,))
+    assert detail.encode() in response.content
+    package = client.get(reverse("admin:workbench-package-detail", args=(plan.package_id,)))
+    assert archive.encode() in package.content and detail.encode() in package.content
+    assert b"category=approvals" not in package.content
+    assert client.get(url, {**params, "after_id": plan.pk}).url == archive + f"&after_id={plan.pk}"
     assert client.post(url, params).status_code == 405
     assert client.get(url, {"category": "unknown"}).status_code == 400
-    assert client.get(url, {"after_id": -1}).status_code == 400
-    assert inbox(actor=owner, category="approvals", after_id=plan.pk)["rows"] == []
-    services.approve(actor=owner, plan_id=plan.pk, expected_digest=plan.digest)
-    assert inbox(actor=owner, **params)["rows"] == []
+    assert client.get(url, {**params, "after_id": -1}).status_code == 400
     other = django_user_model.objects.create_superuser(username="successor")
     recover_owner_locally(owner_id=other.pk, expected_epoch=1)
     with pytest.raises(PermissionDenied):
-        inbox(actor=owner, **params)
-    assert client.get(url).status_code == 403
-    assert inbox(actor=other, **params)["rows"] == []
+        inbox(actor=owner, category="work", after_id=0)
+    assert client.get(url, params).status_code == 403
+    assert client.get(archive).status_code == 403
 
 
 def test_execution_inbox_preserves_uncertain(work, client):
@@ -86,6 +87,9 @@ def test_work_inbox_link_names_identify_requests_and_workflows(workspace_setup, 
     url = reverse("admin:workbench-inbox")
     response = client.get(url, {"category": "work"})
     assert response.status_code == 200
+    assert b"category=approvals" not in response.content
+    assert b"local reservation" not in response.content
+    assert "capacity" not in response.context["snapshot"]
     rows = response.context["snapshot"]["rows"]
     assert [(r["workflow_status"], r["step"]) for r in rows] == [("active", "review")] * 3
     assert response.content.count("active · review".encode()) == 3

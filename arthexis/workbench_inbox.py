@@ -1,13 +1,12 @@
 """Bounded local work inbox. Listing evidence never grants execution authority."""
-from django.db.models import Exists, OuterRef, Subquery
+from django.db.models import OuterRef, Subquery
 
 from apps.configuration.codec import ConfigurationError
 from apps.demand import workspace
-from apps.deployments.models import DeploymentPlan, PlanApproval
 from apps.governance.services import authorize, local_operation
 from apps.workflows.models import Execution, ExecutionEvent
 
-CATEGORIES = ("work", "executions", "approvals")
+CATEGORIES = ("work", "executions")
 PAGE_SIZE = 20
 MAX_ID = 2**53 - 1
 OPEN_STATES = ("queued", "claimed", "dispatching", "uncertain", "accepted", "running")
@@ -30,42 +29,33 @@ def inbox(*, actor, category, after_id):
             "id": item["id"], "kind": item["kind"], "title": item["title"],
             "workflow_id": item["workflow_id"], "workflow_definition": item["workflow_definition"],
             "workflow_status": item["workflow_status"], "step": item["step"],
-            "reservation_id": item["reservation_id"], "ready": item["ready"],
+            "reservation_id": item["reservation_id"],
             "complete": item["complete"], "blockers": item["blockers"],
         } for item in snapshot["demands"]]
         return {"category": category, "rows": rows, "next_cursor": snapshot["next_cursor"],
-                "capacity": {"reserved": snapshot["reserved"], "limit": snapshot["limit"],
-                             "available": snapshot["available"]}, "provider_authority": False}
+                "provider_authority": False}
     with local_operation(actor=actor, operation="workbench.inbox.read", resource="workspace") as auth:
-        if category == "executions":
-            tail = ExecutionEvent.objects.filter(execution_id=OuterRef("pk")).order_by("-sequence")
-            query = Execution.objects.filter(state__in=OPEN_STATES).annotate(
-                ledger_state=Subquery(tail.values("state")[:1]),
-                ledger_sequence=Subquery(tail.values("sequence")[:1]),
-            ).values("id", "state", "version", "intent__instance_id",
-                     "intent__owner_epoch", "ledger_state", "ledger_sequence")
-            rows, cursor = _page(query, after_id)
-            for row in rows:
-                row["workflow_id"] = row.pop("intent__instance_id")
-                row["historical_owner"] = row.pop("intent__owner_epoch") != auth.owner_epoch
-                row["evidence_conflict"] = (row.pop("ledger_state") != row["state"]
-                                             or row["ledger_sequence"] != row["version"])
-                row["reconcile_only"] = row["state"] in ("dispatching", "uncertain", "accepted", "running")
-        else:
-            exact = PlanApproval.objects.filter(plan_id=OuterRef("pk"), digest=OuterRef("digest"),
-                owner_epoch=auth.owner_epoch, actor_id=auth.actor_id)
-            query = DeploymentPlan.objects.filter(owner_epoch=auth.owner_epoch,
-                actor_id=auth.actor_id).annotate(exact_approval=Exists(exact)).filter(
-                exact_approval=False).values("id", "package_id", "digest", "created_at")
-            rows, cursor = _page(query, after_id)
-            for row in rows:
-                row["created_at"] = row["created_at"].isoformat()
+        tail = ExecutionEvent.objects.filter(execution_id=OuterRef("pk")).order_by("-sequence")
+        query = Execution.objects.filter(state__in=OPEN_STATES).annotate(
+            ledger_state=Subquery(tail.values("state")[:1]),
+            ledger_sequence=Subquery(tail.values("sequence")[:1]),
+        ).values("id", "state", "version", "intent__instance_id",
+                 "intent__owner_epoch", "ledger_state", "ledger_sequence")
+        rows, cursor = _page(query, after_id)
+        for row in rows:
+            row["workflow_id"] = row.pop("intent__instance_id")
+            row["historical_owner"] = row.pop("intent__owner_epoch") != auth.owner_epoch
+            row["evidence_conflict"] = (row.pop("ledger_state") != row["state"]
+                                         or row["ledger_sequence"] != row["version"])
+            row["reconcile_only"] = row["state"] in ("dispatching", "uncertain", "accepted", "running")
         return {"category": category, "rows": rows, "next_cursor": cursor,
                 "provider_authority": False}
 
 
 def view(request):
     from django import forms
+    from django.shortcuts import redirect
+    from django.urls import reverse
     from django.http import HttpResponseBadRequest, HttpResponseNotAllowed
     from arthexis.admin_site import render_operation
 
@@ -73,14 +63,18 @@ def view(request):
         return HttpResponseNotAllowed(["GET"])
 
     class InboxForm(forms.Form):
-        category = forms.ChoiceField(choices=[(k, k) for k in CATEGORIES], required=False)
+        category = forms.ChoiceField(choices=[(k, k) for k in (*CATEGORIES, "approvals")], required=False)
         after_id = forms.IntegerField(min_value=0, max_value=MAX_ID, required=False)
 
     form = InboxForm(request.GET)
     if not form.is_valid():
         return HttpResponseBadRequest("Invalid inbox page.")
+    if form.cleaned_data["category"] == "approvals":
+        authorize(actor=request.user, operation="workbench.inbox.read", resource="workspace")
+        cursor = form.cleaned_data["after_id"] or 0
+        return redirect(f'{reverse("admin:workbench-infrastructure")}?scope=plans&after_id={cursor}')
     result = inbox(actor=request.user, category=form.cleaned_data["category"] or "work",
                    after_id=form.cleaned_data["after_id"] or 0)
     return render_operation(request, "admin/workbench_inbox.html", {
-        "title": "Work inbox", "snapshot": result, "categories": CATEGORIES,
+        "title": "Work inbox", "snapshot": result,
     })
