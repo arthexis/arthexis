@@ -61,7 +61,11 @@ def test_catalog_owner_and_cursor(setup, client, django_user_model):
     assert packages(actor=owner, after_id=package.pk)["rows"] == []
     client.force_login(owner)
     url = reverse("admin:workbench-packages")
-    assert client.get(url).context["snapshot"] == data
+    page = client.get(url)
+    assert page.context["snapshot"] == data
+    assert reverse("admin:demand_releasetrain_changelist") in page.content.decode()
+    assert f"Package #{package.pk}" in page.content.decode()
+    assert f"Request #{package.demand_id}" in page.content.decode()
     assert client.get(url, {"after_id": -1}).status_code == 400
     assert client.get(reverse("admin:workbench-package-detail", args=(999999,))).status_code == 409
     assert "approval_digest" not in canonical_json(data)

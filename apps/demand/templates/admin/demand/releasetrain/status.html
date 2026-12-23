@@ -1,0 +1,36 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="overflow-wrap:anywhere">
+<nav><a href="{% url 'admin:demand_releasetrain_changelist' %}">Release trains</a> ·
+<a href="{% url 'admin:workbench-packages' %}">Development packages</a></nav>
+<p>{{ train.manifest.transition }}</p>
+{% if inspection %}
+<h2>Recorded inspection #{{ inspection.pk }} · {{ inspection.created_at|date:"c" }}</h2>
+<p>{% if older %}<a href="?inspection={{ older }}">Older inspection #{{ older }}</a>{% endif %}
+{% if newer %} · <a href="?inspection={{ newer }}">Newer inspection #{{ newer }}</a> · <a href="{{ request.path }}">Latest inspection</a>{% endif %}</p>
+<p>CI and merge are historical. Current activation requires fresh local evidence for the same merge revision. <a href="#evidence">Inspection evidence</a></p>
+{% for c in components %}
+<section class="module">
+<h2>{{ c.row.key }} · {{ c.row.repository }}</h2>
+<p><a href="https://github.com/{{ c.row.repository }}/pull/{{ c.row.number }}">PR #{{ c.row.number }}</a> ·
+<a href="https://github.com/{{ c.row.repository }}/commit/{{ c.row.head }}/checks">Checks for {{ c.row.head|slice:":12" }}</a></p>
+<p><strong>Recorded CI</strong> {{ c.recorded.ci }}{% if c.stale %} (stale){% endif %} {{ c.recorded.check_evidence.captured_at }}</p>
+{% for check in c.recorded.check_evidence.checks %}<p>{{ check.name }} · {{ check.conclusion }} (#{{ check.id }})</p>{% endfor %}
+<p><strong>Recorded merge</strong> {{ c.recorded.source }} {{ c.recorded.cache_captured_at|default:"" }}
+{% if c.merged %}<a href="https://github.com/{{ c.row.repository }}/commit/{{ c.merged }}">{{ c.merged }}</a>{% endif %}</p>
+<h3>Target activation</h3>
+{% for t in c.targets %}
+<p><strong>{{ t.name }}</strong> · {% if t.active %}Verified now · observation #{{ t.active.observation_id }} · {{ t.active.observed_at }} · {{ t.active.digest }}{% else %}Unverified now{% endif %}
+{% if t.previous %}<br>Verified at inspection · observation #{{ t.previous.observation_id }} · {{ t.previous.observed_at }}{% endif %}</p>
+{% empty %}<p>No activation targets declared.</p>{% endfor %}
+{% for failure in c.failures %}<p>Past deployment failure · {{ failure.target }} · {{ failure.finished_at|date:"c" }} · receipt #{{ failure.pk }} · {{ failure.digest }}</p>{% endfor %}
+{% if c.recorded.blockers %}<p>Recorded blockers · {{ c.recorded.blockers|join:", " }}</p>{% endif %}
+</section>
+{% endfor %}
+<details id="evidence"><summary>Inspection evidence · {{ inspection.digest }}</summary><pre style="white-space:pre-wrap">{{ evidence }}</pre></details>
+{% else %}<p>No inspection recorded for this train.</p>{% endif %}
+<details><summary>Frozen manifest · {{ train.digest }}</summary>
+<p>Owner epoch {{ train.owner_epoch }} · {{ train.created_at|date:"c" }}</p>
+<pre style="white-space:pre-wrap">{{ manifest }}</pre></details>
+</div>
+{% endblock %}
