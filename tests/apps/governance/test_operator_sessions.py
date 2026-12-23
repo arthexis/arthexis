@@ -1,5 +1,6 @@
 """Fixture coverage of existing authority, pairing and identity preservation."""
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 from django.core.cache import cache
@@ -36,7 +37,17 @@ def approval(key, *, principal=PRINCIPAL, scope="execute"):
 
 
 def test_pairing_full_browser_and_mcp(enrolled):
+    from apps.demand.models import Repository
+    from apps.demand.products import revise
+
     owner, account, bound = enrolled
+    repo = Repository.objects.create(
+        provider="github-inventory-v1", external_id=44, name="example/catalog",
+        enabled=False, status="inventory-only",
+    )
+    revise(actor=owner, key="catalog", expected_revision=0, command_id=uuid4(),
+           name="Catalog fixture", lifecycle="active", metadata={},
+           components=[{"key": "core", "repository_id": repo.pk}])
     browser = Client(enforce_csrf_checks=True)
     path = reverse("operator-login")
     assert browser.get(path).status_code == 200
@@ -61,6 +72,16 @@ def test_pairing_full_browser_and_mcp(enrolled):
     assert response.url == reverse("admin:workbench-products")
     catalog = browser.get(response.url)
     assert catalog.status_code == 200
+    owner_links = (
+        reverse("admin:demand_product_operations"),
+        reverse("admin:demand_product_changelist"),
+        reverse("admin:workbench-product-architecture", args=["catalog"]),
+        reverse("admin:workbench-retirement", args=[repo.pk]),
+    )
+    assert b'https://github.com/example/catalog' in catalog.content
+    for url in owner_links:
+        assert f'href="{url}"'.encode() not in catalog.content
+        assert browser.get(url).status_code == 403
     monitor = reverse("admin:workbench-workflows")
     assert monitor.encode() not in catalog.content
     assert browser.get(monitor).status_code == 403
@@ -82,7 +103,10 @@ def test_pairing_full_browser_and_mcp(enrolled):
     # Human login and canonical owner remain unaffected.
     human = Client()
     human.force_login(owner)
-    assert human.get(response.url).status_code == 200
+    human_catalog = human.get(response.url)
+    assert human_catalog.status_code == 200
+    for url in owner_links:
+        assert f'href="{url}"'.encode() in human_catalog.content
     assert GovernanceEvent.objects.filter(operation="repository.activity.list",
                                          actor=owner, operator__isnull=True).exists()
 
