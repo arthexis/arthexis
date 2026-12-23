@@ -37,7 +37,7 @@ def edge(a, b, time, kind="manifest"):
 
 
 def cover(repo, time, status="observed"):
-    return {"repository_id": repo.pk, "status": status, "source_revision": "a"*40 if status == "observed" else None,
+    return {"repository_id": repo.pk, "status": status, "source_revision": "a"*40 if status in ("observed", "partial") else None,
             "observed_at": time, "reason": "fixture coverage"}
 
 
@@ -77,11 +77,11 @@ def test_complete_census_cycle_impact_and_history(owner):
     assert by_id[disabled.pk] == "disabled" and by_id[repos[-1].pk] == "unknown"
     cycle = graph.cycles(actor=owner, snapshot_id=snapshot)
     assert cycle["cyclic_component_count"] == 1 and cycle["total"] == 3
-    downstream = graph.impact(actor=owner, snapshot_id=snapshot, root=f"repository:{b.pk}", direction="downstream")
+    downstream = graph.confidence_impact(actor=owner, snapshot_id=snapshot, root=f"repository:{b.pk}", direction="downstream")
     keys = {item["key"] for item in downstream["items"]}
     assert f"strategy:{feature_revision.pk}" in keys
     assert f"repository:{repos[-1].pk}" not in keys
-    upstream = graph.impact(actor=owner, snapshot_id=snapshot, root=f"repository:{a.pk}", direction="upstream")
+    upstream = graph.confidence_impact(actor=owner, snapshot_id=snapshot, root=f"repository:{a.pk}", direction="upstream")
     assert upstream["total"] == 2
     second = graph.capture(**{**args, "expected_number": 1, "command_id": uuid4(), "edges": []})
     assert second["digest"] != first["digest"]
@@ -110,33 +110,23 @@ def test_fail_closed_and_owner_scope(owner, django_user_model, monkeypatch):
     assert DependencySnapshot.objects.count() == 1
 
 
-def test_static_extraction_and_incremental_freshness(owner):
+def test_full_capture_preserves_historical_freshness(owner):
     from datetime import timedelta
-    from apps.demand import dependency_extract
-
     a = Repository.objects.create(external_id=11, name="fixture/a")
     b = Repository.objects.create(external_id=22, name="fixture/b")
     c = Repository.objects.create(external_id=33, name="fixture/c")
     old = (timezone.now() - timedelta(days=8)).isoformat().replace("+00:00", "Z")
     now = stamp()
-    extracted = dependency_extract.extract(actor=owner, repository_id=a.pk, source_revision="a"*40,
-        observed_at=old, files=[
-            {"path": "requirements.txt", "content": "b @ git+https://github.com/fixture/b.git@v1\nexternal>=2\n"},
-            {"path": "package.json", "content": '{"dependencies":{"c":"git+https://github.com/fixture/c.git#main"}}'},
-            {"path": "unsupported.sh", "content": "exit 99"},
-        ])
-    assert extracted["coverage"]["status"] == "partial"
-    assert extracted["unresolved_declarations"] == 1 and extracted["unsupported_files"] == 1
-    assert {e["supplier"] for e in extracted["edges"]} == {f"repository:{b.pk}", f"repository:{c.pk}"}
     first = graph.capture(actor=owner, expected_number=0, command_id=uuid4(),
-        coverage=[extracted["coverage"], cover(b, now)], edges=extracted["edges"] + [edge(b,c,now)])
+        coverage=[cover(a, old), cover(b, now)], edges=[edge(a,b,old), edge(a,c,old), edge(b,c,now)])
     view = graph.confidence_impact(actor=owner, snapshot_id=first["snapshot_id"],
                                    root=f"repository:{a.pk}", direction="upstream")
     assert {item["confidence"] for item in view["items"]} == {"stale_or_unavailable"}
-    args = dict(actor=owner, base_snapshot_id=first["snapshot_id"], command_id=uuid4(),
-                coverage=[cover(b, now)], edges=[])
-    second = graph.incremental(**args)
-    assert graph.incremental(**args) == second
+
+    args = dict(actor=owner, expected_number=1, command_id=uuid4(),
+                coverage=[cover(a, old), cover(b, now)], edges=[edge(a,b,old), edge(a,c,old)])
+    second = graph.capture(**args)
+    assert graph.capture(**args) == second
     assert second["edge_count"] == 2
     assert second["freshness_days"] == 7
     assert graph.inspect(actor=owner, snapshot_id=first["snapshot_id"], section="edges")["total"] == 3
@@ -144,9 +134,8 @@ def test_static_extraction_and_incremental_freshness(owner):
                                    root=f"repository:{a.pk}", direction="upstream")
     assert {item["confidence"] for item in view["items"]} == {"stale_or_unavailable"}
     with pytest.raises(GovernanceConflict):
-        graph.incremental(**{**args, "command_id": uuid4()})
-    third = graph.incremental(actor=owner, base_snapshot_id=second["snapshot_id"], command_id=uuid4(),
-                              coverage=[cover(b, now)], edges=[], freshness_days=30)
+        graph.capture(**{**args, "command_id": uuid4()})
+    third = graph.capture(**{**args, "expected_number": 2, "command_id": uuid4(), "freshness_days": 30})
     assert third["freshness_days"] == 30
     view = graph.confidence_impact(actor=owner, snapshot_id=third["snapshot_id"],
                                    root=f"repository:{a.pk}", direction="upstream")
@@ -166,47 +155,35 @@ def test_strongest_path_not_shortest_weak_path(owner):
     assert target["confidence"] == "declared" and target["distance"] == 2
 
 
-def test_static_lockfile_go_and_python_import_adapters(owner):
-    from apps.demand import dependency_extract
-    a = Repository.objects.create(external_id=1, name="fixture/a")
-    b = Repository.objects.create(external_id=2, name="fixture/b")
-    result = dependency_extract.extract(actor=owner, repository_id=a.pk, source_revision="a"*40,
-        observed_at=stamp(), module_map={"library": "https://github.com/fixture/b"}, files=[
-            {"path": "package-lock.json", "content": '{"packages":{"":{"name":"a"},"node_modules/b":{"resolved":"git+https://github.com/fixture/b.git#abc"}}}'},
-            {"path": "go.mod", "content": "module example.com/a\nrequire github.com/fixture/b v1.2.3\n"},
-            {"path": "source.py", "content": "import library\nimport unknown\nraise RuntimeError('must never execute')"},
-        ])
-    assert result["supported_files"] == 3 and result["unresolved_declarations"] == 1
-    assert {edge["kind"] for edge in result["edges"]} == {"manifest", "lockfile", "import"}
-    assert all(edge["supplier"] == f"repository:{b.pk}" for edge in result["edges"])
-    assert next(edge for edge in result["edges"] if edge["kind"] == "import")["evidence"]["confidence"] == "inferred"
-    assert result["gaps"] == [{"path": "source.py", "index": 2, "reason": "unresolved_or_ambiguous_identity"}]
-
-
 def test_inventory_only_architecture_evidence(owner, django_user_model):
-    from apps.demand import dependency_extract
-
     a, b = [Repository.objects.create(provider="github-inventory-v1", external_id=i,
             name=f"example/repo-{i}", enabled=False, status="inventory-only") for i in (1, 2)]
     disabled = Repository.objects.create(external_id=3, name="example/disabled", enabled=False)
     archived = Repository.objects.create(provider="github-inventory-v1", external_id=4,
         name="example/archived", enabled=False, status="archived")
-    args = dict(actor=owner, repository_id=a.pk, source_revision="a"*40, observed_at=stamp(),
-                files=[{"path": "pyproject.toml", "content": '[project]\ndependencies=["repo @ git+https://github.com/example/repo-2.git@v1"]\n'}])
-    result = dependency_extract.extract(**args)
-    assert result["coverage"]["status"] == "partial"
-    assert result["edges"][0]["supplier"] == f"repository:{b.pk}"
-    assert result["edges"][0]["evidence"]["source_revision"] == "a"*40
-    for blocked in (disabled, archived):
-        with pytest.raises(ConfigurationError):
-            dependency_extract.extract(**{**args, "repository_id": blocked.pk})
+    now = stamp()
+    args = dict(expected_number=0, command_id=uuid4(), coverage=[cover(a, now, "partial")], edges=[edge(a,b,now)])
     other = django_user_model.objects.create_superuser(username="architecture-nonowner")
     with pytest.raises(PermissionDenied):
-        dependency_extract.extract(**{**args, "actor": other})
-    captured = graph.capture(actor=owner, expected_number=0, command_id=uuid4(),
-        coverage=[result["coverage"]], edges=result["edges"])
+        graph.capture(actor=other, **args)
+    captured = graph.capture(actor=owner, **args)
     view = graph.confidence_impact(actor=owner, snapshot_id=captured["snapshot_id"],
         root=f"repository:{a.pk}", direction="upstream")
     assert view["root_coverage"] == "partial"
     assert view["items"][0]["confidence"] == "declared"
     assert not Repository.objects.filter(pk__in=[a.pk,b.pk,disabled.pk,archived.pk], enabled=True).exists()
+
+
+def test_readers_reuse_verified_work(owner, monkeypatch):
+    snapshot = graph.capture(actor=owner, expected_number=0, command_id=uuid4(), coverage=[], edges=[])
+    original = graph._work_load
+    reads = []
+
+    def load(row):
+        reads.append(row.pk)
+        return original(row)
+
+    monkeypatch.setattr(graph, "_work_load", load)
+    sid = snapshot["snapshot_id"]
+    assert graph.inspect(actor=owner, snapshot_id=sid, section="work")["items"] == []
+    assert reads == [sid]

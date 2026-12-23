@@ -1,5 +1,6 @@
 """Dependency graph operations use the existing authenticated owner relay."""
 from uuid import uuid4
+from tests.apps.demand.test_dependency_graph import cover, edge
 
 import pytest
 from django.utils import timezone
@@ -24,7 +25,7 @@ def test_exact_dependency_catalog_and_owner_scope(django_user_model):
         name="example/supplier", enabled=False, status="inventory-only")
     expected = {op.name:op for op in product_operations.DEPENDENCY_OPERATIONS}
     actual = {t["name"]:t for t in declarations() if t["name"].startswith(PREFIX)}
-    assert len(actual)==8 and actual.keys()==expected.keys()
+    assert len(actual)==6 and actual.keys()==expected.keys()
     for name, op in expected.items():
         assert actual[name]["inputSchema"]==op.declaration()["input_schema"]
         assert actual[name]["outputSchema"]==op.declaration()["result_schema"]
@@ -41,12 +42,11 @@ def test_exact_dependency_catalog_and_owner_scope(django_user_model):
         run("list",{**list_args,"actor":owner.pk})
     assert run("list",list_args)["snapshots"]==[]
     stamp=timezone.now().isoformat().replace("+00:00","Z")
-    extraction=run("extract",{"repository_id":repo.pk,"source_revision":"a"*40,
-        "observed_at":stamp,"module_map":{},"files":[{"path":"requirements.txt",
-        "content":"lib @ https://github.com/example/supplier.git@v1"}]})
-    assert len(extraction["edges"])==1
+    for retired in ("extract", "incremental"):
+        with pytest.raises(ConfigurationError, match="Unknown Arthexis operation"):
+            run(retired, {}, "execute")
     capture={"expected_number":0,"command_id":str(uuid4()),"freshness_days":7,
-             "coverage":[extraction["coverage"]],"edges":extraction["edges"]}
+             "coverage":[cover(repo, stamp, "partial")],"edges":[edge(repo, supplier, stamp)]}
     with pytest.raises(PermissionDenied):
         run("capture",capture)
     assert DependencySnapshot.objects.count()==0
@@ -58,13 +58,8 @@ def test_exact_dependency_catalog_and_owner_scope(django_user_model):
     assert run("impact",{"snapshot_id":sid,"root":root,"direction":"upstream","offset":0,"limit":10})["total"]==1
     assert run("cycles",{"snapshot_id":sid,"offset":0,"limit":10})["total"]==0
     assert run("affected",{"snapshot_id":sid,"root":root,"offset":0,"limit":10})["total"]==0
-    incremental={**capture,"base_snapshot_id":sid,"command_id":str(uuid4())}
-    del incremental["expected_number"]
-    with pytest.raises(PermissionDenied):
-        run("incremental",incremental)
-    assert run("incremental",incremental,"execute")["number"]==2
     assert not Repository.objects.filter(enabled=True).exists()
     revoke_account(actor=owner,account_id=account.pk,expected_version=1)
     with pytest.raises(PermissionDenied):
         run("list",list_args)
-    assert DependencySnapshot.objects.count()==2
+    assert DependencySnapshot.objects.count()==1
