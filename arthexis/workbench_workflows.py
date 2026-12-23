@@ -57,6 +57,7 @@ def view(request):
     from django import forms
     from django.http import HttpResponseBadRequest, HttpResponseNotAllowed
     from arthexis.admin_site import render_operation
+    from arthexis.navigation_query import navigation_query
 
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
@@ -65,7 +66,10 @@ def view(request):
         scope = forms.ChoiceField(required=False, choices=[(s, s) for s in SCOPES])
         after_id = forms.IntegerField(required=False, min_value=0, max_value=MAX_ID)
 
-    form = Filter(request.GET)
+    try:
+        form = Filter(navigation_query(request.GET, Filter.base_fields))
+    except ConfigurationError:
+        return HttpResponseBadRequest("Invalid workflow page.")
     if not form.is_valid():
         return HttpResponseBadRequest("Invalid workflow page.")
     return render_operation(request, "admin/workbench_workflows.html", {
