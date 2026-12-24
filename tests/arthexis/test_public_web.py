@@ -82,13 +82,29 @@ def test_recovery_logging_redaction():
 
 @pytest.mark.django_db
 def test_concurrent_password_change_invalidates_form(django_user_model):
-    user = django_user_model.objects.create_superuser(username="admin")
+    user = django_user_model.objects.create_superuser(username="admin", email="admin@example.invalid")
     form = SingleUsePasswordForm(user, {"new_password1": "fixture-new-password-1",
                                        "new_password2": "fixture-new-password-1"})
     assert form.is_valid()
     django_user_model.objects.filter(pk=user.pk).update(password="changed")
     with pytest.raises(ResetConflict):
         form.save()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("email", ["owner@example.invalid", ""])
+def test_recovery_requires_unique_email_at_commit(django_user_model, email):
+    owner = django_user_model.objects.create_superuser(username="owner", email=email)
+    form = SingleUsePasswordForm(owner, {"new_password1": "fixture-new-password-1",
+                                         "new_password2": "fixture-new-password-1"})
+    assert form.is_valid()
+    other = django_user_model.objects.create_user(username="other", email="OWNER@example.invalid")
+    with pytest.raises(ResetConflict):
+        form.save()
+    owner.refresh_from_db()
+    other.refresh_from_db()
+    assert not owner.has_usable_password()
+    assert not other.has_usable_password()
 
 
 @pytest.mark.django_db
