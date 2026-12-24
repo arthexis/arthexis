@@ -1,5 +1,8 @@
 # Retained 2.0 domain contracts
 
+> **Historical OCPP guidance.** The embedded protocol and its commands have been retired.
+> See [current ownership and custody checks](../ocpp-custody.md) before using this material.
+
 This is the affirmative contract gate for V200-02. An app or record is not
 carried into 2.0 merely because it exists in the frozen 1.x checkout.
 

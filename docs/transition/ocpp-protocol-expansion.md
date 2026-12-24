@@ -1,5 +1,8 @@
 # OCPP protocol expansion plan
 
+> **Historical OCPP guidance.** The embedded protocol and its commands have been retired.
+> See [current ownership and custody checks](../ocpp-custody.md) before using this material.
+
 ## Decision and boundary
 
 Arthexis 2.0 will transfer every OCPP operation supported by the frozen 1.x

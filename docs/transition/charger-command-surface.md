@@ -1,5 +1,8 @@
 # Charger model and fleet-report surface plan
 
+> **Historical OCPP guidance.** The embedded protocol and its commands have been retired.
+> See [current ownership and custody checks](../ocpp-custody.md) before using this material.
+
 ## Decision
 
 OCPPX-06 keeps one app-wide Django management command, `charger`, for the

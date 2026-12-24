@@ -1,5 +1,8 @@
 # Live OCPP charge-point simulator
 
+> **Historical OCPP guidance.** The embedded protocol and its commands have been retired.
+> See [current ownership and custody checks](ocpp-custody.md) before using this material.
+
 Arthexis includes a model-independent OCPP 1.6J client for exercising a real
 CSMS over the network. The live simulator represents the charger. It must not
 reach into the target satellite's database, Redis, Celery, or event bus.

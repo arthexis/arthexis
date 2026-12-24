@@ -1,5 +1,8 @@
 # Integration, GitHub-flow, and deployment readiness
 
+> **Historical OCPP guidance.** The embedded protocol and its commands have been retired.
+> See [current ownership and custody checks](../ocpp-custody.md) before using this material.
+
 The product and protocol gates are complete at `2.0.0.dev0`; this document is
 the boundary before reconciliation, publication, or deployment begins. It is a
 readiness checklist, not authorization to move data or alter a host.
