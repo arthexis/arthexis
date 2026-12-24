@@ -41,7 +41,43 @@ def test_retire_protocol_models(tmp_path):
         assert Station.objects.filter(pk=station.pk).exists()
         assert LedgerEntry.objects.get(pk=ledger.pk).amount_mxn == Decimal("5.25")
         station.delete()  # Synthetic evidence only, in this disposable database.
+
+        # Exercise the separate receipt guard with every technical table empty.
+        User = old.get_model("auth", "User")
+        Event = old.get_model("events", "EventEnvelope")
+        Release = old.get_model("recovery", "Release")
+        Receipt = old.get_model("recovery", "GenerationImport")
+        actor = User.objects.create(username="fixture")
+        release = Release.objects.create(
+            sequence=1, snapshot={}, digest="a"*64, origin="fixture", actor=actor,
+            owner_epoch=1, event=Event.objects.create(event_type="release", producer="fixture"),
+        )
+
+        def receipt(mapping, marker):
+            return Receipt.objects.create(
+                mapping=mapping, source_digest=marker*64, plan_digest="b"*64,
+                report={"fixture": mapping}, report_digest="c"*64, release=release,
+                actor=actor, owner_epoch=1,
+                event=Event.objects.create(event_type="import", producer="fixture"),
+            )
+
+        retained = receipt("native-fixture-2-to-2-v4", "d")
+        legacy = receipt("native-fixture-2-to-2-v3", "e")
+        before = list(Receipt.objects.order_by("pk").values())
+        try:
+            MigrationExecutor(connection).migrate(leaves)
+        except RuntimeError as exc:
+            assert "Legacy native migration receipts" in str(exc)
+        else:
+            raise AssertionError("Protocol schema retired despite a dependent receipt")
+        assert set(LEGACY_OCPP_COLUMNS) <= set(connection.introspection.table_names())
+        assert list(Receipt.objects.order_by("pk").values()) == before
+        assert LedgerEntry.objects.get(pk=ledger.pk).account_id == account.pk
+
+        # Clear only the synthetic blocker in this disposable predecessor.
+        legacy.delete()
         MigrationExecutor(connection).migrate(leaves)
+        assert Receipt.objects.values().get(pk=retained.pk) == before[0]
         assert not any(t.startswith("ocpp_") for t in connection.introspection.table_names())
         assert CustomerAccount.objects.get(pk=account.pk).balance_kwh == Decimal("1.2500")
         assert LedgerEntry.objects.get(pk=ledger.pk).amount_mxn == Decimal("5.25")
