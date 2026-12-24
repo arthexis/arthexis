@@ -1,6 +1,8 @@
 {% extends "admin/base_site.html" %}
 {% block content %}
+{% if not request.operator_binding %}
 <p><a href="{% url 'admin:index' %}">Workbench</a> · <a href="{% url 'admin:demand-drive-list' %}">Ongoing Drives</a></p>
+{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% if story %}
 <h2>{{ story.title }}</h2>
@@ -41,7 +43,7 @@
 {% if result %}
 <h2>{{ drive.story.key }} — {{ drive.product.key }}</h2>
 <p>Attempt {{ result.sequence }} · Workflow: {{ result.handoff.workflow_step }} · Chat activity: unknown</p>
-{% if not result.context_current %}<p role="alert">Context changed. Inspect current story before continuing.</p>{% endif %}
+{% if not result.context_current %}<p role="alert">Context changed. {% if request.operator_binding %}Ask the owner to review the current story before continuing.{% else %}Inspect current story before continuing.{% endif %}</p>{% endif %}
 {% if result.handoff_expired %}<p>Handoff expired.</p>{% endif %}
 {% if result.checkpoint %}<p>Checkpoint: {{ result.checkpoint.state }} (unverified; acceptance not evaluated)</p>{% endif %}
 {% if result.abandonment %}<p>Abandoned: {{ result.abandonment.reason }}</p>{% endif %}
@@ -49,11 +51,15 @@
 <p>No execution authority granted. Paste and submit the locator yourself in ChatGPT.</p>
 {% include "demand/drive_controls.html" with prompt_rows=5 %}
 {% else %}
-<p>No current launch prompt is available. Review the current story or issue source before preparing another handoff.</p>
+<p>No current launch prompt is available. {% if request.operator_binding %}Ask the owner to review the current story or issue source.{% else %}Review the current story or issue source before preparing another handoff.{% endif %}</p>
 {% if issue_source_status %}<p>Exact issue source status (recorded): <strong>{{ issue_source_status }}</strong>. {% if issue_source_status == "closed" or issue_source_status == "missing" %}Do not treat this as active work unless a new source review establishes reopening.{% endif %}</p>{% endif %}
-{% if issue_locator %}<p><a class="button" href="{% url 'admin:demand-drive-issue' %}?locator={{ issue_locator|urlencode }}">Review issue source — {{ issue_locator }}</a></p>{% endif %}
+{% if issue_locator and request.operator_binding %}
+<p>Issue source: {{ issue_locator }}</p>
+{% elif issue_locator %}<p><a class="button" href="{% url 'admin:demand-drive-issue' %}?locator={{ issue_locator|urlencode }}">Review issue source — {{ issue_locator }}</a></p>{% endif %}
 {% endif %}
+{% if not request.operator_binding %}
 <p><a href="{% url 'admin:demand-drive-story' drive.story_id %}">Review current story{% if result.context_current and not result.handoff_expired %} / prepare continuation{% endif %}</a> · <a href="{% url 'admin:workflow-monitor' drive.workflow_id %}">Inspect workflow</a></p>
+{% endif %}
 <h3>Checkpoint history</h3>
 {% for attempt in history.attempts %}
 <section><h4>Attempt {{ attempt.sequence }}</h4>
@@ -67,5 +73,7 @@
 {% endfor %}
 {% if history.next_cursor %}<p><a href="?after={{ history.next_cursor }}">Next attempts</a></p>{% endif %}
 {% endif %}
+{% if not request.operator_binding %}
 <details><summary>Advanced Drive operations</summary><p>For typed diagnostic operations, not ordinary Drive launch or continuation.</p><p><a href="{% url 'admin:demand-drive-operations' %}">Open advanced operations console</a> · <a href="{% url 'admin:demand_strategicitem_changelist' %}">Strategic items</a></p></details>
+{% endif %}
 {% endblock %}
