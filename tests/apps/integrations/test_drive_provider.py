@@ -107,6 +107,42 @@ def test_paired_operator_preserves_existing_drive_authority(setup, settings):
     assert browser.post(path, {"action": "finish"}).status_code == 302
     response = browser.get(reverse("admin:demand-drive-inspect", args=(handoff["drive_id"],)))
     assert response.status_code == 200
+    drive = response.context["drive"]
+    owner_links = [
+        reverse("admin:index"),
+        reverse("admin:workbench-search"),
+        reverse("admin:demand-drive-list"),
+        reverse("admin:demand-drive-story", args=[drive.story_id]),
+        reverse("admin:workflow-monitor", args=[drive.workflow_id]),
+        reverse("admin:demand-drive-operations"),
+        reverse("admin:demand_strategicitem_changelist"),
+    ]
+    human = Client()
+    human.force_login(owner)
+    owner_page = human.get(reverse("admin:demand-drive-inspect", args=[handoff["drive_id"]]))
+    assert owner_page.status_code == 200
+    for url in owner_links:
+        link = f'href="{url}"'.encode()
+        assert link not in response.content
+        assert browser.get(url).status_code == 403
+        assert link in owner_page.content
+    assert b'id="drive-copy"' in response.content and b'id="drive-launch"' in response.content
+    products = reverse("admin:workbench-products")
+    assert f'href="{products}"'.encode() in response.content
+    catalog = browser.get(products)
+    assert catalog.status_code == 200
+    assert b'wb-search-shortcut' not in catalog.content
+    assert b'id="nav-filter"' not in catalog.content
+    assert b'id="logout-form"' in response.content
+    call(write, "checkpoint", {"attempt_id": handoff["handoff"]["attempt_id"],
+                               "report": checkpoint(ctx, handoff, started.pk)["report"]})
+    recorded = browser.get(reverse("admin:demand-drive-inspect", args=[handoff["drive_id"]]))
+    assert recorded.status_code == 200
+    assert b"Checkpoint history" in recorded.content
+    assert b"Ask the owner to review" in recorded.content
+    assert b'id="drive-launch"' not in recorded.content
+    for url in owner_links:
+        assert f'href="{url}"'.encode() not in recorded.content
     for operation in ("drive.inspect", "drive.history", "drive.context"):
         assert GovernanceEvent.objects.filter(operation=operation, actor=owner, operator=bound.user,
                                               channel="browser").exists()
