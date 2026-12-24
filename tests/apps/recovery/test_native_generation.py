@@ -116,7 +116,11 @@ def test_native_generation_history(tmp_path):
         connector = Connector.objects.create(charger=charger, number=1)
         stamp = timezone.now()
         tariff = EnergyTariff.objects.create(code="fixture-tariff", price_mxn_per_kwh=Decimal("4.2500"))
-        account = CardCredential._meta.apps.get_model("energy", "CustomerAccount").objects.create(key="fixture-account", name="Fixture account", tariff_id=tariff.pk, user_id=owner.pk,
+        # The session must follow its source account, never the first row or session ID.
+        Account = CardCredential._meta.apps.get_model("energy", "CustomerAccount")
+        Account.objects.create(pk=7, key="other-account", name="Other", tariff_id=tariff.pk)
+        account = Account.objects.create(pk=41, key="fixture-account", name="Fixture account",
+            tariff_id=tariff.pk, user_id=owner.pk,
             ocpp_id_tag="fixture-account-tag", balance_kwh=Decimal("5.1250"))
         LedgerEntry.objects.create(account_id=account.pk, delta_kwh=Decimal("5.1250"), amount_mxn=Decimal("21.78"),
                                    source="fixture", external_reference="ledger-1")
@@ -155,7 +159,7 @@ def test_native_generation_history(tmp_path):
         assert result["counts"]["extension"] == 1 and result["counts"]["ocpp"] == 13
         assert result["uncertain_references"] == 1 and result["counts"]["external"] == 1
         assert result["counts"]["domain"] == 5
-        assert result["counts"]["tariff"] == 1 and result["counts"]["account"] == 1 and result["counts"]["ledger"] == 2
+        assert result["counts"]["tariff"] == 1 and result["counts"]["account"] == 2 and result["counts"]["ledger"] == 2
         assert result["counts"]["card"] == 1 and result["counts"]["authorization"] == 1 and result["counts"]["auxiliary"] == 5
         for secret in (b"fixture-excluded-token", b"fixture-excluded-tag", b"fixture-excluded-value", b"excluded-profile-payload", b"excluded-notification-payload", b"fixture-account-tag", b"fixture-card-tag", b"fixture-raw-rfid",
                        b"fixture-presented-id", b"fixture-secret-label", b"fixture-secret-reason", b"fixture-session-tag",
@@ -218,6 +222,17 @@ def test_native_generation_history(tmp_path):
         path = Path(os.environ["ARTHEXIS_NORMALIZED_FIXTURE"])
         sha = path.with_suffix(".sha").read_text(encoding="ascii")
         report, archive, rows = inspect(path, sha)
+        # A dangling source FK must stop reconciliation before any target write.
+        orphan = deepcopy(rows)
+        session = next(row for row in orphan["ocpp"].values() if row["kind"] == "session")
+        session["data"]["account"] = 999999
+        try:
+            validate_history(archive, orphan)
+        except ConfigurationError:
+            pass
+        else:
+            raise AssertionError("session with unknown commercial account accepted")
+
         # Direct normalized evidence tampering must fail before any target write.
         for kind, field, value in (("settlement", "digest", "0"*64), ("token", "instance", 999999),
                                    ("attribution", "meta", {"unexpected": "field"})):
@@ -254,7 +269,11 @@ def test_native_generation_history(tmp_path):
         from django.apps import apps
         assert not list(apps.get_app_config("ocpp").get_models())
         assert HistoricalReference.objects.filter(kind="ocpp", document__kind="meter").count() == 2
-        account = CustomerAccount.objects.get()
+        account = CustomerAccount.objects.get(key="fixture-account")
+        assert account.pk == 41
+        assert not LedgerEntry.objects.filter(account__key="other-account").exists()
+        paid = LedgerEntry.objects.get(external_reference="ledger-1")
+        assert (paid.account_id, str(paid.delta_kwh), str(paid.amount_mxn)) == (41, "5.1250", "21.78")
         assert not account.active and account.user_id is None and not account.tariff.active
         assert str(account.balance_kwh) == "5.1250" and LedgerEntry.objects.filter(account=account).count() == 2
         assert LedgerEntry.objects.filter(amount_mxn__isnull=True).count() == 1
@@ -324,7 +343,7 @@ def test_native_generation_history(tmp_path):
         from apps.governance.services import bootstrap_owner
         from apps.recovery import generation, services
         from apps.recovery.models import GenerationImport, HistoricalReference
-        from apps.energy.models import CustomerAccount
+        from apps.energy.models import CustomerAccount, LedgerEntry
         from apps.workflows.models import ActionIntent, WorkflowInstance
         from arthexis.reconciliation.generation import inspect, _hash
         from arthexis.reconciliation.native_export import export_native
@@ -356,7 +375,12 @@ def test_native_generation_history(tmp_path):
                              for item in HistoricalReference.objects.filter(kind="prior_reference", document__kind="ocpp")
                              if loads(item.document["document"])["kind"] == "session"]
         assert len(archived_sessions) == 1
-        assert archived_sessions[0]["account"] == CustomerAccount.objects.get().pk
+        account = CustomerAccount.objects.get(key="fixture-account")
+        assert archived_sessions[0]["account"] == account.pk == 41
+        assert LedgerEntry.objects.filter(account=account).count() == 2
+        assert not LedgerEntry.objects.filter(account__key="other-account").exists()
+        paid = LedgerEntry.objects.get(external_reference="ledger-1")
+        assert (paid.account_id, str(paid.delta_kwh), str(paid.amount_mxn)) == (41, "5.1250", "21.78")
         assert archived_sessions[0]["energy_kwh"] == "0.0010"
         prior = HistoricalReference.objects.get(kind="prior_import").document
         assert prior["report"]["uncertain_references"] == 1

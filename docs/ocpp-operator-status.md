@@ -1,5 +1,8 @@
 # OCPP operator status handoff
 
+> **Historical OCPP guidance.** The embedded protocol and its commands have been retired.
+> See [current ownership and custody checks](ocpp-custody.md) before using this material.
+
 Arthexis owns the authoritative, read-only OCPP operator status projection. Display hardware and rendering are consumers of that projection; they are not part of OCPP processing.
 
 ## Arthexis contract

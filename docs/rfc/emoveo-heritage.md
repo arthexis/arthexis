@@ -324,6 +324,9 @@ The disposable predecessor regression in
 Neither source retirement nor a successful fixture upgrade certifies
 successor data custody. Production cutover remains a separate decision.
 
+See the [custody matrix](../ocpp-custody.md) for current successor contracts,
+source relationships and unresolved transfer evidence.
+
 Initial successor source inspection (not operational acceptance):
 CSMS at ed787d8908a3cb4c95e514aa974fecb3999dba4d exposes bounded
 read-only charger/connector/transaction/event MCP and separately enabled

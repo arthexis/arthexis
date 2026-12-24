@@ -1,5 +1,8 @@
 # OCPP Recovery Architecture
 
+> **Historical OCPP guidance.** The embedded protocol and its commands have been retired.
+> See [current ownership and custody checks](ocpp-custody.md) before using this material.
+
 Arthexis treats SQL as the authoritative source of truth for both inbound OCPP
 replay and outbound charger operations. Channels owns live WebSocket transport;
 in-memory correlation and Redis-backed transport state are acceleration only.
