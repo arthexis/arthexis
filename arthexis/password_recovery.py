@@ -14,6 +14,7 @@ from django.contrib.auth.views import (
 from django.core.cache import cache
 from django.core.mail import EmailMultiAlternatives
 from django.contrib.auth.tokens import default_token_generator
+from django.db.models import Exists
 from django.template.loader import render_to_string
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
@@ -126,10 +127,14 @@ class SingleUsePasswordForm(SetPasswordForm):
         user = self.user
         old_password = user.password
         user.set_password(self.cleaned_data["new_password1"])
-        changed = get_user_model().objects.filter(
+        # Enforce unique delivery identity in the same statement as the write.
+        users = get_user_model().objects
+        duplicates = users.filter(email__iexact=user.email).exclude(pk=user.pk)
+        changed = users.filter(
+            ~Exists(duplicates),
             pk=user.pk, password=old_password, email=user.email,
             last_login=user.last_login, is_active=True, is_staff=True, is_superuser=True,
-        ).update(password=user.password)
+        ).exclude(email="").update(password=user.password)
         if changed != 1:
             raise ResetConflict()
         return user
