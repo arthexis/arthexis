@@ -15,12 +15,18 @@ def selected():
     return MailProvider.objects.filter(enabled=True).order_by("priority", "pk").first()
 
 
-def configure(*, actor, name, sender, enabled=False, priority=100):
+def configure(*, actor, name, sender, enabled=False, priority=None):
     with local_operation(actor=actor, operation="mail.provider.configure", resource="mail"):
-        provider, _ = MailProvider.objects.update_or_create(name=name, defaults={
+        defaults = {
             "kind": "gway", "sender": sender, "profile": "default",
-            "enabled": enabled, "priority": priority,
-        })
+            "enabled": enabled,
+        }
+        # Omission keeps the current ordering or uses the model default on creation.
+        if priority is not None:
+            if type(priority) is not int or not 0 <= priority <= 10000:
+                raise ValidationError("Invalid mail provider priority.")
+            defaults["priority"] = priority
+        provider, _ = MailProvider.objects.update_or_create(name=name, defaults=defaults)
         provider.full_clean()
         return provider
 

@@ -2,7 +2,7 @@ from datetime import timedelta
 from unittest.mock import patch
 import pytest
 from django.core.mail import EmailMessage
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.utils import timezone
 from apps.base.models import MailProvider, MailMessage, MailDelivery
 from arthexis.mail_provider import configure, enqueue, drain_one, recovery_send
@@ -93,3 +93,40 @@ def test_worker_defers_when_offline(provider, settings):
     row.refresh_from_db()
     assert row.state == "pending" and row.body == "ordinary body"
     assert MailDelivery.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_provider_priority_across_workbench_and_cli(client, django_user_model):
+    from io import StringIO
+    from django.core.management import call_command, CommandError
+    from django.urls import reverse
+
+    owner = django_user_model.objects.create_superuser(username="owner")
+    bootstrap_owner(actor=owner)
+    client.force_login(owner)
+    data = {"name": "fixture", "sender": "from@example.invalid"}
+
+    def apply(**options):
+        call_command("mail_provider", owner_id=owner.pk, enable=True, confirm_local_operator=True,
+                     stdout=StringIO(), **data, **options)
+
+    with patch("arthexis.gway_mail.submit") as send, patch("arthexis.gway_mail.reachable") as probe:
+        apply()
+        assert MailProvider.objects.get().priority == 100
+        response = client.post(reverse("admin:mail-providers"),
+                               {**data, "enabled": "on", "priority": 17}, secure=True)
+        assert response.status_code == 200
+        apply()
+        assert MailProvider.objects.get().priority == 17
+        for priority in (0, 10000):
+            apply(priority=priority)
+            assert MailProvider.objects.get().priority == priority
+        for invalid in (-1, 10001):
+            with pytest.raises(CommandError):
+                apply(priority=invalid)
+            with pytest.raises(ValidationError):
+                configure(actor=owner, priority=invalid, **data)
+        assert MailProvider.objects.get().priority == 10000
+        assert not MailDelivery.objects.exists()
+        send.assert_not_called()
+        probe.assert_not_called()
