@@ -2,11 +2,12 @@
 from uuid import uuid4
 
 from django import forms
-from django.http import Http404
+from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import redirect
 from django.views.decorators.http import require_http_methods
 
 from arthexis.admin_site import render_operation
+from arthexis.navigation_query import navigation_query
 from apps.configuration.codec import ConfigurationError, canonical_json, loads
 from apps.governance.services import GovernanceConflict, authorize
 from . import drive_contract, drive_operations, issue_drive_source, workbench_queue
@@ -88,9 +89,19 @@ def story(request, item_id):
 def inspect(request, drive_id):
     """Inspect canonical state and offer a locator only for a current pending handoff."""
     try:
+        query = navigation_query(request.GET, {"after"})
+    except ConfigurationError:
+        return HttpResponseBadRequest("Invalid Drive history filters.")
+    cursor = query.get("after", "0")
+    if not cursor.isascii() or not cursor.isdecimal() or len(cursor) > len(str(drive_contract.MAX_REVISION)):
+        return HttpResponseBadRequest("Invalid Drive history cursor.")
+    after = int(cursor)
+    if after > drive_contract.MAX_REVISION:
+        return HttpResponseBadRequest("Invalid Drive history cursor.")
+    try:
         result = call(request, "inspect", drive_id=str(drive_id))
         page = call(request, "history", drive_id=str(drive_id),
-                    after_sequence=int(request.GET.get("after", "0")), limit=3)
+                    after_sequence=after, limit=3)
     except (ConfigurationError, GovernanceConflict, ValueError):
         raise Http404 from None
     drive = Drive.objects.get(key=drive_id)
