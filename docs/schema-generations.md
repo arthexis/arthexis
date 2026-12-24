@@ -185,10 +185,9 @@ No application code can create a new receipt using a retired OCPP-bearing
 mapping. The old write adapter is removed; synthetic old receipts are
 constructed only in disposable tests. Old receipts can still be verified
 against the original exact native evidence while their legacy tables remain.
-The legacy model definitions and applied migration graph are transitional
-read-side schema dependencies, not an operational implementation. Physical
-retirement requires a separate guarded migration and verified custody;
-no existing migration or receipt has been rewritten.
+Historical model definitions remain in the migration graph. The guarded
+migrations below remove the operational tables only when their preconditions
+hold. Preserve predecessor captures for receipt verification.
 
 ### Guarded credential schema retirement
 
@@ -207,8 +206,13 @@ existing immutable references, without credential values.
 ### Guarded removal of the protocol schema
 
 Migration ocpp.0028 removes all 19 legacy protocol models, after verifying
-that every legacy OCPP table is empty and that no previous receipt depends
-on a native projection. Existing populated predecessors remain blocked.
+that every legacy OCPP table is empty and checking every generation import.
+At this migration boundary the only accepted mappings are
+`normalized-fixture-1-to-2-v4`, `normalized-fixture-1-to-2-v5` and
+`native-fixture-2-to-2-v4`. Any other mapping blocks removal even when all
+protocol tables are empty. Preserve blocking receipts and the original
+database for custody review. This historical allowlist applies only to
+the transition through ocpp.0028. Existing populated predecessors remain blocked.
 The migration does not certify external custody, copy credentials, rewrite
 old receipts, or change the schema generation. The empty ocpp and cards
 apps remain installed solely to retain Django migration history.
