@@ -52,6 +52,18 @@ def test_story_prepare_inspect_and_continue(setup):
     assert continued.context["result"]["drive_id"] == handoff["drive_id"]
     assert DriveAttempt.objects.count() == 2
 
+    # External attribution must not change the history cursor.
+    detail = saved["inspect_path"]
+    page = client.get(detail, {"after": "1", "utm_source": "chatgpt.com"})
+    assert page.status_code == 200
+    assert [row["sequence"] for row in page.context["history"]["attempts"]] == [2]
+    for query in (
+        "after=0&after=1", "after=-1", "after=bad", "after=", "after=2147483648",
+        "after=10000000000", "after=1_0", "next=/", "utm_authority=owner",
+    ):
+        assert client.get(f"{detail}?{query}").status_code == 400
+    assert DriveAttempt.objects.count() == 2
+
 
 def test_drive_owner_and_csrf(setup, django_user_model):
     ctx, _ = context(setup, "imago")
