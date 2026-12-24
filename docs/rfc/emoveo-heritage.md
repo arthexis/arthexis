@@ -310,15 +310,19 @@ external references. Provider failure must not prevent local startup.
 Protocol conformance belongs to the successor repositories; Arthexis
 tests their versioned consumer contracts and its own financial invariants.
 
-First source increment: remove the production charger HTTP/WebSocket
-routes, periodic OCPP maintenance scheduling, and explicit GWay scope
-declarations for OCPP and technical card credentials. Preserve the workflow
-monitor, generic events and energy account/ledger operations.
-The remaining embedded Django models, registered admin and task entrypoints,
-subscribers, commands and legacy reconciliation are transitional, NOT
-accepted target architecture. The retained test-only router exercises legacy
-code until the reviewed schema removal. No live database cutover, deletion,
-deployment or assertion of completed successor coverage is authorized here.
+The current application retains the `ocpp` and `cards` labels for migration
+history. Neither app registers runtime models. Charger HTTP and WebSocket
+routes, OCPP tasks, command handlers and technical credential admission
+are retired. The workflow monitor, generic events and commercial energy
+operations remain available.
+
+[Schema retirement](../schema-generations.md#guarded-removal-of-the-protocol-schema)
+requires separate checks for populated tables and historical receipts.
+An empty protocol schema alone cannot establish that an upgrade is safe.
+The disposable predecessor regression in
+`tests/apps/ocpp/test_retirement_migration.py` exercises both checks.
+Neither source retirement nor a successful fixture upgrade certifies
+successor data custody. Production cutover remains a separate decision.
 
 Initial successor source inspection (not operational acceptance):
 CSMS at ed787d8908a3cb4c95e514aa974fecb3999dba4d exposes bounded
