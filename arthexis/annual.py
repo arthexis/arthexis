@@ -1,5 +1,7 @@
 """Read-only historical edition, curated independently of operational data."""
 
+import json
+from functools import cache
 from pathlib import Path
 
 from django.conf import settings
@@ -12,11 +14,23 @@ from apps.annual.feed import edition
 from arthexis.public_web import public_view
 
 
+@cache
+def _weather():
+    """Read the bundled SMN extract once, independently of campaigns."""
+    return json.loads(
+        Path(__file__).with_name("weather1967.json").read_text(encoding="utf-8")
+    )
+
+
 @public_view
 @require_safe
 def annual(request):
     """Serve a single calendar so the browser can select the reader's local date."""
-    return render(request, "base/annual/index.html", {"edition": edition()})
+    return render(
+        request,
+        "base/annual/index.html",
+        {"edition": edition(), "observations": _weather()},
+    )
 
 
 _FONT_DIR = Path(__file__).with_name("annual_fonts")
@@ -64,9 +78,20 @@ def desk(request, pk=None):
     state = get_object_or_404(OwnerState, owner=user)
     choices = scope(state)
     current = get_object_or_404(choices, pk=pk) if pk is not None else None
-    response = render(request, "base/annual/index.html", {
-        "selector_enabled": bool(current and getattr(settings, "ANNUAL_VISIBLE_INDEX", None)),
-        "edition": edition(current), "desk": True, "campaign": current, "choices": choices})
+    response = render(
+        request,
+        "base/annual/index.html",
+        {
+            "selector_enabled": bool(
+                current and getattr(settings, "ANNUAL_VISIBLE_INDEX", None)
+            ),
+            "edition": edition(current),
+            "observations": _weather(),
+            "desk": True,
+            "campaign": current,
+            "choices": choices,
+        },
+    )
     add_never_cache_headers(response)
     response["Referrer-Policy"] = "no-referrer"
     response["X-Robots-Tag"] = "noindex, nofollow"
