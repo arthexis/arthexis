@@ -7,7 +7,7 @@ from django.db.models import F, Prefetch
 from .models import Citation, Listing, Revision
 
 
-def edition():
+def edition(campaign=None):
     """Return the reader's existing compact year format without editorial metadata."""
     days, agenda = {}, {}
     rows = Revision.objects.filter(
@@ -16,11 +16,31 @@ def edition():
     ).select_related("article", "place", "category").prefetch_related(
         Prefetch("citation_set", queryset=Citation.objects.select_related("source").order_by("pk"))
     ).order_by("article_id")
+    if campaign:
+        variants = rows.model.objects.filter(
+            article__campaign=campaign, number=F("article__published"), review__isnull=False,
+        ).select_related("article__original__article", "place", "category").order_by("article_id")
+        replacements = {}
+        additions = []
+        for variant in variants:
+            original = variant.article.original
+            if original:
+                replacements[original.article_id] = variant
+            else:
+                additions.append(variant)
+        rows = [replacements.get(row.article_id, row) for row in rows] + additions
     for row in rows:
         key = row.article.edition_id.strftime("%m-%d")
         days.setdefault(key, []).append({
             "title": row.title, "body": row.body, "place": row.place.name, "section": row.category.name,
             "refs": [c.source.url for c in row.citation_set.all()]})
+        if row.article.campaign_id:
+            item = days[key][-1]
+            item["fiction"] = True
+            if row.article.original_id:
+                source = row.article.original
+                item["original"] = source.title
+                item["refs"].extend(source.citation_set.values_list("source__url", flat=True))
     for item in Listing.objects.select_related("place", "source").order_by("position"):
         agenda.setdefault(item.period, []).append({
             "m": item.medium, "t": item.title, "v": item.venue, "h": item.hour,

@@ -46,3 +46,26 @@ def annual_font_licenses(request):
     return HttpResponse(
         (_FONT_DIR / "OFL.txt").read_bytes(), content_type="text/plain; charset=utf-8"
     )
+
+
+@require_safe
+def desk(request, pk=None):
+    """Only the current owner may render a private alternative edition."""
+    from django.shortcuts import get_object_or_404
+    from django.utils.cache import add_never_cache_headers
+
+    from apps.annual.editor import scope
+    from apps.governance.models import OwnerState
+
+    user = request.user
+    if not (user.is_authenticated and user.is_active and user.is_superuser):
+        raise Http404
+    state = get_object_or_404(OwnerState, owner=user)
+    choices = scope(state)
+    current = get_object_or_404(choices, pk=pk) if pk is not None else None
+    response = render(request, "base/annual/index.html", {
+        "edition": edition(current), "desk": True, "campaign": current, "choices": choices})
+    add_never_cache_headers(response)
+    response["Referrer-Policy"] = "no-referrer"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
