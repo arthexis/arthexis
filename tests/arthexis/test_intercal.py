@@ -13,20 +13,25 @@ BASE = f"/intercal/{intercal.REVISION}/"
 def test_editor_without_release(client, monkeypatch, tmp_path):
     monkeypatch.delenv("ARTHEXIS_INTERCAL_ZIP", raising=False)
     assert reverse("intercal") == "/intercal"
-    page = client.get("/intercal")
+    for path in ("/intercal", "/uranus", "/intercal/ui/runtime.js",
+                 "/uranus/ui/uranus.js", BASE + "site/engine.mjs"):
+        assert client.get(path).status_code == client.head(path).status_code == 404
+    assert client.post("/intercal").status_code == 405
+    with override_settings(PUBLIC_WEB=False):
+        page = client.get("/intercal")
+        assert client.get("/intercal/ui/runtime.js").status_code == 200
+        assert client.head(BASE + "site/engine.mjs").status_code == 503
     assert page.status_code == 200
     assert (BASE + intercal.SOURCE).encode() in page.content
     assert b"__REVISION__" not in page.content
     assert "worker-src 'self'" in page["Content-Security-Policy"]
     assert "'unsafe-eval'" not in page["Content-Security-Policy"]
-    assert client.get("/intercal/ui/runtime.js").status_code == 200
     assert client.get("/intercal/ui/secrets").status_code == 404
-    assert client.post("/intercal").status_code == 405
-    assert client.head(BASE + "site/engine.mjs").status_code == 503
     fake = tmp_path / "wrong.zip"
     fake.write_bytes(b"not the release")
     monkeypatch.setenv("ARTHEXIS_INTERCAL_ZIP", str(fake))
-    assert client.get(BASE + "site/ick.wasm").status_code == 503
+    assert client.get(BASE + "site/ick.wasm").status_code == 404
+    assert client.get("/uranus").status_code == client.get("/intercal").status_code == 404
 
 
 @override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
@@ -44,6 +49,8 @@ def test_pinned_members(client, monkeypatch, tmp_path):
         intercal, "DIGEST", hashlib.sha256(path.read_bytes()).hexdigest()
     )
     try:
+        for url in ("/intercal", "/uranus", "/intercal/ui/runtime.js", "/uranus/ui/uranus.js"):
+            assert client.get(url).status_code == 200
         worker = client.get(BASE + "site/engine.mjs")
         assert b"-DHAVE_STDARG_H=1" in worker.content
         assert b"+wimpmode" not in worker.content

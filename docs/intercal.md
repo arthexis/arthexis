@@ -10,8 +10,10 @@ desktop for low-memory devices. Programs using chance are not deterministic.
 
 ## Release gate
 
-No public release is assumed. Until the operator mounts a verified pair,
-the editor and downloads of user code remain available without execution.
+In public mode both tools, UI files and engine routes return 404 until
+the pinned pair is mounted and verified. Local development still supports
+editing and downloads without an engine. Verify the public release and
+test a real program in each tool before announcing availability.
 When released, obtain the versioned ZIP, **not** GitHub's source snapshot.
 
 ```sh
