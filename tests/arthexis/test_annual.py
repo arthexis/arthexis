@@ -2,8 +2,11 @@ import json
 from datetime import date, timedelta
 from urllib.parse import urlsplit
 
+import pytest
 from django.test import override_settings
 from django.urls import reverse
+
+pytestmark = pytest.mark.django_db
 
 
 @override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
