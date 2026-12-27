@@ -2,6 +2,7 @@
 import re
 import json
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 
 from apps.configuration.codec import ConfigurationError
@@ -77,7 +78,7 @@ def declarations():
         "outputSchema": op.declaration()["result_schema"],
         "annotations": {"readOnlyHint": not op.write, "destructiveHint": False,
                         "idempotentHint": op.name not in annual_tools.BY_NAME or not op.write, "openWorldHint": False},
-    } for op in LIVE_OPERATIONS]
+    } for op in LIVE_OPERATIONS if settings.ANNUAL_MCP_ENABLED or op.name not in annual_tools.BY_NAME]
 
 
 def invoke(*, principal, scope, name, arguments):
@@ -89,7 +90,8 @@ def invoke(*, principal, scope, name, arguments):
     if (type(principal) is not str or not re.fullmatch(r"[0-9a-f]{24}", principal)
             or scope not in ("read", "execute")):
         raise PermissionDenied("Verified GWay admission required.")
-    if type(name) is not str or name not in LIVE_BY_NAME:
+    if (type(name) is not str or name not in LIVE_BY_NAME
+            or (name in annual_tools.BY_NAME and not settings.ANNUAL_MCP_ENABLED)):
         raise ConfigurationError("Unknown Arthexis operation.")
     if LIVE_BY_NAME[name].write and scope != "execute":
         raise PermissionDenied("Execute scope required.")

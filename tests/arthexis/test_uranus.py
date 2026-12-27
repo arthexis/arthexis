@@ -4,8 +4,8 @@ from django.urls import reverse
 from arthexis.intercal import REVISION
 
 
-@override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
-def test_uranus_is_a_separate_public_notebook(client):
+@override_settings(PUBLIC_WEB=False, ALLOWED_HOSTS=["testserver"])
+def test_uranus_is_a_separate_local_notebook(client):
     assert reverse("uranus") == "/uranus"
     page = client.get("/uranus")
     assert page.status_code == 200

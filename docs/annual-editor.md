@@ -8,6 +8,8 @@ No existe acceso para jugadores ni publicación pública de campañas.
 
 ## Edición por MCP
 
+La integración está desactivada por defecto. ANNUAL_MCP_ENABLED controla tanto el catálogo como las llamadas directas. Se requiere autorización independiente para su activación.
+
 Usar el proveedor Drive autenticado con la asociación vigente del propietario.
 El prefijo de las cinco herramientas es arthexis_drive_annual_. El transporte
 aporta la identidad. Las escrituras requieren execute y una revisión explícita.

@@ -8,6 +8,7 @@ from zipfile import BadZipFile, ZipFile
 
 from asgiref.sync import sync_to_async
 from django.core.handlers.asgi import ASGIRequest
+from django.conf import settings
 from django.http import FileResponse, Http404, HttpResponse, StreamingHttpResponse
 from django.views.decorators.http import require_safe
 
@@ -59,7 +60,7 @@ def _headers(response):
 @public_view
 @require_safe
 def editor(request, filename="index.html"):
-    """Serve the small editor independently of the optional release mount."""
+    """Serve the editor only with a verified release on public hosts."""
     if filename not in {"index.html", "editor.js", "runtime.js", "editor.css"}:
         raise Http404
     return _ui(filename)
@@ -74,7 +75,18 @@ def uranus(request, filename="uranus.html"):
     return _ui(filename)
 
 
+def _release():
+    try:
+        return _archive(os.environ.get("ARTHEXIS_INTERCAL_ZIP", ""))
+    except (OSError, BadZipFile, ValueError) as error:
+        if settings.PUBLIC_WEB:
+            raise Http404 from error
+        raise
+
+
 def _ui(filename):
+    if settings.PUBLIC_WEB:
+        _release()
     data = (UI / filename).read_bytes().replace(b"__REVISION__", REVISION.encode())
     response = HttpResponse(data, content_type=TYPES[Path(filename).suffix])
     response["Cache-Control"] = "no-cache"
@@ -117,13 +129,13 @@ def asset(request, member):
     if member != SOURCE and not member.startswith("site/"):
         raise Http404
     try:
-        archive = _archive(os.environ.get("ARTHEXIS_INTERCAL_ZIP", ""))
+        archive = _release()
         if member == "site/engine.mjs":
             return _worker(archive)
         entry = archive.getinfo(member)
     except KeyError as error:
         raise Http404 from error
-    except (OSError, BadZipFile):
+    except (OSError, BadZipFile, ValueError):
         return HttpResponse(status=503, headers={"Cache-Control": "no-store"})
     if request.method == "HEAD":
         response = HttpResponse()
