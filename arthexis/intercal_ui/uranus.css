@@ -38,3 +38,8 @@ pre:empty{display:none}
 details{font-size:14px}summary{cursor:pointer}
 aside{border-top:1px solid var(--line);padding:20px 0 60px;margin-top:36px}
 @media(max-width:600px){section{padding:12px}.tools span,#engine{margin:0;width:100%}nav button{font-size:13px;padding:9px}.tools{gap:6px}small{font-size:11px}article{font-size:17px}}
+#progress,#message{font-weight:600;color:var(--purple)}
+section:focus-within{outline:2px solid var(--purple);outline-offset:2px}
+.tools button{min-height:36px;min-width:36px}
+button:focus-visible{outline:3px solid #226079;outline-offset:2px}
+@media(min-width:800px){nav{position:sticky;top:0;background:#f7f6fa;z-index:1}section,textarea{scroll-margin-top:145px}}

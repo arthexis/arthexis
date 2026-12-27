@@ -30,8 +30,26 @@ function render(parent, text) {
   }
 }
 
+const ordered = () => Array.from(get("cells").children, panel => cells.get(panel));
+let batch = null;
+const message = text => get("message").textContent = text;
+function dirty() {
+  if (!batch) get("progress").textContent = "";
+  message("Cambios locales sin guardar");
+}
+
 function refresh() {
-  for (const cell of cells.values()) {
+  const order = ordered();
+  get("all").disabled = !ready || !!running || !order.some(c => c.run);
+  get("halt").disabled = !batch;
+  for (const id of ["note", "code", "restore", "open"]) get(id).disabled = !!running;
+  order.forEach((cell, index) => {
+    cell.up.disabled = !!running || !index;
+    cell.down.disabled = !!running || index === order.length - 1;
+    cell.remove.disabled = !!running;
+    if (cell.run) cell.editor.readOnly = cell.input.readOnly = !!batch;
+  });
+  for (const cell of ordered()) {
     if (cell.run) cell.run.disabled = !ready || !!running;
   }
 }
@@ -40,7 +58,7 @@ function program(cell, panel, bar, number) {
   const editor = cell.editor;
   const run = cell.run = element(bar, "button", "▶ Ejecutar");
   run.className = "run";
-  const stop = element(bar, "button", "Detener");
+  const stop = cell.stop = element(bar, "button", "Detener");
   stop.disabled = true;
   const save = element(bar, "button", "↓ .i");
   save.setAttribute("aria-label", "Descargar programa " + number);
@@ -60,6 +78,7 @@ function program(cell, panel, bar, number) {
     status.textContent = "Sin ejecutar";
   };
   run.onclick = () => {
+    if (!batch) get("progress").textContent = "";
     running = cell;
     refresh();
     editor.readOnly = input.readOnly = true;
@@ -73,13 +92,28 @@ function program(cell, panel, bar, number) {
       running = null;
       stop.disabled = true;
       editor.readOnly = input.readOnly = false;
+      if (batch) {
+        if (state === "Completado") batch.done++;
+        if (state === "Completado" && batch.done < batch.queue.length) {
+          next();
+          return;
+        }
+        get("progress").textContent = batch.done + " de " + batch.queue.length +
+          (state === "Completado" ? " completadas" : " completadas · " + state);
+        batch = null;
+      }
       refresh();
     });
   };
   editor.onkeydown = event => {
-    if (event.key === "Enter" && event.shiftKey) {
+    if (event.key === "Enter" && (event.shiftKey || event.ctrlKey || event.metaKey)) {
       event.preventDefault();
+      if (run.disabled) return;
       run.click();
+      if (event.shiftKey) {
+        const order = ordered();
+        order[order.indexOf(cell) + 1]?.focus();
+      }
     }
   };
 }
@@ -116,28 +150,62 @@ function add(type, value = "", editing = false) {
     toggle.onclick = () => display(editor.hidden);
     display(editing);
   }
-  const remove = element(bar, "button", "×");
+  cell.focus = () => (editor.hidden ? bar.querySelector("button") : editor).focus();
+  for (const [key, label, icon] of [["up", "Subir", "↑"], ["down", "Bajar", "↓"]]) {
+    const button = cell[key] = element(bar, "button", icon);
+    button.setAttribute("aria-label", label + " celda " + number);
+    button.onclick = () => {
+      if (key === "up") panel.previousElementSibling.before(panel);
+      else panel.nextElementSibling.after(panel);
+      refresh();
+      cell.focus();
+      dirty();
+    };
+  }
+  const remove = cell.remove = element(bar, "button", "×");
   remove.setAttribute("aria-label", "Eliminar celda " + number);
   remove.onclick = () => {
     if (running !== cell && (!editor.value || confirm("¿Eliminar esta celda?"))) {
+      const neighbor = cells.get(panel.nextElementSibling || panel.previousElementSibling);
       cells.delete(panel);
       panel.remove();
+      refresh();
+      if (neighbor) neighbor.focus();
+      else get("note").focus();
+      dirty();
     }
   };
-  if (editing) editor.focus();
+  if (editing) { editor.focus(); dirty(); }
   refresh();
 }
 
+function next() {
+  get("progress").textContent = "Ejecutando " + (batch.done + 1) + " de " + batch.queue.length;
+  batch.queue[batch.done].run.onclick();
+}
+
+get("all").onclick = () => {
+  const queue = ordered().filter(c => c.run);
+  for (const c of queue) {
+    c.output.textContent = "";
+    c.count = null;
+    c.status.textContent = "Sin ejecutar";
+  }
+  batch = {queue, done: 0};
+  next();
+};
+get("halt").onclick = () => running?.stop.click();
+get("cells").addEventListener("input", dirty);
 get("note").onclick = () => add("markdown", "", true);
 get("code").onclick = () => add("code", "", true);
-get("export").onclick = () => {
+function documentData() {
   const metadata = {
     language_info: {name: "INTERCAL"},
     credit: "INTERCAL-72 © 1973 Donald R. Woods and James M. Lyon. Adaptación Arthexis 2026-12-27. GPL-2.0-or-later. Sin garantía.",
     reference: "https://github.com/arthexis/c-intercal/blob/7b133f0c1918ff55163b91d327ccfc0d2398e60d/doc/intercal.mm"
   };
   const book = {nbformat: 4, nbformat_minor: 4, metadata, cells: []};
-  for (const cell of cells.values()) {
+  for (const cell of ordered()) {
     const item = {cell_type: cell.type, metadata: {}, source: cell.editor.value};
     if (cell.run) {
       item.execution_count = running === cell ? null : cell.count;
@@ -149,7 +217,66 @@ get("export").onclick = () => {
     }
     book.cells.push(item);
   }
-  download("uranus.ipynb", JSON.stringify(book, null, 2));
+  return book;
+}
+
+get("export").onclick = () => download("uranus.ipynb", JSON.stringify(documentData(), null, 2));
+const slot = "uranus.v1";
+const limit = 4 * 1024 * 1024;
+
+function validate(book) {
+  if (book.nbformat !== 4 || book.metadata.language_info.name !== "INTERCAL" ||
+      !Array.isArray(book.cells) || book.cells.length > 128) throw Error();
+  return book.cells.map(item => {
+    const value = item.source, type = item.cell_type, input = item.metadata?.uranus?.stdin ?? "";
+    if (!["markdown", "code"].includes(type) || typeof value !== "string" ||
+        typeof input !== "string" || value.length > 65536 || input.length > 16384 ||
+        value.includes("\0") || input.includes("\0")) throw Error();
+    return {value, type, input};
+  });
+}
+
+function load(raw) {
+  if (running || !raw || raw.length > limit) throw Error();
+  const items = validate(JSON.parse(raw));
+  if (!confirm("¿Reemplazar el cuaderno actual? Se omitirán las salidas guardadas.")) return;
+  cells.clear();
+  get("cells").replaceChildren();
+  sequence = serial = 0;
+  get("progress").textContent = "";
+  for (const item of items) {
+    add(item.type, item.value);
+    if (item.type === "code") ordered().at(-1).input.value = item.input;
+  }
+  refresh();
+  message("Cuaderno abierto · sin ejecutar");
+}
+
+get("save").onclick = () => {
+  try {
+    const book = documentData();
+    validate(book);
+    for (const cell of book.cells) delete cell.outputs;
+    const raw = JSON.stringify(book);
+    if (raw.length > limit) throw Error();
+    sessionStorage.setItem(slot, raw);
+    message("Guardado en esta pestaña");
+  } catch { message("No se pudo guardar. Exporta una copia."); }
+};
+get("restore").onclick = () => {
+  try { load(sessionStorage.getItem(slot)); }
+  catch { message("No hay copia recuperable en esta pestaña."); }
+};
+get("open").onclick = () => get("file").click();
+get("file").onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    if (file.size > limit) throw Error();
+    load(await file.text());
+  } catch { message("No se abrió el archivo. Usa un .ipynb de Uranus de hasta 4 MiB con el motor en reposo."); }
+
 };
 
 add("markdown", `# Introducción

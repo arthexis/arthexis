@@ -7,10 +7,12 @@ worker terminates after success, failure, cancellation or timeout.
 Editing code or input clears that cell's output. Markdown supports two
 heading levels, bold and inline code. HTML is literal text.
 
-The document lives in the tab. Export before closing. The .ipynb file uses
+Save explicitly to sessionStorage and recover after reloading the same tab. Export before closing. The .ipynb file uses
 nbformat 4.4 with code, Markdown, outputs and per-cell input metadata.
 Do not enter secrets. Export does not install a kernel, save a compiled
-binary or provide a notebook import service.
+binary. Open accepts Uranus nbformat 4 JSON with string sources up to 4 MiB, 128 cells, 65536 characters per source and 16384 per input. It validates before replacement and ignores outputs and executable metadata. Nothing runs on import.
+
+Move cells with the up and down buttons. Run all uses visual order and stops on cancellation or the first failure. Ctrl or Command + Enter runs in place. Shift + Enter advances when a following cell exists. Interaction reference [Colab features](https://colab.research.google.com/notebooks/basic_features_overview.ipynb).
 
 ## Text and code
 
