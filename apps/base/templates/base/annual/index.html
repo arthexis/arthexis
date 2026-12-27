@@ -106,6 +106,7 @@ article p,article small,nav strong{overflow-wrap:anywhere}
 <body>
 {% if desk %}
 <nav aria-label="Edición privada">
+{% if selector_enabled %}<a href="{% url 'annual-selector' campaign.pk %}">Consultar destinos</a>{% endif %}
 <strong>{% if campaign %}Ficción · {{ campaign.name }} · privada{% else %}Edición histórica{% endif %}</strong>
 <select aria-label="Cambiar edición" id="timeline">
 <option value="/1967/mesa">Histórica</option>

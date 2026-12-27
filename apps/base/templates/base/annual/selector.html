@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Destinos · Mesa privada</title>
+<style>
+@font-face{font-family:Capital;src:url("{% url 'annual-font' font='alfa-slab-one-latin-400-normal' %}")}
+@font-face{font-family:Fuente;src:url("{% url 'annual-font' font='source-serif-4-latin-400-normal' %}")}
+body{margin:2rem auto;max-width:52rem;padding:0 1rem;background:#faf6e9;color:#211e19;font:1.1rem/1.45 Fuente,Georgia,serif;overflow-wrap:anywhere}
+h1{font:clamp(2rem,7vw,4rem) Capital,Georgia,serif;margin:.35em 0;border-block:4px double}
+header,nav,label,button,small{font:bold .86rem/1.5 Arial,sans-serif;text-transform:uppercase;letter-spacing:.06em}
+nav,form{display:flex;flex-wrap:wrap;gap:1rem;align-items:end;justify-content:space-between}
+label{flex:1;min-width:7rem}
+select,button{display:block;width:100%;min-height:3rem;border:1px solid;background:transparent;color:inherit;font-size:1rem}
+button{background:#211e19;color:white;width:auto;padding:0 1rem}
+a{color:#643522} :focus-visible{outline:3px solid #914021;outline-offset:3px}
+article{padding:1em 0;border-top:1px solid}
+h2,h3,p{margin:.45em 0}
+h3{font-size:1.55rem;line-height:1.12}
+small{display:block;margin-top:1rem}
+section{margin:1.5rem 0;border-top:4px double}
+</style>
+<body><main>
+<nav><a href="/1967/mesa/{{ campaign.pk }}">Volver a la mesa</a><span>Privado · {{ campaign.name }}</span></nav>
+<h1>Destinos de 1967</h1>
+<p>Elige tres cartas visibles distintas. El orden es libre. Las sugerencias no modifican la campaña.</p>
+{% if invalid %}<p role="alert">Comprueba la selección y el índice. Se requieren tres cartas distintas.</p>{% endif %}
+<form method="post" autocomplete="off">{% csrf_token %}
+{% for i in "123" %}<label>Carta {{ i }}<select name="card" required>
+<option value="">Elegir</option>{% for card in cards %}<option>{{ card }}</option>{% endfor %}
+</select></label>{% endfor %}
+<button>Consultar</button></form>
+{% if result %}<section aria-label="Resultados">
+{% if incomplete %}<p>Índice parcial. Se omiten referencias sin verificar.</p>{% endif %}
+{% if result.unavailable %}<p>Referencia editorial no disponible.</p>{% endif %}
+{% if result.ambiguous %}<h2>Destino ambiguo</h2><p>Hay empate o distintas propuestas. Revisa las fuentes antes de elegir.</p>{% endif %}
+{% if result.reviewed %}<h2>Propuesta editorial</h2><article>
+{% include 'base/annual/destination.html' with doc=result.reviewed %}
+<p>La terna completa figura en el índice revisado. Sin puntuación automática.</p></article>{% endif %}
+{% if result.total %}<h2>Afinidad textual · {{ result.total }}</h2>
+<p>Hasta tres resultados. Cada término aporta tres puntos en el titular o dos en el texto o la ficha.</p>
+{% for item in result.ranked %}<article>
+{% include 'base/annual/destination.html' with doc=item.doc %}
+<small>{{ item.score }}/9 · Afinidad {{ item.level }}</small>
+{% for card, hit in item.evidence %}{{ card }} → «{{ hit.1 }}» (+{{ hit.0 }}){% if not forloop.last %} · {% endif %}{% endfor %}
+</article>{% endfor %}
+{% elif not result.reviewed %}<h2>Sin coincidencia verificable</h2>
+<p>Ningún registro disponible reúne tres términos distintos para estas cartas.</p>{% endif %}
+<a href="{% url 'annual-selector' campaign.pk %}">Sin destino · descartar consulta</a>
+</section>{% endif %}
+</main></body></html>
