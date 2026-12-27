@@ -59,3 +59,33 @@ def test_dated_sources_match_their_editions(client):
                 assert unquote(parts.fragment) == expected
     months = {key[:2] for key in data["days"]}
     assert set(data["agenda"]) <= set(data["days"]) | months
+
+
+@override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
+def test_annual_bundled_fonts(client):
+    import re
+
+    page = client.get("/1967").content.decode()
+    urls = re.findall(r'url\("([^"]+)"\) format\("woff2"\)', page)
+    assert len(set(urls)) == 4
+    assert page.count("font-display: swap") == 4
+    size = 0
+    for url in urls:
+        assert url.startswith("/1967/fonts/")
+        response = client.get(url)
+        assert response.status_code == 200
+        assert response["Content-Type"] == "font/woff2"
+        assert response.content.startswith(b"wOF2")
+        assert "max-age=86400" in response["Cache-Control"]
+        size += len(response.content)
+    assert size < 100 * 1024
+    assert client.head(urls[0]).status_code == 200
+    assert client.post(urls[0]).status_code == 405
+    assert client.get("/1967/fonts/unknown.woff2").status_code == 404
+    credits = reverse("annual-font-licenses")
+    assert credits in page
+    license_text = client.get(credits).content.decode()
+    assert license_text.count("This Font Software is licensed under the SIL Open Font License") == 4
+    for family in ("Alfa Slab One", "Oswald", "Source Serif 4", "Archivo Narrow"):
+        assert family in license_text
+    assert "/1967/fonts/" not in client.get("/").content.decode()
