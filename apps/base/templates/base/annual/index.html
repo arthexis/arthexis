@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>El Correo del Mundo · 1967</title>
+<link rel="canonical" href="https://arthexis.com/1967">
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:20px 4vw 50px;max-width:1200px;background:#f6f1e3;color:#201f1a;font:19px/1.45 Georgia,serif}
+a{color:#843219;text-underline-offset:3px;overflow-wrap:anywhere}
+header{text-align:center;border-top:5px solid;border-bottom:4px double}
+.strip,nav,footer,small,label,summary,#notice{font:600 14px/1.5 system-ui,sans-serif}
+.strip{display:flex;justify-content:space-between;align-items:center;padding:7px 0;text-transform:uppercase;letter-spacing:.08em}
+h1{font:900 clamp(36px,8vw,106px)/1 "Times New Roman",serif;letter-spacing:-.06em;margin:12px 0}
+#date{border-top:1px solid;font-size:clamp(20px,3vw,30px);padding:6px}
+nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:12px 0;border-bottom:1px solid}
+button,select{font:inherit;color:inherit;background:transparent;border:1px solid;padding:8px;min-height:44px;cursor:pointer}
+button:hover:enabled,select:hover{color:#fff;background:#783019}
+button:disabled{opacity:.45;cursor:default}
+nav a{margin:0 8px}
+#notice,small{color:#823319}
+main{display:grid;grid-template-columns:2fr 1fr;gap:28px;margin-top:24px}
+aside{border-left:1px solid;padding-left:24px}
+article,section,aside{min-width:0}
+article{padding-bottom:18px}
+article+article,aside section{border-top:1px solid;padding-top:14px}
+h2,h3,p{margin:0 0 10px}
+h2,h3{line-height:1.02;letter-spacing:-.03em}
+h2{font-size:34px}
+#lead article:first-child h2{font-size:clamp(40px,6vw,78px);margin:10px 0 18px}
+#lead article:first-child p{font-size:clamp(21px,2.4vw,28px)}
+small{text-transform:uppercase;letter-spacing:.07em}
+h3{font-size:25px}
+aside p,details{font-size:17px}
+summary{cursor:pointer;padding:8px 0}
+footer,#back{border-top:4px double;padding-top:12px;margin-top:18px}
+#back div{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+#back article{padding-top:12px;border:0}
+#back h2{font-size:26px}
+@media(max-width:720px){main,#back div{display:block}aside{border:0;padding:0}body{padding-top:10px}.strip{font-size:11px}nav{gap:5px}button,select{padding:5px}}
+#calendar{display:block;padding:0 0 16px;margin-bottom:18px;border-bottom:4px double}
+#calendar h3{text-transform:capitalize}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;align-items:center}
+.grid a{display:block;min-height:35px;padding:6px 0;margin:0;text-decoration:none;color:inherit;position:relative}
+.grid a[data-listing]::after{content:"";position:absolute;width:5px;height:5px;bottom:3px;left:calc(50% - 2px);background:#973720;border-radius:50%}
+.grid a[aria-current],.grid a:hover{background:#27241f;color:#fff}
+.grid a[aria-current]::after{background:#fff}
+.grid span{color:#813420;border-block:1px solid}
+#calendar p{font-size:13px;margin:6px 0 0}
+#lead article:first-child h2{text-wrap:balance;overflow-wrap:anywhere}
+#lead article:first-child p:first-letter{font-size:2.6em;float:left;line-height:.85;padding:5px 6px 0 0;color:#823319}
+#lead summary{border-block:1px solid #b5ac98}
+#back article a{font-size:16px}
+#notice:empty{display:none}
+@media(max-width:720px){
+header+nav{display:grid;grid-template-columns:1fr 54px 1fr 1fr;gap:4px;font-size:13px}
+header+nav a{grid-column:2/-1;text-align:center}
+header+nav select{min-width:0;width:100%}
+aside{display:flex;flex-direction:column}
+#calendar{order:2;margin:16px 0 0;border-top:4px double;padding-top:12px}
+.grid a{min-height:44px;padding:9px 0}
+}
+@media(max-width:380px){header+nav{grid-template-columns:1fr 1fr}header+nav a{grid-column:auto}#prev{grid-row:2}#next{grid-row:2}h1{font-size:clamp(29px,9vw,35px)}}
+</style>
+</head>
+<body>
+<header>
+<div class="strip"><span>Arthexis · Archivo</span><span id="number"></span><span>Año 1967</span></div>
+<h1>El Correo del Mundo</h1>
+<div id="date" aria-live="polite"></div>
+</header>
+<nav aria-label="Calendario de 1967">
+<button id="prev">← Anterior</button>
+<select id="day" aria-label="Día"></select>
+<select id="month" aria-label="Mes"></select>
+<button id="next">Siguiente →</button>
+<button id="today">Hoy</button>
+<a id="share">Enlace de esta edición</a>
+</nav>
+<p id="notice" role="status"></p>
+<noscript>Activa JavaScript para consultar las ediciones de 1967.</noscript>
+<main>
+<section id="lead" aria-label="Crónica del día"></section>
+<aside>
+<nav id="calendar" aria-label="Ediciones del mes"></nav>
+<h2>Guía cultural</h2><div id="guide"></div>
+</aside>
+</main>
+<section id="back"></section>
+<footer>Reconstrucción editorial · Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Las horas son locales.
+<details><summary>Fuentes y mapas</summary>Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.</details>
+</footer>
+{{ edition|json_script:"edition" }}
+<script>
+{% include "base/annual/reader.html" %}
+</script>
+</body></html>

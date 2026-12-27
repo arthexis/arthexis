@@ -4,6 +4,7 @@ from django.contrib import admin
 from django.http import JsonResponse
 from django.urls import path, re_path
 
+from arthexis.annual import annual
 from arthexis.markdown_site import markdown_document
 from arthexis.public_web import home, public_view, readiness
 from arthexis import operator_login, password_recovery
@@ -17,6 +18,7 @@ def health(request):
 
 
 urlpatterns = [
+    path("1967", annual, name="annual-1967"),
     path("", home, name="markdown-home"),
     path("webhooks/github/work/", receive, name="github-work-webhook"),
     path("health/", health, name="health"),
