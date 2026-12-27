@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uranus · Cuaderno INTERCAL</title>
+<link rel="canonical" href="https://arthexis.com/uranus">
+<link rel="stylesheet" href="/uranus/ui/uranus.css">
+<script type="module" src="/uranus/ui/uranus.js"></script>
+</head>
+<body>
+<header><a href="/">ARTHEXIS</a><span> / </span><a href="/intercal">Editor INTERCAL ↗</a></header>
+<main>
+<div class="mast">
+<div><small>CUADERNO DE PROGRAMACIÓN &nbsp; / &nbsp; 01</small>
+<h1>Uranus</h1><p>Un lenguaje con su propio eje de rotación.</p></div>
+<svg viewBox="0 0 210 155" width="210" height="155" aria-hidden="true">
+<defs><linearGradient id="sky" x2="0.8" y2="1"><stop stop-color="#a7ffe9"/><stop offset="1" stop-color="#5499cb"/></linearGradient></defs>
+<g transform="translate(105 78) rotate(-36)" fill="none" stroke="#282640" stroke-width="2">
+<ellipse rx="110" ry="20"/><ellipse rx="99" ry="15"/>
+<circle r="57" fill="url(#sky)"/><path d="M-110 0a110 20 0 0 0 220 0M-99 0a99 15 0 0 0 198 0"/>
+<circle cx="-81" cy="-29" r="5" fill="#ffb782"/></g>
+<path fill="#605394" d="M43 8l3 10 10 3-10 3-3 10-3-10-10-3 10-3zm131 94 3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
+</svg>
+</div>
+<nav aria-label="Cuaderno">
+<button id="note">+ Markdown</button><button id="code">+ INTERCAL</button>
+<button id="export">↓ Exportar .ipynb</button>
+<span id="engine" role="status">Comprobando motor…</span>
+</nav>
+<p class="tip">Cada celda se ejecuta por separado. Mayús + Enter para ejecutar. Exporta antes de salir.</p>
+<noscript>Activa JavaScript para abrir el cuaderno.</noscript>
+<div id="cells"></div>
+<aside>
+<h2>Sobre esta edición</h2>
+<p>Introducción de <a href="https://github.com/arthexis/c-intercal/blob/7b133f0c1918ff55163b91d327ccfc0d2398e60d/doc/intercal.mm">The INTERCAL Programming Language Reference Manual</a>, rama INTERCAL-72.
+© 1973 Donald R. Woods y James M. Lyon. Revisiones de C-INTERCAL por Louis Howell y Eric S. Raymond (© 1996, 1997 Eric S. Raymond).
+Traducción, adaptación y ejemplos nuevos de Arthexis, 27 de diciembre de 2026. GPL v2 o posterior. Sin garantía.</p>
+<p>Intercaller · 60 s por celda · 256 MiB de memoria lineal del programa · 64 KiB por salida · Primera ejecución ≈ 95 MB sin comprimir.</p>
+<a href="/intercal/__REVISION__/site/notices/c-intercal-COPYING.txt">GPL</a> ·
+<a href="/intercal/__REVISION__/site/notices/index.html">Créditos</a> ·
+<a href="/intercal/__REVISION__/intercaller-wasm-source.tar.gz" download>Fuentes originales</a> ·
+<a href="/intercal/__REVISION__/site/engine.mjs">Adaptador</a> ·
+<a href="/uranus/ui/uranus.js">Fuente del cuaderno</a> ·
+<a href="/intercal/__REVISION__/site/sbom.cdx.json">SBOM</a>
+</aside>
+</main>
+</body></html>

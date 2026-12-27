@@ -18,6 +18,8 @@ def health(request):
 
 
 urlpatterns = [
+    path("uranus", intercal.uranus, name="uranus"),
+    path("uranus/ui/<str:filename>", intercal.uranus),
     path("intercal", intercal.editor, name="intercal"),
     path("intercal/ui/<str:filename>", intercal.editor),
     path(f"intercal/{intercal.REVISION}/<path:member>", intercal.asset),

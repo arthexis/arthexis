@@ -62,6 +62,19 @@ def editor(request, filename="index.html"):
     """Serve the small editor independently of the optional release mount."""
     if filename not in {"index.html", "editor.js", "runtime.js", "editor.css"}:
         raise Http404
+    return _ui(filename)
+
+
+@public_view
+@require_safe
+def uranus(request, filename="uranus.html"):
+    """Public local-first notebook with the same isolated INTERCAL engine."""
+    if filename not in {"uranus.html", "uranus.js", "uranus.css"}:
+        raise Http404
+    return _ui(filename)
+
+
+def _ui(filename):
     data = (UI / filename).read_bytes().replace(b"__REVISION__", REVISION.encode())
     response = HttpResponse(data, content_type=TYPES[Path(filename).suffix])
     response["Cache-Control"] = "no-cache"

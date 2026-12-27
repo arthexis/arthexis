@@ -1,0 +1,40 @@
+*{box-sizing:border-box}
+:root{background:#f7f6fa;color:#24223b;font:16px/1.55 system-ui,sans-serif;--line:#d9d6e5;--purple:#54419e}
+body{margin:0}
+header,main{width:min(930px,92%);margin:auto}
+header,nav,.tools,.mast{display:flex;align-items:center;gap:10px}
+header{padding:20px 0;border-bottom:1px solid var(--line)}
+a{color:var(--purple);text-underline-offset:3px}
+header a{text-decoration:none;font-weight:650}
+header a:first-child{letter-spacing:.15em;color:inherit}
+.mast{justify-content:space-between;padding:24px 0}
+.mast p{margin:10px 0}
+.mast svg{max-width:33%;height:auto}
+h1{font:normal clamp(50px,9vw,88px)/1 Georgia,serif;letter-spacing:-.055em;margin:8px 0}
+small,.tools,header,.tip,#engine,aside{font:13px/1.5 ui-monospace,monospace}
+small{letter-spacing:.09em;color:var(--purple)}
+nav,.tools{flex-wrap:wrap;gap:8px}
+nav{border-block:1px solid var(--line);padding:12px 0}
+button{background:#fff;border:1px solid #c6c1d9;color:#392e66;border-radius:7px;font:600 14px system-ui;padding:10px 13px;cursor:pointer}
+button.run,button:enabled:hover{background:var(--purple);color:white}
+button:disabled{opacity:.55;cursor:default}
+button.run:enabled:hover{background:#342374}
+:focus-visible{outline:3px solid #2065af;outline-offset:2px}
+#engine,.tools span{margin-left:auto;color:var(--purple)}
+.tip,aside{color:#58516c}
+section{margin:16px 0;border-radius:14px;padding:18px 22px;background:white;border:1px solid var(--line)}
+section:focus-within{border-color:var(--purple)}
+section.note{background:transparent;border-style:dashed}
+.tools b{font-size:12px;letter-spacing:.04em}
+.tools button{font-size:13px;padding:8px 11px}
+h2,h3{line-height:1.2;margin:12px 0}
+h2{font:normal 31px/1.2 Georgia,serif}
+article{font:19px/1.55 Georgia,serif;max-width:70ch;overflow-wrap:anywhere}
+article p{margin:10px 0}
+article code{font-size:.86em;background:#e9e5fa;padding:1px 4px}
+textarea,pre,input{font:16px/1.45 ui-monospace,monospace;color:inherit;max-width:100%;border:1px solid var(--line);padding:12px;border-radius:7px;width:100%;margin-top:12px;resize:vertical}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;background:#e6f7f2;color:#19463d}
+pre:empty{display:none}
+details{font-size:14px}summary{cursor:pointer}
+aside{border-top:1px solid var(--line);padding:20px 0 60px;margin-top:36px}
+@media(max-width:600px){section{padding:12px}.tools span,#engine{margin:0;width:100%}nav button{font-size:13px;padding:9px}.tools{gap:6px}small{font-size:11px}article{font-size:17px}}
