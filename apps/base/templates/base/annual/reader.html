@@ -153,14 +153,23 @@ function show() {
   back.replaceChildren();
   const score = x => x.section==='Diario Oficial'?1:/Distrito Federal|Ciudad de México|Acapulco|Tijuana/.test(x.place)?-1:0;
   const items = [...days[key]].sort((a,b)=>score(a)-score(b));
-  items.forEach(x=>story(lead,x));
+  const gameBox = byId('games');
+  gameBox.replaceChildren();
+  const reviews = items.filter(x=>x.section==='Juegos y pasatiempos');
+  gameBox.hidden = reviews.length===0;
+  if (reviews.length) {
+    add(gameBox,'h2','Juegos y pasatiempos');
+    add(gameBox,'small','Fecha editorial de la reseña, no de estreno.');
+    reviews.forEach(x=>story(gameBox,x));
+  }
+  items.filter(x=>!reviews.includes(x)).forEach(x=>story(lead,x));
   calendar(key);
   culture(key);
   if (index) {
     add(back,'h3','En ediciones anteriores');
     const columns = add(back,'div');
     for (let i=index-1;i>=0 && columns.childElementCount<2;i--) {
-      const item = days[keys[i]].find(x=>score(x)<=0);
+      const item = days[keys[i]].find(x=>x.section!=='Juegos y pasatiempos' && score(x)<=0);
       if (item) {
         const article = add(columns,'article');
         attribution(article,item);
