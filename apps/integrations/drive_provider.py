@@ -5,6 +5,7 @@ import json
 from django.core.exceptions import PermissionDenied
 
 from apps.configuration.codec import ConfigurationError
+from apps.integrations import annual_tools
 from apps.demand import drive_operations, financial_relay, product_operations, webhook_lifecycle
 from apps.demand.product_operations import _validate
 from apps.demand.product_results import obj, ID, HASH, STRING, BOOLEAN, nullable
@@ -62,7 +63,7 @@ BROWSER_AUTHENTICATE = drive_operations.Operation(
     obj(challenge_id=drive_operations.UUID_TEXT), obj(approved=BOOLEAN),
     "operator.browser.approve", True,
 )
-LIVE_OPERATIONS = (*drive_operations.OPERATIONS, FINANCIAL_REVIEW, FINANCIAL_VERIFY,
+LIVE_OPERATIONS = (*annual_tools.TOOLS, *drive_operations.OPERATIONS, FINANCIAL_REVIEW, FINANCIAL_VERIFY,
                    *product_operations.DEPENDENCY_OPERATIONS, *WEBHOOK_OPERATIONS,
                    OBSERVATION_PLAN, OBSERVATION_REFRESH, BROWSER_AUTHENTICATE)
 LIVE_BY_NAME = {op.name: op for op in LIVE_OPERATIONS}
@@ -75,7 +76,7 @@ def declarations():
         "inputSchema": op.declaration()["input_schema"],
         "outputSchema": op.declaration()["result_schema"],
         "annotations": {"readOnlyHint": not op.write, "destructiveHint": False,
-                        "idempotentHint": True, "openWorldHint": False},
+                        "idempotentHint": op.name not in annual_tools.BY_NAME or not op.write, "openWorldHint": False},
     } for op in LIVE_OPERATIONS]
 
 
@@ -144,6 +145,12 @@ def _dispatch(state, account, name, arguments):
             expected_tail=arguments["expected_tail"], receipt=receipt)
         result = {"outcome": "recorded", **result}
         _validate(result, OBSERVATION_REFRESH.outputs)
+        return result
+    if name in annual_tools.BY_NAME:
+        op = annual_tools.BY_NAME[name]
+        _validate(arguments, op.inputs)
+        result = op.handler(state=state, **arguments)
+        _validate(result, op.outputs)
         return result
     if name in WEBHOOK_BY_NAME:
         op = WEBHOOK_BY_NAME[name]

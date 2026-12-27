@@ -1,0 +1,64 @@
+import pytest
+from django.test import override_settings
+
+from apps.governance.services import link_account, revoke_account
+from tests.apps.integrations.test_drive_fixture import call, rpc
+from tests.apps.integrations.test_drive_provider import PRINCIPAL, provider
+from tests.apps.workflows.test_services import setup
+
+pytestmark = pytest.mark.django_db
+
+
+@override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
+def test_owner_timeline(setup, client, admin_user):
+    actor = setup[0]
+    account = link_account(actor=actor, provider="gway-remote", subject=PRINCIPAL)
+    owner = provider()
+    date = {"day": "1967-04-29"}
+    record = call(owner, "annual_index", date)["articles"][0]
+    read = {"article": record["article"], "version": 1}
+    original = call(owner, "annual_read", read)
+    name = {"name": "Taller de prueba"}
+    assert rpc(provider(scope="read"), "annual_campaign", name)["error"]["code"] == -32001
+    assert rpc(provider("b"*24), "annual_index", date)["error"]["code"] == -32001
+    campaign = call(owner, "annual_campaign", name)["campaign"]
+    data = {**date, "article": None, "expected": 0, "campaign": campaign,
+            "original_revision": original["revision"],
+            "copy": {"title": "Un plano para la estación", "body": "Se anuncia un concurso.",
+                     "place": "Ciudad de México", "category": "Ciudad", "sources": [],
+                     "provenance": "Ejemplo ficticio"}}
+    for bad in ({"day": "1967-02-29"}, {"campaign": None}, {"principal": "bad"},
+                {"copy": {**data["copy"], "sources": ["javascript:alert(1)"]}}):
+        assert rpc(owner, "annual_draft", {**data, **bad})["error"]["code"] == -32602
+    article = call(owner, "annual_draft", data)["article"]
+    path = f"/1967/mesa/{campaign}"
+    assert client.get(path).status_code == 404
+    client.force_login(admin_user)
+    assert client.get(path).status_code == 404
+    client.force_login(actor)
+    assert b"Un plano" not in client.get(path).content
+    review = {"article": article, "expected": 1, "review": "Ejemplo revisado",
+              "destination": "private"}
+    assert rpc(owner, "annual_publish", {**review, "destination": "historical"})["error"]["code"] == -32602
+    call(owner, "annual_publish", review)
+    page = client.get(path)
+    assert "no-store" in page["Cache-Control"]
+    assert b"Un plano" in page.content
+    assert any(x.get("fiction") for x in page.context["edition"]["days"]["04-29"])
+    assert b"Un plano" not in client.get("/1967?campaign=1").content
+    assert call(owner, "annual_read", read) == original
+    change = {**data, "article": article, "expected": 1}
+    call(owner, "annual_draft", change)
+    assert rpc(owner, "annual_draft", change)["error"]["code"] == -32002
+    historical = {**change, "article": record["article"], "campaign": None,
+                  "original_revision": None}
+    assert rpc(owner, "annual_draft", historical)["error"]["code"] == -32602
+    historical["copy"] = {**data["copy"], "title": "Corrección", "sources": original["sources"]}
+    call(owner, "annual_draft", historical)
+    assert client.get("/1967").context["edition"]["days"]["04-29"][0]["title"] == original["title"]
+    call(owner, "annual_publish", {**review, "article": record["article"],
+                                   "expected": 2, "destination": "historical"})
+    assert call(owner, "annual_read", read) == original
+    assert client.get("/1967").context["edition"]["days"]["04-29"][0]["title"] == "Corrección"
+    revoke_account(actor=actor, account_id=account.pk, expected_version=1)
+    assert rpc(owner, "annual_index", date)["error"]["code"] == -32001
