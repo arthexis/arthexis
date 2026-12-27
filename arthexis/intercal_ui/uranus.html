@@ -25,10 +25,15 @@
 </div>
 <nav aria-label="Cuaderno">
 <button id="note">+ Markdown</button><button id="code">+ INTERCAL</button>
+<button class="run" id="all" disabled>▶ Ejecutar todas</button><button id="halt" disabled>Detener lote</button>
+<button id="save">Guardar en pestaña</button><button id="restore">Recuperar</button>
+<button id="open">Abrir .ipynb</button><input hidden type="file" id="file" accept=".ipynb">
 <button id="export">↓ Exportar .ipynb</button>
 <span id="engine" role="status">Comprobando motor…</span>
 </nav>
-<p class="tip">Cada celda se ejecuta por separado. Mayús + Enter para ejecutar. Exporta antes de salir.</p>
+<p class="tip">Cada programa empieza desde cero · 60 s por celda. Ctrl/⌘ + Enter ejecuta. Mayús + Enter ejecuta y avanza. El lote se detiene al primer error.</p>
+<p class="tip">Guardar conserva código, entradas y notas al recargar esta pestaña. Exporta antes de cerrarla. Evita datos sensibles.</p>
+<div role="status" id="progress"></div><div role="status" id="message"></div>
 <noscript>Activa JavaScript para abrir el cuaderno.</noscript>
 <div id="cells"></div>
 <aside>

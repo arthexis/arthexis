@@ -6,6 +6,60 @@ import os
 from playwright.sync_api import expect, sync_playwright
 
 
+def portable_limits(page):
+    limit = 4 * 1024 * 1024
+    downloads = []
+    page.on("download", lambda item: downloads.append(item))
+
+    def export():
+        with page.expect_download() as event:
+            page.locator("#export").click()
+        return event.value.path()
+
+    # Synthetic stream output must not prevent a portable source-only copy.
+    page.locator("pre").first.evaluate("(el, n) => { el.textContent = 'x'.repeat(n); }", limit)
+    small = export()
+    assert not any(cell.get("outputs") for cell in json.loads(small.read_bytes())["cells"])
+    assert page.locator("pre").first.evaluate("el => el.textContent.length") == limit
+    page.locator("#file").set_input_files(small)
+    expect(page.locator("pre").first).to_be_empty()
+    page.evaluate("""() => {
+        while (document.querySelectorAll('section').length < 65)
+            document.querySelector('#note').click();
+        for (const el of document.querySelectorAll('section > textarea')) el.value = '';
+    }""")
+    padding = limit - 1 - export().stat().st_size
+    page.evaluate("""n => {
+        for (const el of document.querySelectorAll('section > textarea')) {
+            const size = Math.min(n, 65536);
+            el.value = '界'.repeat(Math.floor(size / 3)) + 'a'.repeat(size % 3);
+            n -= size;
+        }
+    }""", padding)
+    accepted = export()
+    assert accepted.stat().st_size == limit - 1
+    page.locator("#save").click()
+    expect(page.locator("#message")).to_contain_text("Guardado")
+    page.evaluate("window.savedCopy = sessionStorage.getItem('uranus.v1')")
+    last = page.locator("section > textarea").last
+    last.evaluate("el => el.value += 'é'")
+    original = last.input_value()
+    page.locator("#export").click()
+    expect(page.locator("#message")).to_contain_text("No se exportó")
+    page.locator("#save").click()
+    expect(page.locator("#message")).to_contain_text("No se pudo guardar")
+    page.locator("#file").set_input_files(
+        {"name": "over.ipynb", "mimeType": "application/json", "buffer": accepted.read_bytes() + b"  "}
+    )
+    expect(page.locator("#message")).to_contain_text("No se abrió")
+    assert last.input_value() == original and len(downloads) == 3
+    assert page.evaluate("savedCopy === sessionStorage.getItem('uranus.v1')")
+    page.locator("#file").set_input_files(accepted)
+    expect(page.locator("#message")).to_contain_text("Cuaderno abierto")
+    assert last.input_value() == original[:-1]
+    assert export().read_bytes() == accepted.read_bytes()
+
+
 def main():
     origin = "http://127.0.0.1:" + str(int(os.getenv("INTERCAL_PORT", "8000")))
     with sync_playwright() as playwright:
@@ -25,9 +79,9 @@ def main():
         page.goto(origin + "/uranus")
         expect(page.locator("article").first).to_contain_text("Princeton")
         programs = page.locator(".program")
+        page.locator("#all").click()
         for i, expected in enumerate(("XIV", "Hola!", "II III V VII XI")):
             cell = programs.nth(i)
-            cell.locator(".run").click(timeout=15000)
             expect(cell.locator("pre")).to_have_text(expected, timeout=65000)
             expect(cell.locator("[role=status]")).to_contain_text("Completado")
         first = programs.first
@@ -58,6 +112,27 @@ def main():
         note.get_by_text("Vista previa").click()
         expect(note.locator("strong")).to_have_text("Mundo")
         expect(note.locator("img")).to_have_count(0)
+        note.get_by_role("button", name="Subir celda", exact=False).click()
+        page.locator("#save").click()
+        expect(page.locator("#message")).to_contain_text("Guardado")
+        page.reload()
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.locator("#restore").click()
+        expect(page.locator("section").nth(-2).locator("strong")).to_have_text("Mundo")
+        expect(first.locator("pre")).to_be_empty()
+        page.locator("#file").set_input_files(event.value.path())
+        expect(programs).to_have_count(3)
+        expect(first.locator("pre")).to_be_empty()
+        page.locator("#file").set_input_files(
+            {"name": "bad.ipynb", "mimeType": "application/json", "buffer": b"{}"}
+        )
+        expect(page.locator("#message")).to_contain_text("No se abrió")
+        expect(programs).to_have_count(3)
+        first.locator("textarea").first.fill("")
+        page.locator("#all").click()
+        expect(page.locator("#progress")).to_contain_text("0 de 3")
+        expect(programs.nth(1).locator("[role=status]")).to_have_text("Sin ejecutar")
+        portable_limits(page)
         assert not blocked, blocked
         browser.close()
 
