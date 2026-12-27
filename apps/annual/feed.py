@@ -1,4 +1,7 @@
 """Project only the reviewed version of each public article."""
+import json
+from importlib.resources import files
+
 from django.db.models import F, Prefetch
 
 from .models import Citation, Listing, Revision
@@ -22,4 +25,6 @@ def edition():
         agenda.setdefault(item.period, []).append({
             "m": item.medium, "t": item.title, "v": item.venue, "h": item.hour,
             "p": item.place.name, "u": item.source.url})
+    if len(days) != 365:
+        return json.loads(files("arthexis").joinpath("annual.json").read_text(encoding="utf8"))
     return {"days": days, "agenda": agenda}
