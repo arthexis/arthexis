@@ -58,7 +58,7 @@ def station(lines, code):
 
 
 def observations(folder: Path):
-    """Load the two local station files for editorial review only."""
+    """Load the two local station files for offline normalization."""
     result = []
     for code in STATIONS:
         with (folder / f"dia{code}.txt").open(encoding="latin1") as source:

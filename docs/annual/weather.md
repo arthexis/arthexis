@@ -1,9 +1,22 @@
-# El tiempo · prueba local de 1967
+# El tiempo · anuario de 1967
 
-Fuentes del [SMN, CONAGUA](https://smn.conagua.gob.mx/es/climatologia/informacion-climatologica/informacion-estadistica-climatologica).
-La consulta es pública. No se ha confirmado licencia específica de redistribución
-para estas series. Conservar los archivos y la vista de prueba fuera de Git.
-La ruta pública no carga datos meteorológicos.
+Fuente: Servicio Meteorológico Nacional, Comisión Nacional del Agua (SMN-CONAGUA),
+Base de Datos Climatológica Nacional, registro diario histórico.
+La [sección histórica](https://smn.conagua.gob.mx/Es/Climatologia/Informacion-Climatologica/Informacion-Estadistica-Climatologica)
+enlaza los [términos del SMN](https://wwwsmn.conagua.gob.mx/es/terminos-y-condiciones).
+El SMN permite uso y distribución con crédito explícito. Prohíbe reproducir
+el original exacto con lucro directo. Exige valor añadido para comercializar
+derivados, respeto a los derechos de autor y evitar apariencia de canal oficial.
+La calidad e interpretación de esta reconstrucción son responsabilidad editorial.
+Respetar los ciclos de actualización y evitar peticiones masivas.
+
+Los archivos de estación identifican la misma base y organismo. No se encontró
+un aviso específico incompatible. El periódico compara dos estaciones en la
+fecha de cada edición y distingue faltantes de ceros. Sólo se empaquetan
+datos de 1967 en arthexis/weather1967.json. No hay consultas externas
+durante la lectura. Las referencias se abren a petición del lector.
+
+## Reproducción sin conexión
 
 Guardar localmente [dia09048.txt](https://smn.conagua.gob.mx/tools/RESOURCES/Normales_Climatologicas/Diarios/df/dia09048.txt)
 y [dia19049.txt](https://smn.conagua.gob.mx/tools/RESOURCES/Normales_Climatologicas/Diarios/nl/dia19049.txt).
@@ -12,16 +25,16 @@ Desde el shell Django, con la ruta local correspondiente:
 ```python
 from pathlib import Path
 import json
-from django.template.loader import render_to_string
 from apps.annual.weather import observations
 
-folder = Path("/tmp/smn")
-rows = observations(folder)
+rows = observations(Path("/tmp/smn"))
 assert [sum(bool(d) for d in s["days"].values()) for s in rows] == [365, 306]
-context = {"edition": json.loads(Path("arthexis/annual.json").read_text()), "observations": rows}
-(folder / "preview.html").write_text(render_to_string("base/annual/index.html", context))
+assert rows == json.loads(Path("arthexis/weather1967.json").read_text())
 ```
 
+Cada estación lleva código, nombre y enlace. days usa MM-DD de 1967.
+mm es la precipitación, maximum y minimum son temperaturas en °C.
+Para 671 filas hay 2 013 medidas. Los otros 59 días-estación son null.
 Usar el selector para revisar la fecha gregoriana de estación. Orden de cotejo:
 precipitación de 24 h en mm (no espesor de nieve), máxima y mínima en °C.
 NULO es dato ausente. Se omite evaporación. No interpolar ni cambiar de estación.
