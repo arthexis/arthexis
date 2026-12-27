@@ -153,14 +153,15 @@ function show() {
   back.replaceChildren();
   const score = x => x.section==='Diario Oficial'?1:/Distrito Federal|Ciudad de México|Acapulco|Tijuana/.test(x.place)?-1:0;
   const items = [...days[key]].sort((a,b)=>score(a)-score(b));
-  items.forEach(x=>story(lead,x));
+  items.filter(x=>!x.column).forEach(x=>story(lead,x));
+  smallColumns(key);
   calendar(key);
   culture(key);
   if (index) {
     add(back,'h3','En ediciones anteriores');
     const columns = add(back,'div');
     for (let i=index-1;i>=0 && columns.childElementCount<2;i--) {
-      const item = days[keys[i]].find(x=>score(x)<=0);
+      const item = days[keys[i]].find(x=>!x.column && score(x)<=0);
       if (item) {
         const article = add(columns,'article');
         attribution(article,item);
@@ -180,3 +181,33 @@ month.onchange = day.onchange = () => go(month.value+'-'+pad(Math.min(+day.value
 byId('today').onclick = ()=>go();
 window.onpopstate = show;
 show();
+function smallColumns(key) {
+  const box = byId('columns');
+  box.replaceChildren();
+  const today = '1967-'+key;
+  for (const [kind,label] of [['local','Noticias locales'],['notice','Avisos personales']]) {
+    const cards = [];
+    for (const from of keys) {
+      if (from>key) break;
+      for (const item of days[from]) {
+        if (item.column===kind && (from===key || (item.period && item.period[0]<=today && today<=item.period[1]))) cards.push(item);
+      }
+    }
+    if (!cards.length) continue;
+    const section = add(box,'section');
+    add(section,'h2',label);
+    const list = add(section,'div');
+    list.className = 'briefs';
+    for (const card of cards) {
+      story(list,card);
+      const node = list.lastElementChild;
+      const refs = node.querySelector('details');
+      if (!card.kind) {
+        const labels = node.querySelectorAll('small');
+        refs.append(labels[0],labels[1]);
+        add(refs,'p','Resumen de Arthexis · '+format(card.period ? card.period[0].slice(5) : key));
+      }
+      if (card.period) add(list.lastElementChild,'small','Vigencia editorial · '+card.period.join(' a '));
+    }
+  }
+}

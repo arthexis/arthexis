@@ -16,13 +16,13 @@ def edition(campaign=None):
     rows = Revision.objects.filter(
         article__campaign__isnull=True, article__original__isnull=True,
         number=F("article__published"), review__isnull=False,
-    ).select_related("article", "place", "category").prefetch_related(
+    ).select_related("article", "article__columnplacement", "place", "category").prefetch_related(
         Prefetch("citation_set", queryset=Citation.objects.select_related("source").order_by("pk"))
     ).order_by("article_id")
     if campaign:
         variants = rows.model.objects.filter(
             article__campaign=campaign, number=F("article__published"), review__isnull=False,
-        ).select_related("article__original__article", "place", "category").order_by("article_id")
+        ).select_related("article__original__article__columnplacement", "article__columnplacement", "place", "category").order_by("article_id")
         replacements = {}
         additions = []
         for variant in variants:
@@ -50,6 +50,13 @@ def edition(campaign=None):
                         # Malformed pre-editor variants must never leak their operands.
                         item[field] = [{"text": "Intervención pendiente de revisión"}]
                 item["refs"].extend(source.citation_set.values_list("source__url", flat=True))
+        base = row.article.original.article if row.article.original_id else row.article
+        placement = getattr(base, "columnplacement", None)
+        if placement:
+            card = days[key][-1]
+            card["column"] = placement.column
+            if placement.through and placement.through > base.edition_id:
+                card["period"] = [base.edition_id.isoformat(), placement.through.isoformat()]
     for item in Listing.objects.select_related("place", "source").order_by("position"):
         agenda.setdefault(item.period, []).append({
             "m": item.medium, "t": item.title, "v": item.venue, "h": item.hour,
