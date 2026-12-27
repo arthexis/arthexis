@@ -135,6 +135,7 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 <main>
 <section id="lead" aria-label="Crónica del día"></section>
 <aside>
+<div id="supplements"></div>{{ extras|json_script:"supplement-data" }}
 <nav id="calendar" aria-label="Ediciones del mes"></nav>
 <h2>Guía cultural</h2><div id="guide"></div>
 </aside>

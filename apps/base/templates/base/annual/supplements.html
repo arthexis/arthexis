@@ -1,0 +1,40 @@
+function supplements(key) {
+  const box = byId('supplements');
+  box.replaceChildren();
+  const data = (JSON.parse(byId('supplement-data').textContent) || {})[key] || {};
+  const {feast, memory, films, draws} = data;
+  if (feast) {
+    add(box,'h2','Santoral');
+    add(box,'h3',feast.summary);
+    link(box,'Misal romano de 1962 · referencia general',feast.source);
+    add(box,'p','Fecha de esta edición. El calendario local puede variar.');
+    if (feast.url) {
+      link(box,'Liturgia de hoy',feast.url);
+      add(box,'p','Pasajes en DHH · '+feast.passages+'. Traducción de consulta posterior a 1967.');
+    }
+  }
+  if (memory) {
+    add(box,'h2','En un día como hoy');
+    add(box,'p',memory.year+' · '+memory.summary);
+    link(box,'Fuente de la efeméride',memory.source);
+  }
+  if (films) {
+    add(box,'h2','Cartelera');
+    for (const f of films) {
+      add(box,'h3',f.title ? f.title+' ('+f.original+')' : f.original);
+      add(box,'p',f.territory+' · '+f.note);
+      link(box,'Estreno · '+f.start,f.source);
+      if (f.estimated) add(box,'p','Ventana editorial de 14 días. Sin función comprobada hoy.');
+    }
+  }
+  if (draws) {
+    add(box,'h2','Resultados de la Lotería Nacional');
+    for (const draw of draws) {
+      link(box,draw.series+(draw.number?' · '+draw.number:''),draw.source);
+      if (!draw.prizes.length) add(box,'p','Sin resultados verificados para este sorteo.');
+      for (const p of draw.prizes) {
+        link(add(box,'p'),p.label+' · billete '+p.ticket+(p.pesos?' · '+p.pesos+' pesos de 1967':''),p.source);
+      }
+    }
+  }
+}
