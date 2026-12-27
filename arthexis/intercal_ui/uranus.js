@@ -38,11 +38,31 @@ function dirty() {
   message("Cambios locales sin guardar");
 }
 
+// Keep only one detached cell. No serialization, worker restart or storage.
+let deleted = null;
+const undo = get("undo");
+undo.onclick = () => {
+  if (!deleted || running || cells.size >= 128) return;
+  const {panel, cell, index} = deleted;
+  deleted = null;
+  const list = get("cells");
+  list.insertBefore(panel, list.children[index] || null);
+  cells.set(panel, cell);
+  refresh();
+  cell.focus();
+  dirty();
+  message("Celda recuperada · cambios locales sin guardar");
+};
+
 function refresh() {
+  undo.hidden = !deleted;
+  undo.disabled = !!running || cells.size >= 128;
+  undo.textContent = cells.size >= 128 ? "Deshacer eliminación (límite de 128)" : "Deshacer eliminación";
   const order = ordered();
   get("all").disabled = !ready || !!running || !order.some(c => c.run);
   get("halt").disabled = !batch;
   for (const id of ["note", "code", "restore", "open"]) get(id).disabled = !!running;
+  if (cells.size >= 128) get("code").disabled = get("note").disabled = true;
   order.forEach((cell, index) => {
     cell.up.disabled = !!running || !index;
     cell.down.disabled = !!running || index === order.length - 1;
@@ -167,12 +187,14 @@ function add(type, value = "", editing = false) {
   remove.onclick = () => {
     if (running !== cell && (!editor.value || confirm("¿Eliminar esta celda?"))) {
       const neighbor = cells.get(panel.nextElementSibling || panel.previousElementSibling);
+      deleted = {panel, cell, index: ordered().indexOf(cell)};
       cells.delete(panel);
       panel.remove();
       refresh();
       if (neighbor) neighbor.focus();
       else get("note").focus();
       dirty();
+      message("Celda eliminada · puedes deshacer la última eliminación en esta página");
     }
   };
   if (editing) { editor.focus(); dirty(); }
@@ -274,6 +296,7 @@ function load(raw) {
   if (running || !raw || bytes(raw) > limit) throw Error();
   const items = validate(JSON.parse(raw));
   if (!confirm("¿Reemplazar el cuaderno actual? Se omitirán las salidas guardadas.")) return;
+  deleted = null;
   cells.clear();
   get("cells").replaceChildren();
   sequence = serial = 0;

@@ -29,3 +29,7 @@ notice and source links are in uranus.js and the page footer.
 
 Use the editor's local setup and run python scripts/check_uranus.py to
 exercise the notebook in Chromium without requests outside loopback.
+
+## Recover a deleted cell
+
+Use **Deshacer eliminación** to restore the last deleted cell at its previous index, including stdin, output and diagnostics. Restoration never runs code. The page keeps one detached cell in memory until undo, another deletion, notebook replacement or reload. At 128 cells, insertion and undo are disabled. Export before closing the tab.
