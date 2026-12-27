@@ -81,7 +81,8 @@ function story(parent, item, prefix='') {
   const article = add(parent,'article');
   attribution(article,item,prefix);
   copyField(article,'h2',item.title);
-  copyField(article,'p',item.body);
+  if (item.press && !item.kind) pressNote(article,item.press);
+  else copyField(article,'p',item.body);
   const refs = add(article,'details');
   const city = cities[item.place] || (item.place.endsWith(', Distrito Federal') || item.place.endsWith(', Ciudad de México') ? cities['Ciudad de México'] : null);
   add(refs,'summary',city?'Fuentes y mapa de referencia':'Consultar fuentes');
@@ -154,6 +155,7 @@ function show() {
   const score = x => x.section==='Diario Oficial'?1:/Distrito Federal|Ciudad de México|Acapulco|Tijuana/.test(x.place)?-1:0;
   const items = [...days[key]].sort((a,b)=>score(a)-score(b));
   items.forEach(x=>story(lead,x));
+  showBirthdays(key);
   calendar(key);
   culture(key);
   if (index) {
@@ -180,3 +182,4 @@ month.onchange = day.onchange = () => go(month.value+'-'+pad(Math.min(+day.value
 byId('today').onclick = ()=>go();
 window.onpopstate = show;
 show();
+{% include "base/annual/press.html" %}
