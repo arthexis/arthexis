@@ -8,7 +8,7 @@ from django.db.models import Q
 from apps.configuration.codec import ConfigurationError
 from apps.governance.services import GovernanceConflict
 
-from .models import Article, Campaign, Category, Citation, Place, Review, Revision, Source
+from .models import Article, Campaign, Category, Citation, Edition, Place, Review, Revision, Source
 
 
 def require(condition):
@@ -46,6 +46,7 @@ def parse(day):
     except ValueError as exc:
         raise ConfigurationError("Invalid date.") from exc
     require(value.year == 1967 and value.isoformat() == day)
+    require(Edition.objects.filter(pk=value).exists())
     return value
 
 

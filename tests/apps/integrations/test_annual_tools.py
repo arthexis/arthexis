@@ -17,9 +17,10 @@ def test_owner_timeline(setup, client, admin_user):
     account = link_account(actor=actor, provider="gway-remote", subject=PRINCIPAL)
     owner = provider()
     date = {"day": "1967-04-29"}
-    record = call(owner, "annual_index", date)["articles"][0]
+    record = call(owner, "annual_index", date)["articles"][1]
     read = {"article": record["article"], "version": 1}
     original = call(owner, "annual_read", read)
+    assert "Metro" in original["title"]
     name = {"name": "Taller de prueba"}
     assert rpc(provider(scope="read"), "annual_campaign", name)["error"]["code"] == -32001
     assert rpc(provider("b"*24), "annual_index", date)["error"]["code"] == -32001
@@ -46,6 +47,17 @@ def test_owner_timeline(setup, client, admin_user):
     page = client.get(path)
     assert "no-store" in page["Cache-Control"]
     assert b"Un plano" in page.content
+    stories = page.context["edition"]["days"]["04-29"]
+    assert original["title"] not in [x["title"] for x in stories]
+    assert stories[1]["original"] == original["title"]
+    assert stories[1]["refs"] == original["sources"]
+    second = call(owner, "annual_campaign", {"name": "Segunda"})["campaign"]
+    addition = call(owner, "annual_draft", {**data, "campaign": second,
+                                             "original_revision": None})
+    call(owner, "annual_publish", {**review, "article": addition["article"]})
+    alternate = client.get(f"/1967/mesa/{second}").context["edition"]["days"]["04-29"]
+    assert len(alternate) == len(stories) + 1
+    assert alternate[1]["title"] == original["title"]
     assert any(x.get("fiction") for x in page.context["edition"]["days"]["04-29"])
     assert b"Un plano" not in client.get("/1967?campaign=1").content
     assert call(owner, "annual_read", read) == original
@@ -57,10 +69,10 @@ def test_owner_timeline(setup, client, admin_user):
     assert rpc(owner, "annual_draft", historical)["error"]["code"] == -32602
     historical["copy"] = {**data["copy"], "title": "Corrección", "sources": original["sources"]}
     call(owner, "annual_draft", historical)
-    assert client.get("/1967").context["edition"]["days"]["04-29"][0]["title"] == original["title"]
+    assert client.get("/1967").context["edition"]["days"]["04-29"][1]["title"] == original["title"]
     call(owner, "annual_publish", {**review, "article": record["article"],
                                    "expected": 2, "destination": "historical"})
     assert call(owner, "annual_read", read) == original
-    assert client.get("/1967").context["edition"]["days"]["04-29"][0]["title"] == "Corrección"
+    assert client.get("/1967").context["edition"]["days"]["04-29"][1]["title"] == "Corrección"
     revoke_account(actor=actor, account_id=account.pk, expected_version=1)
     assert rpc(owner, "annual_index", date)["error"]["code"] == -32001
