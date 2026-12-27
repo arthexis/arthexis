@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "apps.base",
+    "apps.annual",
     "apps.cards",
     "apps.celery",
     "apps.configuration",
