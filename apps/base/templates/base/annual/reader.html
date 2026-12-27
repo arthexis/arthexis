@@ -1,0 +1,152 @@
+const byId = id => document.getElementById(id);
+const {days, agenda} = JSON.parse(byId('edition').textContent);
+const keys = Object.keys(days).sort();
+const month = byId('month'), day = byId('day');
+const pad = n => String(n).padStart(2,'0');
+const stamp = key => new Date('1967-'+key+'T12:00:00');
+const format = key => stamp(key).toLocaleDateString('es-MX',{dateStyle:'full'});
+const cities = {
+  Brisbane:[-27.4667,153.0333],
+  'Distrito Federal':[19.4,-99.15], 'Ciudad de México':[19.4,-99.15],
+  Londres:[51.5083,-0.1253], 'Nueva York':[40.7142,-74.0064],
+  Detroit:[42.3314,-83.0458], Madrid:[40.4,-3.6833], París:[48.8667,2.3333],
+  Bruselas:[50.8333,4.3333], Roma:[41.9,12.4833], Tokio:[35.6544,139.7447],
+};
+function add(parent, tag, text='') {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+function link(parent, text, href) {
+  const node = add(parent,'a',text);
+  node.href = href;
+  node.rel = 'noreferrer';
+}
+function editionUrl(key) {
+  return (location.protocol==='file:'?'#':'/1967?')+'fecha='+key;
+}
+function calendar(key) {
+  const nav = byId('calendar');
+  nav.replaceChildren();
+  add(nav,'h3',month.selectedOptions[0].text+' de 1967');
+  const grid = add(nav,'div');
+  grid.className = 'grid';
+  for (const label of ['Lu','Ma','Mi','Ju','Vi','Sá','Do']) add(grid,'span',label);
+  for (const date of keys.filter(k=>k.startsWith(month.value))) {
+    const cell = add(grid,'a',Number(date.slice(3)));
+    const hasListing = Boolean(agenda[date]);
+    cell.href = editionUrl(date);
+    cell.setAttribute('aria-label',format(date)+(hasListing?', con guía cultural':''));
+    if (date.endsWith('-01')) cell.style.gridColumnStart = (stamp(date).getDay()+6)%7+1;
+    if (date===key) cell.setAttribute('aria-current','date');
+    if (hasListing) cell.dataset.listing = 'true';
+    cell.onclick = event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      go(date);
+      window.scrollTo(0,0);
+    };
+  }
+  add(nav,'p','●  Fechas con referencias culturales del día.');
+}
+function story(parent, item, prefix='') {
+  const article = add(parent,'article');
+  add(article,'small',prefix+item.section+' · '+item.place);
+  add(article,'h2',item.title);
+  add(article,'p',item.body);
+
+  const refs = add(article,'details');
+  const city = cities[item.place] || (item.place.endsWith(', Distrito Federal') || item.place.endsWith(', Ciudad de México') ? cities['Ciudad de México'] : null);
+  add(refs,'summary',city?'Fuentes y mapa de referencia':'Consultar fuentes');
+  for (const url of item.refs) {
+    const host = new URL(url).hostname;
+    link(add(refs,'div'),host==='dai.mun.ca'?'The Western Star · 27 dic., p. 10':host.includes('wikipedia')?'Wikipedia · cronología diaria':host,url);
+  }
+  if (city) link(refs,'Mapa actual de la ciudad · OpenStreetMap','https://www.openstreetmap.org/#map=11/'+city.join('/'));
+}
+function culture(key) {
+  const guide = byId('guide');
+  guide.replaceChildren();
+  const labels = {Cine:'En cartelera',Radio:'En la radio',Televisión:'En televisión',Prensa:'En las publicaciones',Historieta:'En las publicaciones',Fotonovela:'En las publicaciones',Discos:'Discos'};
+  function entry(parent,x) {
+    const p = add(parent,'p');
+    link(p,x.t,x.u);
+    add(p,'span',' · '+x.p+' · '+x.v+(x.h==='—'?'':' · '+x.h+' h'));
+  }
+  const listings = agenda[key] || [];
+  for (const x of listings) {
+    const part = add(guide,'section');
+    add(part,'h3',labels[x.m] || x.m);
+    entry(part,x);
+  }
+  if (!listings.length) add(guide,'p','Sin programación verificada para esta fecha.');
+  if (listings.some(x=>x.v.startsWith('Anuncio') || x.v.includes('anunciada'))) add(guide,'p','La cartelera acredita el anuncio. No consta si se celebró la función o emisión.');
+  const monthly = agenda[key.slice(0,2)];
+  if (monthly) {
+    add(guide,'h3','Del mes · sin día preciso');
+    monthly.forEach(x=>entry(guide,x));
+  }
+  if (listings.some(x=>x.v.includes('Cash Box'))) add(guide,'p','La fecha es la del número de la revista, sin constancia de emisión en radio.');
+  if (!listings.length) {
+    const past = keys.filter(k=>k<key && k.startsWith(month.value) && agenda[k]).at(-1);
+    if (past) link(guide,'Última guía del mes · '+format(past),editionUrl(past));
+  }
+}
+function localKey() {
+  const now = new Date();
+  return pad(now.getMonth()+1)+'-'+pad(now.getDate());
+}
+function show() {
+  let key = new URLSearchParams(location.protocol==='file:' ? location.hash.slice(1) : location.search).get('fecha') ?? localKey();
+  let notice = '';
+  if (!keys.includes(key)) {
+    notice = key==='02-29'?'1967 no tuvo 29 de febrero. Se muestra el 28.':'Fecha inválida. Se muestra el 1 de enero.';
+    key = key==='02-29'?'02-28':'01-01';
+  }
+  const index = keys.indexOf(key);
+  month.value = key.slice(0,2);
+  day.replaceChildren();
+  for (const k of keys.filter(k=>k.startsWith(month.value))) day.add(new Option(Number(k.slice(3)),k.slice(3)));
+  day.value = key.slice(3);
+  byId('prev').disabled = index===0;
+  byId('next').disabled = index===364;
+  byId('prev').onclick = ()=>go(keys[index-1]);
+  byId('next').onclick = ()=>go(keys[index+1]);
+  byId('share').href = editionUrl(key);
+  byId('date').textContent = format(key);
+  document.title = 'El Correo del Mundo · '+format(key);
+  byId('number').textContent = 'Núm. '+(index+1);
+  byId('notice').textContent = notice;
+  const lead = byId('lead'), back = byId('back');
+  lead.replaceChildren();
+  back.replaceChildren();
+  const score = x => x.section==='Diario Oficial'?1:/Distrito Federal|Ciudad de México|Acapulco|Tijuana/.test(x.place)?-1:0;
+  const items = [...days[key]].sort((a,b)=>score(a)-score(b));
+  items.forEach(x=>story(lead,x));
+  calendar(key);
+  culture(key);
+  if (index) {
+    add(back,'h3','En ediciones anteriores');
+    const columns = add(back,'div');
+    for (let i=index-1;i>=0 && columns.childElementCount<2;i--) {
+      const item = days[keys[i]].find(x=>score(x)<=0);
+      if (item) {
+        const article = add(columns,'article');
+        add(article,'small',item.place);
+        add(article,'h2',item.title);
+        link(article,format(keys[i]),editionUrl(keys[i]));
+      }
+    }
+  }
+}
+function go(key) {
+  if (location.protocol==='file:') location.hash = key?'fecha='+key:'';
+  else history.pushState(null,'',key?'/1967?fecha='+key:'/1967');
+  show();
+}
+for (let i=1;i<=12;i++) month.add(new Option(stamp(pad(i)+'-01').toLocaleString('es',{month:'long'}),pad(i)));
+month.onchange = day.onchange = () => go(month.value+'-'+pad(Math.min(+day.value,new Date(1967,+month.value,0).getDate())));
+byId('today').onclick = ()=>go();
+window.onpopstate = show;
+show();

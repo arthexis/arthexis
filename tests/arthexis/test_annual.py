@@ -1,0 +1,61 @@
+import json
+from datetime import date, timedelta
+from urllib.parse import urlsplit
+
+from django.test import override_settings
+from django.urls import reverse
+
+
+@override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
+def test_annual_public_calendar(client):
+    assert reverse("annual-1967") == "/1967"
+    page = client.get("/1967?fecha=12-27")
+    assert page.status_code == 200
+    assert client.get("/1967/").content == page.content
+    assert client.post("/1967").status_code == 405
+    assert b'https://arthexis.com/1967"' in page.content
+    data = page.context["edition"]
+    assert set(data["days"]) == {
+        (date(1967, 1, 1) + timedelta(days=i)).strftime("%m-%d") for i in range(365)
+    }
+    for stories in data["days"].values():
+        assert stories
+        for story in stories:
+            assert set(story) == {"title", "place", "section", "body", "refs"}
+            assert story["section"] not in {"Nacimiento", "Fallecimiento"}
+            assert story["refs"]
+            assert all(urlsplit(url).scheme == "https" for url in story["refs"])
+    for listings in data["agenda"].values():
+        for listing in listings:
+            assert set(listing) == {"m", "t", "p", "v", "h", "u"}
+            assert urlsplit(listing["u"]).scheme == "https"
+    assert "hipotética" not in json.dumps(data, ensure_ascii=False)
+
+
+@override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
+def test_dated_sources_match_their_editions(client):
+    from urllib.parse import parse_qs, unquote
+
+    data = client.get("/1967").context["edition"]
+    for key, stories in data["days"].items():
+        assert all(item["section"] != "Archivo" for item in stories)
+        month, day = key.split("-")
+        edition = date(1967, int(month), int(day))
+        sources = [url for item in stories for url in item["refs"]]
+        sources.extend(item["u"] for item in data["agenda"].get(key, []))
+        for url in sources:
+            parts = urlsplit(url)
+            if parts.hostname == "dof.gob.mx":
+                assert parse_qs(parts.query) == {
+                    "year": ["1967"], "month": [month], "day": [day]
+                }
+            if parts.hostname == "en.wikipedia.org":
+                import calendar
+
+                expected = (
+                    f"{calendar.month_name[edition.month]}_{edition.day},_1967_"
+                    f"({calendar.day_name[edition.weekday()]})"
+                )
+                assert unquote(parts.fragment) == expected
+    months = {key[:2] for key in data["days"]}
+    assert set(data["agenda"]) <= set(data["days"]) | months
