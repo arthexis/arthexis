@@ -136,6 +136,7 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 <section id="lead" aria-label="Crónica del día"></section>
 <aside>
 <nav id="calendar" aria-label="Ediciones del mes"></nav>
+{% if observations %}<h2>El tiempo</h2><div id="weather"></div><small>SMN · CONAGUA | Precipitación acumulada en 24 h. Fecha del registro de estación.</small>{{ observations|json_script:"stations" }}{% endif %}
 <h2>Guía cultural</h2><div id="guide"></div>
 </aside>
 </main>

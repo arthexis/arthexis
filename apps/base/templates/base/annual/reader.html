@@ -155,6 +155,7 @@ function show() {
   const items = [...days[key]].sort((a,b)=>score(a)-score(b));
   items.forEach(x=>story(lead,x));
   calendar(key);
+  {% if observations %}weather(key);{% endif %}
   culture(key);
   if (index) {
     add(back,'h3','En ediciones anteriores');
@@ -180,3 +181,16 @@ month.onchange = day.onchange = () => go(month.value+'-'+pad(Math.min(+day.value
 byId('today').onclick = ()=>go();
 window.onpopstate = show;
 show();
+{% if observations %}
+function weather(key) {
+  const box = byId('weather');
+  box.replaceChildren();
+  const unit = (value, symbol) => value === null ? 'sin dato' : value + ' ' + symbol;
+  for (const station of JSON.parse(byId('stations').textContent)) {
+    link(add(box,'h3'),station.name+' · '+station.code,station.url);
+    const row = station.days[key];
+    add(box,'p',row ? 'Máx. '+unit(row.maximum,'°C')+' · Mín. '+unit(row.minimum,'°C')
+        +' · Precip. '+unit(row.mm,'mm') : 'Sin registro para esta fecha.');
+  }
+}
+{% endif %}
