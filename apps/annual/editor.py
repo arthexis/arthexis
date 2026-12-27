@@ -8,7 +8,18 @@ from django.db.models import Q
 from apps.configuration.codec import ConfigurationError
 from apps.governance.services import GovernanceConflict
 
-from .models import Article, Campaign, Category, Citation, Edition, Place, Review, Revision, Source
+from .models import (
+    Article,
+    Campaign,
+    Category,
+    Citation,
+    Edition,
+    Place,
+    Review,
+    Revision,
+    Source,
+)
+from .ribbons import segments
 
 
 def require(condition):
@@ -51,7 +62,7 @@ def parse(day):
 
 
 def describe(row):
-    return {"article": row.pk, "version": row.version, "published": row.published,
+    return {"kind": row.kind, "article": row.pk, "version": row.version, "published": row.published,
             "campaign": row.campaign_id, "original_revision": row.original_id}
 
 
@@ -64,7 +75,7 @@ def read(state, article, version):
     row = Revision.objects.filter(article__in=visible(state), article_id=article,
                                   number=version).first()
     require(row)
-    return {"revision": row.pk, "title": row.title, "body": row.body,
+    return {"kind": row.article.kind, "revision": row.pk, "title": row.title, "body": row.body,
             "place": row.place.name, "category": row.category.name,
             "provenance": row.provenance, "review": row.review.note if hasattr(row, "review") else "",
             "sources": list(row.citation_set.order_by("pk").values_list("source__url", flat=True))}
@@ -80,6 +91,9 @@ def draft(state, article, expected, day, campaign, original_revision, copy):
             URLValidator(schemes=["https"])(url)
         except ValidationError as exc:
             raise ConfigurationError("Invalid citation.") from exc
+    if original_revision:
+        segments(copy["title"], headline=True)
+        segments(copy["body"])
     if article:
         row = locate(state, article, expected)
         require((row.edition_id, row.campaign_id, row.original_id) ==

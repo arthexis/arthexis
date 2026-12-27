@@ -51,17 +51,44 @@ function calendar(key) {
   }
   add(nav,'p','●  Fechas con referencias culturales del día.');
 }
+function attribution(article, item, prefix='') {
+  add(article,'small',prefix+item.section+' · '+item.place);
+  const label = item.kind==='alternative' ? 'Ficción · versión alternativa'
+    : item.kind==='fiction' ? 'Ficción · relato independiente' : 'Historia documentada';
+  add(article,'small',label);
+}
+function copyField(parent, tag, field) {
+  if (typeof field==='string') return add(parent,tag,field);
+  const block = add(parent,tag);
+  for (const part of field) {
+    if (!Object.hasOwn(part,'em')) {
+      block.append(document.createTextNode(part.text));
+      continue;
+    }
+    const strip = add(block,'mark',part.text);
+    strip.className = 'ribbon';
+    strip.setAttribute("role","group");
+    strip.style.minWidth = 'min(100%, '+part.em+'em)';
+    strip.setAttribute("aria-label","Texto alterado");
+  }
+  if (tag==='h2' && block.querySelector('mark')) {
+    block.setAttribute('aria-label', field.map(part=>Object.hasOwn(part,'em')
+      ? 'Texto alterado: '+part.text : part.text).join(''));
+  }
+  return block;
+}
 function story(parent, item, prefix='') {
   const article = add(parent,'article');
-  add(article,'small',prefix+item.section+' · '+item.place);
-  if (item.fiction) add(article,'small','Ficción · '+(item.original?'versión alternativa':'relato de campaña'));
-  add(article,'h2',item.title);
-  add(article,'p',item.body);
-
+  attribution(article,item,prefix);
+  copyField(article,'h2',item.title);
+  copyField(article,'p',item.body);
   const refs = add(article,'details');
   const city = cities[item.place] || (item.place.endsWith(', Distrito Federal') || item.place.endsWith(', Ciudad de México') ? cities['Ciudad de México'] : null);
   add(refs,'summary',city?'Fuentes y mapa de referencia':'Consultar fuentes');
-  if (item.original) add(refs,'p','Original histórico · '+item.original);
+  if (item.kind==='alternative') {
+    add(refs,'p','Basada en la revisión histórica '+item.basis+'. Las fuentes documentan el hecho original.');
+    link(refs,'Consultar la edición histórica del día','/1967?fecha='+month.value+'-'+day.value);
+  }
   for (const url of item.refs) {
     const host = new URL(url).hostname;
     link(add(refs,'div'),host==='dai.mun.ca'?'The Western Star · 27 dic., p. 10':host.includes('wikipedia')?'Wikipedia · cronología diaria':host,url);
@@ -136,8 +163,8 @@ function show() {
       const item = days[keys[i]].find(x=>score(x)<=0);
       if (item) {
         const article = add(columns,'article');
-        add(article,'small',(item.fiction?'Ficción · ':'')+item.place);
-        add(article,'h2',item.title);
+        attribution(article,item);
+        copyField(article,'h2',item.title);
         link(article,format(keys[i]),editionUrl(keys[i]));
       }
     }
