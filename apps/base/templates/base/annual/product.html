@@ -1,0 +1,19 @@
+function showProduct(key) {
+  const box = byId('advert');
+  box.replaceChildren();
+  const data = JSON.parse(byId('placement-data').textContent);
+  const entry = data?.cards?.[data.schedule[key]];
+  if (!entry) return;
+  add(box,'small',entry.permission?'Anuncio histórico':'Recreación publicitaria');
+  add(box,'h3',entry.product);
+  add(box,'strong',entry.maker+' · '+entry.market);
+  add(box,'p',entry.text);
+  add(box,'small',entry.permission?'Sin patrocinio actual.':'Producto de época. Sin constancia de anuncio en esta fecha ni patrocinio actual.');
+  const detail = add(box,'details');
+  add(detail,'summary','Procedencia y derechos');
+  add(detail,'p',entry.evidence);
+  link(add(detail,'p'),'Fuente del producto',entry.source);
+  if (entry.second) link(add(detail,'p'),'Historia del fabricante',entry.second);
+  if (entry.permission) link(add(detail,'p'),'Permiso de reproducción',entry.permission);
+  add(detail,'p',entry.rights);
+}

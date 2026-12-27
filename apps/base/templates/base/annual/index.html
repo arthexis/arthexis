@@ -101,6 +101,7 @@ article p,article small,nav strong{overflow-wrap:anywhere}
 @media (forced-colors:active) {
   .ribbon{background:Canvas;color:CanvasText;border:1px solid CanvasText}
 }
+#advert:not(:empty){margin:1.4rem 0;padding:.8rem;border:3px double currentColor;text-align:center;overflow-wrap:anywhere}#advert h3{font:1.55rem/1.18 "Alfa Slab One",serif;margin:.45rem 0}#advert p{text-align:center;text-indent:0;margin:.55rem 0}#advert summary{cursor:pointer}
 </style>
 </head>
 <body>
@@ -137,6 +138,7 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 <aside>
 <nav id="calendar" aria-label="Ediciones del mes"></nav>
 <h2>Guía cultural</h2><div id="guide"></div>
+<section id="advert" aria-label="Publicidad de época"></section>{{ placements|json_script:"placement-data" }}
 </aside>
 </main>
 <section id="back"></section>
