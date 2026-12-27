@@ -154,6 +154,7 @@ function show() {
   const score = x => x.section==='Diario Oficial'?1:/Distrito Federal|Ciudad de México|Acapulco|Tijuana/.test(x.place)?-1:0;
   const items = [...days[key]].sort((a,b)=>score(a)-score(b));
   items.forEach(x=>story(lead,x));
+  supplements(key);
   calendar(key);
   culture(key);
   if (index) {
@@ -180,3 +181,4 @@ month.onchange = day.onchange = () => go(month.value+'-'+pad(Math.min(+day.value
 byId('today').onclick = ()=>go();
 window.onpopstate = show;
 show();
+{% include "base/annual/supplements.html" %}
