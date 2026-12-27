@@ -7,7 +7,7 @@ from django.urls import path, re_path
 from arthexis.annual import annual, annual_font, annual_font_licenses, desk
 from arthexis.markdown_site import markdown_document
 from arthexis.public_web import home, public_view, readiness
-from arthexis import operator_login, password_recovery
+from arthexis import intercal, operator_login, password_recovery
 from apps.demand.github_webhook import receive
 
 
@@ -18,6 +18,9 @@ def health(request):
 
 
 urlpatterns = [
+    path("intercal", intercal.editor, name="intercal"),
+    path("intercal/ui/<str:filename>", intercal.editor),
+    path(f"intercal/{intercal.REVISION}/<path:member>", intercal.asset),
     path("1967", annual, name="annual-1967"),
     path("1967/mesa", desk),
     path("1967/mesa/<int:pk>", desk),

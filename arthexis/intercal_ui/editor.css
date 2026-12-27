@@ -1,0 +1,41 @@
+*{box-sizing:border-box}
+:root{color:#172720;background:#f4f3ec;font:16px/1.5 system-ui,sans-serif;--ink:#172720;--accent:#ce4523;--line:#cdcec3}
+body{margin:0}
+main{width:min(1120px,92%);margin:0 auto;padding:24px 0}
+header,footer,nav,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer,.bar,nav,.hint,label{font:600 13px/1.5 ui-monospace,monospace}
+header{border-bottom:2px solid;padding:0 0 15px;letter-spacing:.08em}
+header a{text-decoration:none;font-size:18px;letter-spacing:.12em}
+header span,small,.bar span,.bar label+button{margin-left:auto}
+a{color:inherit;text-underline-offset:3px}
+h1{font-size:clamp(42px,8vw,90px);letter-spacing:-.07em;line-height:1;margin:32px 0 0}
+h1 span{color:var(--accent)}
+p{margin:12px 0 22px}
+nav{gap:6px;margin:0 0 14px}
+nav b{margin-right:8px}
+button{border:1px solid var(--line);border-radius:6px;padding:9px 14px;font:600 14px system-ui;color:inherit;background:transparent;cursor:pointer}
+button:enabled:hover,button[aria-pressed=true]{background:var(--ink);color:white}
+button:disabled{opacity:.56;cursor:default}
+:focus-visible{outline:3px solid #3388ee;outline-offset:2px}
+.desk{display:grid;grid-template-columns:1.45fr 1fr;gap:16px}
+.panel{min-width:0;background:#fffefa;border:1px solid var(--line);border-radius:12px;padding:16px}
+.bar{min-height:38px;gap:8px}
+textarea,pre{font:16px/1.55 ui-monospace,monospace;tab-size:4;display:block;width:100%;color:inherit;resize:vertical;background:transparent;white-space:pre-wrap;overflow-wrap:anywhere}
+textarea{border:1px solid var(--line);padding:12px;border-radius:5px;margin:12px 0}
+#source{height:clamp(265px,36vh,490px)}
+.run{background:#bc3b1b;color:white;border-color:transparent}
+.console{background:#152d27;color:#fafaf6;padding:22px}
+.console textarea{border-color:#547269}
+.console textarea::placeholder{color:#b2c0b5}
+.console .bar{border-bottom:1px solid #547269}
+.console span{color:#a3e7b8}
+pre{overflow:auto;max-height:380px;min-height:5em;font-size:17px;color:#beffbd}
+.hint,footer{font-weight:400;color:#49574f}
+footer{border-top:1px solid var(--line);padding:18px 0}
+@media(max-width:740px){
+ .desk{grid-template-columns:1fr}
+ header{font-size:11px;gap:6px}
+ button{padding:10px}
+ .panel{padding:12px}
+ nav b,small{display:none}
+}

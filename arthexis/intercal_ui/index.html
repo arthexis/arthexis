@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INTERCAL · Laboratorio Arthexis</title>
+<link rel="canonical" href="https://arthexis.com/intercal">
+<link rel="stylesheet" href="/intercal/ui/editor.css">
+<script type="module" src="/intercal/ui/editor.js"></script>
+</head>
+<body>
+<main>
+<header><a href="/">ARTHEXIS</a> / LABORATORIO <span>01 — WASM</span></header>
+<h1>INTERCAL<span>.</span></h1>
+<p>Escribe, compila y ejecuta en este navegador. Tu código se queda aquí.</p>
+<nav aria-label="Ejemplos"><b>Ejemplos</b>
+<button>Hola</button><button>Romanos</button><button>Criba</button></nav>
+<section class="desk">
+<div class="panel">
+<div class="bar"><label for="source">programa.i</label><button id="save">↓ Descargar .i</button></div>
+<textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+<div class="bar"><button id="run" class="run" disabled>▶ Ejecutar</button>
+<button id="stop" disabled>■ Detener</button><small>Ctrl + Enter</small></div>
+</div>
+<div class="panel console">
+<label for="stdin">Entrada estándar</label>
+<textarea id="stdin" rows="2" spellcheck="false" placeholder="Ejemplo: ONE TWO"></textarea>
+<div class="bar">Salida <span id="state" role="status">Comprobando motor…</span></div>
+<pre id="output" tabindex="0" aria-label="Salida del programa"></pre>
+<button hidden id="retry">Reintentar</button>
+</div>
+</section>
+<noscript>Activa JavaScript para usar el editor.</noscript>
+<p class="hint">Primera ejecución ≈ 95 MB sin comprimir · 60 s por programa · 256 MiB de memoria Wasm del programa · 64 KiB por salida</p>
+<footer>Intercaller y C-INTERCAL · GPL v2 o posterior · Sin garantía
+<a href="/intercal/__REVISION__/site/notices/index.html">Créditos y licencias</a>
+<a href="/intercal/__REVISION__/intercaller-wasm-source.tar.gz" download>Fuentes exactas</a>
+<a href="/intercal/__REVISION__/site/engine.mjs">Adaptador GPL</a>
+<a href="/intercal/__REVISION__/site/sbom.cdx.json">SBOM</a></footer>
+</main>
+</body></html>
