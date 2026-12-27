@@ -90,11 +90,23 @@ aside{display:flex;flex-direction:column}
 @media(max-width:430px){header+nav{grid-template-columns:1fr 1fr}header+nav a{grid-column:auto}#prev{grid-row:2}#next{grid-row:2}}
 #timeline {max-width:100%}
 article small + small {display:block;font-family:Georgia,serif;font-size:14px;text-transform:none;letter-spacing:0;color:inherit}
+article p,article small,nav strong{overflow-wrap:anywhere}
+.ribbon{display:inline-block;box-sizing:border-box;max-width:100%;vertical-align:baseline;
+  background:#111;color:white;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;
+  padding:0 .1em;line-height:1.25}
+@media print {
+  .ribbon{background:none;color:black;border-bottom:1.5pt solid black;
+    text-decoration:underline;text-underline-offset:.12em;break-inside:avoid}
+}
+@media (forced-colors:active) {
+  .ribbon{background:Canvas;color:CanvasText;border:1px solid CanvasText}
+}
 </style>
 </head>
 <body>
 {% if desk %}
 <nav aria-label="Edición privada">
+{% if selector_enabled %}<a href="{% url 'annual-selector' campaign.pk %}">Consultar destinos</a>{% endif %}
 <strong>{% if campaign %}Ficción · {{ campaign.name }} · privada{% else %}Edición histórica{% endif %}</strong>
 <select aria-label="Cambiar edición" id="timeline">
 <option value="/1967/mesa">Histórica</option>

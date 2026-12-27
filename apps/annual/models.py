@@ -48,6 +48,13 @@ class Article(models.Model):
     version = models.PositiveIntegerField(default=0)
     published = models.PositiveIntegerField(default=0)
 
+    @property
+    def kind(self):
+        """Classify by immutable provenance, never by punctuation or user input."""
+        if self.campaign_id is None:
+            return "historical"
+        return "alternative" if self.original_id is not None else "fiction"
+
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(campaign__isnull=False) |

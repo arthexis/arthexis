@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.views.decorators.cache import cache_control
@@ -64,6 +65,7 @@ def desk(request, pk=None):
     choices = scope(state)
     current = get_object_or_404(choices, pk=pk) if pk is not None else None
     response = render(request, "base/annual/index.html", {
+        "selector_enabled": bool(current and getattr(settings, "ANNUAL_VISIBLE_INDEX", None)),
         "edition": edition(current), "desk": True, "campaign": current, "choices": choices})
     add_never_cache_headers(response)
     response["Referrer-Policy"] = "no-referrer"

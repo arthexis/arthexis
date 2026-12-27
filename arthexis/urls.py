@@ -4,11 +4,12 @@ from django.contrib import admin
 from django.http import JsonResponse
 from django.urls import path, re_path
 
+from apps.annual.selector_view import selector
+from apps.demand.github_webhook import receive
+from arthexis import intercal, operator_login, password_recovery
 from arthexis.annual import annual, annual_font, annual_font_licenses, desk
 from arthexis.markdown_site import markdown_document
 from arthexis.public_web import home, public_view, readiness
-from arthexis import intercal, operator_login, password_recovery
-from apps.demand.github_webhook import receive
 
 
 @public_view
@@ -25,6 +26,7 @@ urlpatterns = [
     path(f"intercal/{intercal.REVISION}/<path:member>", intercal.asset),
     path("1967", annual, name="annual-1967"),
     path("1967/mesa", desk),
+    path("1967/mesa/<int:pk>/destinos", selector, name="annual-selector"),
     path("1967/mesa/<int:pk>", desk),
     path("1967/fonts/<slug:font>.woff2", annual_font, name="annual-font"),
     path("1967/fonts/OFL.txt", annual_font_licenses, name="annual-font-licenses"),
