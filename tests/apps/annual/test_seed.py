@@ -16,5 +16,5 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries):
     assert Article.objects.count() == Review.objects.count() == 463
     assert Listing.objects.count() == 60
     expected = json.loads(resources.files("arthexis").joinpath("annual.json").read_text())
-    with django_assert_num_queries(3):
+    with django_assert_num_queries(4):
         assert edition() == expected

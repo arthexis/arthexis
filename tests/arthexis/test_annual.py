@@ -14,7 +14,7 @@ def test_annual_public_calendar(client):
     assert reverse("annual-1967") == "/1967"
     page = client.get("/1967?fecha=12-27")
     assert page.status_code == 200
-    assert client.get("/1967/").content == page.content
+    assert client.get("/1967/?fecha=12-27").content == page.content
     assert client.post("/1967").status_code == 405
     assert b'https://arthexis.com/1967"' in page.content
     data = page.context["edition"]
@@ -92,3 +92,28 @@ def test_annual_bundled_fonts(client):
     for family in ("Alfa Slab One", "Oswald", "Source Serif 4", "Archivo Narrow"):
         assert family in license_text
     assert "/1967/fonts/" not in client.get("/").content.decode()
+
+
+@override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
+def test_weather_1967(client):
+    page = client.get("/1967?fecha=01-11")
+    html = page.content.decode()
+    assert "SMN-CONAGUA" in html and "Reconstrucción editorial no oficial" in html
+    assert "https://wwwsmn.conagua.gob.mx/es/terminos-y-condiciones" in html
+    rows = page.context["observations"]
+    assert [r["code"] for r in rows] == ["09048", "19049"]
+    for station in rows:
+        assert station["url"].endswith(f"/dia{station['code']}.txt")
+        assert set(station["days"]) == set(page.context["edition"]["days"])
+        for key, row in station["days"].items():
+            if station["code"] == "19049" and key < "03-01":
+                assert row is None
+            else:
+                assert set(row) == {"mm", "maximum", "minimum"}
+                assert row["mm"] >= 0 and row["minimum"] <= row["maximum"]
+    capital, north = (r["days"] for r in rows)
+    assert capital["01-11"] == {"mm": 4.5, "maximum": 6.5, "minimum": 0.3}
+    assert capital["12-27"] == {"mm": 0, "maximum": 21.4, "minimum": 3.2}
+    assert north["12-27"] == {"mm": 0, "maximum": 24, "minimum": 2}
+    assert capital["12-31"] == {"mm": 0, "maximum": 23, "minimum": 6.3}
+    assert north["12-31"] == {"mm": 0, "maximum": 15, "minimum": 7}

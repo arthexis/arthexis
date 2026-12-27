@@ -4,13 +4,13 @@ from django.test import override_settings
 from apps.governance.services import link_account, revoke_account
 from tests.apps.integrations.test_drive_fixture import call, rpc
 from tests.apps.integrations.test_drive_provider import PRINCIPAL, provider
-from tests.apps.workflows.test_services import setup
+from tests.apps.workflows.test_services import setup  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 
 
 @override_settings(ANNUAL_MCP_ENABLED=True, PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
-def test_owner_timeline(setup, client, admin_user):
+def test_owner_timeline(setup, client, admin_user):  # noqa: F811
     from django.core.management import call_command
     call_command("seed_annual")
     actor = setup[0]
@@ -42,8 +42,10 @@ def test_owner_timeline(setup, client, admin_user):
     article = variant["article"]
     path = f"/1967/mesa/{campaign}"
     assert client.get(path).status_code == 404
+    assert client.get(path+"?fecha=04-29", HTTP_X_ANNUAL_EDITION="alternative").status_code == 404
     client.force_login(admin_user)
     assert client.get(path).status_code == 404
+    assert client.get(path+"?fecha=04-29", HTTP_X_ANNUAL_EDITION="alternative").status_code == 404
     client.force_login(actor)
     assert b"Un plano" not in client.get(path).content
     review = {"article": article, "expected": 1, "review": "Ejemplo revisado",
@@ -52,8 +54,12 @@ def test_owner_timeline(setup, client, admin_user):
     call(owner, "annual_publish", review)
     page = client.get(path)
     assert "no-store" in page["Cache-Control"]
-    assert b"Un plano" in page.content
-    stories = page.context["edition"]["days"]["04-29"]
+    assert b"Un plano" not in page.content
+    assert page.context["edition"]["days"]["04-29"][1]["title"] == original["title"]
+    headers = {"HTTP_X_ANNUAL_EDITION": "alternative"}
+    page = client.get(path + "?fecha=04-29", **headers)
+    assert "no-store" in page["Cache-Control"]
+    stories = page.json()["stories"]
     assert original["title"] not in [x["title"] for x in stories]
     assert stories[1]["basis"] == 1
     assert stories[1]["kind"] == "alternative"
@@ -66,7 +72,7 @@ def test_owner_timeline(setup, client, admin_user):
     addition = call(owner, "annual_draft", {**data, "campaign": second,
                                              "original_revision": None})
     call(owner, "annual_publish", {**review, "article": addition["article"]})
-    alternate = client.get(f"/1967/mesa/{second}").context["edition"]["days"]["04-29"]
+    alternate = client.get(f"/1967/mesa/{second}?fecha=04-29", **headers).json()["stories"]
     assert len(alternate) == len(stories) + 1
     assert alternate[1]["title"] == original["title"]
     assert alternate[-1]["kind"] == "fiction"
@@ -90,7 +96,7 @@ def test_owner_timeline(setup, client, admin_user):
     assert rpc(owner, "annual_index", date)["error"]["code"] == -32001
 
 
-def test_default_provider_neither_lists_nor_dispatches_editor(setup):
+def test_default_provider_neither_lists_nor_dispatches_editor(setup):  # noqa: F811
     from apps.integrations.drive_provider import declarations
 
     link_account(actor=setup[0], provider="gway-remote", subject=PRINCIPAL)

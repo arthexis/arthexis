@@ -37,10 +37,10 @@ header{text-align:center;border-top:5px solid;border-bottom:4px double}
 .strip,nav,footer,small,label,summary,#notice{font:600 16px/1.5 "Archivo Narrow","Arial Narrow",Arial,sans-serif}
 .strip{display:flex;justify-content:space-between;align-items:center;padding:7px 0;text-transform:uppercase;letter-spacing:.08em}
 h1{font:400 min(6.3vw,75.6px)/1.14 "Alfa Slab One",Georgia,serif;text-transform:uppercase;letter-spacing:-.015em;margin:12px 0}
-#date{border-top:1px solid;font-size:clamp(20px,3vw,30px);padding:6px}
+#date{width:100%;border:0;border-top:1px solid;font-size:clamp(20px,3vw,30px);padding:6px}
 nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:12px 0;border-bottom:1px solid}
 button,select{font:inherit;color:inherit;background:transparent;border:1px solid;padding:8px;min-height:44px;cursor:pointer}
-button:hover:enabled,select:hover{color:#fff;background:#783019}
+button:hover:enabled small,button:hover:enabled,select:hover{color:#fff;background:#783019}
 button:disabled{opacity:.45;cursor:default}
 nav a{margin:0 8px}
 #notice,small{color:#823319}
@@ -94,6 +94,9 @@ article p,article small,nav strong{overflow-wrap:anywhere}
 .ribbon{display:inline-block;box-sizing:border-box;max-width:100%;vertical-align:baseline;
   background:#111;color:white;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;
   padding:0 .1em;line-height:1.25}
+#date-label.ribbon{font-family:Oswald,sans-serif;font-weight:600}
+#date:focus-visible{outline:3px solid #783019;outline-offset:3px}
+#switch-label{display:inline-block}
 @media print {
   .ribbon{background:none;color:black;border-bottom:1.5pt solid black;
     text-decoration:underline;text-underline-offset:.12em;break-inside:avoid}
@@ -101,13 +104,19 @@ article p,article small,nav strong{overflow-wrap:anywhere}
 @media (forced-colors:active) {
   .ribbon{background:Canvas;color:CanvasText;border:1px solid CanvasText}
 }
+.press-credit {font: 1rem/1.35 "Archivo Narrow", sans-serif; border-left:2px solid; padding-left:.65rem; overflow-wrap:anywhere}
+.press-credit p {margin:.18rem 0;text-indent:0;text-align:left}
+#advert:not(:empty){margin:1.4rem 0;padding:.8rem;border:3px double currentColor;text-align:center;overflow-wrap:anywhere}#advert h3{font:1.55rem/1.18 "Alfa Slab One",serif;margin:.45rem 0}#advert p{text-align:center;text-indent:0;margin:.55rem 0}#advert summary{cursor:pointer}
+#columns section{border-top:3px double;padding:12px 0}#columns h2{font-size:23px}#columns .briefs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:12px 20px}#columns article{padding:8px 0;border-top:1px solid #b5ac98;break-inside:avoid}#columns article h2{font-size:19px;margin:.35rem 0}#columns article p{font-size:1rem;line-height:1.38;margin:.25rem 0}#columns small,#columns summary{font-size:.875rem}#columns summary{cursor:pointer}
+#games h2{font-size:1.4rem}#games article h2{font-size:1.25rem}#games p{font-size:1.05rem;line-height:1.4}#games article{padding-bottom:0}
+#birthdays p{font-size:1rem;line-height:1.4}
 </style>
 </head>
 <body>
 {% if desk %}
 <nav aria-label="Edición privada">
 {% if selector_enabled %}<a href="{% url 'annual-selector' campaign.pk %}">Consultar destinos</a>{% endif %}
-<strong>{% if campaign %}Ficción · {{ campaign.name }} · privada{% else %}Edición histórica{% endif %}</strong>
+<strong>{% if campaign %}Mesa privada · {{ campaign.name }}{% else %}Edición histórica{% endif %}</strong>
 <select aria-label="Cambiar edición" id="timeline">
 <option value="/1967/mesa">Histórica</option>
 {% for choice in choices %}<option value="/1967/mesa/{{ choice.pk }}"{% if campaign.pk == choice.pk %} selected{% endif %}>Ficción · {{ choice.name }}</option>{% endfor %}
@@ -120,7 +129,10 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 <header>
 <div class="strip"><span>Arthexis · Archivo</span><span id="number"></span><span>Año 1967</span></div>
 <h1>El Correo del Mundo</h1>
-<div id="date" aria-live="polite"></div>
+<button id="date" {% if campaign %}data-private="yes"{% endif %}type="button" hidden aria-pressed="false" aria-label="Calendario fijo internacional (IFC)">
+<span id="date-label" aria-live="polite"></span> <small id="switch-label"></small></button>
+<small id="mode" role="status"></small>
+<noscript>Fecha gregoriana · {{ fallback_date }}</noscript>
 </header>
 <nav aria-label="Calendario de 1967">
 <button id="prev">← Anterior</button>
@@ -136,9 +148,18 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 <section id="lead" aria-label="Crónica del día"></section>
 <aside>
 <nav id="calendar" aria-label="Ediciones del mes"></nav>
+<section id="timeline-news" aria-label="Seguimiento histórico"></section>
+<details open><summary>La Luna sobre México</summary>
+<p id="moon"></p><small>Fracción iluminada geocéntrica aproximada a mediodía en Ciudad de México (18 UTC). Cálculo de J. Meeus, Astronomical Algorithms, 2.ª ed., cap. 48.</small></details>
+{% if observations %}<h2>El tiempo</h2><div id="weather"></div><small>Fuente: Servicio Meteorológico Nacional (SMN-CONAGUA). Reconstrucción editorial no oficial. Precipitación en 24 h. Fecha gregoriana del registro de estación. <a rel="noreferrer" href="https://wwwsmn.conagua.gob.mx/es/terminos-y-condiciones">Condiciones del SMN</a></small>{{ observations|json_script:"stations" }}{% endif %}
+<div id="supplements"></div>{{ extras|json_script:"supplement-data" }}
+<section id="games" hidden></section>
 <h2>Guía cultural</h2><div id="guide"></div>
+<section id="advert" aria-label="Publicidad de época"></section>{{ placements|json_script:"placement-data" }}
 </aside>
 </main>
+<div id="columns"></div>
+<section id="birthdays"></section>{{ births|json_script:"birth-data" }}
 <section id="back"></section>
 <footer>Reconstrucción editorial · Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Las horas son locales.
 <details><summary>Fuentes y mapas</summary>Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.</details>
@@ -147,6 +168,7 @@ Alfa Slab One en la cabecera, Oswald en los titulares, Source Serif 4 en las cr�
 <a href="{% url 'annual-font-licenses' %}">Créditos y licencias SIL Open Font License 1.1</a>
 </details>
 </footer>
+{{ chronicle|json_script:"chronicle" }}
 {{ edition|json_script:"edition" }}
 <script>
 {% include "base/annual/reader.html" %}
