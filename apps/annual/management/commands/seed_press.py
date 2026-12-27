@@ -12,6 +12,7 @@ from apps.annual.models import (
     Citation,
     Edition,
     Place,
+    NotableBirth,
     PressCredit,
     PressIdentity,
     PressRecord,
@@ -27,7 +28,133 @@ TEXAS = "https://texashistory.unt.edu/ark:/67531/metapth1782188/m1/"
 DIAZ = "Gustavo Díaz Ordaz"
 
 # A dateline, a publication date and a referenced event can be different.
+AGR = "Alfonso García Robles"
+POPE = "Pablo VI"
+COL = "https://colnal.mx/integrantes/alfonso-garcia-robles/"
+VAT = "https://www.vatican.va/content/paul-vi/en/biografia/documents/hf_p-vi_spe_20190722_biografia.html"
+BIO = "Arthexis"
+HOLY = "Santa Sede"
+BIRTHS = [
+    (
+        AGR,
+        "1911-03-20",
+        "Jurista mexicano y presidente de la comisión preparatoria de Tlatelolco.",
+        COL,
+    ),
+    (
+        "Henrik Ibsen",
+        "1828-03-20",
+        "Dramaturgo noruego, autor de Casa de muñecas.",
+        "https://www.ibsen.uio.no/tidstavle.xhtml",
+    ),
+    (
+        "Juan O'Gorman",
+        "1905-07-06",
+        "Arquitecto y muralista mexicano vinculado a la Biblioteca Central de la UNAM.",
+        "https://www.gaceta.unam.mx/conmemoran-43-aniversario-luctuoso-de-juan-ogorman/",
+    ),
+    (
+        "Frida Kahlo",
+        "1907-07-06",
+        "Pintora mexicana que hizo del autorretrato una parte central de su obra.",
+        "https://www.gob.mx/cultura/prensa/frida-kahlo-creadora-de-una-pintura-personal-y-metaforica",
+    ),
+    (
+        POPE,
+        "1897-09-26",
+        "Giovanni Battista Montini, antiguo arzobispo de Milán, elegido papa en 1963.",
+        VAT,
+    ),
+    (
+        "George Gershwin",
+        "1898-09-26",
+        "Compositor estadounidense de Rhapsody in Blue.",
+        "https://www.loc.gov/loc/lcib/9809/gershwin",
+    ),
+    (
+        "Louis Pasteur",
+        "1822-12-27",
+        "Investigador francés que desarrolló una vacuna contra la rabia.",
+        "https://www.pasteur.fr/en/node/3101",
+    ),
+    (
+        "Johannes Kepler",
+        "1571-12-27",
+        "Astrónomo que describió las órbitas elípticas de los planetas.",
+        "https://science.nasa.gov/solar-system/orbits-and-keplers-laws/",
+    ),
+]
 ROWS = [
+    (
+        "agr",
+        "03-20",
+        "03-20",
+        "El jurista de Zamora cumple 56 años",
+        "Alfonso García Robles cumple hoy 56 años. Nació en Zamora, Michoacán, en 1911. De las aulas de derecho de la Universidad Nacional pasó a la diplomacia. Como subsecretario de Relaciones Exteriores ha presidido la comisión preparatoria cuyos trabajos desembocaron en febrero en la firma del Tratado de Tlatelolco.",
+        "Ciudad de México",
+        "profile",
+        BIO,
+        "El Colegio Nacional",
+        "",
+        [
+            COL,
+            "https://www.gob.mx/inin/articulos/14-de-febrero-de-1967-firma-del-tratado-de-tlatelolco",
+        ],
+        [AGR],
+        [],
+    ),
+    (
+        "montini",
+        "09-26",
+        "09-26",
+        "Setenta años de Giovanni Battista Montini",
+        "Pablo VI cumple 70 años. Nacido en Concesio en 1897, Giovanni Battista Montini fue arzobispo de Milán antes de recibir el capelo cardenalicio de Juan XXIII en 1958. El 21 de junio de 1963 fue elegido pontífice.",
+        "Ciudad del Vaticano",
+        "profile",
+        BIO,
+        "Biografía vaticana",
+        "",
+        [
+            VAT,
+            "https://www.vatican.va/content/paul-vi/it/biografia/documents/hf_p-vi_spe_20190722_biografia.html",
+        ],
+        [POPE],
+        [],
+    ),
+    (
+        "fatima",
+        "05-13",
+        "05-13",
+        "Saludo al cuerpo diplomático en Portugal",
+        "En su peregrinación a Fátima, Pablo VI dirige unas palabras a los diplomáticos acreditados ante el Gobierno portugués y agradece su presencia en el santuario.",
+        "Fátima",
+        "document",
+        HOLY,
+        "Discurso del 13 de mayo",
+        "Al Cuerpo Diplomático acreditado ante el Gobierno portugués",
+        [
+            "https://www.vatican.va/content/paul-vi/es/speeches/1967/may/documents/hf_p-vi_spe_19670513_corpo-diplomatico.html"
+        ],
+        [POPE],
+        [("Pablo VI", POPE, False)],
+    ),
+    (
+        "peace",
+        "12-08",
+        "01-01",
+        "Una jornada para la paz al comenzar el año",
+        "Pablo VI propone dedicar el primer día del año próximo a la paz. En su mensaje fechado hoy invita a que la celebración se repita al comienzo de cada año civil.",
+        "Ciudad del Vaticano",
+        "forecast",
+        HOLY,
+        "Mensaje fechado el 8 de diciembre",
+        "El Día de la Paz",
+        [
+            "https://www.vatican.va/content/paul-vi/es/messages/peace/documents/hf_p-vi_mes_19671208_i-world-day-for-peace.html"
+        ],
+        [POPE],
+        [("Pablo VI", POPE, False)],
+    ),
     (
         "informe",
         "09-19",
@@ -137,6 +264,16 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
+        for name, born, summary, source in BIRTHS:
+            NotableBirth.objects.get_or_create(
+                identity=_identity(name),
+                defaults={
+                    "born": date.fromisoformat(born),
+                    "summary": summary,
+                    "source": source,
+                    "confirmed": True,
+                },
+            )
         for (
             key,
             day,
@@ -179,14 +316,24 @@ class Command(BaseCommand):
                 revision=revision,
                 issued=issued,
                 outlet=outlet,
-                country="México" if outlet == DIARY else "Estados Unidos",
+                country={
+                    DIARY: "México",
+                    BIO: "Reconstrucción editorial",
+                    HOLY: "Ciudad del Vaticano",
+                    TAYLOR: "Estados Unidos",
+                }[outlet],
                 headline=headline,
                 locator=locator,
                 genre=genre,
-                event_start=date.fromisoformat("1967-" + when),
-                evidence="Registro parlamentario"
-                if outlet == DIARY
-                else "Prensa contemporánea · archivo UNT",
+                event_start=date(1968, 1, 1)
+                if key == "peace"
+                else date.fromisoformat("1967-" + when),
+                evidence={
+                    DIARY: "Registro parlamentario",
+                    BIO: "Fuentes biográficas posteriores",
+                    HOLY: "Documento pontificio",
+                    TAYLOR: "Prensa contemporánea · archivo UNT",
+                }[outlet],
             )
             for name in names:
                 PressCredit.objects.create(

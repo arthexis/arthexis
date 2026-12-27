@@ -81,3 +81,37 @@ def project(record, row):
             cursor = credit.position + len(credit.printed)
     result["parts"].append({"text": row.body[cursor:]})
     return result
+
+
+def birthdays():
+    """Select only confirmed, editorially approved birth dates known before the issue."""
+    from django.core.exceptions import ValidationError
+    from django.core.validators import URLValidator
+
+    from .models import NotableBirth
+
+    days = {}
+    for birth in (
+        NotableBirth.objects.filter(
+            approved=True, confirmed=True, identity__agency=False
+        )
+        .select_related("identity")
+        .order_by("born", "pk")
+    ):
+        key = birth.born.isoformat()[5:]
+        if key == "02-29" or len(days.get(key, [])) >= 3:
+            continue
+        try:
+            URLValidator(schemes=["https"])(birth.source)
+        except ValidationError:
+            continue
+        days.setdefault(key, []).append(
+            {
+                "name": birth.identity.name,
+                "link": _biography(birth.identity.wikipedia),
+                "year": birth.born.year,
+                "summary": birth.summary,
+                "source": birth.source,
+            }
+        )
+    return days

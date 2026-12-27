@@ -136,6 +136,8 @@ class PressRecord(ImmutableModel):
             ("opinion", "Opinión"),
             ("forecast", "Previsión"),
             ("record", "Acta"),
+            ("profile", "Semblanza reconstruida"),
+            ("document", "Documento de época"),
         ],
     )
     evidence = models.CharField(max_length=160)
@@ -173,5 +175,22 @@ class PressCredit(ImmutableModel):
         constraints = (
             models.UniqueConstraint(
                 fields=["record", "role", "position"], name="annual_credit_order"
+            ),
+        )
+
+
+class NotableBirth(models.Model):
+    identity = models.OneToOneField(PressIdentity, on_delete=models.PROTECT)
+    born = models.DateField()
+    summary = models.CharField(max_length=220)
+    source = models.URLField(max_length=600)
+    confirmed = models.BooleanField(default=False)
+    approved = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(born__lt=date(1967, 1, 1)) & ~Q(source="") & ~Q(summary=""),
+                name="annual_past_birth",
             ),
         )

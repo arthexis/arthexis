@@ -16,7 +16,7 @@ def prepare():
     before = edition()
     call_command("seed_press")
     call_command("seed_press")
-    assert PressRecord.objects.count() == 6 and edition() == before
+    assert PressRecord.objects.count() == 10 and edition() == before
     for p in PressRecord.objects.all():
         p.full_clean()
         Review.objects.create(revision=p.revision, note="Test only")
@@ -58,3 +58,24 @@ def test_multiple_credits_no_private_or_unsafe_links():
         project(p, SimpleNamespace(article=SimpleNamespace(campaign_id=None), pk=-1))
         is None
     )
+
+
+def test_birthday_selection_and_profiles():
+    from apps.annual.models import NotableBirth
+    from apps.annual.press import birthdays
+
+    prepare()
+    assert not birthdays()
+    NotableBirth.objects.update(approved=True)
+    shown = birthdays()
+    assert {k: len(v) for k, v in shown.items()} == dict.fromkeys(
+        ["03-20", "07-06", "09-26", "12-27"], 2
+    )
+    assert shown["03-20"][1]["year"] == 1911
+    assert shown["09-26"][0]["year"] == 1897
+    NotableBirth.objects.update(confirmed=False)
+    assert not birthdays()
+    days = edition()["days"]
+    assert "56 años" in days["03-20"][-1]["body"]
+    assert "70 años" in days["09-26"][-1]["body"]
+    assert days["12-08"][-1]["press"]["start"] == date(1968, 1, 1)

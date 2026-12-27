@@ -33,3 +33,21 @@ declaración del 27 del calendario base permanecen intactas.
 
 Las migraciones de esta rama parten directamente de main. Coordinar
 las hojas de migración annual con los demás borradores antes de integrar.
+
+## Semblanzas y documentos
+
+Cuatro notas adicionales. El 20 de marzo y el 26 de septiembre son
+reconstrucciones biográficas originales, sin fingir una noticia de agencia
+ni atribuir publicación a las instituciones citadas en esos días. Las
+fechas de nacimiento se cotejaron con El Colegio Nacional y la Santa Sede.
+Los datos posteriores a cada edición quedan fuera del texto. El antecedente
+de Tlatelolco se cuenta en la semblanza del jurista, sin duplicar la apertura
+a firma del 14 de febrero. La atribución de los documentos del 13 de mayo
+y 8 de diciembre corresponde a Pablo VI. En esas dos piezas se usa la fecha
+del documento, sin inferir cuándo lo reprodujo un diario.
+
+Ocho cumpleaños verificados, dos en cada una de cuatro fechas. El alta
+reutiliza identidades sin conceder aprobación. Se omiten fechas dudosas y
+las que no existen en 1967. Quedan 361 fechas por documentar. Antes de
+integrar con el suplemento de efemérides, reunir los dos bloques bajo
+el mismo encabezado y reconciliar migraciones independientes.

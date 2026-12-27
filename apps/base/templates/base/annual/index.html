@@ -141,6 +141,7 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 <h2>Guía cultural</h2><div id="guide"></div>
 </aside>
 </main>
+<section id="birthdays"></section>{{ births|json_script:"birth-data" }}
 <section id="back"></section>
 <footer>Reconstrucción editorial · Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Las horas son locales.
 <details><summary>Fuentes y mapas</summary>Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.</details>
