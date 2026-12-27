@@ -1,4 +1,4 @@
-{% if observations %}const stations = JSON.parse(byId('stations').textContent);{% endif %}
+{% if observations %}const stations = JSON.parse(document.getElementById('stations').textContent);{% endif %}
 const byId = id => document.getElementById(id);
 const {days, agenda} = JSON.parse(byId('edition').textContent);
 const keys = Object.keys(days).sort();
