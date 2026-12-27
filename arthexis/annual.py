@@ -3,29 +3,43 @@
 from pathlib import Path
 
 from django.conf import settings
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_safe
 
+from apps.annual.chronicle import chronicle
 from apps.annual.feed import edition
 from arthexis.public_web import public_view
+
+
+def _calendar(request):
+    days = chronicle()
+    key = request.GET.get("fecha")
+    return {
+        "chronicle": days,
+        "fallback_date": "1967-" + key if key in days else "1967",
+    }
 
 
 @public_view
 @require_safe
 def annual(request):
     """Serve a single calendar so the browser can select the reader's local date."""
-    return render(request, "base/annual/index.html", {"edition": edition()})
+    return render(
+        request, "base/annual/index.html", {"edition": edition(), **_calendar(request)}
+    )
 
 
 _FONT_DIR = Path(__file__).with_name("annual_fonts")
-_FONTS = frozenset({
-    "alfa-slab-one-latin-400-normal",
-    "oswald-latin-600-normal",
-    "source-serif-4-latin-400-normal",
-    "archivo-narrow-latin-600-normal",
-})
+_FONTS = frozenset(
+    {
+        "alfa-slab-one-latin-400-normal",
+        "oswald-latin-600-normal",
+        "source-serif-4-latin-400-normal",
+        "archivo-narrow-latin-600-normal",
+    }
+)
 
 
 @public_view
@@ -64,9 +78,26 @@ def desk(request, pk=None):
     state = get_object_or_404(OwnerState, owner=user)
     choices = scope(state)
     current = get_object_or_404(choices, pk=pk) if pk is not None else None
-    response = render(request, "base/annual/index.html", {
-        "selector_enabled": bool(current and getattr(settings, "ANNUAL_VISIBLE_INDEX", None)),
-        "edition": edition(current), "desk": True, "campaign": current, "choices": choices})
+    if request.headers.get("X-Annual-Edition") == "alternative":
+        key = request.GET.get("fecha")
+        if not current or key not in chronicle():
+            raise Http404
+        response = JsonResponse({"day": key, "stories": edition(current)["days"][key]})
+    else:
+        response = render(
+            request,
+            "base/annual/index.html",
+            {
+                **_calendar(request),
+                "selector_enabled": bool(
+                    current and getattr(settings, "ANNUAL_VISIBLE_INDEX", None)
+                ),
+                "edition": edition(),
+                "desk": True,
+                "campaign": current,
+                "choices": choices,
+            },
+        )
     add_never_cache_headers(response)
     response["Referrer-Policy"] = "no-referrer"
     response["X-Robots-Tag"] = "noindex, nofollow"
