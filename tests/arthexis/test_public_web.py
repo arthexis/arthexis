@@ -15,7 +15,10 @@ from arthexis.request_logging import RecoveryLogFilter
                    SESSION_COOKIE_SECURE=True, CSRF_COOKIE_SECURE=True)
 def test_public_surface():
     c = Client()
-    assert b"This site is available to authorized users." in c.get("/").content
+    home = c.get("/")
+    assert home.status_code == 200
+    assert b"<h1>Arthexis</h1>" in home.content
+    assert b"This site is available to authorized users." not in home.content
     assert c.get("/_public-web-ready/").status_code == 204
     assert c.get("/health/").status_code == 200
     for path in ("/admin/", "/README.md", "/docs/operator-guide.md", "/ocpp/health/"):
