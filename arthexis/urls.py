@@ -4,7 +4,7 @@ from django.contrib import admin
 from django.http import JsonResponse
 from django.urls import path, re_path
 
-from arthexis.annual import annual
+from arthexis.annual import annual, annual_font, annual_font_licenses
 from arthexis.markdown_site import markdown_document
 from arthexis.public_web import home, public_view, readiness
 from arthexis import intercal, operator_login, password_recovery
@@ -22,6 +22,8 @@ urlpatterns = [
     path("intercal/ui/<str:filename>", intercal.editor),
     path(f"intercal/{intercal.REVISION}/<path:member>", intercal.asset),
     path("1967", annual, name="annual-1967"),
+    path("1967/fonts/<slug:font>.woff2", annual_font, name="annual-font"),
+    path("1967/fonts/OFL.txt", annual_font_licenses, name="annual-font-licenses"),
     path("", home, name="markdown-home"),
     path("webhooks/github/work/", receive, name="github-work-webhook"),
     path("health/", health, name="health"),
