@@ -110,3 +110,42 @@ class Listing(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["period", "position"],
                                               name="annual_listing")]
+
+
+class PeriodProduct(models.Model):
+    """A documented product in one market, independent of play and reader identity."""
+
+    key = models.SlugField(unique=True)
+    maker = models.CharField(max_length=120)
+    product = models.CharField(max_length=140)
+    market = models.CharField(max_length=100)
+    first = models.DateField()
+    last = models.DateField()
+    evidence = models.CharField(max_length=300)
+    source = models.URLField(max_length=600)
+    corroboration = models.URLField(max_length=600, blank=True)
+    copy = models.CharField(max_length=300)
+    rights = models.CharField(max_length=200)
+    authentic = models.BooleanField(default=False)
+    permission = models.URLField(max_length=600, blank=True)
+    approved = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(
+                    first__gte=date(1967, 1, 1),
+                    last__lte=date(1967, 12, 31),
+                    last__gte=models.F("first"),
+                )
+                & ~Q(source="")
+                & ~Q(rights="")
+                & ~Q(evidence=""),
+                name="annual_product_window",
+            ),
+            models.CheckConstraint(
+                condition=Q(authentic=False)
+                | (Q(first=models.F("last")) & ~Q(permission="")),
+                name="annual_ad_reproduction",
+            ),
+        )

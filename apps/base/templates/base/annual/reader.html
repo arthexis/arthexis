@@ -156,6 +156,7 @@ function show() {
   items.forEach(x=>story(lead,x));
   calendar(key);
   culture(key);
+  showProduct(key);
   if (index) {
     add(back,'h3','En ediciones anteriores');
     const columns = add(back,'div');
@@ -180,3 +181,4 @@ month.onchange = day.onchange = () => go(month.value+'-'+pad(Math.min(+day.value
 byId('today').onclick = ()=>go();
 window.onpopstate = show;
 show();
+{% include "base/annual/product.html" %}

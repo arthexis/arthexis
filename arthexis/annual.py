@@ -9,6 +9,7 @@ from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_safe
 
 from apps.annual.feed import edition
+from apps.annual.products import placements
 from arthexis.public_web import public_view
 
 
@@ -16,7 +17,7 @@ from arthexis.public_web import public_view
 @require_safe
 def annual(request):
     """Serve a single calendar so the browser can select the reader's local date."""
-    return render(request, "base/annual/index.html", {"edition": edition()})
+    return render(request, "base/annual/index.html", {"placements": placements(), "edition": edition()})
 
 
 _FONT_DIR = Path(__file__).with_name("annual_fonts")
@@ -66,7 +67,7 @@ def desk(request, pk=None):
     current = get_object_or_404(choices, pk=pk) if pk is not None else None
     response = render(request, "base/annual/index.html", {
         "selector_enabled": bool(current and getattr(settings, "ANNUAL_VISIBLE_INDEX", None)),
-        "edition": edition(current), "desk": True, "campaign": current, "choices": choices})
+        "placements": placements(), "edition": edition(current), "desk": True, "campaign": current, "choices": choices})
     add_never_cache_headers(response)
     response["Referrer-Policy"] = "no-referrer"
     response["X-Robots-Tag"] = "noindex, nofollow"
