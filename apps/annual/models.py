@@ -110,3 +110,36 @@ class Listing(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["period", "position"],
                                               name="annual_listing")]
+
+
+class ColumnPlacement(ImmutableModel):
+    """An editorial placement on the existing article, never a submission channel."""
+
+    article = models.OneToOneField(Article, on_delete=models.PROTECT)
+    column = models.CharField(
+        max_length=10,
+        choices=[("local", "Noticias locales"), ("notice", "Avisos personales")],
+    )
+    through = models.DateField(null=True, blank=True)
+
+    class Meta:
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(column__in=["notice", "local"])
+                & (
+                    Q(through__isnull=True)
+                    | Q(through__range=(date(1967, 1, 1), date(1967, 12, 31)))
+                ),
+                name="annual_column_bound",
+            ),
+        )
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.article.original_id or (
+            self.through and self.through < self.article.edition_id
+        ):
+            raise ValidationError(
+                "Use the original placement and a valid inclusive end."
+            )
