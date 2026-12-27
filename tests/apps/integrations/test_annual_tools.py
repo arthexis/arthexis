@@ -11,6 +11,8 @@ pytestmark = pytest.mark.django_db
 
 @override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
 def test_owner_timeline(setup, client, admin_user):
+    from django.core.management import call_command
+    call_command("seed_annual")
     actor = setup[0]
     account = link_account(actor=actor, provider="gway-remote", subject=PRINCIPAL)
     owner = provider()

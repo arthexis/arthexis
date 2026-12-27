@@ -1,10 +1,8 @@
 import json
-from importlib import import_module, resources
-from types import SimpleNamespace
+from importlib import resources
 
 import pytest
-from django.db.migrations.executor import MigrationExecutor
-from django.db import connection
+from django.core.management import call_command
 
 from apps.annual.feed import edition
 from apps.annual.models import Article, Edition, Listing, Review
@@ -12,9 +10,8 @@ from apps.annual.models import Article, Edition, Listing, Review
 
 @pytest.mark.django_db
 def test_replay_preserves_complete_public_projection(django_assert_num_queries):
-    seed = import_module("apps.annual.migrations.0002_import").seed
-    apps = MigrationExecutor(connection).loader.project_state([("annual", "0002_import")]).apps
-    seed(apps, SimpleNamespace(connection=connection))
+    call_command("seed_annual")
+    call_command("seed_annual")
     assert Edition.objects.count() == 365
     assert Article.objects.count() == Review.objects.count() == 463
     assert Listing.objects.count() == 60

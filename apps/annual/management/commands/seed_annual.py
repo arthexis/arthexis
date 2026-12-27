@@ -3,14 +3,17 @@ import json
 from datetime import date
 from importlib.resources import files
 
-from django.db import migrations
+from django.apps import apps
+from django.core.management.base import BaseCommand
+from django.db import transaction
 
 
-def seed(apps, schema_editor):
-    alias = schema_editor.connection.alias
+@transaction.atomic
+def seed():
+    """Add missing records without changing existing publications."""
 
     def table(name):
-        return apps.get_model("annual", name).objects.using(alias)
+        return apps.get_model("annual", name)._base_manager
 
     def lookup(name, field, values):
         model = table(name)
@@ -53,6 +56,8 @@ def seed(apps, schema_editor):
                        for k, i, r in listings if (k, i) not in known))
 
 
-class Migration(migrations.Migration):
-    dependencies = [("annual", "0001_initial")]
-    operations = [migrations.RunPython(seed, migrations.RunPython.noop)]
+class Command(BaseCommand):
+    help = "Import the frozen #862 edition without replacing corrections."
+
+    def handle(self, **options):
+        seed()
