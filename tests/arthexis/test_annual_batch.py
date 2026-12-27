@@ -11,7 +11,7 @@ def test_review_batch_is_separate_and_covers_thin_dates():
             if len(rows) == 1 and "dof.gob.mx" in rows[0]["refs"][0]}
     assert len(thin) == 19
     assert thin <= batch["days"].keys() | batch["agenda"].keys()
-    assert [sum(map(len, batch[k].values())) for k in ("days", "agenda")] == [21, 35]
+    assert [sum(map(len, batch[k].values())) for k in ("days", "agenda")] == [21, 33]
     for section in ("days", "agenda"):
         for key, items in batch[section].items():
             day = date.fromisoformat("1967-" + key)

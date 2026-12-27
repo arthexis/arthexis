@@ -25,7 +25,7 @@ function link(parent, text, href) {
   node.rel = 'noreferrer';
 }
 function editionUrl(key) {
-  return (location.protocol==='file:'?'#':'/1967?')+'fecha='+key;
+  return (location.protocol==='file:'?'#':location.pathname+'?')+'fecha='+key;
 }
 function calendar(key) {
   const nav = byId('calendar');
@@ -54,12 +54,14 @@ function calendar(key) {
 function story(parent, item, prefix='') {
   const article = add(parent,'article');
   add(article,'small',prefix+item.section+' · '+item.place);
+  if (item.fiction) add(article,'small','Ficción · '+(item.original?'versión alternativa':'relato de campaña'));
   add(article,'h2',item.title);
   add(article,'p',item.body);
 
   const refs = add(article,'details');
   const city = cities[item.place] || (item.place.endsWith(', Distrito Federal') || item.place.endsWith(', Ciudad de México') ? cities['Ciudad de México'] : null);
   add(refs,'summary',city?'Fuentes y mapa de referencia':'Consultar fuentes');
+  if (item.original) add(refs,'p','Original histórico · '+item.original);
   for (const url of item.refs) {
     const host = new URL(url).hostname;
     link(add(refs,'div'),host==='dai.mun.ca'?'The Western Star · 27 dic., p. 10':host.includes('wikipedia')?'Wikipedia · cronología diaria':host,url);
@@ -134,7 +136,7 @@ function show() {
       const item = days[keys[i]].find(x=>score(x)<=0);
       if (item) {
         const article = add(columns,'article');
-        add(article,'small',item.place);
+        add(article,'small',(item.fiction?'Ficción · ':'')+item.place);
         add(article,'h2',item.title);
         link(article,format(keys[i]),editionUrl(keys[i]));
       }
@@ -143,7 +145,7 @@ function show() {
 }
 function go(key) {
   if (location.protocol==='file:') location.hash = key?'fecha='+key:'';
-  else history.pushState(null,'',key?'/1967?fecha='+key:'/1967');
+  else history.pushState(null,'',key?location.pathname+'?fecha='+key:location.pathname);
   show();
 }
 for (let i=1;i<=12;i++) month.add(new Option(stamp(pad(i)+'-01').toLocaleString('es',{month:'long'}),pad(i)));
