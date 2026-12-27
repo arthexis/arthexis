@@ -21,6 +21,7 @@ def test_owner_timeline(setup, client, admin_user):
     read = {"article": record["article"], "version": 1}
     original = call(owner, "annual_read", read)
     assert "Metro" in original["title"]
+    assert original["kind"] == record["kind"] == "historical"
     name = {"name": "Taller de prueba"}
     assert rpc(provider(scope="read"), "annual_campaign", name)["error"]["code"] == -32001
     assert rpc(provider("b"*24), "annual_index", date)["error"]["code"] == -32001
@@ -33,7 +34,12 @@ def test_owner_timeline(setup, client, admin_user):
     for bad in ({"day": "1967-02-29"}, {"campaign": None}, {"principal": "bad"},
                 {"copy": {**data["copy"], "sources": ["javascript:alert(1)"]}}):
         assert rpc(owner, "annual_draft", {**data, **bad})["error"]["code"] == -32602
-    article = call(owner, "annual_draft", data)["article"]
+    bad = {**data, "copy": {**data["copy"], "title": "[[sin cierre"}}
+    assert rpc(owner, "annual_draft", bad)["error"]["code"] == -32602
+    data["copy"]["body"] = "Se anuncia [[BORRADOR-PRIVADO|un concurso]]."
+    variant = call(owner, "annual_draft", data)
+    assert variant["kind"] == "alternative"
+    article = variant["article"]
     path = f"/1967/mesa/{campaign}"
     assert client.get(path).status_code == 404
     client.force_login(admin_user)
@@ -49,8 +55,13 @@ def test_owner_timeline(setup, client, admin_user):
     assert b"Un plano" in page.content
     stories = page.context["edition"]["days"]["04-29"]
     assert original["title"] not in [x["title"] for x in stories]
-    assert stories[1]["original"] == original["title"]
+    assert stories[1]["basis"] == 1
+    assert stories[1]["kind"] == "alternative"
+    assert stories[1]["body"][1]["text"] == "un concurso"
+    assert b"BORRADOR-PRIVADO" not in page.content
+    assert call(owner, "annual_read", {"article": article, "version": 1})["body"] == data["copy"]["body"]
     assert stories[1]["refs"] == original["sources"]
+    data["copy"]["body"] = "[[literal|sin intervenir]]"
     second = call(owner, "annual_campaign", {"name": "Segunda"})["campaign"]
     addition = call(owner, "annual_draft", {**data, "campaign": second,
                                              "original_revision": None})
@@ -58,7 +69,8 @@ def test_owner_timeline(setup, client, admin_user):
     alternate = client.get(f"/1967/mesa/{second}").context["edition"]["days"]["04-29"]
     assert len(alternate) == len(stories) + 1
     assert alternate[1]["title"] == original["title"]
-    assert any(x.get("fiction") for x in page.context["edition"]["days"]["04-29"])
+    assert alternate[-1]["kind"] == "fiction"
+    assert alternate[-1]["body"] == "[[literal|sin intervenir]]"
     assert b"Un plano" not in client.get("/1967?campaign=1").content
     assert call(owner, "annual_read", read) == original
     change = {**data, "article": article, "expected": 1}

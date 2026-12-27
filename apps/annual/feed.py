@@ -4,7 +4,10 @@ from importlib.resources import files
 
 from django.db.models import F, Prefetch
 
+from apps.configuration.codec import ConfigurationError
+
 from .models import Citation, Listing, Revision
+from .ribbons import segments
 
 
 def edition(campaign=None):
@@ -36,10 +39,16 @@ def edition(campaign=None):
             "refs": [c.source.url for c in row.citation_set.all()]})
         if row.article.campaign_id:
             item = days[key][-1]
-            item["fiction"] = True
+            item["kind"] = row.article.kind
             if row.article.original_id:
                 source = row.article.original
-                item["original"] = source.title
+                item["basis"] = source.number
+                for field in ("title", "body"):
+                    try:
+                        item[field] = segments(item[field], headline=field == "title")
+                    except ConfigurationError:
+                        # Malformed pre-editor variants must never leak their operands.
+                        item[field] = [{"text": "Intervención pendiente de revisión"}]
                 item["refs"].extend(source.citation_set.values_list("source__url", flat=True))
     for item in Listing.objects.select_related("place", "source").order_by("position"):
         agenda.setdefault(item.period, []).append({
