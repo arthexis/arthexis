@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
-import os
 import shutil
 import sqlite3
 import subprocess
@@ -13,67 +11,7 @@ from pathlib import Path
 
 import pytest
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _legacy_installation(root: Path) -> Path:
-    root.mkdir()
-    database = root / "db.sqlite3"
-    with sqlite3.connect(database) as connection:
-        connection.execute(
-            "CREATE TABLE django_migrations "
-            "(id INTEGER PRIMARY KEY, app TEXT, name TEXT, applied TEXT)"
-        )
-        connection.execute(
-            "INSERT INTO django_migrations(app, name, applied) "
-            "VALUES ('core', '0001_initial', '2024-01-01')"
-        )
-        connection.execute(
-            "CREATE TABLE core_energytariff "
-            "(id INTEGER PRIMARY KEY, price_mxn NUMERIC)"
-        )
-        connection.execute(
-            "INSERT INTO core_energytariff(price_mxn) VALUES (2.75)"
-        )
-    (root / "VERSION").write_text("0.9.0\n", encoding="utf-8")
-    return database
-
-
-def _run_rehearsal(
-    legacy: Path,
-    output: Path,
-    *extra: str,
-    data_dir: Path,
-) -> subprocess.CompletedProcess[str]:
-    environment = os.environ.copy()
-    environment["ARTHEXIS_DATA_DIR"] = str(data_dir)
-    environment.pop("ARTHEXIS_DATABASE_PATH", None)
-    return subprocess.run(
-        [
-            sys.executable,
-            str(PROJECT_ROOT / "scripts" / "reconcile.py"),
-            "rehearse",
-            str(legacy),
-            "--output",
-            str(output),
-            "--nice",
-            "0",
-            *extra,
-        ],
-        cwd=PROJECT_ROOT,
-        env=environment,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+from .rehearsal import PROJECT_ROOT, legacy_installation, run_rehearsal, sha256
 
 
 def _json_result(completed: subprocess.CompletedProcess[str]) -> dict[str, object]:
@@ -124,7 +62,7 @@ def test_rehearse_runs_from_live_source_through_go_report_without_mutating_sourc
     legacy = Path(reconciled_e2e_baseline["legacy_path"])
     result = reconciled_e2e_baseline["result"]
 
-    assert _sha256(source_database) == source_sha
+    assert sha256(source_database) == source_sha
     assert result["decision"] == "GO"
     assert result["source"] == str(legacy.resolve())
     assert result["resource_safety"]["decision"] == "GO"
@@ -189,11 +127,11 @@ def test_completed_rehearsal_stops_with_no_go_when_workspace_limit_is_exceeded(
 
 def test_rehearse_refuses_capture_when_free_disk_preflight_fails(tmp_path):
     legacy = tmp_path / "legacy"
-    source_database = _legacy_installation(legacy)
-    source_sha = _sha256(source_database)
+    source_database = legacy_installation(legacy)
+    source_sha = sha256(source_database)
     output = tmp_path / "rehearsal"
 
-    completed = _run_rehearsal(
+    completed = run_rehearsal(
         legacy,
         output,
         "--min-free-disk-mib",
@@ -202,7 +140,7 @@ def test_rehearse_refuses_capture_when_free_disk_preflight_fails(tmp_path):
     )
 
     assert completed.returncode == 2
-    assert _sha256(source_database) == source_sha
+    assert sha256(source_database) == source_sha
 
     result = _json_result(completed)
     assert result["decision"] == "NO-GO"
@@ -263,26 +201,26 @@ def test_cutover_proof_rejects_live_source_advanced_after_capture(tmp_path):
     from arthexis.reconciliation.rehearsal import verify_cutover_source_unchanged
 
     legacy = tmp_path / "legacy"
-    source_database = _legacy_installation(legacy)
+    source_database = legacy_installation(legacy)
     capture = capture_legacy_installation(legacy, tmp_path / "captures")
 
     with sqlite3.connect(source_database) as connection:
         connection.execute(
             "INSERT INTO core_energytariff(price_mxn) VALUES (3.75)"
         )
-    changed_sha = _sha256(source_database)
+    changed_sha = sha256(source_database)
 
     proof = verify_cutover_source_unchanged(
         legacy,
         tmp_path / "rehearsal",
-        expected_database_sha256=_sha256(capture.database_path),
+        expected_database_sha256=sha256(capture.database_path),
     )
 
     assert proof["decision"] == "NO-GO"
     assert proof["no_missed_writes"] is False
     assert proof["reason"] == "legacy-source-advanced-after-capture"
     assert Path(proof["proof_path"]).is_file()
-    assert _sha256(source_database) == changed_sha
+    assert sha256(source_database) == changed_sha
 
 
 @pytest.mark.reconciliation_e2e
@@ -294,19 +232,19 @@ def test_rehearse_can_be_rerun_without_overwriting_prior_evidence(
     shutil.copytree(Path(reconciled_e2e_baseline["root"]), copied_root)
     legacy = copied_root / "legacy"
     source_database = legacy / "db.sqlite3"
-    source_sha = _sha256(source_database)
+    source_sha = sha256(source_database)
     output = copied_root / "rehearsal"
     first_result = reconciled_e2e_baseline["result"]
     first_bundle = output / "bundles" / Path(str(first_result["go_bundle"])).name
 
-    second = _run_rehearsal(
+    second = run_rehearsal(
         legacy,
         output,
         data_dir=copied_root / "current-data",
     )
 
     assert second.returncode == 0, second.stderr
-    assert _sha256(source_database) == source_sha
+    assert sha256(source_database) == source_sha
 
     second_result = _json_result(second)
     assert first_result["capture"]["capture_id"] != second_result["capture"]["capture_id"]

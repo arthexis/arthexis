@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import sqlite3
@@ -18,15 +17,7 @@ from arthexis.reconciliation.fixture import restore_fixture
 from arthexis.reconciliation.source import classify_database
 from arthexis.reconciliation.workspace import verify_fixture_source, write_failure_receipt
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+from .rehearsal import PROJECT_ROOT, sha256
 
 
 def _fixture(tmp_path: Path):
@@ -100,7 +91,7 @@ def test_reconcile_fixture_creates_fresh_v2_output_without_mutating_source(
     source_sha = str(reconciled_e2e_baseline["source_sha256"])
     destination_from_fixture = Path(reconciled_e2e_baseline["destination_database"])
 
-    assert _sha256(source_database) == source_sha
+    assert sha256(source_database) == source_sha
 
     destination = fixture / "reconciled.sqlite3"
     assert classify_database(destination) == "v2"
@@ -148,7 +139,7 @@ def test_fixture_verification_rejects_modified_source(tmp_path):
 
 def test_reconciliation_failure_receipt_preserves_diagnostics_without_source_mutation(tmp_path):
     fixture = _fixture(tmp_path)
-    source_sha = _sha256(fixture.database_path)
+    source_sha = sha256(fixture.database_path)
 
     receipt = write_failure_receipt(
         fixture.path,
@@ -160,7 +151,7 @@ def test_reconciliation_failure_receipt_preserves_diagnostics_without_source_mut
     assert payload["status"] == "failed"
     assert payload["error"]["type"] == "RuntimeError"
     assert "synthetic reconciliation failure" in payload["error"]["message"]
-    assert _sha256(fixture.database_path) == source_sha
+    assert sha256(fixture.database_path) == source_sha
 
 
 @pytest.mark.reconciliation_e2e
@@ -168,10 +159,10 @@ def test_technical_history_remains_in_source_and_blocks_cutover(tmp_path):
     from arthexis.reconciliation.verification import verify_reconciliation
 
     fixture = _fixture(tmp_path)
-    before = _sha256(fixture.database_path)
+    before = sha256(fixture.database_path)
     result = _run_reconciliation(fixture.path, tmp_path)
     assert result.returncode == 0, result.stderr
-    assert _sha256(fixture.database_path) == before
+    assert sha256(fixture.database_path) == before
     receipt = json.loads((fixture.path / "reconciliation.json").read_text())
     assert receipt["reconciliation"]["deferred_technical"] == {"core_rfid": 1}
     with sqlite3.connect(fixture.path / "reconciled.sqlite3") as db:
