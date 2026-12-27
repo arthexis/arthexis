@@ -220,7 +220,41 @@ function documentData() {
   return book;
 }
 
-get("export").onclick = () => download("uranus.ipynb", JSON.stringify(documentData(), null, 2));
+const encoder = new TextEncoder();
+const bytes = value => encoder.encode(value).byteLength;
+const invalid = "Revisa los límites UTF-8: 4 MiB por cuaderno, 128 celdas, 64 KiB por fuente y 16 KiB por entrada.";
+
+function portable(includeOutputs) {
+  const book = documentData();
+  validate(book);
+  if (!book.cells.some(cell => cell.outputs?.length)) {
+    const raw = JSON.stringify(book);
+    if (bytes(raw) > limit) throw Error();
+    return raw;
+  }
+  if (includeOutputs) {
+    const full = JSON.stringify(book);
+    if (bytes(full) <= limit) return full;
+  }
+  for (const cell of book.cells) {
+    if (cell.cell_type === "code") {
+      cell.outputs = [];
+      cell.execution_count = null;
+      delete cell.metadata.uranus.state;
+    }
+  }
+  const raw = JSON.stringify(book);
+  if (bytes(raw) > limit) throw Error();
+  if (includeOutputs && !confirm("Con salidas supera 4 MiB. ¿Descargar solo fuentes, notas y entradas?")) return null;
+  return raw;
+}
+
+get("export").onclick = () => {
+  try {
+    const raw = portable(true);
+    if (raw !== null) download("uranus.ipynb", raw);
+  } catch { message("No se exportó. " + invalid); }
+};
 const slot = "uranus.v1";
 const limit = 4 * 1024 * 1024;
 
@@ -230,14 +264,14 @@ function validate(book) {
   return book.cells.map(item => {
     const value = item.source, type = item.cell_type, input = item.metadata?.uranus?.stdin ?? "";
     if (!["markdown", "code"].includes(type) || typeof value !== "string" ||
-        typeof input !== "string" || value.length > 65536 || input.length > 16384 ||
+        typeof input !== "string" || bytes(value) > 65536 || bytes(input) > 16384 ||
         value.includes("\0") || input.includes("\0")) throw Error();
     return {value, type, input};
   });
 }
 
 function load(raw) {
-  if (running || !raw || raw.length > limit) throw Error();
+  if (running || !raw || bytes(raw) > limit) throw Error();
   const items = validate(JSON.parse(raw));
   if (!confirm("¿Reemplazar el cuaderno actual? Se omitirán las salidas guardadas.")) return;
   cells.clear();
@@ -254,14 +288,9 @@ function load(raw) {
 
 get("save").onclick = () => {
   try {
-    const book = documentData();
-    validate(book);
-    for (const cell of book.cells) delete cell.outputs;
-    const raw = JSON.stringify(book);
-    if (raw.length > limit) throw Error();
-    sessionStorage.setItem(slot, raw);
+    sessionStorage.setItem(slot, portable(false));
     message("Guardado en esta pestaña");
-  } catch { message("No se pudo guardar. Exporta una copia."); }
+  } catch { message("No se pudo guardar. Comprueba el espacio disponible. " + invalid); }
 };
 get("restore").onclick = () => {
   try { load(sessionStorage.getItem(slot)); }
@@ -274,7 +303,7 @@ get("file").onchange = async event => {
   if (!file) return;
   try {
     if (file.size > limit) throw Error();
-    load(await file.text());
+    load(new TextDecoder("utf-8", {fatal: true}).decode(await file.arrayBuffer()));
   } catch { message("No se abrió el archivo. Usa un .ipynb de Uranus de hasta 4 MiB con el motor en reposo."); }
 
 };

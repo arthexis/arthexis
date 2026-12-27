@@ -6,6 +6,60 @@ import os
 from playwright.sync_api import expect, sync_playwright
 
 
+def portable_limits(page):
+    limit = 4 * 1024 * 1024
+    downloads = []
+    page.on("download", lambda item: downloads.append(item))
+
+    def export():
+        with page.expect_download() as event:
+            page.locator("#export").click()
+        return event.value.path()
+
+    # Synthetic stream output must not prevent a portable source-only copy.
+    page.locator("pre").first.evaluate("(el, n) => { el.textContent = 'x'.repeat(n); }", limit)
+    small = export()
+    assert not any(cell.get("outputs") for cell in json.loads(small.read_bytes())["cells"])
+    assert page.locator("pre").first.evaluate("el => el.textContent.length") == limit
+    page.locator("#file").set_input_files(small)
+    expect(page.locator("pre").first).to_be_empty()
+    page.evaluate("""() => {
+        while (document.querySelectorAll('section').length < 65)
+            document.querySelector('#note').click();
+        for (const el of document.querySelectorAll('section > textarea')) el.value = '';
+    }""")
+    padding = limit - 1 - export().stat().st_size
+    page.evaluate("""n => {
+        for (const el of document.querySelectorAll('section > textarea')) {
+            const size = Math.min(n, 65536);
+            el.value = '界'.repeat(Math.floor(size / 3)) + 'a'.repeat(size % 3);
+            n -= size;
+        }
+    }""", padding)
+    accepted = export()
+    assert accepted.stat().st_size == limit - 1
+    page.locator("#save").click()
+    expect(page.locator("#message")).to_contain_text("Guardado")
+    page.evaluate("window.savedCopy = sessionStorage.getItem('uranus.v1')")
+    last = page.locator("section > textarea").last
+    last.evaluate("el => el.value += 'é'")
+    original = last.input_value()
+    page.locator("#export").click()
+    expect(page.locator("#message")).to_contain_text("No se exportó")
+    page.locator("#save").click()
+    expect(page.locator("#message")).to_contain_text("No se pudo guardar")
+    page.locator("#file").set_input_files(
+        {"name": "over.ipynb", "mimeType": "application/json", "buffer": accepted.read_bytes() + b"  "}
+    )
+    expect(page.locator("#message")).to_contain_text("No se abrió")
+    assert last.input_value() == original and len(downloads) == 3
+    assert page.evaluate("savedCopy === sessionStorage.getItem('uranus.v1')")
+    page.locator("#file").set_input_files(accepted)
+    expect(page.locator("#message")).to_contain_text("Cuaderno abierto")
+    assert last.input_value() == original[:-1]
+    assert export().read_bytes() == accepted.read_bytes()
+
+
 def main():
     origin = "http://127.0.0.1:" + str(int(os.getenv("INTERCAL_PORT", "8000")))
     with sync_playwright() as playwright:
@@ -78,6 +132,7 @@ def main():
         page.locator("#all").click()
         expect(page.locator("#progress")).to_contain_text("0 de 3")
         expect(programs.nth(1).locator("[role=status]")).to_have_text("Sin ejecutar")
+        portable_limits(page)
         assert not blocked, blocked
         browser.close()
 
