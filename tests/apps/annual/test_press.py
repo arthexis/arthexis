@@ -1,0 +1,60 @@
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+from django.core.management import call_command
+
+from apps.annual.feed import edition
+from apps.annual.models import Article, PressCredit, PressIdentity, PressRecord, Review
+from apps.annual.press import project
+
+pytestmark = pytest.mark.django_db
+
+
+def prepare():
+    call_command("seed_annual")
+    before = edition()
+    call_command("seed_press")
+    call_command("seed_press")
+    assert PressRecord.objects.count() == 6 and edition() == before
+    for p in PressRecord.objects.all():
+        p.full_clean()
+        Review.objects.create(revision=p.revision, note="Test only")
+    Article.objects.filter(seed__startswith="press67/").update(published=1)
+
+
+def test_publication_and_event_are_distinct():
+    prepare()
+    data = edition()["days"]
+    notes = [x for x in data["10-24"] if x.get("press")]
+    assert len(notes) == 2
+    assert not any(x.get("press") for x in data["10-26"])
+    forecast = notes[0]["press"]
+    assert forecast["start"] == date(1967, 10, 26)
+    assert forecast["authors"] == [{"text": "CONNIE SHERLEY", "url": ""}]
+    assert notes[1]["press"]["authors"][0]["url"].endswith("/Associated_Press")
+    assert "".join(x["text"] for x in forecast["parts"]) == notes[0]["body"]
+    assert len([x for x in forecast["parts"] if x.get("url")]) == 1
+    assert data["09-19"][-2]["press"]["authors"] == []
+    assert data["09-19"][-2]["press"]["start"] == date(1967, 9, 12)
+
+
+def test_multiple_credits_no_private_or_unsafe_links():
+    prepare()
+    p = PressRecord.objects.get(revision__article__seed="press67/visit")
+    PressCredit.objects.create(
+        record=p,
+        identity=PressIdentity.objects.create(
+            name="Test", wikipedia="https://es.wikipedia.org.example.com/wiki/Test"
+        ),
+        printed="Otra firma",
+        role="signature",
+        position=1,
+    )
+    result = project(p, p.revision)
+    assert result["authors"][1] == {"text": "Otra firma", "url": ""}
+    assert project(p, SimpleNamespace(article=SimpleNamespace(campaign_id=1))) is None
+    assert (
+        project(p, SimpleNamespace(article=SimpleNamespace(campaign_id=None), pk=-1))
+        is None
+    )

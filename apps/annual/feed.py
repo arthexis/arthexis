@@ -8,6 +8,7 @@ from apps.configuration.codec import ConfigurationError
 
 from .models import Citation, Listing, Revision
 from .ribbons import segments
+from .press import project, records
 
 
 def edition(campaign=None):
@@ -32,11 +33,14 @@ def edition(campaign=None):
             else:
                 additions.append(variant)
         rows = [replacements.get(row.article_id, row) for row in rows] + additions
+    metadata = records(rows)
     for row in rows:
         key = row.article.edition_id.strftime("%m-%d")
         days.setdefault(key, []).append({
             "title": row.title, "body": row.body, "place": row.place.name, "section": row.category.name,
             "refs": [c.source.url for c in row.citation_set.all()]})
+        if row.pk in metadata and (press := project(metadata[row.pk], row)):
+            days[key][-1]["press"] = press
         if row.article.campaign_id:
             item = days[key][-1]
             item["kind"] = row.article.kind

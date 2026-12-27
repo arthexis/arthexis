@@ -81,7 +81,8 @@ function story(parent, item, prefix='') {
   const article = add(parent,'article');
   attribution(article,item,prefix);
   copyField(article,'h2',item.title);
-  copyField(article,'p',item.body);
+  if (item.press && !item.kind) pressNote(article,item.press);
+  else copyField(article,'p',item.body);
   const refs = add(article,'details');
   const city = cities[item.place] || (item.place.endsWith(', Distrito Federal') || item.place.endsWith(', Ciudad de México') ? cities['Ciudad de México'] : null);
   add(refs,'summary',city?'Fuentes y mapa de referencia':'Consultar fuentes');
@@ -180,3 +181,4 @@ month.onchange = day.onchange = () => go(month.value+'-'+pad(Math.min(+day.value
 byId('today').onclick = ()=>go();
 window.onpopstate = show;
 show();
+{% include "base/annual/press.html" %}

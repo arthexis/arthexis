@@ -1,0 +1,18 @@
+function pressNote(article, record) {
+  const part = (parent,x) => {
+    if (x.url) link(parent,x.text,x.url);
+    else parent.append(document.createTextNode(x.text));
+  };
+  const para = add(article,'p');
+  record.parts.forEach(x=>part(para,x));
+  const credit = add(article,'div');
+  credit.className = 'press-credit';
+  add(credit,'p',record.genre+' · Resumen de Arthexis');
+  add(credit,'p',record.outlet+' · '+record.country+' · Edición '+record.issued+' · '+record.locator);
+  if (record.headline) add(credit,'p','Original: '+record.headline);
+  const authors = add(credit,'p',record.authors.length?'Firma original: ':'Sin firma identificada.');
+  record.authors.forEach((x,i)=>{if(i) authors.append(' · ');part(authors,x);});
+  let when = record.start || 'sin fecha precisada';
+  if (record.end) when += ' a '+record.end;
+  add(credit,'p',(record.genre==='Previsión'?'Fecha prevista: ':'Hecho referido: ')+when+' · '+record.evidence);
+}

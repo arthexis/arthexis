@@ -110,3 +110,68 @@ class Listing(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["period", "position"],
                                               name="annual_listing")]
+
+
+class PressIdentity(ImmutableModel):
+    """A curated identity, distinct even when two people share a name."""
+
+    name = models.CharField(max_length=140)
+    agency = models.BooleanField(default=False)
+    wikipedia = models.URLField(max_length=450, blank=True)
+
+
+class PressRecord(ImmutableModel):
+    """Publication evidence pinned to a single historical revision."""
+
+    revision = models.OneToOneField(Revision, on_delete=models.PROTECT)
+    issued = models.DateField()
+    outlet = models.CharField(max_length=160)
+    country = models.CharField(max_length=80)
+    headline = models.CharField(max_length=260, blank=True)
+    locator = models.CharField(max_length=120)
+    genre = models.CharField(
+        max_length=16,
+        choices=[
+            ("report", "Noticia"),
+            ("opinion", "Opinión"),
+            ("forecast", "Previsión"),
+            ("record", "Acta"),
+        ],
+    )
+    evidence = models.CharField(max_length=160)
+    event_start = models.DateField(null=True, blank=True)
+    event_end = models.DateField(null=True, blank=True)
+
+    class Meta:
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(issued__range=(date(1967, 1, 1), date(1967, 12, 31)))
+                & (
+                    Q(event_end__isnull=True)
+                    | (
+                        Q(event_start__isnull=False)
+                        & Q(event_end__gte=models.F("event_start"))
+                    )
+                )
+                & ~Q(evidence="")
+                & ~Q(outlet=""),
+                name="annual_press_dates",
+            ),
+        )
+
+
+class PressCredit(ImmutableModel):
+    record = models.ForeignKey(PressRecord, on_delete=models.PROTECT)
+    identity = models.ForeignKey(PressIdentity, on_delete=models.PROTECT)
+    printed = models.CharField(max_length=160)
+    role = models.CharField(
+        max_length=12, choices=[("signature", "Firma"), ("mention", "Mención")]
+    )
+    position = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(
+                fields=["record", "role", "position"], name="annual_credit_order"
+            ),
+        )
