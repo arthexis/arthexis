@@ -1,5 +1,8 @@
 const byId = id => document.getElementById(id);
 const {days, agenda} = JSON.parse(byId('edition').textContent);
+byId('edition').remove();
+let generation = 0;
+const chronicle = JSON.parse(byId('chronicle').textContent);
 const keys = Object.keys(days).sort();
 const month = byId('month'), day = byId('day');
 const pad = n => String(n).padStart(2,'0');
@@ -128,6 +131,7 @@ function localKey() {
   return pad(now.getMonth()+1)+'-'+pad(now.getDate());
 }
 function show() {
+  const token = ++generation;
   let key = new URLSearchParams(location.protocol==='file:' ? location.hash.slice(1) : location.search).get('fecha') ?? localKey();
   let notice = '';
   if (!keys.includes(key)) {
@@ -144,7 +148,44 @@ function show() {
   byId('prev').onclick = ()=>go(keys[index-1]);
   byId('next').onclick = ()=>go(keys[index+1]);
   byId('share').href = editionUrl(key);
-  byId('date').textContent = format(key);
+  const record = chronicle[key];
+  const toggle = byId('date');
+  function displayDate() {
+    const fixed = toggle.getAttribute('aria-pressed') === 'true';
+    const label = fixed ? record.ifc+' · IFC' : format(key);
+    const stampLabel = byId('date-label');
+    stampLabel.classList.remove('ribbon');
+    stampLabel.style.minWidth = '';
+    stampLabel.textContent = format(key);
+    toggle.hidden = false;
+    if (fixed) {
+      const width = stampLabel.getBoundingClientRect().width;
+      stampLabel.classList.add('ribbon');
+      stampLabel.style.minWidth = 'min(100%, '+width+'px)';
+      stampLabel.textContent = label;
+    }
+    byId('switch-label').textContent = fixed ? '↔ Gregoriano' : '↔ IFC';
+    toggle.setAttribute('aria-label', label+' · Calendario fijo internacional (IFC)');
+    toggle.hidden = false;
+  }
+  toggle.onclick = () => {
+    toggle.setAttribute('aria-pressed', String(toggle.getAttribute('aria-pressed') !== 'true'));
+    show();
+  };
+  displayDate();
+  byId('moon').textContent = 'Disco iluminado · ≈ '+record.moon+' %';
+  const events = byId('timeline-news');
+  events.replaceChildren();
+  if (record.events.length) add(events,'h2','Seguimiento histórico');
+  for (const row of record.events) {
+    const block = add(events,'article');
+    add(block,'h3',row.title);
+    add(block,'strong',row.status);
+    add(block,'p',row.update || 'Sin parte nuevo documentado para esta fecha.');
+    link(block,'Inicio · '+format(row.start),'/1967?fecha='+row.start);
+    add(block,'br');
+    link(block,row.update?'Fuente del día':'Fuente de apertura',row.ref);
+  }
   document.title = 'El Correo del Mundo · '+format(key);
   byId('number').textContent = 'Núm. '+(index+1);
   byId('notice').textContent = notice;
@@ -152,8 +193,34 @@ function show() {
   lead.replaceChildren();
   back.replaceChildren();
   const score = x => x.section==='Diario Oficial'?1:/Distrito Federal|Ciudad de México|Acapulco|Tijuana/.test(x.place)?-1:0;
-  const items = [...days[key]].sort((a,b)=>score(a)-score(b));
-  items.forEach(x=>story(lead,x));
+  const draw = rows => [...rows].sort((a,b)=>score(a)-score(b)).forEach(x=>story(lead,x));
+  const mode = byId('mode');
+  if (toggle.dataset.private && toggle.getAttribute('aria-pressed') === 'true') {
+    mode.textContent = 'Consultando la campaña…';
+    fetch(location.pathname+'?fecha='+key, {
+      headers:{'X-Annual-Edition':'alternative'}, cache:'no-store', redirect:'error',
+      credentials:'same-origin', referrerPolicy:'no-referrer'
+    }).then(response=>{
+      if (!response.ok) throw Error();
+      return response.json();
+    }).then(data=>{
+      if (token !== generation) return;
+      if (data.day !== key || !Array.isArray(data.stories)) throw Error();
+      mode.textContent = data.stories.some(row=>row.kind)
+        ? 'Edición alternativa · ficción privada' : 'Campaña sin cambios · historia documentada';
+      draw(data.stories);
+    }).catch(()=>{
+      if (token !== generation) return;
+      toggle.setAttribute('aria-pressed','false');
+      displayDate();
+      mode.textContent = 'Campaña no disponible · edición histórica';
+      lead.replaceChildren();
+      draw(days[key]);
+    });
+  } else {
+    mode.textContent = 'Edición histórica';
+    draw(days[key]);
+  }
   calendar(key);
   culture(key);
   if (index) {
@@ -179,4 +246,12 @@ for (let i=1;i<=12;i++) month.add(new Option(stamp(pad(i)+'-01').toLocaleString(
 month.onchange = day.onchange = () => go(month.value+'-'+pad(Math.min(+day.value,new Date(1967,+month.value,0).getDate())));
 byId('today').onclick = ()=>go();
 window.onpopstate = show;
+window.addEventListener('pagehide',()=>{
+  if (byId('date').dataset.private) {
+    generation++;
+    byId('date').setAttribute('aria-pressed','false');
+    byId('lead').replaceChildren();
+  }
+});
+window.addEventListener('pageshow', event=>{ if (event.persisted) show(); });
 show();

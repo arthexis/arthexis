@@ -16,6 +16,7 @@ def main():
     django.setup()
     from django.template.loader import render_to_string
 
+    from apps.annual.chronicle import chronicle
     from apps.annual.ribbons import segments
 
     data = json.loads((root / "arthexis/annual.json").read_text(encoding="utf8"))
@@ -33,7 +34,7 @@ def main():
     data["days"]["04-30"] = [{**variant, "body": segments(
         "[[NEVER_EXPOSE|<img src=x onerror=alert(1)>]] [[ |" + "z"*200 + "]]")},
         {**fiction, "body": "[[texto|literal]]"}]
-    html = render_to_string("base/annual/index.html", {"edition": data})
+    html = render_to_string("base/annual/index.html", {"edition": data, "chronicle": chronicle()})
     assert "NEVER_EXPOSE" not in html
     dest = Path(os.environ.get("RIBBON_PREVIEW_DIR", "."))
     dest.mkdir(parents=True, exist_ok=True)
