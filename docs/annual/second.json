@@ -1,0 +1,95 @@
+{
+  "01-11": {
+    "body": "La nieve ha cubierto esta madrugada el Paseo de la Reforma y la glorieta del Ángel de la Independencia.",
+    "place": "Ciudad de México",
+    "refs": [
+      "https://www.gob.mx/conagua/prensa/el-observatorio-meteorologico-cumple-140-anos-de-registrar-datos-para-elaborar-pronosticos-del-tiempo-y-clima?idiom=es"
+    ],
+    "section": "La capital",
+    "title": "Nieve en el Paseo de la Reforma"
+  },
+  "03-18": {
+    "body": "Disneyland abre hoy una nueva atracción en Anaheim. El parque californiano ha escogido para ella un asunto del Caribe y un nombre en inglés, Pirates of the Caribbean.",
+    "place": "Anaheim",
+    "refs": [
+      "https://en.wikipedia.org/wiki/March_1967#March_18,_1967_%28Saturday%29"
+    ],
+    "section": "Diversiones",
+    "title": "Piratas en California"
+  },
+  "04-05": {
+    "body": "Una cooperativa de Apan solicita la concesión para llevar pasajeros de primera clase entre Pachuca y Tlaxcala. Las dos unidades pasarían por Apan, Calpulalpan y Hueyotlipan.",
+    "place": "Pachuca",
+    "refs": [
+      "https://dof.gob.mx/nota_to_imagen_fs.php?codnota=4734767&fecha=05/04/1967&cod_diario=204026",
+      "https://dof.gob.mx/index_111.php?day=05&month=04&year=1967"
+    ],
+    "section": "Transportes",
+    "title": "Dos autobuses para enlazar Pachuca y Tlaxcala"
+  },
+  "05-26": {
+    "body": "Ante 9 403 espectadores, los Stokers de Cleveland vencen por dos goles a uno a los Whips de Washington. Maurice Setters firma el primer tanto de la nueva liga de futbol, que reúne a doce equipos.",
+    "place": "Washington",
+    "refs": [
+      "https://en.wikipedia.org/wiki/May_1967#May_26,_1967_%28Friday%29"
+    ],
+    "section": "Deportes",
+    "title": "Cleveland se estrena a domicilio"
+  },
+  "05-31": {
+    "body": "Aduanas precisa qué purés de fruta quedan libres del impuesto de importación en la zona libre de Baja California y la parte de Sonora comprendida en ella. Han de ser para alimentación infantil y la presentación no ha de exceder de 255 gramos.",
+    "place": "Baja California y Sonora",
+    "refs": [
+      "https://dof.gob.mx/nota_to_imagen_fs.php?codnota=4744696&fecha=31/05/1967&cod_diario=204443",
+      "https://dof.gob.mx/index_111.php?day=31&month=05&year=1967"
+    ],
+    "section": "Aduanas",
+    "title": "El puré infantil podrá entrar en envases de cualquier tipo"
+  },
+  "06-16": {
+    "body": "A las afueras de Atlanta, cerca de Austell, se inaugura Six Flags Over Georgia. Con el de Texas son ya dos los parques de diversiones que llevan el nombre de las seis banderas.",
+    "place": "Austell",
+    "refs": [
+      "https://en.wikipedia.org/wiki/June_1967#June_16,_1967_%28Friday%29"
+    ],
+    "section": "Diversiones",
+    "title": "Georgia abre las puertas de Six Flags"
+  },
+  "06-23": {
+    "body": "Jim Ryun le quita dos décimas a su propia marca de la milla y deja el reloj en 3 minutos y 51.1 segundos. En la misma reunión de atletismo, Paul Wilson franquea en garrocha los 17 pies y 8 pulgadas.",
+    "place": "Bakersfield",
+    "refs": [
+      "https://en.wikipedia.org/wiki/June_1967#June_23,_1967_%28Friday%29"
+    ],
+    "section": "Deportes",
+    "title": "Dos marcas mundiales en una jornada"
+  },
+  "09-07": {
+    "body": "La cadena ABC estrena The Flying Nun. Sally Field encarna a una religiosa a la que basta un viento favorable para levantar el vuelo.",
+    "place": "Estados Unidos",
+    "refs": [
+      "https://en.wikipedia.org/wiki/September_1967#September_7,_1967_%28Thursday%29"
+    ],
+    "section": "Televisión",
+    "title": "Una religiosa que vuela"
+  },
+  "09-11": {
+    "body": "La cadena CBS presenta esta noche un nuevo programa de variedades. La anfitriona le da también su nombre, The Carol Burnett Show.",
+    "place": "Estados Unidos",
+    "refs": [
+      "https://en.wikipedia.org/wiki/September_1967#September_11,_1967_%28Monday%29"
+    ],
+    "section": "Televisión",
+    "title": "Turno de Carol Burnett en la CBS"
+  },
+  "09-22": {
+    "body": "Se estrena Helga, película alemana de educación sexual.",
+    "place": "Alemania Occidental",
+    "refs": [
+      "https://en.wikipedia.org/wiki/September_1967#September_22,_1967_%28Friday%29",
+      "https://www.filmportal.de/film/helga_5cc0c8faef8f4dde9669c53910d5b7ce"
+    ],
+    "section": "Cine",
+    "title": "Helga llega a la pantalla"
+  }
+}
