@@ -1,0 +1,29 @@
+# Uranus at /uranus
+
+The notebook and /intercal share one [audited release mount](intercal.md)
+and one browser runtime. There is no server kernel, account or program
+upload. Each code cell is a complete program. One runs at a time and its
+worker terminates after success, failure, cancellation or timeout.
+Editing code or input clears that cell's output. Markdown supports two
+heading levels, bold and inline code. HTML is literal text.
+
+The document lives in the tab. Export before closing. The .ipynb file uses
+nbformat 4.4 with code, Markdown, outputs and per-cell input metadata.
+Do not enter secrets. Export does not install a kernel, save a compiled
+binary or provide a notebook import service.
+
+## Text and code
+
+The opening is an abridged Spanish adaptation of the INTERCAL-72 branch
+of chapter 1 of [The INTERCAL Programming Language Reference Manual](https://github.com/arthexis/c-intercal/blob/7b133f0c1918ff55163b91d327ccfc0d2398e60d/doc/intercal.mm).
+That file identifies the edition distributed with C-INTERCAL 0.18, retains
+the original 1973 Woods and Lyon copyright, and includes later Howell and
+Raymond revisions. Its own header grants GPL-2.0-or-later. This grant is
+specific to intercal.mm. The source in the paired kit has SHA-256
+3b617e97ca52943079190d3223992f367ff43b41908517c209c3273e170c38d0.
+The opening omits later conditional additions. Bold exercise prompts and
+the three example programs are new. The editable adaptation, dated change
+notice and source links are in uranus.js and the page footer.
+
+Use the editor's local setup and run python scripts/check_uranus.py to
+exercise the notebook in Chromium without requests outside loopback.
