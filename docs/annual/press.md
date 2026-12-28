@@ -1,6 +1,6 @@
 # Mesa de prensa · lote uno
 
-seed_press prepara 39 borradores sin firmar una revisión, cambiar un
+seed_press prepara 52 borradores sin firmar una revisión, cambiar un
 artículo ni publicar. Requiere la base anual completa para ver notas
 aprobadas. Las menciones se fijan por revisión, posición exacta y
 grafía verificada. No se propagan a revisiones nuevas, variantes ni

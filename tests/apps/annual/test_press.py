@@ -16,7 +16,7 @@ def prepare():
     before = edition()
     call_command("seed_press")
     call_command("seed_press")
-    assert PressRecord.objects.count() == 39 and edition() == before
+    assert PressRecord.objects.count() == 52 and edition() == before
     for p in PressRecord.objects.all():
         p.full_clean()
         Review.objects.create(revision=p.revision, note="Test only")
@@ -109,3 +109,19 @@ def test_contemporary_batch_dates_credits_and_priority():
     pair = days["05-16"][-1]
     assert len(pair["refs"]) == 3
     assert pair["press"]["parts"][1]["url"].endswith("/Manuel_Barbachano_Ponce")
+
+
+def test_periodicals_keep_the_column_date_and_original_credit():
+    prepare()
+    days = edition()["days"]
+    critique = days["06-07"][-1]["press"]
+    assert critique["issued"] == "1967-06-07" and critique["start"] is None
+    assert critique["genre"] == "Opinión" and critique["authors"][0]["url"].endswith(
+        "/Rafael_Solana"
+    )
+    assert days["08-10"][-1]["press"]["authors"] == [
+        {"text": "Armando de Maria y Campos", "url": ""}
+    ]
+    assert days["09-27"][-1]["press"]["authors"][0]["text"] == "UPI"
+    assert days["07-13"][-1]["press"]["authors"] == []
+    assert days["12-21"][-1]["press"]["start"] is None
