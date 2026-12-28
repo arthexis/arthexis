@@ -32,7 +32,7 @@ def test_combined_reader(client):
         "supplements",
     ):
         call_command("seed_" + command)
-    assert Article.objects.filter(seed__startswith="desk67/").count() == 89
+    assert Article.objects.filter(seed__startswith="desk67/").count() == 112
     assert edition() == baseline
     assert Counter(r["unique_news"] for r in coverage()) == {1: 269, 2: 94, 3: 2}
     # Exercise the combined reader inside a rolled-back test transaction only.
@@ -44,9 +44,9 @@ def test_combined_reader(client):
     rows = coverage()
     assert len(rows) == len(edition()["days"]) == 365
     assert sum(r["profiles"] for r in rows) == 2
-    assert sum(r["unique_news"] for r in rows) == 589
-    assert sum(r["unique_news"] == 1 for r in rows) == 177
-    assert sum(r["unique_news"] == 1 and not r["listings"] for r in rows) == 155
+    assert sum(r["unique_news"] for r in rows) == 625
+    assert sum(r["unique_news"] == 1 for r in rows) == 141
+    assert sum(r["unique_news"] == 1 and not r["listings"] for r in rows) == 119
     assert sum(r["games"] for r in rows) == 11
     assert sum(r["notices"] for r in rows) == 26
     response = client.get("/1967?fecha=01-10")
@@ -71,3 +71,23 @@ def test_fourth_issue_sources():
             assert parse_qs(index.query) == dict(
                 day=[number], month=[month], year=["1967"]
             )
+
+
+def test_sixth_batch_targets_distinct_issues_without_daily_listings():
+    import json
+    from pathlib import Path
+    from urllib.parse import urlsplit
+
+    from apps.annual.management.commands._periodicals import periodicals
+
+    base = json.loads(Path("arthexis/annual.json").read_text(encoding="utf8"))
+    events = json.loads(Path("docs/annual/sixth.json").read_text(encoding="utf8"))
+    sources = {day: row["refs"] for day, row in events.items()}
+    for row in periodicals():
+        assert row[1] not in sources
+        sources[row[1]] = row[10]
+    assert len(sources) == 36
+    for day, refs in sources.items():
+        assert len(base["days"][day]) == 1 and day not in base["agenda"]
+        assert refs and all(urlsplit(url).scheme == "https" for url in refs)
+        assert not set(refs).intersection(base["days"][day][0]["refs"])

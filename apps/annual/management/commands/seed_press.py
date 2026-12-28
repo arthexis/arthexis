@@ -21,6 +21,7 @@ from apps.annual.models import (
 )
 
 from ._gazette import GAZETTE
+from ._periodicals import CRITIC, HERALDO, SIEMPRE, WHITE_HOUSE, PAPERS, periodicals
 
 DOF = "Diario Oficial de la Federación"
 DIARY = "Diario de los Debates de la Cámara de Diputados"
@@ -137,6 +138,7 @@ def event_date(value):
 
 ROWS = [
     *gazette_rows(),
+    *periodicals(),
     (
         "indulgencias",
         "01-01",
@@ -337,7 +339,7 @@ ROWS = [
 def _identity(name, agency=False):
     wiki = (
         ""
-        if name == "Connie Sherley"
+        if name in {"Connie Sherley", CRITIC}
         else "https://es.wikipedia.org/wiki/" + quote(name.replace(" ", "_"))
     )
     return PressIdentity.objects.get_or_create(
@@ -404,6 +406,10 @@ class Command(BaseCommand):
                 outlet=outlet,
                 country={
                     DIARY: "México",
+                    HERALDO: "México",
+                    SIEMPRE: "México",
+                    WHITE_HOUSE: "Estados Unidos",
+                    **dict.fromkeys(PAPERS, "Estados Unidos"),
                     DOF: "México",
                     BIO: "Reconstrucción editorial",
                     HOLY: "Ciudad del Vaticano",
@@ -415,6 +421,10 @@ class Command(BaseCommand):
                 event_start=date(1968, 1, 1) if key == "peace" else event_date(when),
                 evidence={
                     DIARY: "Registro parlamentario",
+                    HERALDO: "Transcripción · RHTM",
+                    SIEMPRE: "Transcripción · RHTM",
+                    WHITE_HOUSE: "Documento presidencial",
+                    **dict.fromkeys(PAPERS, "Prensa contemporánea · OCR UNT"),
                     DOF: "Índice oficial de la edición",
                     BIO: "Fuentes biográficas posteriores",
                     HOLY: "Documento pontificio",

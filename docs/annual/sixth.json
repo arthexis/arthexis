@@ -1,0 +1,210 @@
+{
+  "01-02": {
+    "section": "Automovilismo",
+    "place": "Sudáfrica",
+    "title": "Pedro Rodríguez gana en Sudáfrica",
+    "body": "Tras ochenta vueltas, el mexicano Pedro Rodríguez se lleva el Gran Premio de Sudáfrica. Su Cooper Maserati completa la carrera en dos horas, cinco minutos y casi cuarenta y seis segundos.",
+    "refs": [
+      "https://www.formula1.com/en/results/1967/races"
+    ]
+  },
+  "02-02": {
+    "section": "Cine",
+    "place": "México",
+    "title": "Dos recién casados en apuros en el Variedades",
+    "body": "El cine Variedades estrena Sí quiero. Raúl de Anda lleva a la pantalla una pieza de Alfonso Paso en la que dos amigas de la novia complican los primeros días de matrimonio de Marta y Juan.",
+    "refs": [
+      "https://diccionariodedirectoresdelcinemexicano.com/directores-cine-mex/de-anda-gutierrez-raul-el-charro-negro/"
+    ]
+  },
+  "02-19": {
+    "section": "Futbol",
+    "place": "México",
+    "title": "El Toluca conquista su primer título de Liga",
+    "body": "La carrera con el América por el campeonato se decide a favor del Toluca. Con la victoria ante el Necaxa, los Diablos Rojos completan una racha de tres triunfos.",
+    "refs": [
+      "https://www.tolucafc.com/trofeo-1966-1967"
+    ]
+  },
+  "03-07": {
+    "section": "Teatro",
+    "place": "Nueva York",
+    "title": "De la tira cómica al escenario",
+    "body": "El Theatre 80 St. Marks presenta el musical You’re a Good Man, Charlie Brown. El pequeño protagonista de las historietas tiene ahora la voz y el rostro del actor Gary Burghoff.",
+    "refs": [
+      "https://www.concordtheatricals.com/p/44705/youre-a-good-man-charlie-brown-original"
+    ]
+  },
+  "03-19": {
+    "section": "Futbol",
+    "place": "México",
+    "title": "El Atlante rescata un empate en siete minutos",
+    "body": "El Oro tenía dos goles de ventaja en el encuentro de Copa. Ernesto Cisneros descontó al minuto 83 y José Luis Desachy puso el 2 a 2 al llegar el minuto 90.",
+    "refs": [
+      "https://www.rsssf.org/tablesm/mex68.html"
+    ]
+  },
+  "04-30": {
+    "section": "Futbol",
+    "place": "México",
+    "title": "Dos goles por cabeza contra el Oro",
+    "body": "Francisco Linares abrió y cerró la cuenta del Toluca. Entre sus dos tantos, Vicente Pereda hizo otro par para dejar el marcador de Copa en cuatro a cero.",
+    "refs": [
+      "https://www.rsssf.org/tablesm/mex68.html"
+    ]
+  },
+  "05-14": {
+    "section": "Futbol",
+    "place": "México",
+    "title": "Veracruz se decide en los penales",
+    "body": "Ni la prórroga deshizo el empate a uno entre Veracruz y Cruz Azul. El pase a la final de Copa fue para los veracruzanos en los penales. En la otra semifinal, Atlas y Toluca igualaron a un gol en la vuelta.",
+    "refs": [
+      "https://www.rsssf.org/tablesm/mex68.html"
+    ]
+  },
+  "07-09": {
+    "section": "Futbol",
+    "place": "México",
+    "title": "León toma la delantera desde el minuto tres",
+    "body": "Luis Estrada marcó al comenzar el encuentro y volvió a hacerlo en la segunda parte. El León venció al Morelia por cuatro goles a uno.",
+    "refs": [
+      "https://www.rsssf.org/tablesm/mex68.html"
+    ]
+  },
+  "07-22": {
+    "section": "Internacional",
+    "place": "Turquía",
+    "title": "Tiembla el valle de Mudurnu",
+    "body": "Un terremoto ha sacudido el oeste de Anatolia. Hay noticias de pérdidas humanas y daños extensos en la región del valle de Mudurnu.",
+    "refs": [
+      "https://pubs.geoscienceworld.org/ssa/bssa/article-abstract/59/2/521/116665/The-Mudurnu-Valley-West-Anatolia-Turkey-earthquake?redirectedFrom=fulltext"
+    ]
+  },
+  "07-23": {
+    "section": "América",
+    "place": "Puerto Rico",
+    "title": "Puerto Rico se pronuncia sobre su estatuto",
+    "body": "La fórmula del Estado Libre Asociado obtiene el respaldo de los votantes en el plebiscito de hoy. La consulta planteaba el porvenir político de la isla.",
+    "refs": [
+      "https://ww2.ceepur.org/sites/ComisionEE/es-pr/Legal/DocumentosOficinaAsuntosLegales/Compendio%20-%20Sobre%20Jurisprudencia%20Electoral%20y%20Asuntos%20Relacionados%20con%20la%20CEE%20-%20Tribunal%20Supremo%20de%20Puerto%20Rico.pdf"
+    ]
+  },
+  "07-27": {
+    "section": "Teatro",
+    "place": "Campeche",
+    "title": "Shakespeare abre el telón en Campeche",
+    "body": "El nuevo teatro cubierto del Seguro Social se inaugura con Sueño de una noche de verano. Manuel Ávila Cano dirige la representación de la comedia de Shakespeare.",
+    "refs": [
+      "https://sic.gob.mx/ficha.php?disciplina=&table=teatro&table_id=304"
+    ]
+  },
+  "08-25": {
+    "section": "Arquitectura",
+    "place": "Hermosillo",
+    "title": "Hermosillo estrena auditorio",
+    "body": "La capital sonorense inaugura su Auditorio Cívico. El proyecto del arquitecto Alfonso Palafox da a la ciudad un nuevo espacio de reunión y espectáculos.",
+    "refs": [
+      "https://sic.gob.mx/ficha.php?table=teatro&table_id=156"
+    ]
+  },
+  "09-16": {
+    "section": "Arquitectura",
+    "place": "Cajeme",
+    "title": "El día patrio trae un teatro a Cajeme",
+    "body": "En Sonora, la celebración de la Independencia coincide con la apertura de una sala teatral en Cajeme. El diseño es obra de los arquitectos Hiram Marcor y Heberto Martínez.",
+    "refs": [
+      "https://sic.gob.mx/ficha.php?disciplina=&table=teatro&table_id=412"
+    ]
+  },
+  "10-14": {
+    "section": "Boxeo",
+    "place": "Ciudad de México",
+    "title": "Un cuadrilátero en el Estadio Azteca",
+    "body": "La cita de Vicente Saldívar con el galés Howard Winstone lleva el boxeo de campeonato al Estadio Azteca. El mexicano representó al país en los Juegos de Roma.",
+    "refs": [
+      "https://relatosehistorias.mx/nuestras-historias/box-en-el-azteca"
+    ]
+  },
+  "10-19": {
+    "section": "Letras",
+    "place": "Guatemala",
+    "title": "El Nobel de Literatura para Miguel Ángel Asturias",
+    "body": "La Academia Sueca concede el Premio Nobel de Literatura al guatemalteco Miguel Ángel Asturias. El anuncio llega el mismo día en que el escritor cumple 68 años.",
+    "refs": [
+      "https://www.prensalibre.com/revista-d/historia-de-guatemala-asturias-recibe-el-nobel-de-literatura-en-1967/",
+      "https://retornodemiguelangelasturias.mcd.gob.gt/biografia/"
+    ]
+  },
+  "10-21": {
+    "section": "Deporte universitario",
+    "place": "México",
+    "title": "Los universitarios dejan en blanco al Poli Guinda",
+    "body": "En el clásico de futbol americano, la Universidad Nacional se impone al Poli Guinda por 52 puntos a cero. El equipo universitario tiene a Joaquín Castillo como mariscal de campo.",
+    "refs": [
+      "https://www.dgcs.unam.mx/boletin/bdboletin/2019_813.html"
+    ]
+  },
+  "10-22": {
+    "section": "Automovilismo",
+    "place": "México",
+    "title": "Jim Clark gana el Gran Premio de México",
+    "body": "El Lotus Ford de Jim Clark completa las 65 vueltas en menos de dos horas. El reloj señala una hora, 59 minutos y 28 segundos con siete décimas.",
+    "refs": [
+      "https://www.formula1.com/en/results/1967/races"
+    ]
+  },
+  "10-30": {
+    "section": "Ciencia",
+    "place": "Unión Soviética",
+    "title": "Dos naves se acoplan sin tripulación",
+    "body": "Los satélites soviéticos Kosmos 186 y 188 se han unido en órbita de manera automática. El encuentro se produjo apenas 62 minutos después de la partida del segundo vehículo.",
+    "refs": [
+      "https://www.nasa.gov/history/50-years-ago-the-first-automatic-docking-in-space/"
+    ]
+  },
+  "11-10": {
+    "section": "Ciencia",
+    "place": "Estados Unidos",
+    "title": "La Tierra posa a todo color",
+    "body": "El satélite ATS-3 ha obtenido una vista en color del disco terrestre. Desde el espacio se distinguen las bandas blancas de las nubes sobre el azul del planeta.",
+    "refs": [
+      "https://spinoff.nasa.gov/node/10490"
+    ]
+  },
+  "11-23": {
+    "section": "Vida cotidiana",
+    "place": "Nueva York",
+    "title": "Un gigante de aire sobre el desfile",
+    "body": "Entre los globos del desfile de Acción de Gracias de Macy’s flota una figura de Superman. Una fotografía de la NBC recoge el paso del personaje por Nueva York.",
+    "refs": [
+      "https://www.gettyimages.co.uk/detail/news-photo/pictured-superman-balloon-during-the-1967-macys-news-photo/2253361154"
+    ]
+  },
+  "11-24": {
+    "section": "Universidad",
+    "place": "Ciudad de México",
+    "title": "La Universidad reglamenta sus distinciones",
+    "body": "El Consejo Universitario de la UNAM ha aprobado el Reglamento del Mérito Universitario. Entre las distinciones para los estudiantes se encuentra la medalla Gabino Barreda.",
+    "refs": [
+      "https://www.ingenieria.unam.mx/comunicacion/mostrar_nota.php?id_noticia=98"
+    ]
+  },
+  "12-02": {
+    "section": "Deporte universitario",
+    "place": "Estados Unidos",
+    "title": "Perry Wallace abre camino en el baloncesto universitario",
+    "body": "Perry Wallace sale a la cancha con el equipo de baloncesto de Vanderbilt. Es la primera vez que un deportista negro compite en la categoría principal de la Conferencia del Sureste.",
+    "refs": [
+      "https://exhibitions.library.vanderbilt.edu/sesqui-1945-2024/item/mens-basketball/"
+    ]
+  },
+  "12-20": {
+    "section": "Transportes",
+    "place": "Nueva Jersey",
+    "title": "Un tren de turbina alcanza 275 kilómetros por hora",
+    "body": "En una prueba entre Trenton y New Brunswick, el TurboTrain ha alcanzado las 170,8 millas por hora. La marca corresponde al ensayo en la vía principal entre ambas ciudades.",
+    "refs": [
+      "https://www.trains-and-railroads.com/uac-turbotrain"
+    ]
+  }
+}
