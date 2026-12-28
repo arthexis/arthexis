@@ -1,0 +1,249 @@
+<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Partícula Alexia · Protoscopio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#03070c;color:#e8f2ef;font:11px monospace;letter-spacing:.16em}main{position:relative;height:100svh;min-height:540px;overflow:hidden;background:radial-gradient(ellipse at center,#10212e,transparent 69%)}header,footer{position:absolute;left:3%;right:3%;display:flex;align-items:center;justify-content:space-between;z-index:6}header{top:4%}footer{bottom:4%}small{display:block;color:#94a7b5;font-size:10px;line-height:1.6}h1{font:normal clamp(22px,3vw,48px) Georgia;margin:7px 0;letter-spacing:-.04em}button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;min-width:44px}button:hover,button:focus-visible{outline:1px solid currentColor}#info{border:1px solid #526270;border-radius:50%;font:italic 20px Georgia}#stage{position:absolute;left:50%;top:50%;width:min(92vw,96svh);aspect-ratio:1;transform:translate(-50%,-50%)}canvas{position:absolute;width:100%;height:100%;inset:0;transition:opacity .6s,transform .65s;opacity:.18;transform:scale(.94);pointer-events:none}canvas.front,#core{opacity:1;transform:none}.front{z-index:2}#core{animation:float 8s ease-in-out infinite alternate}@keyframes float{to{translate:0 -0.65%}}.key{position:absolute;z-index:6;transform:translate(-50%,-50%);display:flex;gap:7px;align-items:center;background:#050b12e8;border:1px solid #263644;border-radius:2px;padding:0 13px;color:var(--c)}.key b{font:22px Georgia}.key[aria-pressed=true]{background:var(--c);color:#041019;border-color:var(--c);box-shadow:0 0 24px color-mix(in srgb,var(--c) 24%,transparent)}#read{color:var(--ink);pointer-events:none}#eq{font:italic clamp(18px,1.8vw,30px) Georgia;letter-spacing:.01em;margin:8px 0}#meter{display:grid;grid-template-columns:1fr auto;gap:8px;color:var(--ink)}input{width:clamp(160px,18vw,280px);grid-column:span 2;accent-color:var(--ink);height:32px;cursor:ew-resize}dialog{background:#0b141e;color:white;border:1px solid #415462;max-width:min(410px,90vw);font:17px/1.55 Georgia;letter-spacing:0;padding:26px}dialog::backdrop{background:#020508c9}dialog button{border:1px solid #647581;padding:0 16px}#right{display:flex;align-items:center;gap:12px;text-align:right}#pause{font-size:18px}#stage:before{content:'';position:absolute;inset:7%;border-radius:100%;box-shadow:0 0 90px #559cb51e}
+@media(max-aspect-ratio: 11/10){#stage{width:min(97vw,66svh);top:46%}footer{flex-direction:column;gap:14px;bottom:2%;text-align:center}#meter{width:min(85vw,400px);text-align:left}input{width:100%}header{top:2%;left:5%;right:5%}#right small{display:none}.key{font-size:10px;padding:0 7px;gap:4px}#eq{font-size:21px;margin:5px}#read{background:#03070caf}}
+@media(max-height:650px) and (orientation:landscape){main{min-height:340px}#stage{width:81svh}.key{font-size:9px;padding:0 6px}#right small{display:none}footer{bottom:1%}#eq{font-size:16px}#read{background:#03070ccc}}
+@media(prefers-reduced-motion:reduce){canvas,#core{animation:none;transition:none}}
+
+#grip,.rank,#arra{position:absolute;z-index:3;transform:translate(-50%,-50%);border-radius:50%;color:var(--ink);padding:0}
+#grip{cursor:grab;touch-action:none;background:#03121cc9;border:1px solid currentColor;box-shadow:0 0 18px #030912;font:26px Georgia}
+#arra{left:50%;top:50%;background:#050910;color:#ffe7bc;border:1px solid currentColor;font-size:21px}
+#arra[aria-pressed=true]{box-shadow:0 0 32px #ffde92;animation:pulse 3s infinite alternate}
+@keyframes pulse{to{box-shadow:0 0 9px #ffde92}}
+.rank{color:#ffe7bc;border:1px solid #b2a37d;background:#09111e;font:bold 16px Georgia}
+.rank[aria-pressed=true]{background:#ffe7bc;color:#030910}
+#reset{position:relative;z-index:4;border:1px solid #4d6171;font-size:18px}
+#meter{grid-template-columns:1fr auto 44px;align-items:center;gap:2px 8px}#reset{grid-column:3;grid-row:1/3}
+#read{max-width:min(31vw,390px);background:#03070caa;text-shadow:0 1px 3px #000}
+#read small{letter-spacing:.06em;color:#c3d0d8}
+#meter[hidden]{display:none}
+#desc{font:15px/1.35 Georgia;letter-spacing:.01em;color:white}
+@media(max-aspect-ratio:11/10){#read{max-width:96vw}#stage{top:44%;width:min(96vw,60svh)}#meter{grid-template-columns:1fr auto 44px}.key{transform:translate(-50%,-50%) scale(.95)}#eq{margin:3px 0}footer{gap:6px}#desc{font-size:14px}}
+@media(max-width:600px){#stage{width:min(100vw,58svh)}.key{letter-spacing:.05em;padding:0 4px}.rank{min-width:37px;min-height:37px}#grip{min-width:40px;min-height:40px}}
+@media(prefers-reduced-motion:reduce){#arra{animation:none!important}}
+
+#bodyview{position:absolute;inset:5% 16%;z-index:5;background:radial-gradient(ellipse,#06121afc 40%,#06121ab8 63%,transparent 71%);color:#ffd36c}
+#bodyview svg{width:100%;height:100%;overflow:visible}
+#bodyview button{position:absolute;transform:translate(-50%,-50%);font:bold 17px monospace;letter-spacing:0;color:#ffe196;border-radius:50%;padding:0}
+#bodyview button[aria-pressed=true]{background:#ffdc68;color:#131008;min-height:29px;min-width:29px}
+#switch{position:absolute;z-index:6;top:15%;left:5%;color:#ffd36c;background:#061119;border:1px solid;font-size:10px}
+@media(max-width:600px){#bodyview button{min-height:32px;min-width:32px}#stage{width:min(97vw,56svh)}.rank{min-width:34px;min-height:34px}.key{font-size:9px}#title{letter-spacing:.06em}#switch{left:0}#stage:has(.rank:not([hidden])) .key{font-size:0;gap:0;min-width:37px}}
+#grip{z-index:7}#desc{font:13px monospace;letter-spacing:.04em;margin-top:6px;color:#b9c8d4}
+#desc:empty{display:none}
+@media(max-width:600px){.key{font-size:0;gap:0;min-width:38px}#read{min-height:80px}#stage{top:43%}#bodyview{inset:7% 18%}}
+@media(max-height:730px) and (orientation:portrait){#stage{top:42%;width:min(97vw,51svh)}footer{bottom:0}#eq{font-size:17px}#desc{margin:0;font-size:11px}}
+#core,#arra{animation:none!important}#flux{opacity:1;transform:none;transition:opacity .4s}#rate{color:#abe2ee;font-size:13px;letter-spacing:0;border-bottom:1px solid #537582}#time{margin-top:10px;font-size:10px;color:#9fd5e6;font-variant-numeric:tabular-nums}
+@media(max-width:550px){#right{gap:0}h1{font-size:19px}#time{font-size:9px}header{left:3%;right:3%}}
+#stage .key,#stage #arra{width:48px;height:48px;min-height:48px;min-width:48px;padding:0;justify-content:center;border-radius:50%;border:1px solid currentColor;background:#040b14cc;box-shadow:none}
+#stage .key b{font-size:29px}
+#stage .key[aria-pressed=true]{color:var(--c);box-shadow:0 0 18px var(--c),inset 0 0 12px var(--c)}
+#stage #arra[aria-pressed=true]{box-shadow:0 0 18px #ffdc98}
+#stage button:focus-visible{outline:2px solid white;outline-offset:3px;opacity:1!important}
+#stage button:hover{opacity:1!important}
+#stage .key[hidden],#stage #arra[hidden]{display:none}
+@media(max-width:600px){#stage .key{transform:translate(-50%,-50%)}#stage .key:nth-of-type(n){font-size:0}#stage .key b{font-size:25px}}
+</style>
+<main><header><div><small>ARTHEXIS　/　P⁺</small><h1>Partícula Alexia</h1><small>PROTOSCOPIO　·　02</small><div id=time></div></div><div id=right><small>VALENCIA　/　u u d<br>LÍNEA BASE</small><button id=rate aria-label="Velocidad de simulación">1×</button><button id=pause aria-label="Pausar simulación">Ⅱ</button><button id=info aria-label="Acerca del Protoscopio">i</button></div></header>
+<div id=stage><button hidden id=switch>CUERPO ⇄</button><div id=bodyview hidden><svg viewBox="0 0 680 900" preserveAspectRatio="none" fill="none" stroke="currentColor"><defs><path id="half" d="M340 38 Q400 38 390 115 L370 153 L373 179 Q466 189 480 233 L529 319 L592 389 L630 402 L666 462 L621 433 L600 444 L584 421 L495 355 L442 285 L421 379 Q455 464 440 536 L418 665 L413 825 L456 862 L366 862 L340 526"/></defs><g fill="#ffc05319" stroke-width="2"><use href="#half"/><use href="#half" transform="translate(680 0) scale(-1 1)"/></g><g opacity=".65" stroke-width="2"><path d="M340 100V535 M30 449L172 333 235 232 340 260 445 232 508 333 650 449 M277 830L287 625 340 453 393 625 403 830 M340 260L289 361 365 423 340 453"/><ellipse cx="340" cy="96" rx="38" ry="36"/><ellipse cx="340" cy="260" rx="26" ry="32"/></g><polyline id="path" stroke-width="4" opacity=".5"/><g id="trail" fill="#fff9cb"></g></svg></div><button id=arra aria-label="ARRA">★</button><button id=grip aria-label="Mover punto de control con las flechas" role=slider aria-valuemin=0 aria-valuemax=100>⊙</button><canvas id=core role=img aria-label="Esquema de valencia de un protón con dos quarks up y uno down"></canvas></div>
+<footer><div id=read aria-live=polite><span id=title></span><div id=eq></div><small id=val></small><div id=desc></div></div><div id=meter><button id=reset aria-label="Restablecer capa">↺</button><span id=param></span><output id=out></output><input type=range id=control min=0 max=100 value=65 aria-label="Intensidad de la capa"></div></footer></main>
+<dialog id=note><small>LÍNEA BASE　/　HIPÓTESIS</small><p>En la Línea Base se cree que la Partícula Alexia es un protón convencional modificado con el Protoscopio, un instrumento ficticio del futuro capaz de observar su interior y reconfigurar sus quarks.</p><p>El movimiento de u · u · d es una interpretación gráfica de valencia, sin órbitas físicas. τ mide tiempo de simulación. Daga estira las fluctuaciones, Hilo acopla desplazamientos, Copa los satura y Velo gira su proyección. El multiplicador regula el tiempo de todo el instrumento. Las líneas representan transformaciones matemáticas exploratorias de las cuatro polaridades. La paleta es provisional.</p><p>Las fuerzas aparecen como analogías del archivo de investigación. D y H son las matrices de Pauli Z y X. Velo muestra la rotación polar de exp(εD) exp(εH) exp(−εD) exp(−εH). Las distancias están normalizadas.</p><p>El árbol de Daga alude al sefirótico. Sus caminos se cortan si la distancia horizontal supera 190 unidades del dibujo. Hilo usa una red simbólica, sin localizaciones clínicas. Velo reconstruye una proyección de profundidad variable inspirada en la idea holográfica. Son metáforas de ficción.</p><p>★ ARRA representa la elección del jugador. Las trece prácticas clasifican la intervención inmediata. La autoridad y la resistencia del Reino condicionan el resultado. Un As puede desencadenar consecuencias hasta J por causalidad.</p><form method=dialog><button>Cerrar</button></form></dialog>
+<script>
+const $=s=>document.getElementById(s),stage=$('stage'),pi=Math.PI,{sin,cos,exp,sqrt,sinh,cosh}=Math
+let seed=197;function rand(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}
+function ctx(el){let size=innerWidth<700?880:1460;el.width=el.height=size;let c=el.getContext('2d');c.setTransform(size/1000,0,0,size/1000,size/2,size/2);return c}
+function dot(c,x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,2*pi);c.fill()}
+function line(c,pts,w=1){c.beginPath();pts.forEach(([x,y])=>c.lineTo(x,y));c.lineWidth=w;c.stroke()}
+function halo(c,x,y,r,stops){let g=c.createRadialGradient(x,y,0,x,y,r);stops.forEach(([n,v])=>g.addColorStop(n,v));dot(c,x,y,r,g)}
+let c=ctx($('core'))
+halo(c,0,0,462,[[0,'#213545'],[.62,'#0c1b2e'],[.87,'#183650'],[.918,'#48748a'],[.93,'#143445'],[1,'#09172800']])
+for(let j=0;j<64000;j++){let a=rand()*pi*2,r=427*Math.sqrt(rand()),x=r*cos(a),y=r*sin(a),z=sqrt(427**2-r*r),l=sin(x*.023+cos(y*.027)+z*.02)+cos(y*.04+sin(z*.033)*3+x*.01);c.globalAlpha=(.06+.39*rand())*(.56+.22*l);dot(c,x,y,rand()*1.7,'#a3dafa')}
+c.globalAlpha=1
+for(let i=0;i<240;i++){let a=i*pi/120,r=i%10?449:460;c.strokeStyle=i%10?'#547080':'#bed4dd';line(c,[[442*cos(a),442*sin(a)],[r*cos(a),r*sin(a)]],i%10?1:2)}
+let q=[[-147,-85,'u'],[119,-139,'u'],[42,159,'d']]
+const flux=document.createElement('canvas');flux.id='flux';stage.append(flux)
+const field=ctx(flux),small=innerWidth<700
+const sprites=q.map(([_,__,t])=>{let el=document.createElement('canvas');el.width=el.height=480;let c=el.getContext('2d');c.setTransform(1.5,0,0,1.5,240,240);let x=0,y=0;
+halo(c,x,y,159,[[0,'#e6ffff'],[.25,'#bde9ff'],[.53,'#518bad70'],[1,'#29639900']]);halo(c,x,y,69,[[0,'#102338'],[.65,'#1b4059'],[.93,'#729daf'],[1,'#ffffff']]);for(let j=0;j<5400;j++){let a=rand()*pi*2,r=68+Math.pow(rand(),3)*rand()*70;dot(c,x+r*cos(a),y+r*sin(a),rand()*1.8,'#c8f6ff72')}c.font='italic 68px Georgia';c.textAlign='center';c.fillStyle='white';c.fillText(t,x,y+20)
+return el})
+let tau=0,rate=1,dirty=true
+const dust=Array.from({length:small?440:1100},()=>[rand()*2*pi,420*sqrt(rand()),rand()*2*pi,rand()*2+1])
+function positions(T){
+ let a=levels[0]*.006,b=levels[1]*.0055,k=levels[2]*.015,e=levels[3]*.004,m=exp(2*e),h=cosh(e),s=sinh(e)
+ let theta=Math.atan2(h*s*(1/m-m),2*h*h-(m+1/m)*s*s)
+ let offsets=q.map((_,j)=>{
+ let u=T*1.24+2*pi*j/3,v=T*.83-2*pi*j/3
+ let x=(.61*sin(u)+.24*cos(2.31*v))*exp(a),y=(.66*cos(v)+.34*sin(1.79*u))*exp(-a)
+ let X=x*cosh(b)+y*sinh(b),Y=y*cosh(b)+x*sinh(b),d=62/sqrt(1+2*k*(X*X+Y*Y))
+ return [d*(X*cos(theta)-Y*sin(theta)),d*(X*sin(theta)+Y*cos(theta)),sin(v+.52*u)]
+ })
+ const avg=i=>offsets.reduce((sum,p)=>sum+p[i],0)/3
+ let ax=avg(0),ay=avg(1)
+ return offsets.map(([x,y,z],i)=>[q[i][0]+x-ax,q[i][1]-y+ay,z])
+}
+function render(T){
+ const f=field,p=positions(T),b=levels[1]*.0055,k=levels[2]*.015
+ f.clearRect(-500,-500,1000,1000)
+ f.save();f.beginPath();f.arc(0,0,426,0,pi*2);f.clip()
+ f.fillStyle='#bdefff'
+ for(let [a,r,h,w] of dust){
+ let wave=sin(3*a+T*1.1+r*.025),u=a+.024*cos(h+T*.85),R=r+(9+12*b)*wave+6*cos(h+T*1.75)
+ f.globalAlpha=.3+.23*sin(h+T+r*.05)
+ f.fillRect(R*cos(u),R*sin(u),w,w)
+ }
+ f.globalAlpha=1
+ for(let j=0;j<12;j++){
+ f.beginPath()
+ for(let l=0;l<=144;l++){
+ let a=l*pi/72,r=310+8*j+17*sin(3*a+T*.88+j*.18)+10*cos(5*a-1.18*T+j*.14)+6*sin(8*a+T*.71)
+ f.lineTo(r*cos(a),r*sin(a))
+ }
+ f.closePath();f.strokeStyle=j%4?'#9edaff25':'#9edaff66';f.lineWidth=1.2;f.stroke()
+ }
+ for(let j=0;j<3;j++){
+ let [x,y]=p[j],[u,v]=p[(j+1)%3],L=Math.hypot(u-x,v-y),nx=(y-v)/L,ny=(u-x)/L
+ for(let n=-7;n<=7;n++){
+ let amp=(20+62*sinh(b))/(1+.33*k),phase=T*2.9+j*2.09+n*.23
+ f.beginPath()
+ for(let l=0;l<=42;l++){
+ let t=l/42,w=sin(pi*t)*(n*5+amp*sin(2*pi*t+phase)+9*cos(t*18-phase*1.5))
+ f.lineTo(x+(u-x)*t+w*nx,y+(v-y)*t+w*ny)
+ }
+ f.strokeStyle=n===0?'#c9faffbb':'#96dafc44';f.lineWidth=n===0?2.2:1.1;f.stroke()
+ }
+ }
+ for(let j of [0,1,2].sort((a,b)=>p[a][2]-p[b][2])){
+ let [x,y,z]=p[j],r=160*(1+.12*z)
+ f.drawImage(sprites[j],x-r,y-r,r*2,r*2)
+ f.strokeStyle='#beedff99';f.lineWidth=1.25
+ for(let n=0;n<3;n++){let a=n*2*pi/3+.35*sin(T+j);f.beginPath();f.arc(x,y,r*.56,a,a+.88);f.stroke()}
+ }
+ f.restore()
+ layers.forEach(({canvas},j)=>{canvas.style.translate=active===j?'0px':(4*sin(.62*T+j*1.5))+'px '+(5*cos(.49*T+j))+'px'})
+ buttons.concat($('arra')).forEach((b,j)=>{b.style.opacity=j===active?1:.73+.14*sin(.84*T+j*1.256)})
+ flux.style.opacity=bodyMode?.19:active===4?.68:1
+ $('time').textContent='τ '+T.toFixed(2).padStart(6,'0')+'　·　'+(paused?'Ⅱ':'UUD')
+}
+const defs=[['♠','Daga','#ff986f',91,50,'a'],['♣','Hilo','#61edcf',9,50,'b'],['♥','Copa','#ffd36c',50,94,'kt'],['♦','Velo','#c8a1ff',50,6,'ε']]
+let active=1,levels=[65,65,65,65],layers=[],buttons=[]
+function draw(i){dirty=true;
+let t=levels[i]/100,a=t*.6,b=t*.55,k=t*1.5,e=t*.4,h=cosh(e),s=sinh(e),m=exp(2*e),ang=Math.atan2(h*s*(1/m-m),2*h*h-(m+1/m)*s*s)
+let f=[(x,y)=>[x*exp(a),y*exp(-a)],(x,y)=>[x*cosh(b)+y*sinh(b),y*cosh(b)+x*sinh(b)],(x,y)=>{let d=sqrt(1+2*k*(x*x+y*y)/280**2);return [x/d,y/d]},(x,y)=>[x*cos(ang)-y*sin(ang),y*cos(ang)+x*sin(ang)]][i]
+let g=layers[i],col=defs[i][2];g.clearRect(-500,-500,1000,1000);g.strokeStyle=col;g.save();g.scale(1,-1);g.beginPath();g.arc(0,0,425,0,2*pi);g.clip()
+for(let j=1;j<=18;j+=i===2?1:3){let pts=[];for(let n=0;n<=240;n++){let u=n*pi/120,r=j*(i==2?38:23);if(i==3)r*=1+.12*cos(5*u+j*.08);pts.push(f(r*cos(u),r*sin(u)))}g.globalAlpha=j%3?.41:.9;line(g,pts,j%3?1:2)}
+for(let j=0;j<36;j++){let u=j*pi/18,p=f(320*cos(u),320*sin(u));g.globalAlpha=j%3?.14:.46;line(g,[f(84*cos(u),84*sin(u)),f(600*cos(u),600*sin(u))],j%3?.8:1.6);dot(g,...p,j%3?2.6:5,col)}
+let cuts=0
+g.globalAlpha=1
+if(i===0){
+ const nodes=[[0,340],[-86,263],[86,263],[-86,140],[86,140],[0,65],[-86,-65],[86,-65],[0,-188],[0,-328]].map(v=>f(...v))
+ for(const [j,n] of [[0,1],[0,2],[1,2],[1,3],[2,4],[1,5],[2,5],[3,4],[3,5],[4,5],[3,6],[4,7],[5,6],[5,7],[5,8],[6,7],[6,8],[7,8],[8,9],[6,9],[7,9],[0,5]]){
+ let l=nodes[j],r=nodes[n],split=Math.abs(l[0]-r[0])>190
+ if(split){cuts++;for(let [x,y] of [[l,r],[r,l]])line(g,[x,x.map((v,k)=>v+.34*(y[k]-v))],3)}
+ else line(g,[l,r],3)
+ }
+ for(let v of nodes){dot(g,...v,14,col);dot(g,...v,10,'#10131a');dot(g,...v,4,col)}
+}
+if(i===1){
+ for(let sign of [-1,1]){
+ g.save();g.scale(sign,1);g.lineWidth=3
+ let shape=new Path2D('M 12 178 C 24 285 130 284 169 221 Q 255 209 257 123 Q 321 60 283 -23 Q 300 -111 232 -143 Q 211 -231 122 -221 Q 37 -277 14 -176 Q 3 -32 12 178 Z')
+ g.fillStyle='#03151d77';g.fill(shape);g.stroke(shape);g.clip(shape)
+ for(let n=-3;n<=3;n++){g.beginPath();g.moveTo(0,n*59);g.bezierCurveTo(100,100+n*46,143,-120+n*65,311,n*56);g.stroke()}
+ g.restore()
+ }
+ const neurons=Array.from({length:32},(_,j)=>{let u=j*2.4,r=sqrt((j+1)/32);return f(176*r*cos(u),154*r*sin(u))})
+ neurons.forEach((p,j)=>{for(let q of neurons.slice(j+1)){let d=Math.hypot(p[0]-q[0],p[1]-q[1]),w=sinh(b)*exp(-d/135);if(w>.065){g.globalAlpha=Math.min(1,w*3);line(g,[p,q],1+w*6)}}})
+ g.globalAlpha=1;neurons.forEach(v=>{dot(g,...v,7,'#04131b');dot(g,...v,4,col)})
+}
+if(i===3){
+ let project=(x,y,z)=>{let depth=t*(z*cos(ang)-x*sin(ang)),scale=620/(620-depth);return f(scale*(x*cos(ang)+z*sin(ang)),scale*(y+.28*depth))}
+ for(let j=-5;j<=5;j++)for(let u of [0,1]){let p=[];for(let n=-20;n<=20;n++){let x=u?j*42:n*10.5,y=u?n*10.5:j*42;p.push(project(x,y,102*cos(x/90)*cos(y/76)))}line(g,p,1.8)}
+ for(let j=0;j<500;j++){let a=j*2.4,r=220*sqrt(j/500),z=125*sin(j*49);dot(g,...project(r*cos(a),r*sin(a),z),1.8+z/118,col)}
+}
+g.restore()
+if(i!=active)return
+const path=t=>i==0?[145*exp(.6*t),0]:i==1?[-190*cosh(.55*t),-190*sinh(.55*t)]:i==2?[0,-280/sqrt(1+3*t)]:[300*sin(ang),300*cos(ang)]
+let [px,py]=path(t)
+g.strokeStyle=col;g.setLineDash([4,5]);line(g,[[0,0],[px,-py]],2);g.setLineDash([])
+$('grip').style.left=(50+px/10)+'%';$('grip').style.top=(50-py/10)+'%';$('grip').setAttribute('aria-valuenow',levels[i])
+$('desc').textContent=['Cortes · '+cuts+' / 22','Memoria · atención · intuición','', 'Plano → volumen · '+t.toFixed(2)][i]
+
+$('param').textContent=defs[i][5]+' · ADIM.';$('out').textContent=[a,b,k,e][i].toFixed(3)
+$('title').textContent='0'+(i+1)+'　/　'+defs[i][1].toUpperCase()+'　≈ '+['DÉBIL','FUERTE','GRAVEDAD','ELECTROMAG.'][i]
+$('eq').textContent=['Dₐ = diag(eᵃ, e⁻ᵃ)','Hᵦ = I cosh b + H sinh b','Sₜ(x) = x / √(1 + 2kt ‖x‖²)','[D, H] = 2iV'][i]
+$('val').textContent=['det Dₐ = 1　·　λ₊ = '+exp(a).toFixed(4),'det Hᵦ = 1　·　H₁₂ = '+sinh(b).toFixed(4),'‖x‖ = 1　·　‖Sₜ‖ = '+(1/sqrt(1+2*k)).toFixed(4),'θ POLAR　'+(ang*180/pi).toFixed(5)+'°'][i]
+}
+const practices=[
+['Compelling','Inducir','Provoca una respuesta ya posible en estas circunstancias.'],
+['Knowing','Conocer','Comprende un patrón, capacidad o relación existente.'],
+['Unveiling','Desvelar','Descubre o revela lo que normalmente pasa inadvertido.'],
+['Ruling','Regir','Gobierna directamente la conducta de un patrón existente.'],
+['Shielding','Proteger','Protege un patrón de efectos externos.'],
+['Veiling','Encubrir','Oculta un patrón o su manifestación al reconocimiento o la percepción.'],
+['Fraying','Desgastar','Disminuye o daña cualidades existentes.'],
+['Perfecting','Perfeccionar','Mejora, repara o fortalece cualidades existentes.'],
+['Weaving','Tejer','Modifica las cualidades o la configuración de un patrón.'],
+['Patterning','Refundir','Transforma de raíz un patrón existente.'],
+['Unraveling','Deshacer','Descompone o destruye la integridad de un patrón.'],
+['Making','Crear','Establece un patrón genuinamente nuevo de la nada.'],
+['Unmaking','Suprimir','Elimina de la existencia un patrón o el aspecto señalado.']]
+let ranks=[],chosen=0,ring=ctx(stage.appendChild(document.createElement('canvas')))
+function practice(n){
+chosen=n
+let [name,alias,what]=practices[n]
+$('title').textContent='★ ARRA　/　'+ranks[n].textContent+'　·　'+['I','I','I','II','II','II','III','III','III','IV','IV','V','V'][n]
+$('eq').textContent=name
+$('val').textContent='PROPUESTA · '+alias.toUpperCase()
+$('desc').textContent=what+' El rango no concede autoridad.'
+ring.clearRect(-500,-500,1000,1000);ring.strokeStyle='#ffdfa4'
+ranks.forEach((b,j)=>{b.setAttribute('aria-pressed',j===n);let a=2*pi*j/13;ring.globalAlpha=j===n?.92:.32;line(ring,[[62*sin(a),-62*cos(a)],[280*sin(a),-280*cos(a)]],j===n?3:1)})
+}
+practices.forEach(([name],j)=>{let b=document.createElement('button'),a=j*2*pi/13;b.className='rank';b.textContent=['A',2,3,4,5,6,7,8,9,10,'J','Q','K'][j];b.setAttribute('aria-label',b.textContent+' '+name);b.style.left=50+28*sin(a)+'%';b.style.top=50-28*cos(a)+'%';b.onclick=b.onfocus=()=>practice(j);ranks.push(b);stage.append(b)})
+$('arra').onclick=()=>select(4)
+function select(i){$('read').hidden=false;dirty=true;active=i;bodyMode=false;$('switch').hidden=i!==2;$('switch').textContent='CUERPO ⇄';$('bodyview').hidden=true;$('arra').hidden=false;$('core').style.opacity=1;
+let star=i===4
+$('arra').setAttribute('aria-pressed',star);$('grip').hidden=$('meter').hidden=star
+ranks.forEach(b=>b.hidden=!star);ring.canvas.hidden=!star;ring.canvas.classList.toggle('front',star)
+if(star){buttons.forEach((b,j)=>{b.setAttribute('aria-pressed',false);layers[j].canvas.classList.remove('front')});document.body.style.setProperty('--ink','#ffe7bc');practice(chosen);return}
+document.body.style.setProperty('--ink',defs[i][2]);buttons.forEach((b,j)=>{b.setAttribute('aria-pressed',i===j);layers[j].canvas.classList.toggle('front',i===j)});$('control').value=levels[i];draw(i)}
+defs.forEach(([sym,name,col,x,y],i)=>{let canvas=document.createElement('canvas'),b=document.createElement('button');stage.append(canvas,b);layers.push(ctx(canvas));buttons.push(b);b.className='key';b.setAttribute('aria-label',name);b.style.cssText='left:'+x+'%;top:'+y+'%;--c:'+col;b.innerHTML='<b>'+sym+'</b>';b.onclick=()=>select(i);draw(i)})
+let bodyMode=false,speed=55,dest=0,phase=0,paused=matchMedia('(prefers-reduced-motion:reduce)').matches
+const points=[[340,96,'Cerebro'],[340,260,'Corazón'],[30,449,'Mano izquierda'],[650,449,'Mano derecha'],[289,361,'Hígado'],[365,423,'Abdomen'],[277,830,'Pie izquierdo'],[403,830,'Pie derecho']]
+const routes=[[1,0],[0,1],[1,[235,232],[172,333],2],[1,[445,232],[508,333],3],[1,4],[1,4,5],[1,[340,453],[287,625],6],[1,[340,453],[393,625],7]]
+let dots=points.map(([x,y,name],j)=>{let b=document.createElement('button');b.textContent='⊕';b.title=name;b.setAttribute('aria-label',name);b.style.left=x/6.8+'%';b.style.top=y/9+'%';b.onclick=()=>route(j);$('bodyview').append(b);return b})
+let trail=Array.from({length:24},(_,j)=>{let d=document.createElementNS('http://www.w3.org/2000/svg','circle');d.setAttribute('r',11-j*.37);d.setAttribute('opacity',1-j/24);$('trail').append(d);return d})
+function route(j){dirty=true;dest=j;phase=.6;dots.forEach((b,n)=>b.setAttribute('aria-pressed',n===j));$('path').setAttribute('points',routes[j].map(v=>Array.isArray(v)?v:points[v].slice(0,2)).join(' '));$('title').textContent='COPA · COMPROMETIDA';$('eq').textContent=points[j][2];$('val').textContent='RUTA FICTICIA · '+(paused?'PAUSA':'EN TRÁNSITO');$('param').textContent='v RELATIVA';$('out').textContent=(speed/100).toFixed(2);$('control').value=speed;paint()}
+function paint(){let path=$('path'),len=path.getTotalLength();trail.forEach((d,j)=>{let pt=path.getPointAtLength(len*(1-Math.abs(1-((phase+2-j*.012)%2))));d.setAttribute('cx',pt.x);d.setAttribute('cy',pt.y)})}
+let last=0
+function tick(now){
+ if(!document.hidden&&(dirty||(!paused&&now-last>=1000/(small?24:30)-1))){
+ let dt=paused?0:Math.min(70,now-last)*rate;last=now;tau+=dt/1000
+ if(bodyMode&&speed&&dt){phase=(phase+dt*speed/19000)%2;paint()}
+ render(tau);dirty=false
+ }
+ requestAnimationFrame(tick)
+}
+$('rate').onclick=()=>{rate=rate===1?1.5:rate===1.5?.25:rate===.25?.5:1;$('rate').textContent=rate+'×'}
+requestAnimationFrame(tick)
+$('switch').onclick=()=>{if(bodyMode){select(2);return}bodyMode=true;$('switch').textContent='CAMPO ⇄';$('bodyview').hidden=false;$('grip').hidden=$('arra').hidden=true;$('core').style.opacity=.26;route(dest)}
+select(1)
+active=-1
+$('read').hidden=$('meter').hidden=$('grip').hidden=true
+buttons.forEach((b,j)=>{b.setAttribute('aria-pressed',false);layers[j].canvas.classList.remove('front')})
+function set(v){if(bodyMode){speed=55;route(0);return}levels[active]=Math.max(0,Math.min(100,Math.round(v)));$('control').value=levels[active];draw(active)}
+$('reset').onclick=()=>set(65)
+let grip=$('grip')
+grip.onpointerdown=e=>grip.setPointerCapture(e.pointerId)
+grip.onpointermove=e=>{
+if(!grip.hasPointerCapture(e.pointerId)||active===4)return
+let r=stage.getBoundingClientRect(),x=(e.clientX-r.left)*1000/r.width-500,y=(e.clientY-r.top)*1000/r.height-500
+if(active===0)set(100*Math.log(Math.max(1,x)/145)/.6)
+if(active===1)set(100*Math.asinh(y/190)/.55)
+if(active===2)set(100*((280/Math.max(1,y))**2-1)/3)
+if(active===3){let v=Math.atan2(-x,-y),l=0,h=.4;for(let j=0;j<20;j++){let e=(l+h)/2,p=sinh(e),q=cosh(e),m=exp(2*e);if(Math.atan2(q*p*(m-1/m),2*q*q-(m+1/m)*p*p)<v)l=e;else h=e}set(l*250)}
+}
+$('control').oninput=e=>{if(bodyMode){speed=+e.target.value;$('out').textContent=(speed/100).toFixed(2);paint();return}levels[active]=+e.target.value;draw(active)}
+$('info').onclick=()=>$('note').showModal()
+matchMedia('(prefers-reduced-motion:reduce)').addEventListener('change',ev=>{if(ev.matches&&!paused)$('pause').click()});if(paused){$('pause').textContent='▷';$('pause').setAttribute('aria-label','Reanudar')}
+$('pause').onclick=()=>{dirty=true;let stop=paused=!paused;if(bodyMode)$('val').textContent='RUTA FICTICIA · '+(paused?'PAUSA':'EN TRÁNSITO');$('arra').style.animationPlayState=stop?'paused':'running';$('core').style.animationPlayState=stop?'paused':'running';$('pause').textContent=stop?'▷':'Ⅱ';$('pause').setAttribute('aria-label',stop?'Reanudar simulación':'Pausar simulación')}
+onkeydown=e=>{if($('note').open||e.target===$('control'))return;let i=['ArrowRight','ArrowLeft','ArrowDown','ArrowUp'].indexOf(e.key);if(i>=0){e.preventDefault();if(e.target===grip){set(levels[active]+(i===0||i===3?1:-1));return}if(active===4){ranks[(chosen+(i===0||i===2?1:12))%13].focus();return}buttons[i].focus();select(i)}}
+</script></html>

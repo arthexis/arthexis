@@ -9,6 +9,7 @@ from apps.demand.github_webhook import receive
 from arthexis import intercal, operator_login, password_recovery
 from arthexis.annual import annual, annual_font, annual_font_licenses, desk
 from arthexis.markdown_site import markdown_document
+from arthexis.particle import particle
 from arthexis.public_web import home, public_view, readiness
 
 
@@ -19,6 +20,7 @@ def health(request):
 
 
 urlpatterns = [
+    path("particle", particle, name="particle"),
     path("uranus", intercal.uranus, name="uranus"),
     path("uranus/ui/<str:filename>", intercal.uranus),
     path("intercal", intercal.editor, name="intercal"),
