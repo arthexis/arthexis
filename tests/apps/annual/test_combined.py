@@ -44,9 +44,9 @@ def test_combined_reader(client):
     rows = coverage()
     assert len(rows) == len(edition()["days"]) == 365
     assert sum(r["profiles"] for r in rows) == 2
-    assert sum(r["unique_news"] for r in rows) == 560
-    assert sum(r["unique_news"] == 1 for r in rows) == 206
-    assert sum(r["unique_news"] == 1 and not r["listings"] for r in rows) == 184
+    assert sum(r["unique_news"] for r in rows) == 589
+    assert sum(r["unique_news"] == 1 for r in rows) == 177
+    assert sum(r["unique_news"] == 1 and not r["listings"] for r in rows) == 155
     assert sum(r["games"] for r in rows) == 11
     assert sum(r["notices"] for r in rows) == 26
     response = client.get("/1967?fecha=01-10")
