@@ -1,0 +1,13 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+#content form[method=post]{max-width:52rem;margin-block:1.25rem}
+#content form[method=post] label{display:block;font-weight:600;margin:0 0 .4rem}
+#content form[method=post] :is(input[type=text],textarea,select){width:100%;max-width:48rem;box-sizing:border-box;padding:.65rem;font:inherit}
+#content form[method=post] button{background:var(--button-bg);color:var(--button-fg);padding:.75rem 1rem;border:0;border-radius:.25rem;cursor:pointer;margin-block:.4rem}
+#content form[method=post] button:last-child{background:var(--default-button-bg)}
+#content form[method=post] button:hover{background:var(--button-hover-bg)}
+#content form[method=post] .helptext{display:block;padding-top:.3rem}
+#content details summary{cursor:pointer;font-weight:600}
+</style>
+{% endblock %}

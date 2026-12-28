@@ -1,5 +1,5 @@
 """Closed schemas for the authenticated, owner-bound Drive provider."""
-from apps.annual import editor
+from apps.annual import editor, reading
 from apps.demand.drive_operations import Operation, choice, text
 from apps.demand.product_results import ID, NULL_ID, array, obj
 
@@ -15,7 +15,17 @@ def tool(fn, inputs, outputs, write=False):
                      "annual." + fn.__name__, write)
 
 
+STATUS = choice(("pending", "reviewed", "expand"))
+PROGRESS = obj(day=text(10), version=COUNT, status=STATUS, notes=text(4000))
+
 TOOLS = (
+    tool(reading.density, obj(day=text(10)),
+         obj(noticias=COUNT, dof=COUNT, otras=COUNT, semblanzas=COUNT, guia_diaria=COUNT,
+             en_curso=COUNT, efemerides=COUNT, nacimientos=COUNT, santoral_dhh=COUNT,
+             peliculas=COUNT, juegos=COUNT)),
+    tool(reading.progress, obj(day=text(10)), PROGRESS),
+    tool(reading.mark_day, obj(day=text(10), expected=COUNT, status=STATUS, notes=text(4000)),
+         PROGRESS, True),
     tool(editor.campaign, obj(name=text(100)), obj(campaign=ID), True),
     tool(editor.index, obj(day=text(10)), obj(articles=array(INFO, 1000))),
     tool(editor.read, obj(article=ID, version=ID),

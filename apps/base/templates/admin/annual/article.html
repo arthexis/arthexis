@@ -1,0 +1,37 @@
+{% extends "admin/annual/form.html" %}
+{% block content %}
+<p><a href="{% url 'admin:annual_edition_changelist' %}">Revisar el año</a> · <a href="{% url 'admin:annual_article_changelist' %}">Artículos</a></p>
+<h2>{% if private %}Ficción privada · {{ article.campaign.name }}{% if basis %} · Original #{{ basis }}{% endif %}{% else %}Edición histórica{% endif %}</h2>
+{% if article %}
+<p>Versión actual {{ article.version }} · Publicada {{ article.published|default:"ninguna" }}
+{% if not private and article.published %} · <a href="{% url 'admin:annual_article_variant' article.pk %}">Crear variante</a>{% endif %}</p>
+{% endif %}
+{% if restoring %}<p>Versión anterior. Guarda una nueva revisión para restaurarla.</p>{% endif %}
+<form method="post">{% csrf_token %}
+{% if variant %}<input type="hidden" name="basis" value="{{ basis }}">{% endif %}
+{{ form.as_p }}
+<button name="action" value="preview">Vista previa</button>
+<button name="action" value="draft">Guardar borrador</button>
+</form>
+{% if preview %}
+<section style="background:#f7f1e3;color:#211e18;max-width:44rem;padding:1rem;margin:1rem 0;overflow-wrap:anywhere">
+<strong>Vista previa · {% if private %}Ficción privada{% else %}Historia{% endif %}</strong>
+<h2 style="color:inherit">{% for part in preview.title %}{% include "admin/annual/part.html" %}{% endfor %}</h2>
+<p style="font:1.2rem/1.5 Georgia,serif">{% for part in preview.body %}{% include "admin/annual/part.html" %}{% endfor %}</p>
+{% for url in preview.sources %}<div>{{ url }}</div>{% endfor %}
+</section>
+{% endif %}
+{% if publish %}
+<form method="post">{% csrf_token %}
+<fieldset class="module aligned"><h2>Publicar sólo la versión guardada {{ article.version }} · {{ article.edition_id|date:"Y-m-d" }}</h2>
+<p>Los cambios sin guardar no se publican.</p>
+{{ publish.as_p }}
+<button name="action" value="publish">{% if private %}Publicar en campaña privada{% else %}Publicar en el periódico público{% endif %}</button></fieldset>
+</form>
+{% endif %}
+{% if article %}<h2>Historial</h2>
+{% for rev in history %}
+<p>v{{ rev.number }} · {{ rev.title }} · {{ rev.author|default:"Redacción" }} · {{ rev.created }} · {{ rev.review.note|default:"Borrador" }}
+<a href="?restore={{ rev.number }}">Recuperar como borrador</a></p>
+{% endfor %}{% endif %}
+{% endblock %}

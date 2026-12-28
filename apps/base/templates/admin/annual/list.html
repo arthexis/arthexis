@@ -1,0 +1,7 @@
+{% extends "admin/change_list.html" %}
+{% block object-tools %}
+<ul class="object-tools">
+<li><a href="{% url 'admin:annual_edition_changelist' %}">Revisar el año</a></li>
+<li><a href="{% url 'admin:annual_article_new' %}">Nuevo borrador</a></li>
+</ul>
+{% endblock %}

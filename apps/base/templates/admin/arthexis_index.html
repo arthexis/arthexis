@@ -15,6 +15,16 @@
 {% block content %}
 {% workbench_overview as snapshot %}
 <div class="wb-overview">
+  {% for app in app_list %}{% if app.app_label == "annual" %}
+  <section class="wb-section">
+    <h2>El Correo del Mundo · 1967</h2>
+    <div class="wb-links">
+      <a href="{% url 'admin:annual_edition_changelist' %}">Revisar las 365 ediciones</a>
+      <a href="{% url 'admin:annual_article_changelist' %}">Artículos y variantes</a>
+      <a href="{% url 'admin:annual_article_new' %}">Nuevo borrador</a>
+    </div>
+  </section>
+  {% endif %}{% endfor %}
   <h2>Repository coordination</h2>
   {% include 'demand/work_queue.html' %}
   {% if snapshot %}
