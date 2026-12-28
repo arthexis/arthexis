@@ -1,0 +1,106 @@
+const deskData = JSON.parse(byId('desk-data').textContent);
+function renderDesk(key) {
+  const root = byId('desk');
+  root.replaceChildren();
+  const {calendar: records, stations, cards} = deskData;
+  const row = records[key];
+  function column(title) {
+    const box = add(root,'section');
+    add(box,'h2',title);
+    return box;
+  }
+  function nearby(box,field) {
+    const other = keys.find(k=>k>key && records[k][field])
+        || keys.find(k=>records[k][field]);
+    if (other) link(add(box,'p'),'Ver '+format(other),editionUrl(other));
+  }
+  const history = column('En un día como hoy');
+  if (row.memory) {
+    add(history,'p',row.memory.year+' · '+row.memory.summary);
+    link(history,'Fuente de la efeméride',row.memory.source);
+  } else {
+    add(history,'small','Sin efeméride cotejada para esta fecha.');
+    nearby(history,'memory');
+  }
+  add(history,'h3','Nacimientos');
+  for (const person of row.births || []) {
+    const line = add(history,'p',person.year+' · ');
+    link(line,person.name,person.link);
+    line.append(' · '+person.summary+' ');
+    link(line,'Fuente',person.source);
+  }
+  if (!row.births) nearby(history,'births');
+
+  const church = column('Santoral');
+  const feast = row.feast;
+  if (feast) {
+    add(church,'h3',feast.summary);
+    link(church,'Liturgia de hoy',feast.url);
+    add(church,'p',feast.passages);
+    add(church,'small','Pasajes del formulario tradicional. Dios Habla Hoy es una traducción posterior a 1967.');
+    link(church,'Referencia del misal de 1962',feast.source);
+    add(church,'small','La celebración local puede variar.');
+  } else {
+    add(church,'small','Sin formulario verificado para esta edición.');
+    nearby(church,'feast');
+  }
+  add(church,'h3','La Luna');
+  add(church,'p',row.moon+' % de la cara visible iluminada.');
+  add(church,'small','Cálculo aproximado al mediodía de Ciudad de México (18 UTC). J. Meeus, Astronomical Algorithms, cap. 48.');
+
+  const weather = column('El tiempo');
+  const unit = (v,u)=>v===null?'sin dato':v+' '+u;
+  for (const station of stations) {
+    link(add(weather,'h3'),station.name+' · '+station.code,station.url);
+    const obs = station.days[key];
+    add(weather,'p',obs ? 'Máx. '+unit(obs.maximum,'°C')+' · Mín. '+unit(obs.minimum,'°C')
+        +' · Lluvia en 24 h '+unit(obs.mm,'mm') : 'Sin registro para esta fecha.');
+  }
+  add(weather,'small','SMN-CONAGUA · Observaciones históricas. Reconstrucción editorial no oficial.');
+  link(weather,'Condiciones del SMN','https://wwwsmn.conagua.gob.mx/es/terminos-y-condiciones');
+
+  if (row.events.length) {
+    const follow = column('Seguimiento histórico');
+    for (const event of row.events) {
+      add(follow,'h3',event.title);
+      add(follow,'small',event.status);
+      add(follow,'p',event.update || 'Sin parte nuevo documentado para hoy.');
+      link(follow,'Inicio · '+format(event.start),editionUrl(event.start));
+      link(add(follow,'div'),event.update?'Fuente del día':'Fuente de apertura',event.ref);
+    }
+  }
+  const cinema = column('Cartelera');
+  if (!row.films) {
+    add(cinema,'small','Sin función confirmada para hoy.');
+    nearby(cinema,'films');
+  }
+  for (const film of row.films || []) {
+    add(cinema,'h3',film.title ? film.title+' ('+film.original+')' : film.original);
+    add(cinema,'small',film.territory+' · '+(film.estimated?'Selección editorial de 14 días. Sin función confirmada hoy.':'Estreno documentado'));
+    add(cinema,'p',film.note);
+    link(cinema,'Fuente del estreno · '+film.start,film.source);
+  }
+  if (row.games) {
+    const games = column('Juegos y pasatiempos');
+    for (const review of row.games) {
+      add(games,'h3',review.title);
+      add(games,'p',review.summary);
+      link(games,'Selección editorial · fuente del juego',review.source);
+    }
+  }
+  if (row.ad) {
+    const box = column('Recreación publicitaria');
+    box.className = 'advert';
+    const ad = cards[row.ad];
+    add(box,'h3',ad.product);
+    add(box,'strong',ad.maker+' · '+ad.market);
+    add(box,'p',ad.text);
+    add(box,'small','Selección de época. Sin anuncio confirmado en esta fecha ni patrocinio actual.');
+    const detail = add(box,'details');
+    add(detail,'summary','Procedencia y derechos');
+    add(detail,'p',ad.evidence);
+    link(add(detail,'p'),'Fuente del producto',ad.source);
+    if (ad.second) link(add(detail,'p'),'Historia del fabricante',ad.second);
+    add(detail,'p',ad.rights);
+  }
+}
