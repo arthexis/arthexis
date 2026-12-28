@@ -101,6 +101,17 @@ article p,article small,nav strong{overflow-wrap:anywhere}
 @media (forced-colors:active) {
   .ribbon{background:Canvas;color:CanvasText;border:1px solid CanvasText}
 }
+#desk{border-block:4px double;margin:18px 0;padding:14px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:20px}
+#desk section{border-top:2px solid;padding-top:9px;overflow-wrap:anywhere}
+#desk h2{font-size:28px}
+#desk h3{font-size:21px;margin-top:10px}
+#desk p,#desk a{font-size:17px;line-height:1.35}
+#desk small{display:block;text-transform:none;letter-spacing:0}
+#desk .advert{border:3px double;padding:14px;text-align:center}
+#desk .advert h3{font:400 26px/1.2 "Alfa Slab One",Georgia,serif}
+#desk .advert details{text-align:left}
+#desk summary{cursor:pointer}
+#desk-jump{display:block;text-align:center;font:600 16px/1.5 "Archivo Narrow",Arial,sans-serif;margin-top:10px}
 </style>
 </head>
 <body>
@@ -132,6 +143,7 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 </nav>
 <p id="notice" role="status"></p>
 <noscript>Activa JavaScript para consultar las ediciones de 1967.</noscript>
+{% if almanac %}<a id="desk-jump" href="#desk">Almanaque · Efemérides, santoral y tiempo ↓</a>{% endif %}
 <main>
 <section id="lead" aria-label="Crónica del día"></section>
 <aside>
@@ -139,6 +151,10 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 <h2>Guía cultural</h2><div id="guide"></div>
 </aside>
 </main>
+{% if almanac %}
+<section id="desk" tabindex="-1" aria-label="Almanaque de la edición"></section>
+{{ almanac|json_script:"desk-data" }}
+{% endif %}
 <section id="back"></section>
 <footer>Reconstrucción editorial · Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Las horas son locales.
 <details><summary>Fuentes y mapas</summary>Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.</details>

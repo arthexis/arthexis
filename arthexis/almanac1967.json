@@ -1,0 +1,399 @@
+{
+  "births": {
+    "02-12": [
+      {
+        "link": "https://es.wikipedia.org/wiki/Abraham_Lincoln",
+        "name": "Abraham Lincoln",
+        "source": "https://www.loc.gov/item/today-in-history/february-12/",
+        "summary": "Presidente de los Estados Unidos durante la Guerra de Secesión.",
+        "year": 1809
+      },
+      {
+        "link": "https://es.wikipedia.org/wiki/Charles_Darwin",
+        "name": "Charles Darwin",
+        "source": "https://www.darwinproject.ac.uk/about-darwin",
+        "summary": "Naturalista inglés, autor de El origen de las especies.",
+        "year": 1809
+      }
+    ],
+    "03-20": [
+      {
+        "link": "https://es.wikipedia.org/wiki/Henrik_Ibsen",
+        "name": "Henrik Ibsen",
+        "source": "https://www.ibsen.uio.no/tidstavle.xhtml",
+        "summary": "Dramaturgo noruego, autor de Casa de muñecas.",
+        "year": 1828
+      }
+    ],
+    "07-06": [
+      {
+        "link": "https://es.wikipedia.org/wiki/Juan_O%27Gorman",
+        "name": "Juan O'Gorman",
+        "source": "https://www.gaceta.unam.mx/conmemoran-43-aniversario-luctuoso-de-juan-ogorman/",
+        "summary": "Arquitecto y muralista mexicano vinculado a la Biblioteca Central de la UNAM.",
+        "year": 1905
+      },
+      {
+        "link": "https://es.wikipedia.org/wiki/Frida_Kahlo",
+        "name": "Frida Kahlo",
+        "source": "https://www.gob.mx/cultura/prensa/frida-kahlo-creadora-de-una-pintura-personal-y-metaforica",
+        "summary": "Pintora mexicana que hizo del autorretrato una parte central de su obra.",
+        "year": 1907
+      }
+    ],
+    "09-26": [
+      {
+        "link": "https://es.wikipedia.org/wiki/Pablo_VI",
+        "name": "Pablo VI",
+        "source": "https://www.vatican.va/content/paul-vi/en/biografia/documents/hf_p-vi_spe_20190722_biografia.html",
+        "summary": "Giovanni Battista Montini, antiguo arzobispo de Milán, elegido papa en 1963.",
+        "year": 1897
+      },
+      {
+        "link": "https://es.wikipedia.org/wiki/George_Gershwin",
+        "name": "George Gershwin",
+        "source": "https://www.loc.gov/loc/lcib/9809/gershwin",
+        "summary": "Compositor estadounidense de Rhapsody in Blue.",
+        "year": 1898
+      }
+    ],
+    "12-27": [
+      {
+        "link": "https://es.wikipedia.org/wiki/Johannes_Kepler",
+        "name": "Johannes Kepler",
+        "source": "https://science.nasa.gov/solar-system/orbits-and-keplers-laws/",
+        "summary": "Astrónomo que describió las órbitas elípticas de los planetas.",
+        "year": 1571
+      },
+      {
+        "link": "https://es.wikipedia.org/wiki/Louis_Pasteur",
+        "name": "Louis Pasteur",
+        "source": "https://www.pasteur.fr/en/node/3101",
+        "summary": "Investigador francés que desarrolló una vacuna contra la rabia.",
+        "year": 1822
+      }
+    ]
+  },
+  "cards": {
+    "blanco": {
+      "evidence": "El fabricante documenta la línea desde 1945 y su consumo en México en los años sesenta.",
+      "first": "01-01",
+      "maker": "Bimbo",
+      "market": "México",
+      "product": "Pan Blanco",
+      "rights": "Texto original de Arthexis. Sin reproducción del anuncio de época.",
+      "second": "https://grupobimbo.com/es/marcas/mexico/mexico",
+      "source": "https://www.grupobimbo.com/es/nosotros/historia/1960-1970/bimbo-un-habito-familiar",
+      "text": "Para el recreo, dos rebanadas y el guiso que quedó de ayer. Envuelva el emparedado en papel y llévelo en la cartera."
+    },
+    "gansito": {
+      "evidence": "Marinela documenta la venta del pastelito desde los años cincuenta y Bimbo su consumo en los sesenta.",
+      "first": "01-01",
+      "maker": "Marinela",
+      "market": "México",
+      "product": "Gansito",
+      "rights": "Texto original de Arthexis. Sin reproducción del anuncio de época.",
+      "second": "https://www.grupobimbo.com/es/prensa/comunicados/liderazgo/marinela-festeja-su-60-aniversario",
+      "source": "https://www.grupobimbo.com/es/nosotros/historia/1960-1970/bimbo-un-habito-familiar",
+      "text": "Un pastelito para la pausa de la tarde. Pídalo en la tienda al volver de la escuela."
+    },
+    "tostado": {
+      "evidence": "El fabricante documenta la línea desde 1945 y su consumo en México en los años sesenta.",
+      "first": "01-01",
+      "maker": "Bimbo",
+      "market": "México",
+      "product": "Pan Tostado",
+      "rights": "Texto original de Arthexis. Sin reproducción del anuncio de época.",
+      "second": "https://grupobimbo.com/es/marcas/mexico/mexico",
+      "source": "https://www.grupobimbo.com/es/nosotros/historia/1960-1970/bimbo-un-habito-familiar",
+      "text": "Lleve a la mesa un plato de tostadas. La mantequilla y la mermelada harán el resto."
+    },
+    "toyota": {
+      "evidence": "Toyota documenta su lanzamiento en Japón en noviembre de 1966 y ventas de la gama en 1967.",
+      "first": "01-01",
+      "maker": "Toyota",
+      "market": "Japón",
+      "product": "Corolla · sedán de dos puertas",
+      "rights": "Texto original de Arthexis. Sin reproducción del anuncio de época.",
+      "second": "",
+      "source": "https://www.toyota-global.com/company/history_of_toyota/75years/text/entering_the_automotive_business/chapter1/section3/item1.html",
+      "text": "Dos puertas para salir de la rutina. Conozca el Corolla y escoja un camino para el domingo."
+    },
+    "toyota4": {
+      "evidence": "Toyota fecha la incorporación de cuatro puertas en mayo de 1967. Rotación desde el mes siguiente.",
+      "first": "06-01",
+      "maker": "Toyota",
+      "market": "Japón",
+      "product": "Corolla · sedán de cuatro puertas",
+      "rights": "Texto original de Arthexis. Sin reproducción del anuncio de época.",
+      "second": "",
+      "source": "https://www.toyota-global.com/company/history_of_toyota/75years/text/entering_the_automotive_business/chapter1/section3/item1.html",
+      "text": "Cuando sale toda la familia, cada asiento agradece una puerta a mano. Pregunte por el Corolla de cuatro puertas."
+    }
+  },
+  "feast": {
+    "01-01": {
+      "passages": "Tito 2:11-15; Lucas 2:21",
+      "source": "https://extraordinaryform.org/propers/0101CircumcisionD20.pdf",
+      "summary": "Circuncisión del Señor · Octava de Navidad",
+      "year": 1967
+    },
+    "01-06": {
+      "passages": "Isaías 60:1-6; Mateo 2:1-12",
+      "source": "https://extraordinaryform.org/propers/0106EpiphanyofOurLordD20.pdf",
+      "summary": "Epifanía del Señor",
+      "year": 1967
+    },
+    "01-13": {
+      "passages": "Isaías 60:1-6; Juan 1:29-34",
+      "source": "https://extraordinaryform.org/propers/0113BaptismofOurLordD20.pdf",
+      "summary": "Bautismo del Señor",
+      "year": 1967
+    },
+    "01-20": {
+      "passages": "Hebreos 11:33-39; Lucas 6:17-23",
+      "source": "https://extraordinaryform.org/propers/0120StsFabian&SebastianMartyrsD20.pdf",
+      "summary": "Santos Fabián y Sebastián",
+      "year": 1967
+    },
+    "02-02": {
+      "passages": "Malaquías 3:1-4; Lucas 2:22-32",
+      "source": "https://extraordinaryform.org/propers/0202PurificationD20.pdf",
+      "summary": "Purificación de María",
+      "year": 1967
+    },
+    "03-26": {
+      "passages": "1 Corintios 5:7-8; Marcos 16:1-7",
+      "source": "https://extraordinaryform.org/propers/EasterD20.pdf",
+      "summary": "Domingo de Resurrección",
+      "year": 1967
+    },
+    "05-14": {
+      "passages": "Hechos 2:1-11; Juan 14:23-31",
+      "source": "https://extraordinaryform.org/propers/PentecostD20.pdf",
+      "summary": "Domingo de Pentecostés",
+      "year": 1967
+    },
+    "06-24": {
+      "passages": "Isaías 49:1-3,5-7; Lucas 1:57-68",
+      "source": "https://extraordinaryform.org/propers/0624NativityStJohnBaptistD20.pdf",
+      "summary": "Natividad de san Juan Bautista",
+      "year": 1967
+    },
+    "06-29": {
+      "passages": "Hechos 12:1-11; Mateo 16:13-19",
+      "source": "https://extraordinaryform.org/propers/0629StsPeterandPaulApostlesD20.pdf",
+      "summary": "San Pedro y san Pablo, apóstoles",
+      "year": 1967
+    },
+    "07-01": {
+      "passages": "Hebreos 9:11-15; Juan 19:30-35",
+      "source": "https://extraordinaryform.org/propers/0701MostPreciousBloodD20.pdf",
+      "summary": "Preciosísima Sangre",
+      "year": 1967
+    },
+    "08-06": {
+      "passages": "2 Pedro 1:16-19; Mateo 17:1-9",
+      "source": "https://extraordinaryform.org/propers/0806TransfigurationD20.pdf",
+      "summary": "Transfiguración del Señor",
+      "year": 1967
+    },
+    "10-18": {
+      "passages": "2 Corintios 8:16-24; Lucas 10:1-9",
+      "source": "https://extraordinaryform.org/propers/1018StLukeEvangelistD20.pdf",
+      "summary": "San Lucas evangelista",
+      "year": 1967
+    },
+    "11-01": {
+      "passages": "Apocalipsis 7:2-12; Mateo 5:1-12",
+      "source": "https://extraordinaryform.org/propers/1101AllSaintsD20.pdf",
+      "summary": "Todos los Santos",
+      "year": 1967
+    },
+    "11-30": {
+      "passages": "Romanos 10:10-18; Mateo 4:18-22",
+      "source": "https://extraordinaryform.org/propers/1130StAndrewApostle1stD20.pdf",
+      "summary": "San Andrés apóstol",
+      "year": 1967
+    },
+    "12-08": {
+      "passages": "Proverbios 8:22-35; Lucas 1:26-28",
+      "source": "https://extraordinaryform.org/propers/1208ImmaculateConception2ndD20.pdf",
+      "summary": "Inmaculada Concepción de María",
+      "year": 1967
+    },
+    "12-25": {
+      "passages": "Hebreos 1:1-12; Juan 1:1-14",
+      "source": "https://extraordinaryform.org/propers/1225ChristmasDay3rdD20.pdf",
+      "summary": "Navidad · misa del día",
+      "year": 1967
+    },
+    "12-26": {
+      "passages": "Hechos 6:8-10; Hechos 7:54-59; Mateo 23:34-39",
+      "source": "https://extraordinaryform.org/propers/1226StStephenMartyrD20.pdf",
+      "summary": "San Esteban",
+      "year": 1967
+    },
+    "12-28": {
+      "passages": "Apocalipsis 14:1-5; Mateo 2:13-18",
+      "source": "https://extraordinaryform.org/propers/1228HolyInnocentsD20.pdf",
+      "summary": "Santos Inocentes",
+      "year": 1967
+    }
+  },
+  "games": {},
+  "memory": {
+    "01-01": {
+      "source": "https://www.oaxaca.gob.mx/ieepo/wp-content/uploads/sites/75/2018/09/ENE_INEHRM.pdf",
+      "summary": "Jesús González Ortega entra en la Ciudad de México al frente del ejército liberal.",
+      "year": 1861
+    },
+    "01-02": {
+      "source": "https://www.oaxaca.gob.mx/ieepo/wp-content/uploads/sites/75/2018/09/ENE_INEHRM.pdf",
+      "summary": "Muere Margarita Maza, compañera de Benito Juárez en los años de la Reforma.",
+      "year": 1871
+    },
+    "01-04": {
+      "source": "https://www.oaxaca.gob.mx/ieepo/wp-content/uploads/sites/75/2018/09/ENE_INEHRM.pdf",
+      "summary": "Mariano Paredes y Arrillaga asume la presidencia interina de México.",
+      "year": 1846
+    },
+    "01-11": {
+      "source": "https://www.gob.mx/palacionacional/articulos/efemeride-historica-benito-juarez-regresa-a-la-capital?idiom=es",
+      "summary": "Benito Juárez vuelve al centro de la capital. Una multitud acompaña a la comitiva por las calles.",
+      "year": 1861
+    },
+    "02-02": {
+      "source": "https://www.oaxaca.gob.mx/ieepo/wp-content/uploads/sites/75/2018/09/FEB_INEHRM.pdf",
+      "summary": "México y Estados Unidos firman el Tratado de Guadalupe Hidalgo, que pone fin a la guerra entre ambos países.",
+      "year": 1848
+    },
+    "03-18": {
+      "source": "https://www.gob.mx/firco/articulos/expropiacion-petrolera?idiom=es",
+      "summary": "Lázaro Cárdenas decreta la expropiación de bienes de las compañías petroleras que operan en México.",
+      "year": 1938
+    },
+    "04-07": {
+      "source": "https://www.who.int/about/history",
+      "summary": "Entra en vigor la Constitución de la Organización Mundial de la Salud. La fecha da origen al Día Mundial de la Salud.",
+      "year": 1948
+    },
+    "04-12": {
+      "source": "https://www.nasa.gov/image-article/an-historic-day-human-spaceflight/",
+      "summary": "Yuri Gagarin sale al espacio a bordo de la Vostok 1. Es el primer viaje espacial tripulado.",
+      "year": 1961
+    },
+    "05-05": {
+      "source": "https://www.gob.mx/sep/articulos/batalla-de-puebla-episodio-glorioso-de-nuestra-historia",
+      "summary": "El ejército mexicano al mando de Ignacio Zaragoza detiene el avance francés en Puebla.",
+      "year": 1862
+    },
+    "06-26": {
+      "source": "https://www.un.org/en/about-us/un-charter",
+      "summary": "Los delegados reunidos en San Francisco firman la Carta de las Naciones Unidas.",
+      "year": 1945
+    },
+    "07-18": {
+      "source": "https://www.gob.mx/defensa/documentos/18-de-julio-de-1872-aniversario-luctuoso-de-benito-juarez-garcia-benemerito-de-las-americas",
+      "summary": "Muere en la Ciudad de México Benito Juárez, presidente de la República.",
+      "year": 1872
+    },
+    "08-24": {
+      "source": "https://www.gob.mx/defensa/documentos/24-de-agosto-de-1821-fueron-firmados-los-tratados-de-cordoba",
+      "summary": "Juan O’Donojú y Agustín de Iturbide suscriben en Veracruz los Tratados de Córdoba.",
+      "year": 1821
+    },
+    "09-01": {
+      "source": "https://www.oaxaca.gob.mx/ieepo/wp-content/uploads/sites/75/2018/09/SEP_INEHRM.pdf",
+      "summary": "Plutarco Elías Calles inaugura el Banco de México.",
+      "year": 1925
+    },
+    "09-16": {
+      "source": "https://www.oaxaca.gob.mx/ieepo/wp-content/uploads/sites/75/2018/09/SEP_INEHRM.pdf",
+      "summary": "Miguel Hidalgo llama a los habitantes de Dolores a sumarse a la insurrección.",
+      "year": 1810
+    },
+    "09-27": {
+      "source": "https://www.oaxaca.gob.mx/ieepo/wp-content/uploads/sites/75/2018/09/SEP_INEHRM.pdf",
+      "summary": "El Ejército Trigarante entra en la Ciudad de México. La capital presencia la consumación de la Independencia.",
+      "year": 1821
+    },
+    "10-04": {
+      "source": "https://www.nasa.gov/history/dawn-of-the-space-age/",
+      "summary": "La Unión Soviética coloca en órbita el Sputnik 1, primer satélite artificial de la Tierra.",
+      "year": 1957
+    },
+    "10-05": {
+      "source": "https://www.oaxaca.gob.mx/ieepo/wp-content/uploads/sites/75/2018/09/OCT_INEHRM.pdf",
+      "summary": "El Plan de San Luis de Francisco I. Madero lleva esta fecha y convoca al levantamiento del 20 de noviembre.",
+      "year": 1910
+    },
+    "10-24": {
+      "source": "https://www.un.org/en/about-us/un-charter",
+      "summary": "Entra en vigor la Carta de San Francisco y nacen formalmente las Naciones Unidas.",
+      "year": 1945
+    },
+    "11-20": {
+      "source": "https://www.oaxaca.gob.mx/ieepo/wp-content/uploads/sites/75/2018/09/NOV_INEHRM.pdf",
+      "summary": "Llega el día señalado por el Plan de San Luis para iniciar la insurrección contra el gobierno de Porfirio Díaz.",
+      "year": 1910
+    },
+    "12-04": {
+      "source": "https://www.oaxaca.gob.mx/ieepo/wp-content/uploads/sites/75/2018/09/DIC_INEHRM.pdf",
+      "summary": "Nace en Durango Francisco Zarco, periodista y defensor de la causa liberal.",
+      "year": 1829
+    },
+    "12-06": {
+      "source": "https://www.oaxaca.gob.mx/ieepo/wp-content/uploads/sites/75/2018/09/DIC_INEHRM.pdf",
+      "summary": "Miguel Hidalgo ratifica en Guadalajara la abolición de la esclavitud.",
+      "year": 1810
+    },
+    "12-10": {
+      "source": "https://www.un.org/en/about-us/universal-declaration-of-human-rights/",
+      "summary": "La Asamblea General de las Naciones Unidas proclama en París la Declaración Universal de Derechos Humanos.",
+      "year": 1948
+    }
+  },
+  "openings": {
+    "06-15": {
+      "note": "Antonio Aguilar interpreta a dos primos que se parecen como dos gotas de agua. Entre las salas del estreno figuran Mariscala y Carrusel.",
+      "original": "Los alegres Aguilares",
+      "source": "https://diccionariodedirectoresdelcinemexicano.com/directores-cine-mex/zacarias-nogaim-miguel/?jsf=jet-engine&pagenum=6",
+      "start": "15/06/1967",
+      "territory": "México",
+      "title": ""
+    },
+    "07-20": {
+      "note": "Variedades y Carrusel presentan esta coproducción con Brasil. Luis Alcoriza dirige el episodio Divertimento.",
+      "original": "Juego peligroso",
+      "source": "https://diccionariodedirectoresdelcinemexicano.com/directores-cine-mex/alcoriza-de-la-vega-luis/?jsf=jet-engine&pagenum=2",
+      "start": "20/07/1967",
+      "territory": "México",
+      "title": ""
+    },
+    "08-17": {
+      "note": "La película de Juan Ibáñez se estrenó en los cines Roble, Mariscala y Estrella.",
+      "original": "Los caifanes",
+      "source": "https://diccionariodedirectoresdelcinemexicano.com/antologia-peliculas/pelicula-los-caifanes-juan-ibanez-1967/",
+      "start": "17/08/1967",
+      "territory": "México · Distrito Federal",
+      "title": ""
+    },
+    "12-12": {
+      "note": "Una pareja interracial anuncia sus planes de boda a la familia de ella.",
+      "original": "Guess Who’s Coming to Dinner",
+      "source": "https://www.history.com/this-day-in-history/december-12/hepburn-tracy-and-poitier-star-in-guess-whos-coming-to-dinner",
+      "start": "12/12/1967",
+      "territory": "Estados Unidos",
+      "title": ""
+    },
+    "12-21": {
+      "note": "Dos salas neoyorquinas reciben la película sobre un joven recién salido de la universidad.",
+      "original": "The Graduate",
+      "source": "https://www.history.com/this-day-in-history/december-21/the-graduate-opens-in-new-york-makes-alfa-romeo-duetto-spider-famous",
+      "start": "21/12/1967",
+      "territory": "Estados Unidos · Nueva York",
+      "title": ""
+    }
+  }
+}
