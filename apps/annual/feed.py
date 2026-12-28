@@ -8,6 +8,7 @@ from apps.configuration.codec import ConfigurationError
 
 from .models import Citation, Listing, Revision
 from .ribbons import segments
+from .selection import selection
 
 
 def edition(campaign=None):
@@ -37,6 +38,8 @@ def edition(campaign=None):
         days.setdefault(key, []).append({
             "title": row.title, "body": row.body, "place": row.place.name, "section": row.category.name,
             "refs": [c.source.url for c in row.citation_set.all()]})
+        if (row.article.seed or "").startswith("review34/") and row.number == 1:
+            days[key][-1]["credit"] = row.provenance
         if row.article.campaign_id:
             item = days[key][-1]
             item["kind"] = row.article.kind
@@ -55,5 +58,8 @@ def edition(campaign=None):
             "m": item.medium, "t": item.title, "v": item.venue, "h": item.hour,
             "p": item.place.name, "u": item.source.url})
     if len(days) != 365:
-        return json.loads(files("arthexis").joinpath("annual.json").read_text(encoding="utf8"))
+        fallback = json.loads(files("arthexis").joinpath("annual.json").read_text(encoding="utf8"))
+        for key, item in selection().items():
+            fallback["days"][key].append(item)
+        return fallback
     return {"days": days, "agenda": agenda}

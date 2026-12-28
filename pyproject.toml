@@ -66,7 +66,7 @@ include-package-data = true
 py-modules = ["manage"]
 
 [tool.setuptools.package-data]
-"arthexis" = ["annual.json", "annual_fonts/*.woff2", "annual_fonts/*.txt", "intercal_ui/*.html", "intercal_ui/*.css", "intercal_ui/*.js"]
+"arthexis" = ["annual.json", "annual_selection.json", "annual_fonts/*.woff2", "annual_fonts/*.txt", "intercal_ui/*.html", "intercal_ui/*.css", "intercal_ui/*.js"]
 "apps.base" = ["templates/**/*.html", "templates/**/*.txt"]
 "apps.demand" = ["templates/**/*.html", "static/**/*.js"]
 "apps.workflows" = ["templates/**/*.html"]

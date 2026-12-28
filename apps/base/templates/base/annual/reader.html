@@ -82,6 +82,7 @@ function story(parent, item, prefix='') {
   attribution(article,item,prefix);
   copyField(article,'h2',item.title);
   copyField(article,'p',item.body);
+  if (item.credit) add(article,'small',item.credit);
   const refs = add(article,'details');
   const city = cities[item.place] || (item.place.endsWith(', Distrito Federal') || item.place.endsWith(', Ciudad de México') ? cities['Ciudad de México'] : null);
   add(refs,'summary',city?'Fuentes y mapa de referencia':'Consultar fuentes');
