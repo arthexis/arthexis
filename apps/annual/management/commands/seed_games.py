@@ -19,6 +19,30 @@ SECTION = "Juegos y pasatiempos"
 STRONG = "https://www.museumofplay.org/toys/"
 REVIEWS = [
     (
+        "05-03",
+        "twister",
+        "Estados Unidos",
+        "Twister, un año después de aquella partida",
+        "Hace un año, Johnny Carson y Eva Gabor jugaron a Twister en la televisión norteamericana. Sobre el tapete, los participantes buscan con las manos y los pies los colores que les tocan. Lo difícil es conservar el equilibrio cuando el vecino también necesita sitio.",
+        "https://www.smithsonianmag.com/innovation/how-the-classic-american-game-of-twister-went-from-risque-to-record-breaking-180988656/",
+    ),
+    (
+        "12-28",
+        "battleship",
+        "Estados Unidos",
+        "Battleship, dos tableros frente a frente",
+        "Dos jugadores tratan de localizar la flota contraria. En la versión de Milton Bradley, las clavijas de plástico hacen las veces de las marcas a lápiz. El tablero levantado guarda el secreto de cada jugador.",
+        STRONG + "battleship/",
+    ),
+    (
+        "12-31",
+        "kerplunk",
+        "Estados Unidos",
+        "Kerplunk, el peso de una canica",
+        "En el juego de Ideal, las varillas sostienen las canicas. Por turnos se retira una varilla y se procura recoger el menor número de canicas caídas. La que parece más floja puede sostener todo el montón.",
+        "https://artsandculture.google.com/asset/game-kerplunk-ideal-toy-corporation/VgFa0eEcpv7i9w",
+    ),
+    (
         "02-12",
         "checkers",
         "Internacional",

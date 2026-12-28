@@ -16,7 +16,7 @@ def approve():
     call_command("seed_notices")
     call_command("seed_notices")
     assert before == edition()
-    assert ColumnPlacement.objects.filter(column="notice").count() == 23
+    assert ColumnPlacement.objects.filter(column="notice").count() == 26
     assert ColumnPlacement.objects.filter(column="local").count() == 7
     for placement in ColumnPlacement.objects.all():
         placement.full_clean()

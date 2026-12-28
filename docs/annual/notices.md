@@ -1,6 +1,6 @@
 # Avisos y noticias locales
 
-seed_notices sólo prepara 30 borradores históricos. La fecha corresponde
+seed_notices sólo prepara 33 borradores históricos. La fecha corresponde
 a la edición consultada. Son resúmenes propios de convocatorias y
 clasificados, sin teléfonos, domicilios ni datos de contacto. No se
 presupone que el objeto se vendiera ni que el destinatario respondiera.
@@ -10,7 +10,7 @@ No hay formulario externo, imágenes reproducidas ni datos de campaña.
   más siete notas locales de deslinde. Enlaces al índice del Diario
   Oficial de cada fecha. La convocatoria a la notaría 78 es distinta
   de la relativa a la 63. Un aviso de deslinde no acredita propiedad.
-- Texas: diecinueve avisos de cinco ediciones en The Portal to Texas
+- Texas: veintidós avisos de cinco ediciones en The Portal to Texas
   History, University of North Texas Libraries. Fecha y periódico por
   pieza. La hoja corresponde al facsímil del repositorio. Revisar contra
   el original antes de aprobar, pues el reconocimiento de texto puede

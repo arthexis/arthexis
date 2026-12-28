@@ -107,6 +107,11 @@ PAGES = [
                 "Piano pequeño",
                 "Se ofrece piano de poco tamaño.",
             ),
+            (
+                "sixrooms",
+                "Casa de seis piezas",
+                "Se ofrece en venta una casa de seis habitaciones.",
+            ),
             ("brick", "Casa en venta", "De ladrillo, con tres recámaras."),
         ],
     ),
@@ -116,6 +121,12 @@ PAGES = [
         "The Humble Echo · hoja 5",
         "https://texashistory.unt.edu/ark:/67531/metapth1060131/m1/5/",
         [
+            ("labs", "Cachorros", "Se ofrecen en venta cachorros de labrador."),
+            (
+                "two-baths",
+                "Casa de ladrillo",
+                "En venta, con tres recámaras y dos baños.",
+            ),
             ("color", "Televisión", "Se vende receptor de televisión en color, usado."),
             ("tuning", "Afinación", "Se afinan y reparan pianos."),
             ("sail", "Náutica", "Se ofrece velero de fibra de vidrio."),

@@ -29,3 +29,21 @@ Se incorporan 15 síntesis de política y administración mexicanas en third.jso
 Simulación de lectura con 74 notas de las tres colas y ocho de prensa. Las dos semblanzas, los avisos, reseñas, anuncios, fichas culturales, partes repetidos y secciones auxiliares se cuentan aparte. La cifra de 545 corresponde a textos distintos por fecha, título y cuerpo, pendiente de cotejo editorial semántico. La base sigue en 463. Sin resultados de lotería acreditados.
 
 Adiciones auxiliares de esta revisión: ocho formularios de misa, dos efemérides del INEHRM, Lincoln y Darwin el 12 de febrero, dos estrenos mexicanos según el Diccionario de Directores del Cine Mexicano, las damas según The Strong y dos avisos de Forney del 22 de enero (hoja 4, neumáticos y alhajas). No se reproducen datos de contacto ni anuncios originales.
+
+## Cuarto lote sobre #889
+
+La simulación anterior es la base de comparación. seed_newsroom añade
+15 borradores de fourth.json en 15 fechas distintas con una noticia y
+sin ficha cultural diaria. El índice del Diario Oficial acredita doce
+publicaciones. En cada ficha se enlazan el localizador de imagen y el
+índice consultado. Revisar los facsímiles antes de publicar. Los permisos
+solicitados no se dan por concedidos. Las otras tres fechas corresponden
+a los hechos reconstruidos con fuentes retrospectivas de CBS (entrada
+Jim Thompson), NASA (Surveyor 3, lanzamiento) y la Oficina del Historiador
+de EE. UU. (entrada Somoza Debayle, Anastasio).
+
+Con todos los borradores simulados hay 560 noticias, 206 fechas con una
+sola y 184 de ellas sin ficha cultural diaria. Quedan separados los tres
+avisos de Texas (Carthage, 29 de junio, hoja 12, y Humble, 13 de julio,
+hoja 5) y las tres reseñas de juegos adicionales. Sin aprobación simulada
+el corpus histórico sigue en 463 noticias.
