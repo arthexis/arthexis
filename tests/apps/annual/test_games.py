@@ -13,7 +13,7 @@ def test_game_review_dates_and_replay():
     call_command("seed_games")
     assert edition() == before
     rows = Revision.objects.filter(article__seed__startswith="games67/")
-    assert rows.count() == 8
+    assert rows.count() == 11
     for row in rows:
         assert row.article.campaign_id is None
         assert row.citation_set.get().source.url.startswith("https://")
@@ -26,6 +26,6 @@ def test_game_review_dates_and_replay():
         for r in items
         if r["section"] == "Juegos y pasatiempos"
     }
-    assert len(reviews) == 8
+    assert len(reviews) == 11
     assert "42 años" in reviews["10-31"]["body"]
     assert reviews["03-01"]["place"] == "México"

@@ -24,7 +24,7 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         root = Path(__file__).resolve().parents[4] / "docs/annual"
-        for batch in ("dispatches", "second", "third"):
+        for batch in ("dispatches", "second", "third", "fourth"):
             path = root / f"{batch}.json"
             if not path.is_file():
                 raise CommandError("Review files require a source checkout")
@@ -48,7 +48,8 @@ class Command(BaseCommand):
                     category=Category.objects.get_or_create(name=row["section"])[0],
                     place=Place.objects.get_or_create(name=row["place"])[0],
                     provenance="Índice del Diario Oficial · síntesis editorial"
-                    if batch == "third"
+                    if batch in {"third", "fourth"}
+                    and row["section"] == "Diario Oficial"
                     else f"Redacción · {batch} · ver créditos del lote",
                 )
                 revision.full_clean(exclude=["author"])
