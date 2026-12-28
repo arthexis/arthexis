@@ -16,7 +16,7 @@ def prepare():
     before = edition()
     call_command("seed_press")
     call_command("seed_press")
-    assert PressRecord.objects.count() == 10 and edition() == before
+    assert PressRecord.objects.count() == 39 and edition() == before
     for p in PressRecord.objects.all():
         p.full_clean()
         Review.objects.create(revision=p.revision, note="Test only")
@@ -79,3 +79,33 @@ def test_birthday_selection_and_profiles():
     assert "56 años" in days["03-20"][-1]["body"]
     assert "70 años" in days["09-26"][-1]["body"]
     assert days["12-08"][-1]["press"]["start"] == date(1968, 1, 1)
+
+
+def test_contemporary_batch_dates_credits_and_priority():
+    from apps.annual.management.commands.seed_press import GAZETTE
+    from urllib.parse import parse_qs, urlsplit
+
+    prepare()
+    result = edition()
+    days = result["days"]
+    targets = {row[0] for row in GAZETTE} | {"01-01", "10-15"}
+    assert len(targets) == 29
+    for key in targets:
+        assert len(days[key]) == 2 and key not in result["agenda"]
+        note = days[key][-1]
+        record = note["press"]
+        assert record["issued"] == "1967-" + key
+        if key in ("01-01", "10-15"):
+            assert record["authors"][0]["url"].endswith("/Pablo_VI")
+            continue
+        assert record["authors"] == []
+        if key != "02-06":
+            assert record["start"] is None
+        for link in note["refs"][1:]:
+            address = urlsplit(link)
+            assert address.hostname == "dof.gob.mx"
+            assert parse_qs(address.query)["fecha"] == [f"{key[3:]}/{key[:2]}/1967"]
+    assert days["02-06"][-1]["press"]["start"] == date(1966, 10, 17)
+    pair = days["05-16"][-1]
+    assert len(pair["refs"]) == 3
+    assert pair["press"]["parts"][1]["url"].endswith("/Manuel_Barbachano_Ponce")

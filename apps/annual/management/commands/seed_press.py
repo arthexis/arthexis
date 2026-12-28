@@ -20,6 +20,9 @@ from apps.annual.models import (
     Source,
 )
 
+from ._gazette import GAZETTE
+
+DOF = "Diario Oficial de la Federación"
 DIARY = "Diario de los Debates de la Cámara de Diputados"
 TAYLOR = "The Taylor Daily Press"
 SEP = "https://cronica.diputados.gob.mx/Debates/47/1er/Ord/19670919.html"
@@ -96,7 +99,78 @@ BIRTHS = [
         "https://science.nasa.gov/solar-system/orbits-and-keplers-laws/",
     ),
 ]
+
+
+def gazette_rows():
+    """Use the publication date for placement, never to infer the date of the act."""
+    for day, issue, notices, city, title, body in GAZETTE:
+        month, number = day.split("-")
+        urls = [
+            f"https://dof.gob.mx/index_111.php?day={number}&month={month}&year=1967"
+        ]
+        urls.extend(
+            f"https://dof.gob.mx/nota_to_imagen_fs.php?codnota={notice}&fecha={number}/{month}/1967&cod_diario={issue}"
+            for notice in notices
+        )
+        yield (
+            "dof-" + day,
+            day,
+            "1966-10-17" if day == "02-06" else None,
+            title,
+            body,
+            city,
+            "document",
+            DOF,
+            "Índice · " + ", ".join(map(str, notices)),
+            "",
+            urls,
+            ["Manuel Barbachano Ponce"] if day == "05-16" else [],
+            [],
+        )
+
+
+def event_date(value):
+    if not value:
+        return None
+    return date.fromisoformat("1967-" + value if len(value) == 5 else value)
+
+
 ROWS = [
+    *gazette_rows(),
+    (
+        "indulgencias",
+        "01-01",
+        "01-01",
+        "Nuevas normas sobre las indulgencias",
+        "En la constitución fechada hoy, Pablo VI distingue la indulgencia parcial de la plenaria. Entre las normas figura la de que, salvo excepción, sólo se podrá obtener una plenaria al día.",
+        "Roma",
+        "document",
+        HOLY,
+        "Fecha del documento · normas 1 y 6",
+        "Indulgentiarum doctrina",
+        [
+            "https://www.vatican.va/content/paul-vi/es/apost_constitutions/documents/hf_p-vi_apc_01011967_indulgentiarum-doctrina.html"
+        ],
+        [POPE],
+        [("Pablo PP. VI", POPE, False)],
+    ),
+    (
+        "laicos",
+        "10-15",
+        "10-15",
+        "El lugar de los laicos en la Iglesia",
+        "Con ocasión del tercer Congreso Mundial del Apostolado de los Laicos, Pablo VI pide a los pastores que acompañen a los seglares. La homilía destaca la misión de los fieles en el apostolado.",
+        "Roma",
+        "document",
+        HOLY,
+        "Homilía del 15 de octubre",
+        "III Congreso Mundial del Apostolado de los Laicos",
+        [
+            "https://www.vatican.va/content/paul-vi/es/homilies/1967/documents/hf_p-vi_hom_19671015.html"
+        ],
+        [POPE],
+        [("PABLO VI", POPE, False)],
+    ),
     (
         "agr",
         "03-20",
@@ -330,6 +404,7 @@ class Command(BaseCommand):
                 outlet=outlet,
                 country={
                     DIARY: "México",
+                    DOF: "México",
                     BIO: "Reconstrucción editorial",
                     HOLY: "Ciudad del Vaticano",
                     TAYLOR: "Estados Unidos",
@@ -337,11 +412,10 @@ class Command(BaseCommand):
                 headline=headline,
                 locator=locator,
                 genre=genre,
-                event_start=date(1968, 1, 1)
-                if key == "peace"
-                else date.fromisoformat("1967-" + when),
+                event_start=date(1968, 1, 1) if key == "peace" else event_date(when),
                 evidence={
                     DIARY: "Registro parlamentario",
+                    DOF: "Índice oficial de la edición",
                     BIO: "Fuentes biográficas posteriores",
                     HOLY: "Documento pontificio",
                     TAYLOR: "Prensa contemporánea · archivo UNT",
