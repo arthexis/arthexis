@@ -7,6 +7,8 @@ from django.apps import apps
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from apps.annual.selection import selection
+
 
 @transaction.atomic
 def seed():
@@ -24,6 +26,8 @@ def seed():
     data = json.loads(files("arthexis").joinpath("annual.json").read_text(encoding="utf8"))
     stories = [(date.fromisoformat("1967-" + key), i, row)
                for key, rows in data["days"].items() for i, row in enumerate(rows)]
+    stories.extend((date.fromisoformat("1967-" + key), None, row)
+                   for key, row in selection().items())
     listings = [(key, i, row) for key, rows in data["agenda"].items()
                 for i, row in enumerate(rows)]
     lookup("Edition", "day", {day for day, _, _ in stories})
@@ -33,8 +37,11 @@ def seed():
     sources = lookup("Source", "url", {url for _, _, r in stories for url in r["refs"]}
                      | {r["u"] for _, _, r in listings})
     existing = set(table("Article").values_list("seed", flat=True))
-    batch = [(day, f"862/{day}/{i}", row) for day, i, row in stories
-             if f"862/{day}/{i}" not in existing]
+    batch = []
+    for day, position, row in stories:
+        key = f"862/{day}/{position}" if position is not None else f"review34/{day}"
+        if key not in existing:
+            batch.append((day, key, row))
 
     def insert(name, rows):
         qs = table(name)
@@ -45,10 +52,12 @@ def seed():
     revisions = insert("Revision", (
         {"article_id": a.pk, "number": 1, "title": r["title"], "body": r["body"],
              "place_id": places[r["place"]], "category_id": categories[r["section"]],
-             "provenance": key} for a, (_, key, r) in zip(articles, batch)))
+             "provenance": r.get("credit", key)} for a, (_, key, r) in zip(articles, batch)))
     insert("Citation", ({"revision_id": v.pk, "source_id": sources[url]}
                         for v, (_, _, r) in zip(revisions, batch) for url in r["refs"]))
-    insert("Review", ({"revision_id": v.pk, "note": "Published in #862"} for v in revisions))
+    insert("Review", ({"revision_id": v.pk, "note": (
+        "Approved selection of 34" if "credit" in row else "Published in #862"
+    )} for v, (_, _, row) in zip(revisions, batch)))
     known = set(table("Listing").values_list("period", "position"))
     insert("Listing", ({"period": k, "position": i, "medium": r["m"], "title": r["t"],
                             "venue": r["v"], "hour": r["h"], "place_id": places[r["p"]],
@@ -57,7 +66,7 @@ def seed():
 
 
 class Command(BaseCommand):
-    help = "Import the frozen #862 edition without replacing corrections."
+    help = "Import #862 and the reviewed supplement without replacing corrections."
 
     def handle(self, **options):
         seed()

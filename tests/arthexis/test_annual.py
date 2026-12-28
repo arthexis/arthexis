@@ -24,7 +24,7 @@ def test_annual_public_calendar(client):
     for stories in data["days"].values():
         assert stories
         for story in stories:
-            assert set(story) == {"title", "place", "section", "body", "refs"}
+            assert set(story) - {"credit"} == {"title", "place", "section", "body", "refs"}
             assert story["section"] not in {"Nacimiento", "Fallecimiento"}
             assert story["refs"]
             assert all(urlsplit(url).scheme == "https" for url in story["refs"])
@@ -49,6 +49,11 @@ def test_dated_sources_match_their_editions(client):
         for url in sources:
             parts = urlsplit(url)
             if parts.hostname == "dof.gob.mx":
+                if parts.path == "/nota_to_imagen_fs.php":
+                    query = parse_qs(parts.query)
+                    assert query["fecha"] == [edition.strftime("%d/%m/%Y")]
+                    assert query["codnota"][0].isdigit() and query["cod_diario"][0].isdigit()
+                    continue
                 assert parse_qs(parts.query) == {
                     "year": ["1967"], "month": [month], "day": [day]
                 }
