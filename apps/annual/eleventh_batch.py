@@ -62,14 +62,18 @@ STORIES = {
     ),
     "06-24": (
         "Ciudad de México", "Televisión",
-        "Otorgan la concesión para operar el Canal 13",
-        "La Corporación Mexicana de Radio y Televisión obtuvo hoy la concesión para operar el "
-        "Canal 13 de esta capital. Al frente de la empresa figura Francisco Aguirre Jiménez, "
-        "conocido en el campo de la radiodifusión como propietario de Organización Radio Centro.",
-        "Reconstrucción del 24 de junio de 1967 · Concesión del 24 de junio, sin atribuirle el "
-        "comienzo de las emisiones. Tesis posteriores de la FCPyS, UNAM. José María Navarro "
-        "Peralta, Fútbol y Televisión en México (2007), folio digital 23, y Graciela del Carmen "
-        "Aguilar Ibarra, Análisis de la radiodifusión en México (2009), folio digital 151",
+        "El Diario Oficial publica la concesión del Canal 13",
+        "El Diario Oficial publica hoy el acuerdo que otorga a la Corporación Mexicana de "
+        "Radio y Televisión la concesión para operar el Canal 13 en el Distrito Federal. "
+        "Al frente de la empresa figura Francisco Aguirre Jiménez, conocido en el campo de "
+        "la radiodifusión como propietario de Organización Radio Centro.",
+        "Reconstrucción del 24 de junio de 1967 · Diario Oficial de la Federación, índice "
+        "de la edición matutina del 24 de junio, Secretaría de Comunicaciones y Transportes. "
+        "Fecha de publicación del acuerdo. Contexto en dos tesis posteriores de la FCPyS, "
+        "UNAM. José María Navarro Peralta, Fútbol y Televisión en México (2007), folio "
+        "digital 23, y Graciela del Carmen Aguilar Ibarra, Análisis de la radiodifusión "
+        "en México (2009), folio digital 151",
+        "https://dof.gob.mx/index.php?day=24&month=6&year=1967",
         "https://ru.dgb.unam.mx/server/api/core/bitstreams/372fa71d-e849-4c00-b3ba-72d7d156a165/content#page=23",
         "https://ru.dgb.unam.mx/server/api/core/bitstreams/fe00be69-e159-4861-83d2-793c464c2295/content#page=151",
     ),
@@ -81,8 +85,8 @@ STORIES = {
         "indicaciones a los automovilistas. Los conductores, habituados a llevar sus coches por "
         "el lado izquierdo, deben circular desde hoy por la derecha.",
         "Reconstrucción del 3 de septiembre de 1967 · Stockholmskällan, registro 19051, ficha "
-        "de la película informativa 3 september. Fecha y hora local del cambio de circulación, "
-        "3 de septiembre de 1967",
+        "de la película informativa 3 september, de Göran Undén, Are Film. Original en "
+        "Kungliga biblioteket. Fecha y hora local del cambio de circulación según la ficha",
         "https://stockholmskallan.stockholm.se/post/19051",
     ),
     "11-25": (

@@ -69,7 +69,10 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
                   and not any("dof.gob.mx" in url for url in r["refs"]) for r in items)
               for items in days.values()]
     assert counts.count(0) == 0
-    assert sum(max(0, 2 - count) for count in counts) == 201
+    # The June 24 report remains in Televisión, but its DOF reference excludes it here.
+    canal = next(r for r in days["06-24"] if r["section"] == "Televisión")
+    assert "https://dof.gob.mx/index.php?day=24&month=6&year=1967" in canal["refs"]
+    assert sum(max(0, 2 - count) for count in counts) == 202
 
 
 @pytest.mark.django_db
