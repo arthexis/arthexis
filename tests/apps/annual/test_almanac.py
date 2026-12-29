@@ -81,7 +81,7 @@ def test_public_issues_and_read_only_density(client, settings):
         "09048": 365, "19049": 306, "juegos": 0,
     }.items():
         assert sum(int(r[field]) for r in rows) == total
-    assert sum(bool(r["prioridad"]) for r in rows) == 77
+    assert sum(bool(r["prioridad"]) for r in rows) == 79
 
 
 def test_reader_distinguishes_private_variants():

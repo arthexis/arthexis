@@ -32,7 +32,8 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     assert sum(row["section"] == "Semblanza reconstruida" for row in added) == 1
     assert len(actual["days"]["01-19"][-1]["refs"]) == 2
     assert "Diana Baca" in actual["days"]["11-24"][-1]["credit"]
-    assert "1966-11-04" in actual["days"]["11-07"][-1]["credit"]
+    radio = [row for row in actual["days"]["11-07"] if row["title"] == "Solicitud de radio en Guadalajara"]
+    assert len(radio) == 1 and "1966-11-04" in radio[0]["credit"]
 
 
 @pytest.mark.django_db
