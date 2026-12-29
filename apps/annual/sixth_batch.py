@@ -164,7 +164,7 @@ STORIES = {
     "10-26": (
         "Ciudad de México", "Artes",
         "Trinidad Osorio expone pintura y dibujo en el Deportivo Israelita",
-        "Trinidad Osorio, pintor capitalino de 41 años, presenta desde hoy pinturas y dibujos "
+        "Trinidad Osorio, pintor capitalino, presenta desde hoy pinturas y dibujos "
         "en la galería del Centro Deportivo Israelita. Formado en la Escuela Nacional de Artes "
         "Plásticas, Osorio obtuvo en 1956 una beca de la Universidad para viajar y estudiar "
         "durante un año en los Estados Unidos. Volvió a México unos meses y una segunda beca le "
