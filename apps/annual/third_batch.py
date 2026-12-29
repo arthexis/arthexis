@@ -58,7 +58,7 @@ STORIES = {
         "publicado el 26 de enero, fue parte del homenaje por los cincuenta años que cumplió ayer "
         "la Constitución de 1917.",
         "Reconstrucción del 6 de febrero de 1967 · Archivo General de la Nación, Cincuentenario de la "
-        "Constitución · Traslado del 4 y devolución del 6 de febrero, programa y discurso, pp. 9 y 19",
+        "Constitución · Traslado del 4 y devolución del 6 de febrero, pp. 7, 9 y 15 (PDF 2, 4 y 10)",
         "https://bagn.archivos.gob.mx/index.php/legajos/article/download/1855/1850#page=2",
     ),
     "02-08": (
