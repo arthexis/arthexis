@@ -7,7 +7,7 @@ from django.apps import apps
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from apps.annual.chronicles import ADDITIONS, EIGHTH_BATCH, ELEVENTH_BATCH, FIFTH_BATCH, FOURTH_BATCH, NINTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, TENTH_BATCH, THIRD_BATCH, TWELFTH_BATCH, THIRTEENTH_BATCH, FOURTEENTH_BATCH, FIFTEENTH_BATCH, expanded
+from apps.annual.chronicles import ADDITIONS, EIGHTH_BATCH, ELEVENTH_BATCH, FIFTH_BATCH, FOURTH_BATCH, NINTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, TENTH_BATCH, THIRD_BATCH, TWELFTH_BATCH, THIRTEENTH_BATCH, FOURTEENTH_BATCH, FIFTEENTH_BATCH, SIXTEENTH_BATCH, expanded
 from apps.annual.selection import selection
 
 
@@ -36,6 +36,7 @@ def seed():
         ("Historical chronicles XIII", THIRTEENTH_BATCH),
         ("Historical chronicles XIV", FOURTEENTH_BATCH),
         ("Historical chronicles XV", FIFTEENTH_BATCH),
+        ("Historical chronicles XVI", SIXTEENTH_BATCH),
     ):
         for (key, slug), row in records.items():
             day = date.fromisoformat("1967-" + key)

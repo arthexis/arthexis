@@ -6,7 +6,7 @@ from django.db.models import F, Prefetch
 
 from apps.configuration.codec import ConfigurationError
 
-from .chronicles import ADDITIONS, FIFTEENTH_BATCH, FOURTEENTH_BATCH, THIRTEENTH_BATCH, expanded
+from .chronicles import ADDITIONS, FIFTEENTH_BATCH, FOURTEENTH_BATCH, THIRTEENTH_BATCH, SIXTEENTH_BATCH, expanded
 from .models import Citation, Listing, Revision
 from .ribbons import segments
 from .selection import selection
@@ -68,7 +68,7 @@ def edition(campaign=None):
             fallback["days"][key].append(item)
         for key, item in ADDITIONS.items():
             fallback["days"][key].append(item)
-        for batch in (THIRTEENTH_BATCH, FOURTEENTH_BATCH, FIFTEENTH_BATCH):
+        for batch in (THIRTEENTH_BATCH, FOURTEENTH_BATCH, FIFTEENTH_BATCH, SIXTEENTH_BATCH):
             for (key, _slug), item in batch.items():
                 fallback["days"][key].append(item)
         return fallback
