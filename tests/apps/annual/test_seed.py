@@ -15,8 +15,8 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     call_command("seed")
     call_command("seed_annual")
     assert Edition.objects.count() == 365
-    assert Article.objects.count() == 550
-    assert Review.objects.count() == 557
+    assert Article.objects.count() == 557
+    assert Review.objects.count() == 564
     assert Listing.objects.count() == 60
     expected = json.loads(resources.files("arthexis").joinpath("annual.json").read_text())
     with django_assert_num_queries(3):
@@ -27,7 +27,7 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     for day, original in expected["days"].items():
         assert actual["days"][day][:len(original)] == original
         added.extend(actual["days"][day][len(original):])
-    assert len(added) == 87
+    assert len(added) == 94
     assert all(row["refs"] and row["credit"].startswith("Síntesis de Arthexis") for row in added)
     assert sum(row["section"] == "Semblanza reconstruida" for row in added) == 1
     assert len(actual["days"]["01-19"][-1]["refs"]) == 2
@@ -44,7 +44,7 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
     days = edition()["days"]
     originals = selection()
     updates = expanded()
-    assert len(updates) == 7 and len(ADDITIONS) == 53
+    assert len(updates) == 7 and len(ADDITIONS) == 60
     for key, row in originals.items():
         article = Article.objects.get(seed="review34/1967-" + key)
         first = article.revision_set.get(number=1)
@@ -69,7 +69,7 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
                   and not any("dof.gob.mx" in url for url in r["refs"]) for r in items)
               for items in days.values()]
     assert counts.count(0) == 0
-    assert sum(max(0, 2 - count) for count in counts) == 290
+    assert sum(max(0, 2 - count) for count in counts) == 283
 
 
 @pytest.mark.django_db
@@ -96,9 +96,9 @@ def test_replay_leaves_unpublished_edits_alone(monkeypatch):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("previous", [509, 525, 542])
+@pytest.mark.parametrize("previous", [509, 525, 542, 550])
 def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
-    from apps.annual.chronicles import FIRST_BATCH, FOURTH_BATCH, SECOND_BATCH, THIRD_BATCH
+    from apps.annual.chronicles import FIFTH_BATCH, FIRST_BATCH, FOURTH_BATCH, SECOND_BATCH, THIRD_BATCH
     from apps.annual.management.commands import seed_annual
 
     assert FIRST_BATCH.keys().isdisjoint(SECOND_BATCH)
@@ -106,8 +106,11 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
     assert prior.keys().isdisjoint(THIRD_BATCH)
     through_third = prior | THIRD_BATCH
     assert through_third.keys().isdisjoint(FOURTH_BATCH)
+    through_fourth = through_third | FOURTH_BATCH
+    assert through_fourth.keys().isdisjoint(FIFTH_BATCH)
+    baselines = {509: FIRST_BATCH, 525: prior, 542: through_third, 550: through_fourth}
     with monkeypatch.context() as patch:
-        patch.setattr(seed_annual, "ADDITIONS", {509: FIRST_BATCH, 525: prior, 542: through_third}[previous])
+        patch.setattr(seed_annual, "ADDITIONS", baselines[previous])
         call_command("seed_annual")
     before = edition()
     assert sum(map(len, before["days"].values())) == previous
@@ -123,7 +126,10 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
     assert len({r["title"] for r in THIRD_BATCH.values()}) == 17
     assert Review.objects.filter(note="Historical chronicles IV").count() == 8
     assert set(FOURTH_BATCH) == set("02-09 02-23 03-04 03-12 06-04 06-18 07-14 07-17".split())
-    pending = FOURTH_BATCH if previous == 542 else THIRD_BATCH | FOURTH_BATCH
+    assert Review.objects.filter(note="Historical chronicles V").count() == 7
+    assert set(FIFTH_BATCH) == set("01-18 02-05 04-11 06-05 07-13 08-28 10-19".split())
+    pending = {day: row for day, row in (THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH).items()
+               if day not in baselines[previous]}
     for date_key, item in pending.items():
         others = [r for r in before["days"][date_key]
                   if r["section"] not in ("Diario Oficial", "Publicación oficial", "Semblanza reconstruida")
@@ -133,6 +139,9 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
             assert f"El Norte, Monterrey, 1967-{date_key}" in item["credit"]
             assert "Referencia indirecta" in item["credit"]
             assert "Firma periodística sin verificar" in item["credit"]
+        elif date_key in ("04-11", "06-05"):
+            assert f"1967-{date_key}" in item["credit"]
+            assert "Referencia indirecta" in item["credit"]
         else:
             assert "Reconstrucción del " in item["credit"] and "1967" in item["credit"]
         assert all(u.startswith("https://") for u in item["refs"])
