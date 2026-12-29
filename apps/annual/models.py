@@ -110,3 +110,23 @@ class Listing(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["period", "position"],
                                               name="annual_listing")]
+
+
+class DayReview(models.Model):
+    """Private reading progress for one ownership epoch, separate from publication."""
+
+    STATES = (("pending", "Pendiente"), ("reviewed", "Revisado"), ("expand", "Por ampliar"))
+    edition = models.ForeignKey(Edition, on_delete=models.PROTECT)
+    epoch = models.PositiveBigIntegerField()
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    status = models.CharField(max_length=12, choices=STATES)
+    notes = models.TextField(blank=True, max_length=4000)
+    version = models.PositiveIntegerField()
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["edition", "owner", "epoch"], name="annual_day_review_scope"
+            )
+        ]

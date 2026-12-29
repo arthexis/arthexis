@@ -3,7 +3,7 @@
 import json
 from datetime import date, timedelta
 from importlib.resources import files
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from .chronicle import chronicle
 
@@ -41,12 +41,21 @@ def almanac():
     return {"calendar": result, "stations": _load("weather1967.json"), "cards": data["cards"]}
 
 
+def is_gazette(story):
+    """Recognize only an official category backed by an actual DOF citation."""
+    return story["section"] in {"Diario Oficial", "Publicación oficial"} and any(
+        urlsplit(url).hostname in {"dof.gob.mx", "www.dof.gob.mx"} for url in story["refs"]
+    )
+
+
 def coverage(public, desk):
     """Yield dated density, separating reference items from public reporting."""
     for key, row in desk["calendar"].items():
         stories = public["days"][key]
         profiles = sum(item["section"] == "Semblanza reconstruida" for item in stories)
+        gazette = sum(map(is_gazette, stories))
         yield {
+            "dof": gazette, "otras": len(stories) - profiles - gazette,
             "fecha": "1967-" + key, "noticias": len(stories) - profiles,
             "semblanzas": profiles, "guia_diaria": len(public["agenda"].get(key, [])),
             "en_curso": len(row["events"]), "partes": sum(bool(v["update"]) for v in row["events"]),

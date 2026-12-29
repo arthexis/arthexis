@@ -99,3 +99,28 @@ def test_default_provider_neither_lists_nor_dispatches_editor(setup):
     for name in ("campaign", "index", "read", "draft", "publish"):
         assert rpc(owner, "annual_" + name, {})["error"]["code"] == -32602
     assert rpc(owner, "annual_campaign", {"name": "Blocked"})["error"]["code"] == -32602
+
+
+@override_settings(ANNUAL_MCP_ENABLED=True)
+def test_shared_reading_log(setup, client):
+    from django.core.management import call_command
+
+    call_command("seed_annual")
+    link_account(actor=setup[0], provider="gway-remote", subject=PRINCIPAL)
+    owner = provider()
+    day = {"day": "1967-01-03"}
+    density = call(owner, "annual_density", day)
+    assert (density["noticias"], density["dof"], density["otras"]) == (2, 1, 1)
+    assert call(owner, "annual_progress", day)["version"] == 0
+    update = dict(day, expected=0, status="expand", notes="Revisar fuente")
+    assert rpc(provider(scope="read"), "annual_mark_day", update)["error"]["code"] == -32001
+    assert call(owner, "annual_mark_day", update)["version"] == 1
+    assert rpc(owner, "annual_mark_day", update)["error"]["code"] == -32002
+    client.force_login(setup[0])
+    page = "/workbench/annual/edition/1967-01-03/edit/"
+    assert b"Revisar fuente" in client.get(page).content
+    assert client.post(page, dict(expected=1, status="reviewed", notes="Hecho")).status_code == 302
+    assert call(owner, "annual_progress", day)["notes"] == "Hecho"
+    assert call(owner, "annual_density", day) == density
+    with override_settings(ANNUAL_MCP_ENABLED=False):
+        assert "error" in rpc(owner, "annual_progress", day)

@@ -1,0 +1,13 @@
+{% extends "admin/annual/form.html" %}
+{% block content %}
+<p><a href="{{ back }}">Revisar el año</a> · {{ links }} · <a href="{% url 'admin:annual_article_new' %}?day={{ issue }}">Nuevo borrador para el día</a></p>
+<h2>{{ density.noticias }} noticias · {{ density.dof }} del Diario Oficial · {{ density.otras }} de otras fuentes</h2>
+{% for article in articles %}<p>{{ article.section }} · {{ article.title }}</p>{% endfor %}
+<details><summary>Desglose de secciones</summary>
+<p>Guía diaria {{ density.guia_diaria }} · Semblanzas {{ density.semblanzas }} · Efemérides {{ density.efemerides }} · Nacimientos {{ density.nacimientos }} · Santoral {{ density.santoral_dhh }} · Películas {{ density.peliculas }} · Eventos {{ density.en_curso }} · Juegos {{ density.juegos }}</p>
+<p>Datos recurrentes · Luna {{ density.luna_pct }} % · Estaciones {{ density.09048|add:density.19049 }} · Recreación {{ density.anuncio }}</p>
+</details>
+<form method="post">{% csrf_token %}{{ form.as_p }}
+<button>Guardar progreso</button> <button name="next">Guardar y pasar al siguiente pendiente</button>
+</form>
+{% endblock %}
