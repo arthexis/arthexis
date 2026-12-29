@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+from .eighteenth_batch import STORIES as EIGHTEENTH_STORIES
 from .eighth_batch import STORIES as EIGHTH_STORIES
 from .eleventh_batch import STORIES as ELEVENTH_STORIES
 from .fifteenth_batch import STORIES as FIFTEENTH_STORIES
@@ -417,3 +418,4 @@ FOURTEENTH_BATCH = {key: _story(*record) for key, record in FOURTEENTH_STORIES.i
 FIFTEENTH_BATCH = {key: _story(*record) for key, record in FIFTEENTH_STORIES.items()}
 SIXTEENTH_BATCH = {key: _story(*record) for key, record in SIXTEENTH_STORIES.items()}
 SEVENTEENTH_BATCH = {key: _story(*record) for key, record in SEVENTEENTH_STORIES.items()}
+EIGHTEENTH_BATCH = {key: _story(*record) for key, record in EIGHTEENTH_STORIES.items()}
