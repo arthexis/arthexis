@@ -107,10 +107,8 @@ STORIES = {
         "reúne allí una selección de sus trabajos recientes. La segunda muestra está dedicada a "
         "la pintura al óleo de Alicia Saloma.",
         "Reconstrucción del 7 de julio de 1967 · Justino Fernández, Catálogo de las "
-        "exposiciones de arte en 1967, IIE-UNAM, suplemento 37 (1968), PDF p. 114 · "
-        "Invitación de la UNAM, reproducida por el MUAC, cat. 66, PDF p. 88",
+        "exposiciones de arte en 1967, IIE-UNAM, suplemento 37 (1968), PDF p. 114",
         CATALOGUE + "114",
-        "https://muac.unam.mx/assets/docs/Folio_058_Helen_Escobedo.pdf#page=88",
     ),
     "07-11": (
         "Ciudad de México", "Artes",
@@ -123,8 +121,10 @@ STORIES = {
         "1940 había venido a México André Breton, animador del movimiento francés. La nueva "
         "muestra se encuentra en los locales 1 y 2 del edificio C de Insurgentes Sur 421.",
         "Reconstrucción del 11 de julio de 1967 · Justino Fernández, Catálogo de las "
-        "exposiciones de arte en 1967, IIE-UNAM, suplemento 37 (1968), PDF p. 114",
+        "exposiciones de arte en 1967, IIE-UNAM, suplemento 37 (1968), PDF p. 114 · "
+        "Invitación de la UNAM, reproducida por el MUAC, cat. 66, PDF p. 88",
         CATALOGUE + "114",
+        "https://muac.unam.mx/assets/docs/Folio_058_Helen_Escobedo.pdf#page=88",
     ),
     "09-20": (
         "Ciudad de México", "Artes",
