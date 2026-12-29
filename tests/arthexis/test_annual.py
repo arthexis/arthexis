@@ -49,6 +49,16 @@ def test_dated_sources_match_their_editions(client):
         for url in sources:
             parts = urlsplit(url)
             if parts.hostname == "dof.gob.mx":
+                if parts.path == "/nota_to_pdf.php":
+                    # The Chimalapas execution followed publication by five days.
+                    assert key == "03-21"
+                    assert parse_qs(parts.query) == {"edicion": ["MAT"], "fecha": ["16/03/1967"]}
+                    cited_by = [item for item in stories if url in item["refs"]]
+                    assert len(cited_by) == 1
+                    assert "Chimalapas" in cited_by[0]["title"]
+                    assert "Fecha de ejecución" in cited_by[0]["credit"]
+                    assert "16 de marzo de 1967" in cited_by[0]["credit"]
+                    continue
                 if parts.path == "/nota_to_imagen_fs.php":
                     query = parse_qs(parts.query)
                     assert query["fecha"] == [edition.strftime("%d/%m/%Y")]

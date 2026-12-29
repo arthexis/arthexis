@@ -6,6 +6,7 @@ from .eighth_batch import STORIES as EIGHTH_STORIES
 from .eleventh_batch import STORIES as ELEVENTH_STORIES
 from .fifth_batch import STORIES as FIFTH_STORIES
 from .fourth_batch import STORIES as FOURTH_STORIES
+from .fourteenth_batch import STORIES as FOURTEENTH_STORIES
 from .ninth_batch import STORIES as NINTH_STORIES
 from .selection import selection
 from .seventh_batch import STORIES as SEVENTH_STORIES
@@ -409,3 +410,4 @@ ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH | FOURTH_BATCH | FIFTH_BATC
 
 # Existing dates keep their original seed, even when another piece shares the date.
 THIRTEENTH_BATCH = {key: _story(*record) for key, record in THIRTEENTH_STORIES.items()}
+FOURTEENTH_BATCH = {key: _story(*record) for key, record in FOURTEENTH_STORIES.items()}
