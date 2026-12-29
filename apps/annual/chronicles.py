@@ -336,13 +336,16 @@ SECOND_BATCH = {
         _press(630, 14)),
     "11-15": _story(
         "México", "Sociedad", "México, entre los destinatarios de una propuesta de Alcohólicos Anónimos",
-        "Una carta enviada hoy a trece países, entre ellos México, propone a las juntas de Alcohólicos "
-        "Anónimos dar los primeros pasos para organizar una conferencia de servicio mundial. En octubre, "
+        "Una carta enviada hoy a representantes de trece países y regiones, entre ellos México, "
+        "propone a las juntas de Alcohólicos Anónimos dar los primeros pasos para organizar una "
+        "conferencia de servicio mundial. En octubre, "
         "Bill W. presentó el proyecto a la junta de los Estados Unidos y el Canadá, que le dio su "
         "aprobación. El memorándum plantea la posibilidad de que, andando el tiempo, los miembros de la "
         "agrupación en el resto del mundo lleguen a ser más numerosos que los de esos dos países juntos.",
-        "Reconstrucción del envío del 15 de noviembre de 1967 · AA México, Las Reuniones de Servicio "
-        "Mundial, PDF p. 7, reproducción de la carta · Sin fecha de recepción",
+        "Reconstrucción del envío del 15 de noviembre de 1967 · AA México, cronología y boletín 233, "
+        "p. 7 · Informe de la 69.ª Conferencia de Servicios Generales, PDF p. 8 · Sin fecha de recepción",
+        "https://www.aamexico.org/archivos_linea_texto_1960.php",
+        "https://area15aa.org/wp-content/uploads/2019/10/69th-GSC-Final-Report-Anonymity-Protected-English-8-1-19-1.pdf#page=8",
         "https://aamexico.org/assete/boletines/2970/233_A2970.pdf#page=7"),
     "11-28": _story(
         "México, D. F.", "Educación", "Conmemoran en el Politécnico la ley de instrucción pública de 1867",
