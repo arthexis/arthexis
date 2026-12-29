@@ -9,6 +9,7 @@ from .ninth_batch import STORIES as NINTH_STORIES
 from .selection import selection
 from .seventh_batch import STORIES as SEVENTH_STORIES
 from .sixth_batch import STORIES as SIXTH_STORIES
+from .tenth_batch import STORIES as TENTH_STORIES
 from .third_batch import STORIES
 
 RACE = "https://www.formula1.com/en/results/1967/races/244/south-africa/race-result"
@@ -395,4 +396,6 @@ EIGHTH_BATCH = {day: _story(*record) for day, record in EIGHTH_STORIES.items()}
 
 NINTH_BATCH = {day: _story(*record) for day, record in NINTH_STORIES.items()}
 
-ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH | SIXTH_BATCH | SEVENTH_BATCH | EIGHTH_BATCH | NINTH_BATCH
+TENTH_BATCH = {day: _story(*record) for day, record in TENTH_STORIES.items()}
+
+ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH | SIXTH_BATCH | SEVENTH_BATCH | EIGHTH_BATCH | NINTH_BATCH | TENTH_BATCH
