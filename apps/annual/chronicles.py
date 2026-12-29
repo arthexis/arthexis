@@ -292,7 +292,7 @@ SECOND_BATCH = {
         "la Kehilá Ashkenazi · Programa del 17 de agosto al 14 de septiembre",
         _press(618, 2)),
     "08-16": _story(
-        "México, D. F.", "Danza", "Las canciones en yiddish, favoritas de la crítica de Prensa Israelita",
+        "México, D. F.", "Danza", "Susana Benavides, entre las figuras del Ballet Clásico de México",
         "El Sol de México señala hoy a Susana Benavides como una de las revelaciones del año en la danza "
         "clásica. La bailarina figura en el elenco del Ballet Clásico de México junto con Laura "
         "Urdapilleta, Sonia Castañeda y Jorge Cano. Entre las próximas actuaciones de Benavides se "
