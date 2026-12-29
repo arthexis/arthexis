@@ -2,10 +2,10 @@ import csv
 import json
 from datetime import date, timedelta
 from io import StringIO
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from django.core.management import call_command
+from django.template.loader import render_to_string
 
 from apps.annual.almanac import almanac
 from apps.annual.chronicle import EVENTS
@@ -27,9 +27,8 @@ def test_calendar_and_provenance():
         card = desk["cards"][row["ad"]]
         assert card["first"] <= key and card["source"].startswith("https://")
         if "feast" in row:
-            url = urlsplit(row["feast"]["url"])
-            assert url.hostname == "www.biblegateway.com"
-            assert parse_qs(url.query) == {"version": ["DHH"], "search": [row["feast"]["passages"]]}
+            assert set(row["feast"]) == {"summary"}
+            assert row["feast"]["summary"].strip()
         if "memory" in row:
             assert row["memory"]["year"] < 1967
         for person in row.get("births", []):
@@ -55,7 +54,18 @@ def test_public_issues_and_read_only_density(client, settings):
     call_command("seed_annual")
     page = client.get("/1967?fecha=12-27")
     assert page.status_code == 200
-    assert "Liturgia de hoy" in page.content.decode()
+    html = page.content.decode()
+    for text in ("Liturgia de hoy", "biblegateway.com", "extraordinaryform.org", "DHH", "Dios Habla Hoy"):
+        assert text not in html
+    assert "Misal de 1962" in html
+    sources = html.split("<summary>Fuentes y mapas</summary>")[1].split("</details>")[0]
+    for page_number in (44, 47):
+        assert f"https://media.churchmusicassociation.org/pdf/missale62.pdf#page={page_number}" in sources
+    assert "No se ha verificado el uso local en México en 1967" in sources
+    assert "Historia documentada" not in html
+    assert "Sin efeméride cotejada" not in html
+    assert "Sin programación verificada" not in html
+    assert "Reconstrucción editorial de Arthexis" in html
     assert page.context["almanac"] == almanac()
     assert sum(map(len, page.context["edition"]["days"].values())) == 618
     assert "campaign" not in json.dumps(page.context["almanac"])
@@ -72,3 +82,17 @@ def test_public_issues_and_read_only_density(client, settings):
     }.items():
         assert sum(int(r[field]) for r in rows) == total
     assert sum(bool(r["prioridad"]) for r in rows) == 123
+
+
+def test_reader_distinguishes_private_variants():
+    template = "base/annual/index.html"
+    historical = render_to_string(template, {"edition": {}, "desk": True})
+    mixed = render_to_string(template, {
+        "edition": {}, "desk": True, "campaign": {"name": "Prueba", "pk": 1},
+    })
+    assert "Historia documentada" not in historical
+    for label in ("Historia documentada", "Ficción · versión alternativa",
+                  "Ficción · relato independiente", "Texto alterado",
+                  "Ficción · Prueba · privada", "Consultar la edición histórica del día"):
+        assert label in mixed
+    assert 'id="desk-data"' not in mixed

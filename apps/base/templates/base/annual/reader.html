@@ -50,13 +50,13 @@ function calendar(key) {
       window.scrollTo(0,0);
     };
   }
-  add(nav,'p','●  Fechas con referencias culturales del día.');
+  if (grid.querySelector('[data-listing]')) add(nav,'p','●  Guía cultural del día');
 }
 function attribution(article, item, prefix='') {
   add(article,'small',prefix+item.section+' · '+item.place);
-  const label = item.kind==='alternative' ? 'Ficción · versión alternativa'
-    : item.kind==='fiction' ? 'Ficción · relato independiente' : 'Historia documentada';
-  add(article,'small',label);
+  if (item.kind==='alternative') add(article,'small','Ficción · versión alternativa');
+  else if (item.kind==='fiction') add(article,'small','Ficción · relato independiente');
+  {% if campaign %}else add(article,'small','Historia documentada');{% endif %}
 }
 function copyField(parent, tag, field) {
   if (typeof field==='string') return add(parent,tag,field);
@@ -83,10 +83,11 @@ function story(parent, item, prefix='') {
   attribution(article,item,prefix);
   copyField(article,'h2',item.title);
   copyField(article,'p',item.body);
-  if (item.credit) add(article,'small',item.credit);
-  const refs = add(article,'details');
   const city = cities[item.place] || (item.place.endsWith(', Distrito Federal') || item.place.endsWith(', Ciudad de México') ? cities['Ciudad de México'] : null);
-  add(refs,'summary',city?'Fuentes y mapa de referencia':'Consultar fuentes');
+  if (!item.credit && !item.refs.length && !city && item.kind!=='alternative') return;
+  const refs = add(article,'details');
+  add(refs,'summary','Fuentes');
+  if (item.credit) add(refs,'p',item.credit);
   if (item.kind==='alternative') {
     add(refs,'p','Basada en la revisión histórica '+item.basis+'. Las fuentes documentan el hecho original.');
     link(refs,'Consultar la edición histórica del día','/1967?fecha='+month.value+'-'+day.value);
@@ -107,23 +108,20 @@ function culture(key) {
     add(p,'span',' · '+x.p+' · '+x.v+(x.h==='—'?'':' · '+x.h+' h'));
   }
   const listings = agenda[key] || [];
+  const monthly = agenda[key.slice(0,2)] || [];
+  if (!listings.length && !monthly.length) return;
+  add(guide,'h2','Guía cultural');
   for (const x of listings) {
     const part = add(guide,'section');
     add(part,'h3',labels[x.m] || x.m);
     entry(part,x);
   }
-  if (!listings.length) add(guide,'p','Sin programación verificada para esta fecha.');
   if (listings.some(x=>x.v.startsWith('Anuncio') || x.v.includes('anunciada'))) add(guide,'p','La cartelera acredita el anuncio. No consta si se celebró la función o emisión.');
-  const monthly = agenda[key.slice(0,2)];
-  if (monthly) {
+  if (monthly.length) {
     add(guide,'h3','Del mes · sin día preciso');
     monthly.forEach(x=>entry(guide,x));
   }
   if (listings.some(x=>x.v.includes('Cash Box'))) add(guide,'p','La fecha es la del número de la revista, sin constancia de emisión en radio.');
-  if (!listings.length) {
-    const past = keys.filter(k=>k<key && k.startsWith(month.value) && agenda[k]).at(-1);
-    if (past) link(guide,'Última guía del mes · '+format(past),editionUrl(past));
-  }
 }
 function localKey() {
   const now = new Date();
