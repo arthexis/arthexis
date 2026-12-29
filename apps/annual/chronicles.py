@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+from .eighth_batch import STORIES as EIGHTH_STORIES
 from .fifth_batch import STORIES as FIFTH_STORIES
 from .fourth_batch import STORIES as FOURTH_STORIES
 from .selection import selection
@@ -389,4 +390,6 @@ SIXTH_BATCH = {day: _story(*record) for day, record in SIXTH_STORIES.items()}
 
 SEVENTH_BATCH = {day: _story(*record) for day, record in SEVENTH_STORIES.items()}
 
-ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH | SIXTH_BATCH | SEVENTH_BATCH
+EIGHTH_BATCH = {day: _story(*record) for day, record in EIGHTH_STORIES.items()}
+
+ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH | SIXTH_BATCH | SEVENTH_BATCH | EIGHTH_BATCH
