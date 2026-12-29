@@ -30,11 +30,12 @@ STORIES = {
     ),
     "01-31": (
         "Nueva York", "Internacional",
-        "Un protocolo abre el amparo a nuevos refugiados",
+        "Un protocolo propone ampliar el amparo a nuevos refugiados",
         "La fecha de los sucesos que obligaron a una persona a dejar su país puede decidir hoy "
         "si la protege la Convención sobre los Refugiados. El convenio de 1951 toma en cuenta "
         "los hechos anteriores al primero de enero de aquel año. El protocolo fechado hoy en "
-        "Nueva York suprime ese límite para los Estados que se adhieran a él. Subsisten los "
+        "Nueva York prevé eliminar ese límite para los Estados que se adhieran, una vez que "
+        "entre en vigor. Subsisten los "
         "demás requisitos de la definición de refugiado. La Asamblea General tomó nota del "
         "proyecto el 16 de diciembre pasado y pidió al secretario general que lo comunicara a "
         "los gobiernos.",
@@ -146,8 +147,9 @@ STORIES = {
         "La Galería Misrachi, en Génova 20, presenta hoy obra de Alice Rahón. A unas calles de "
         "allí, en Hamburgo 115, la Galería Nuevos Valores del Instituto Mexicano-Norteamericano "
         "de Relaciones Culturales dedica su exposición a Mario Arellano Zajur. El joven "
-        "artista, nacido en Zacatecas, se distinguió en San Carlos en 1961 y obtuvo dos años "
-        "después el primer premio del Salón de Pintura Estudiantil.",
+        "artista, nacido en Zacatecas, estudió en San Carlos entre 1961 y 1965 y destacó como "
+        "el mejor pasante de su generación. En 1963 obtuvo el primer premio del Salón de "
+        "Pintura Estudiantil.",
         "Reconstrucción del 22 de junio de 1967 · Justino Fernández, Catálogo de las "
         "exposiciones de arte en 1967, IIE-UNAM, suplemento 37, pp. 102–103. Registro posterior "
         "de la presentación",
