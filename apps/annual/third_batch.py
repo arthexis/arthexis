@@ -49,15 +49,16 @@ STORIES = {
     ),
     "02-06": (
         "México, D. F.", "Información nacional",
-        "Vuelven al Archivo General los tres originales constitucionales",
-        "Al mediodía volvieron a su sitio en Palacio Nacional los documentos originales de las "
-        "constituciones de 1824, 1857 y 1917. Los cadetes del Colegio Militar que el sábado los "
-        "recibieron del director del Archivo General de la Nación entregaron hoy las tres piezas de "
-        "regreso de Querétaro. Cada una viajó en su propia urna. La salida de los documentos del "
-        "Recinto Constitucional del Archivo obedeció al homenaje por los cincuenta años que cumplió "
-        "ayer la Constitución de 1917. El acuerdo que dispuso el traslado se publicó el 26 de enero.",
+        "Vuelven al Archivo General los documentos del homenaje de Querétaro",
+        "Al mediodía, los cadetes del Colegio Militar devolvieron al Archivo General de la Nación "
+        "los documentos que llevaron el sábado a Querétaro en cinco urnas. Junto a las constituciones "
+        "de 1824, 1857 y 1917 viajaron el Decreto Constitucional de Apatzingán de 1814 y el Acta "
+        "Constitutiva de la Federación del 31 de enero de 1824. Los originales ocupan de nuevo su "
+        "sitio en el Recinto Constitucional de Palacio Nacional. El traslado, dispuesto por acuerdo "
+        "publicado el 26 de enero, fue parte del homenaje por los cincuenta años que cumplió ayer "
+        "la Constitución de 1917.",
         "Reconstrucción del 6 de febrero de 1967 · Archivo General de la Nación, Cincuentenario de la "
-        "Constitución · Traslado del 4 y devolución del 6 de febrero",
+        "Constitución · Traslado del 4 y devolución del 6 de febrero, programa y discurso, pp. 9 y 19",
         "https://bagn.archivos.gob.mx/index.php/legajos/article/download/1855/1850#page=2",
     ),
     "02-08": (
@@ -143,9 +144,8 @@ STORIES = {
         "Con un diseño de Manuel Villazón se promovieron hoy ante la prensa de París los próximos "
         "Juegos Olímpicos de México. El dibujo, titulado Pájaros, forma parte del material de promoción "
         "de la justa deportiva. La reunión en la Casa de América Latina tuvo por objeto estrechar los "
-        "vínculos entre las dos ciudades que se preparan para recibir a los atletas el año venidero. A "
-        "Grenoble, en Francia, le corresponden los Juegos de Invierno y a la capital mexicana los de "
-        "verano.",
+        "vínculos entre Grenoble y la Ciudad de México, sedes olímpicas de 1968. A la ciudad francesa "
+        "le corresponderán los Juegos de Invierno y a la capital mexicana los de verano.",
         "Reconstrucción del 24 de abril de 1967 · Eloisa Mora Ojeda, El diseño de una época, Revista de "
         "la Universidad de México, julio de 2024 · Conferencia de prensa del 24 de abril",
         "https://unamglobal.unam.mx/global_revista/el-diseno-de-una-epoca-mexico-1968-y-la-imaginacion-creativa/",
