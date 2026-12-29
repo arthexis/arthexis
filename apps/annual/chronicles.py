@@ -9,6 +9,7 @@ from .fifteenth_batch import STORIES as FIFTEENTH_STORIES
 from .fifth_batch import STORIES as FIFTH_STORIES
 from .fourth_batch import STORIES as FOURTH_STORIES
 from .fourteenth_batch import STORIES as FOURTEENTH_STORIES
+from .nineteenth_batch import STORIES as NINETEENTH_STORIES
 from .ninth_batch import STORIES as NINTH_STORIES
 from .selection import selection
 from .seventeenth_batch import STORIES as SEVENTEENTH_STORIES
@@ -419,3 +420,4 @@ FIFTEENTH_BATCH = {key: _story(*record) for key, record in FIFTEENTH_STORIES.ite
 SIXTEENTH_BATCH = {key: _story(*record) for key, record in SIXTEENTH_STORIES.items()}
 SEVENTEENTH_BATCH = {key: _story(*record) for key, record in SEVENTEENTH_STORIES.items()}
 EIGHTEENTH_BATCH = {key: _story(*record) for key, record in EIGHTEENTH_STORIES.items()}
+NINETEENTH_BATCH = {key: _story(*record) for key, record in NINETEENTH_STORIES.items()}
