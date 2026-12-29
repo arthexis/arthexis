@@ -71,13 +71,17 @@ STORIES = {
     "12-31": (
         "Ciudad de México", "Prensa",
         "Se despide la revista Política",
-        "Aparece hoy por última vez Política, la revista quincenal que dirige Manuel Marcué "
-        "Pardiñas. El ingeniero y Jorge Carrión fundaron la publicación en mayo de 1960. Con el "
-        "ejemplar de este fin de año se cierra una labor de más de siete años en la prensa "
-        "mexicana.",
-        "Reconstrucción del 31 de diciembre de 1967 · Cierre de la revista, El Mirador, SCT, "
-        "entrada de 1967. Antecedentes posteriores de Marta Quesada en La Jornada Semanal y de "
-        "Foro Universitario, STUNAM. Sin consulta directa del ejemplar final",
+        "Política, revista fundada como quincenal, cierra el año con su número doble "
+        "181–182, fechado del 1 al 31 de diciembre, en el que anuncia su despedida. "
+        "El ingeniero Manuel Marcué Pardiñas, director de la revista, y Jorge Carrión "
+        "fundaron la publicación en mayo de 1960.",
+        "Reconstrucción del 31 de diciembre de 1967 · Cierre según El Mirador, SCT, entrada "
+        "de 1967. Referencia indirecta a «¡Último número!», Política, núms. 181–182, "
+        "tercera de forros, en Movimientos estudiantiles, folio digital 497, p. 495, "
+        "nota 10. Sin consulta directa del ejemplar ni fecha exacta de circulación "
+        "comprobada. Antecedentes en Marta Quesada, La Jornada Semanal, y Foro "
+        "Universitario, STUNAM",
+        "https://cdn.mgporrua.com.mx/movimientos_estudiantiles_enfoques_y_perspectivas.pdf#page=497",
         "https://elmirador.sct.gob.mx/el-tiempo-y-su-memoria/",
         "https://www.jornada.com.mx/2013/11/10/sem-marta.html",
         "https://stunam.org.mx/8prensa/8forouniver1/forouni21/8fu21-4.html",
