@@ -58,7 +58,7 @@ STORIES = {
         "ayer la Constitución de 1917. El acuerdo que dispuso el traslado se publicó el 26 de enero.",
         "Reconstrucción del 6 de febrero de 1967 · Archivo General de la Nación, Cincuentenario de la "
         "Constitución · Traslado del 4 y devolución del 6 de febrero",
-        "https://bagn.archivos.gob.mx/index.php/legajos/article/download/1855/1850/#page=2",
+        "https://bagn.archivos.gob.mx/index.php/legajos/article/download/1855/1850#page=2",
     ),
     "02-08": (
         "La Luna", "Ciencia y tecnología",
@@ -181,9 +181,9 @@ STORIES = {
         "mexicana que preside Agustín Yáñez. Dos días antes se habían inaugurado los cursos de la Casa "
         "de México en la Ciudad Universitaria de París.",
         "Reconstrucción del 12 de octubre de 1967 · Trayectoria de Agustín Yáñez, actos del 10 y 12 de "
-        "octubre · Archives de Paris, inventario del monumento",
+        "octubre · Registro de ANUIES, PDF p. 7",
         YANEZ,
-        "https://archives.paris.fr/_depot_ad75/_depot_arko/ead/INV1972.pdf#page=93",
+        ANUIES,
     ),
     "10-13": (
         "París", "Universidad",
