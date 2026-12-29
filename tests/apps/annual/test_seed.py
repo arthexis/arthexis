@@ -15,8 +15,8 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     call_command("seed")
     call_command("seed_annual")
     assert Edition.objects.count() == 365
-    assert Article.objects.count() == 572
-    assert Review.objects.count() == 579
+    assert Article.objects.count() == 588
+    assert Review.objects.count() == 595
     assert Listing.objects.count() == 60
     expected = json.loads(resources.files("arthexis").joinpath("annual.json").read_text())
     with django_assert_num_queries(3):
@@ -27,7 +27,7 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     for day, original in expected["days"].items():
         assert actual["days"][day][:len(original)] == original
         added.extend(actual["days"][day][len(original):])
-    assert len(added) == 109
+    assert len(added) == 125
     assert all(row["refs"] and row["credit"].startswith("Síntesis de Arthexis") for row in added)
     assert sum(row["section"] == "Semblanza reconstruida" for row in added) == 1
     assert len(actual["days"]["01-19"][-1]["refs"]) == 2
@@ -44,7 +44,7 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
     days = edition()["days"]
     originals = selection()
     updates = expanded()
-    assert len(updates) == 7 and len(ADDITIONS) == 75
+    assert len(updates) == 7 and len(ADDITIONS) == 91
     for key, row in originals.items():
         article = Article.objects.get(seed="review34/1967-" + key)
         first = article.revision_set.get(number=1)
@@ -69,7 +69,7 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
                   and not any("dof.gob.mx" in url for url in r["refs"]) for r in items)
               for items in days.values()]
     assert counts.count(0) == 0
-    assert sum(max(0, 2 - count) for count in counts) == 268
+    assert sum(max(0, 2 - count) for count in counts) == 252
 
 
 @pytest.mark.django_db
@@ -96,9 +96,9 @@ def test_replay_leaves_unpublished_edits_alone(monkeypatch):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("previous", [509, 525, 542, 550, 557])
+@pytest.mark.parametrize("previous", [509, 525, 542, 550, 557, 572])
 def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
-    from apps.annual.chronicles import FIFTH_BATCH, FIRST_BATCH, FOURTH_BATCH, SECOND_BATCH, SIXTH_BATCH, THIRD_BATCH
+    from apps.annual.chronicles import FIFTH_BATCH, FIRST_BATCH, FOURTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, THIRD_BATCH
     from apps.annual.management.commands import seed_annual
 
     assert FIRST_BATCH.keys().isdisjoint(SECOND_BATCH)
@@ -110,7 +110,9 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
     assert through_fourth.keys().isdisjoint(FIFTH_BATCH)
     through_fifth = through_fourth | FIFTH_BATCH
     assert through_fifth.keys().isdisjoint(SIXTH_BATCH)
-    baselines = {509: FIRST_BATCH, 525: prior, 542: through_third, 550: through_fourth, 557: through_fifth}
+    through_sixth = through_fifth | SIXTH_BATCH
+    assert through_sixth.keys().isdisjoint(SEVENTH_BATCH)
+    baselines = {509: FIRST_BATCH, 525: prior, 542: through_third, 550: through_fourth, 557: through_fifth, 572: through_sixth}
     with monkeypatch.context() as patch:
         patch.setattr(seed_annual, "ADDITIONS", baselines[previous])
         call_command("seed_annual")
@@ -134,9 +136,18 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
     assert set(SIXTH_BATCH) == set(
         "01-16 01-24 01-25 03-07 03-20 03-28 04-25 05-23 07-07 07-11 09-20 10-04 10-20 10-26 12-05".split()
     )
-    for key in SIXTH_BATCH:
+    assert Review.objects.filter(note="Historical chronicles VII").count() == 16
+    assert set(SEVENTH_BATCH) == set(
+        "01-30 02-10 03-27 05-02 06-19 06-23 06-29 06-30 07-02 07-28 07-30 08-01 08-30 09-10 09-22 09-29".split()
+    )
+    for key, record in SEVENTH_BATCH.items():
+        assert record["credit"].startswith("Síntesis de Arthexis · Reconstrucción del ")
         assert len(before["days"][key]) == 1 and not before["agenda"].get(key)
-    pending = {day: row for day, row in (THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH | SIXTH_BATCH).items()
+        assert len(set(record["refs"])) == len(record["refs"])
+    if previous != 572:
+        for key in SIXTH_BATCH:
+            assert len(before["days"][key]) == 1 and not before["agenda"].get(key)
+    pending = {day: row for day, row in (THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH | SIXTH_BATCH | SEVENTH_BATCH).items()
                if day not in baselines[previous]}
     for date_key, item in pending.items():
         others = [r for r in before["days"][date_key]
