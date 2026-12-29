@@ -107,8 +107,10 @@ STORIES = {
         "reúne allí una selección de sus trabajos recientes. La segunda muestra está dedicada a "
         "la pintura al óleo de Alicia Saloma.",
         "Reconstrucción del 7 de julio de 1967 · Justino Fernández, Catálogo de las "
-        "exposiciones de arte en 1967, IIE-UNAM, suplemento 37 (1968), PDF p. 114",
+        "exposiciones de arte en 1967, IIE-UNAM, suplemento 37 (1968), PDF p. 114 · "
+        "Invitación de la UNAM, reproducida por el MUAC, cat. 66, PDF p. 88",
         CATALOGUE + "114",
+        "https://muac.unam.mx/assets/docs/Folio_058_Helen_Escobedo.pdf#page=88",
     ),
     "07-11": (
         "Ciudad de México", "Artes",
@@ -178,13 +180,14 @@ STORIES = {
         "Ciudad de México", "Artes",
         "La figura humana ocupa dos salas de Bellas Artes",
         "El Instituto Nacional de Bellas Artes dedica desde hoy las salas 3 y 4 de las galerías "
-        "del Palacio a la escultura de Alberto de la Vega. En la interpretación que acompaña a "
-        "la muestra, la pareja humana sirve de ejemplo para seguir el trabajo del escultor. Dos "
-        "cuerpos, que el estudiante de anatomía examinaría músculo por músculo, forman en la "
-        "piedra un solo volumen. También hoy la Universidad presenta en su Museo de Ciencias y "
-        "Arte una exposición de tendencias del arte abstracto en México.",
+        "del Palacio a la escultura de Alberto de la Vega. En su comentario sobre la muestra, "
+        "Carlos Pellicer señala que el escultor se aparta de la exactitud anatómica al "
+        "representar la figura humana. En la pareja, observa el poeta, De la Vega reúne los "
+        "dos cuerpos en una sola composición. También hoy la Universidad presenta en su Museo "
+        "de Ciencias y Arte una exposición de tendencias del arte abstracto en México.",
         "Reconstrucción del 5 de diciembre de 1967 · Justino Fernández, Catálogo de las "
-        "exposiciones de arte en 1967, IIE-UNAM, suplemento 37 (1968), PDF pp. 169–170",
+        "exposiciones de arte en 1967, IIE-UNAM, suplemento 37 (1968), PDF pp. 169–170 · "
+        "Comentario de Carlos Pellicer, PDF p. 170",
         CATALOGUE + "169",
     ),
 }
