@@ -156,22 +156,20 @@ ADDITIONS = {
         "de la industria, el comercio y la banca. Se busca dotar de equipo a todas las facultades.",
         "Cronología de la Universidad de Nuevo León · 18 de septiembre", UNIVERSITY),
     "09-21": _story(
-        "Tamaulipas", "Información nacional", "Daños en Matamoros y Reynosa al paso de Beulah",
-        "Matamoros y Reynosa han sufrido graves daños al paso de Beulah, según un despacho de "
-        "Associated Press procedente de Corpus Christi que publica hoy el Times-News de Twin Falls. "
+        "Tamaulipas", "Información nacional", "Beulah deja daños en la frontera del río Bravo",
+        "En la margen mexicana del río Bravo, Matamoros y Reynosa han sufrido graves daños al paso de Beulah. "
+        "Así lo informa Associated Press en un despacho de Corpus Christi que publica hoy el Times-News de Twin Falls. "
         "El peligro de inundaciones persiste en el sur de Texas. A las aguas que bajan por los "
         "ríos a consecuencia de las lluvias se suman las del Golfo, que la marea empuja tierra "
-        "adentro por los cauces. Según el mismo despacho, las autoridades de Texas dieron cuenta "
-        "de una declaración de zona de desastre a lo largo de la frontera del río Bravo.",
-        "Despacho de Associated Press · Times-News, Twin Falls, 21 de septiembre, portada · Fecha de publicación",
+        "adentro por los cauces. Según el mismo despacho, el Departamento de Estado norteamericano anunció por conducto de funcionarios de Texas la declaración "
+        "de una zona de desastre a lo largo de la frontera fluvial.",
+        "Despacho de Associated Press · Times-News, Twin Falls, 21 de septiembre, portada, última columna del despacho · Fecha de publicación",
         "https://tfpl.sfo2.digitaloceanspaces.com/Newspapers/Times-News_TF248/PDF/1967_09_21.pdf#page=1"),
     "09-28": _story(
         "Nuevo León", "Universidad", "Abre la biblioteca de la Preparatoria 8",
-        "Hoy se inauguró la biblioteca de la Preparatoria número 8. La escuela comenzó sus "
-        "labores el 6 de septiembre en un local provisional de la Secundaria número 11, "
-        "Dr. Jaime Torres Bodet.",
-        "Dirección General de Bibliotecas, Preparatoria 8 · Inauguración del 28 de septiembre · Cronología universitaria, 6 de septiembre",
-        "https://www.dgb.uanl.mx/index.php?mod=prepa8", UNIVERSITY),
+        "Hoy se inauguró la biblioteca de la Preparatoria número 8.",
+        "Dirección General de Bibliotecas de la UANL · Preparatoria 8 · Inauguración del 28 de septiembre de 1967",
+        "https://www.dgb.uanl.mx/index.php?mod=prepa8"),
     "12-22": _story(
         "Distrito Federal", "Política nacional", "Proponen una condecoración con el nombre de Hidalgo",
         "La Cámara de Diputados recibió hoy una iniciativa presidencial para instituir la "
