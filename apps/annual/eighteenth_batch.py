@@ -40,8 +40,8 @@ STORIES = {
         "En el VII Congreso Mundial del Petróleo, reunido en esta capital, el científico "
         "soviético E. I. Taghiev dio cuenta de un proyecto para conocer mejor la corteza "
         "terrestre. Según informa hoy la Associated Press, la Unión Soviética se propone "
-        "perforar un pozo experimental de unos quince kilómetros de profundidad. El despacho no "
-        "indica el sitio de la perforación.",
+        "perforar un pozo experimental de unos quince kilómetros de profundidad. No se ha "
+        "revelado dónde se perforaría el pozo.",
         "Reconstrucción del 7 de abril de 1967 · Fecha de prensa. AP, Washington Evening Star, "
         "7 de abril, A14, según NASA, Astronautics and Aeronautics, 1967, p. 101. Referencia "
         "indirecta.",
