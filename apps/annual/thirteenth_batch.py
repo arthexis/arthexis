@@ -27,6 +27,20 @@ STORIES = {
         "https://www.archivosfutmex.com/futmex2/archivos/date/2015/07",
         "https://www.365scores.com/es/news/historial-de-partidos-mexico-vs-clubes/",
     ),
+    ("09-08", "corridos-mexicanos"): (
+        "Ciudad de México", "Publicaciones",
+        "Del corrido a la historieta",
+        "Las historias que se cantan en los corridos pasan al papel en una nueva revista "
+        "de Servicios Periodísticos Asociados. El número uno de Corridos mexicanos lleva "
+        "fecha del 8 de septiembre. Bajo la dirección de Sergio R. Lombardini, la serie "
+        "reúne a los argumentistas Luis G. Padilla y Pepe Junco y a los dibujantes Homar "
+        "y Humertomario.",
+        "Reconstrucción del 8 de septiembre de 1967 · Hemeroteca Nacional de México, UNAM, "
+        "catálogo Pepines, serie 1000, Nautilo 706880. Fecha del año 1, núm. 1 y créditos "
+        "de la serie según la ficha indexada. Sin cotejo del ejemplar ni fecha de "
+        "circulación comprobada",
+        "https://pepines.iib.unam.mx/serie/1000",
+    ),
     ("10-12", "alex-dinamo"): (
         "Ciudad de México", "Publicaciones",
         "Alex Dínamo, un espía en las páginas de la historieta",

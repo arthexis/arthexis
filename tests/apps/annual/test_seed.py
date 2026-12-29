@@ -15,8 +15,8 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     call_command("seed")
     call_command("seed_annual")
     assert Edition.objects.count() == 365
-    assert Article.objects.count() == 650
-    assert Review.objects.count() == 657
+    assert Article.objects.count() == 651
+    assert Review.objects.count() == 658
     assert Listing.objects.count() == 60
     expected = json.loads(resources.files("arthexis").joinpath("annual.json").read_text())
     with django_assert_num_queries(3):
@@ -27,7 +27,7 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     for day, original in expected["days"].items():
         assert actual["days"][day][:len(original)] == original
         added.extend(actual["days"][day][len(original):])
-    assert len(added) == 187
+    assert len(added) == 188
     assert all(row["refs"] and row["credit"].startswith("Síntesis de Arthexis") for row in added)
     assert sum(row["section"] == "Semblanza reconstruida" for row in added) == 1
     assert len(actual["days"]["01-19"][-1]["refs"]) == 2
@@ -72,7 +72,7 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
     # The June 24 report remains in Televisión, but its DOF reference excludes it here.
     canal = next(r for r in days["06-24"] if r["section"] == "Televisión")
     assert "https://dof.gob.mx/index_111.php?day=24&month=06&year=1967" in canal["refs"]
-    assert sum(max(0, 2 - count) for count in counts) == 192
+    assert sum(max(0, 2 - count) for count in counts) == 191
 
 
 @pytest.mark.django_db
@@ -205,16 +205,21 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
             assert "Reconstrucción del " in item["credit"] and "1967" in item["credit"]
         assert all(u.startswith("https://") for u in item["refs"])
         before["days"][date_key].append(item)
-    assert Review.objects.filter(note="Historical chronicles XIII").count() == 5
+    assert Review.objects.filter(note="Historical chronicles XIII").count() == 6
     assert {day for day, _ in seed_annual.THIRTEENTH_BATCH} == {
-        "02-11", "05-21", "10-12", "10-14", "10-21",
+        "02-11", "05-21", "09-08", "10-12", "10-14", "10-21",
     }
     for (day, slug), item in seed_annual.THIRTEENTH_BATCH.items():
-        assert len(before["days"][day]) == (2 if day == "10-12" else 1)
+        assert len(before["days"][day]) == (2 if day in {"09-08", "10-12"} else 1)
         assert not before["agenda"].get(day)
         assert all(row["title"] != item["title"] for row in before["days"][day])
         assert item["refs"] and all(url.startswith("https://") for url in item["refs"])
         assert Article.objects.filter(seed=f"chronicle/1967-{day}/{slug}").count() == 1
+        if day in {"09-08", "10-12"}:
+            series = "1000" if day == "09-08" else "643"
+            assert item["refs"] == [f"https://pepines.iib.unam.mx/serie/{series}"]
+            assert "lleva fecha" in item["body"]
+            assert "circulación comprobada" in item["credit"]
         before["days"][day].append(item)
     assert Article.objects.filter(seed="chronicle/1967-10-12").count() == 1
     assert edition() == before
