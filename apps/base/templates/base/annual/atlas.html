@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas del Anillo Dorado · El Correo del Mundo</title>
+<link rel="canonical" href="https://arthexis.com/1967/atlas">
+<style>
+{% include "base/annual/paper.css.html" %}
+h1{font-size:clamp(27px,4.8vw,58px)}
+header p{margin:8px auto;max-width:60ch;font-style:italic}
+h2,h3{font:600 28px/1.18 Oswald,sans-serif;margin:8px 0}
+h2{border-bottom:3px double;padding-bottom:6px;margin-top:22px}
+h3{font-size:24px}
+p{font-size:17px;margin:6px 0}
+small,label,summary,output{font:600 17px/1.35 "Archivo Narrow",sans-serif}
+small{color:#843219}
+.strip{flex-wrap:wrap;gap:6px}
+[role=search]:not([hidden]){display:flex;gap:14px;align-items:end;flex-wrap:wrap;margin:16px 0}
+label:first-child{flex:3 1 260px}
+label+label{flex:1 1 160px}
+input,select,button{box-sizing:border-box;background:transparent;font:inherit;border:1px solid;color:inherit;display:block;width:100%;padding:9px;min-height:44px}
+button{width:auto;cursor:pointer;font:600 18px "Archivo Narrow",sans-serif}
+button:hover{color:#f6f1e3;background:#201f1a}
+section>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:22px}
+article{padding-top:12px;border-top:1px solid;min-width:0;scroll-margin-top:20px}
+article:target,:focus-visible{outline:3px solid #843219;outline-offset:4px}
+article a{font-size:17px}
+summary{cursor:pointer;margin-top:8px}
+footer{border-top:4px double;margin-top:25px;padding:12px 0}
+</style>
+</head>
+<body>
+<header>
+<div class="strip"><a class="return" href="{% url 'annual-1967' %}">← El Correo del Mundo</a><span>Archivo geográfico · 1967</span></div>
+<h1>Atlas del Anillo Dorado</h1>
+<p>Planos, caminos y edificios de México, Cuba y el sur de los Estados Unidos.</p>
+</header>
+<div role="search" hidden id="filters">
+<label>Buscar en el atlas<input type="search" id="query" placeholder="Ciudad, lugar, región o palabra" autocomplete="off"></label>
+<label>Recurso<select id="kind"><option value="">Todos</option>{% for kind in kinds %}<option>{{ kind }}</option>{% endfor %}</select></label>
+<button id="clear" type="button">Limpiar</button>
+</div>
+<output id="total" aria-live="polite">{{ resources|length }} fichas</output>
+<main>
+{% regroup resources by country as countries %}
+{% for country in countries %}
+<section><h2>{{ country.grouper }}</h2><div>
+{% for r in country.list %}
+<article id="{{ r.slug }}" data-kind="{{ r.kind }}" tabindex="-1">
+<small>{{ r.kind }} · {{ r.year }} · {{ r.status }}</small>
+<h3>{{ r.title }}</h3>
+<strong>{{ r.place }}</strong>
+<p>{{ r.note }}</p>
+{% if r.issued %}<p>Edición · {{ r.issued }}</p>{% endif %}
+<a href="{{ r.url }}" rel="noreferrer">{{ r.source }} ↗</a>
+<details><summary>Derechos</summary><p>{{ r.rights }}</p></details>
+</article>
+{% endfor %}
+</div></section>
+{% endfor %}
+</main>
+<footer>Índice de consulta · Incluye estudios posteriores y proyectos. Las fechas de impresión se distinguen de las del levantamiento. <a class="return" href="{% url 'annual-1967' %}">Volver al periódico</a></footer>
+<script>
+const byId = id=>document.getElementById(id);
+const normalized = s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+const entries = [...document.querySelectorAll('article')].map(card=>({
+  card, text:normalized(card.closest('section').querySelector('h2').textContent+' '+card.textContent)
+}));
+function filter() {
+  const terms = normalized(byId('query').value.trim()).split(/\s+/);
+  const kind = byId('kind').value;
+  let found = 0;
+  for (const {card,text} of entries) {
+    card.hidden = Boolean((kind && card.dataset.kind!==kind) || !terms.every(t=>text.includes(t)));
+    if (!card.hidden) found++;
+  }
+  for (const section of document.querySelectorAll('main section')) {
+    section.hidden = !section.querySelector('article:not([hidden])');
+  }
+  byId('total').textContent = found ? found+(found===1?' ficha':' fichas') : 'Sin coincidencias. Pruebe otra palabra o limpie los filtros.';
+}
+byId('query').oninput = filter;
+byId('kind').onchange = filter;
+byId('clear').onclick = ()=>{
+  byId('query').value = byId('kind').value = '';
+  filter();
+  byId('query').focus();
+};
+byId('filters').hidden = false;
+const key = new URLSearchParams(location.search).get('fecha');
+if (/^\d{2}-\d{2}$/.test(key)) {
+  const day = new Date('1967-'+key+'T00:00:00Z');
+  if (Number.isFinite(+day) && day.toISOString().slice(5,10)===key) {
+    document.querySelectorAll('.return').forEach(a=>a.search='?fecha='+key);
+  }
+}
+filter();
+</script>
+</body></html>

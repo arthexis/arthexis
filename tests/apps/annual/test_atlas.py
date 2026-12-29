@@ -1,0 +1,59 @@
+from datetime import date
+from urllib.parse import urlsplit
+
+import pytest
+from django.test import override_settings
+from django.urls import reverse
+
+from apps.annual.atlas import CONTEXT, PEOPLE, RESOURCES, SITES, contextual_links
+from apps.annual.feed import edition
+
+
+@pytest.mark.django_db
+@override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
+def test_public_atlas(client):
+    path = reverse("annual-atlas")
+    assert path == "/1967/atlas"
+    page = client.get(path)
+    assert page.status_code == 200 and client.post(path).status_code == 405
+    assert client.get(path + "?fecha=07-09&campaign=1&drift=1").content == page.content
+    assert len(RESOURCES) == len({entry.slug for entry in RESOURCES}) == 18
+    for entry in RESOURCES:
+        assert entry.rights and entry.source and entry.place and entry.year
+        assert urlsplit(entry.url).scheme == "https"
+        assert f'id="{entry.slug}"'.encode() in page.content
+    assert b'context-links' not in page.content
+    assert b'<img' not in page.content
+    assert b'font-display: swap' in page.content
+    paper = client.get('/1967').content.decode()
+    assert 'Atlas del Anillo Dorado' in paper
+    assert 'referencias biográficas modernas pueden incluir hechos posteriores' in paper
+    rights = {r.slug: r.rights for r in RESOURCES}
+    assert 'terceros' in rights['le-pretre']
+    assert 'Autor de la obra' in rights['plan-piloto']
+    assert 'Board of Regents' in rights['republica']
+
+
+@pytest.mark.django_db
+def test_editorial_context_is_explicit_and_dated(monkeypatch):
+    days = edition()["days"]
+    links = contextual_links()
+    assert len(CONTEXT) == 20
+    assert "07-09" not in links
+    for key, title, names in CONTEXT:
+        story, = [r for r in days[key] if r["title"] == title]
+        for name in names:
+            assert name in story["body"]
+            target = links[key][title][name]
+            if name in SITES:
+                resource, = [r for r in RESOURCES if r.slug == SITES[name]]
+                assert resource.status == "Existente"
+                assert date.fromisoformat(resource.known) <= date.fromisoformat("1967-" + key)
+                assert target == f"/1967/atlas?fecha={key}#{resource.slug}"
+            else:
+                assert urlsplit(target).scheme == "https"
+    assert links["12-30"]["Pésame a Canadá"]["Vincent Massey"].startswith("https://www.gg.ca/")
+    monkeypatch.setitem(PEOPLE, "Vincent Massey", "javascript:alert(1)")
+    assert not contextual_links()["12-30"]["Pésame a Canadá"]
+    monkeypatch.setitem(SITES, "Estadio Universitario", "olimpico")
+    assert not any(contextual_links()["07-13"].values())

@@ -6,38 +6,7 @@
 <title>El Correo del Mundo · 1967</title>
 <link rel="canonical" href="https://arthexis.com/1967">
 <style>
-@font-face {
-  font-family: "Alfa Slab One";
-  font-weight: 400;
-  font-display: swap;
-  src: url("{% url 'annual-font' font='alfa-slab-one-latin-400-normal' %}") format("woff2");
-}
-@font-face {
-  font-family: "Oswald";
-  font-weight: 600;
-  font-display: swap;
-  src: url("{% url 'annual-font' font='oswald-latin-600-normal' %}") format("woff2");
-}
-@font-face {
-  font-family: "Source Serif 4";
-  font-weight: 400;
-  font-display: swap;
-  src: url("{% url 'annual-font' font='source-serif-4-latin-400-normal' %}") format("woff2");
-}
-@font-face {
-  font-family: "Archivo Narrow";
-  font-weight: 600;
-  font-display: swap;
-  src: url("{% url 'annual-font' font='archivo-narrow-latin-600-normal' %}") format("woff2");
-}
-*{box-sizing:border-box}
-body{margin:0 auto;padding:20px 4vw 50px;max-width:1200px;background:#f6f1e3;color:#201f1a;font:20px/1.48 "Source Serif 4",Georgia,"Times New Roman",serif}
-a{color:#843219;text-underline-offset:3px;overflow-wrap:anywhere}
-header{text-align:center;border-top:5px solid;border-bottom:4px double}
-.strip,nav,footer,small,label,summary,#notice{font:600 16px/1.5 "Archivo Narrow","Arial Narrow",Arial,sans-serif}
-.strip{display:flex;justify-content:space-between;align-items:center;padding:7px 0;text-transform:uppercase;letter-spacing:.08em}
-h1{font:400 min(6.3vw,75.6px)/1.14 "Alfa Slab One",Georgia,serif;text-transform:uppercase;letter-spacing:-.015em;margin:12px 0}
-#date{border-top:1px solid;font-size:clamp(20px,3vw,30px);padding:6px}
+{% include "base/annual/paper.css.html" %}
 nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:12px 0;border-bottom:1px solid}
 button,select{font:inherit;color:inherit;background:transparent;border:1px solid;padding:8px;min-height:44px;cursor:pointer}
 button:hover:enabled,select:hover{color:#fff;background:#783019}
@@ -58,6 +27,12 @@ small{text-transform:uppercase;letter-spacing:.07em}
 h3{font-size:25px}
 aside p,details{font-size:18px}
 summary{cursor:pointer;padding:8px 0}
+footer{display:grid;grid-template-columns:1fr auto;gap:5px 12px}
+footer>details{grid-column:1/-1}
+footer>a{justify-self:end;text-align:right}
+@media(max-width:580px){footer{grid-template-columns:1fr}}
+article p a.context{color:inherit;text-decoration-thickness:1px;text-decoration-color:#843219}
+article p a.context:is(:hover,:focus-visible){color:#843219;text-decoration-thickness:2px}
 footer,#back{border-top:4px double;padding-top:12px;margin-top:18px}
 #back div{display:grid;grid-template-columns:1fr 1fr;gap:24px}
 #back article{padding-top:12px;border:0}
@@ -164,7 +139,8 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 {% endif %}
 <section id="back"></section>
 <footer>Editorial Arthexis · Horas locales.
-<details><summary>Fuentes y mapas</summary>Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.
+<a id="atlas-link" href="{% url 'annual-atlas' %}">Atlas del Anillo Dorado</a>
+<details><summary>Fuentes y mapas</summary>{% if context_links %}<p>Las referencias biográficas modernas pueden incluir hechos posteriores a esta edición.</p>{% endif %}Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.
 {% if almanac %}
 <p>Constelaciones · Cálculo aproximado para Monterrey (25°40′ N, 100°18′ O).
 Se toma el cruce oriental de la eclíptica con el horizonte.
@@ -187,6 +163,7 @@ Alfa Slab One en la cabecera, Oswald en los titulares, Source Serif 4 en las cr�
 </details>
 </footer>
 {{ edition|json_script:"edition" }}
+{% if context_links %}{{ context_links|json_script:"context-links" }}{% endif %}
 <script>
 {% include "base/annual/reader.html" %}
 </script>

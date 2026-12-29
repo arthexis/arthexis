@@ -1,0 +1,32 @@
+@font-face {
+  font-family: "Alfa Slab One";
+  font-weight: 400;
+  font-display: swap;
+  src: url("{% url 'annual-font' font='alfa-slab-one-latin-400-normal' %}") format("woff2");
+}
+@font-face {
+  font-family: "Oswald";
+  font-weight: 600;
+  font-display: swap;
+  src: url("{% url 'annual-font' font='oswald-latin-600-normal' %}") format("woff2");
+}
+@font-face {
+  font-family: "Source Serif 4";
+  font-weight: 400;
+  font-display: swap;
+  src: url("{% url 'annual-font' font='source-serif-4-latin-400-normal' %}") format("woff2");
+}
+@font-face {
+  font-family: "Archivo Narrow";
+  font-weight: 600;
+  font-display: swap;
+  src: url("{% url 'annual-font' font='archivo-narrow-latin-600-normal' %}") format("woff2");
+}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:20px 4vw 50px;max-width:1200px;background:#f6f1e3;color:#201f1a;font:20px/1.48 "Source Serif 4",Georgia,"Times New Roman",serif}
+a{color:#843219;text-underline-offset:3px;overflow-wrap:anywhere}
+header{text-align:center;border-top:5px solid;border-bottom:4px double}
+.strip,nav,footer,small,label,summary,#notice{font:600 16px/1.5 "Archivo Narrow","Arial Narrow",Arial,sans-serif}
+.strip{display:flex;justify-content:space-between;align-items:center;padding:7px 0;text-transform:uppercase;letter-spacing:.08em}
+h1{font:400 min(6.3vw,75.6px)/1.14 "Alfa Slab One",Georgia,serif;text-transform:uppercase;letter-spacing:-.015em;margin:12px 0}
+#date{border-top:1px solid;font-size:clamp(20px,3vw,30px);padding:6px}

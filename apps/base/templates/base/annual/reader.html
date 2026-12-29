@@ -78,11 +78,37 @@ function copyField(parent, tag, field) {
   }
   return block;
 }
-function story(parent, item, prefix='') {
+const contexts = JSON.parse(byId('context-links')?.textContent || '{}');
+function narrative(article, item, key) {
+  const text = item.body;
+  const entries = contexts[key]?.[item.title];
+  if (!entries || item.kind || typeof text!=='string') return copyField(article,'p',text);
+  const line = add(article,'p');
+  const matches = [];
+  for (const [name,url] of Object.entries(entries)) {
+    const start = text.indexOf(name);
+    if (start<0) continue;
+    const end = start+name.length;
+    if (/[\p{L}\p{N}]/u.test((text[start-1] || '')+(text[end] || ''))) continue;
+    matches.push({name,url,start,end});
+  }
+  let cursor = 0;
+  for (const {name,url,start,end} of matches.sort((a,b)=>a.start-b.start)) {
+    if (start<cursor) continue;
+    line.append(text.slice(cursor,start));
+    const a = add(line,'a',name);
+    a.className = 'context';
+    a.href = url;
+    a.rel = 'noreferrer';
+    cursor = end;
+  }
+  line.append(text.slice(cursor));
+}
+function story(parent, item, prefix='', key) {
   const article = add(parent,'article');
   attribution(article,item,prefix);
   copyField(article,'h2',item.title);
-  copyField(article,'p',item.body);
+  narrative(article,item,key);
   const city = cities[item.place] || (item.place.endsWith(', Distrito Federal') || item.place.endsWith(', Ciudad de México') ? cities['Ciudad de México'] : null);
   if (!item.credit && !item.refs.length && !city && item.kind!=='alternative') return;
   const refs = add(article,'details');
@@ -196,7 +222,8 @@ function show() {
   back.replaceChildren();
   const score = x => x.section==='Diario Oficial'?1:/Distrito Federal|Ciudad de México|Acapulco|Tijuana/.test(x.place)?-1:0;
   const items = [...days[key]].sort((a,b)=>score(a)-score(b));
-  items.forEach(x=>story(lead,x));
+  byId('atlas-link').href = "{% url 'annual-atlas' %}?fecha="+key;
+  items.forEach(x=>story(lead,x,'',key));
   calendar(key);
   culture(key);
   {% if almanac %}renderDesk(key);{% endif %}

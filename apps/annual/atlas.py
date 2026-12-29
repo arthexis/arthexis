@@ -1,0 +1,234 @@
+"""Public contextual references. No imports from campaign or game state."""
+
+from dataclasses import dataclass
+from datetime import date
+from urllib.parse import urlsplit
+
+from django.urls import reverse
+
+
+@dataclass(frozen=True)
+class Resource:
+    slug: str
+    country: str
+    place: str
+    kind: str
+    title: str
+    year: str
+    note: str
+    source: str
+    url: str
+    rights: str = "Sólo referencia. Consultar derechos con el archivo."
+    known: str = ""
+    issued: str = ""
+    status: str = "Documento"
+
+
+RESOURCES = (
+    Resource(
+        "monterrey", "México", "Monterrey · Nuevo León", "Plano",
+        "Monterrey en 1966", "1966",
+        "Plano de la ciudad y su expansión hacia San Nicolás. Figura 1.8, página digital 16.",
+        "UANL · Facultad de Economía",
+        "https://conl-mx.s3.amazonaws.com/documents/document_files/000/000/180/original/Ciudad_dispersa.pdf?1629499673=#page=16",
+    ),
+    Resource(
+        "panorama", "México", "Monterrey · Nuevo León", "Plano",
+        "Panorama comercial", "1958–1961",
+        "El centro urbano visto en perspectiva. Intervalo de datación del estudio, sin año preciso.",
+        "Cruz Bravo · Actas, núm. 11",
+        "https://actas.uanl.mx/index.php/revista/article/view/83",
+        rights="Artículo CC BY 4.0. Verificar aparte los derechos del plano del AGENL.",
+    ),
+    Resource(
+        "carreteras", "México", "República Mexicana", "Mapa",
+        "Red principal de carreteras", "1967",
+        "Mapa de junio, al final del informe sobre carreteras. Consulta retrospectiva.",
+        "Banco Mundial · Main Highway Network",
+        "https://documents1.worldbank.org/curated/en/126171468282926535/pdf/multi0page.pdf#page=38",
+        issued="11 de enero de 1968",
+    ),
+    Resource(
+        "habana", "Cuba", "La Habana · Havana", "Plano",
+        "Plano de la Habana", "1963",
+        "Calles, relieve pictórico e índice. Plano de Francisco Rojo García.",
+        "Texas A&M · Digital Collections",
+        "https://digitalcollections.library.tamu.edu/node/5587",
+        rights="Sin copyright conocido en Estados Unidos según la ficha. Otros territorios pueden aplicar restricciones.",
+    ),
+    Resource(
+        "cuba", "Cuba", "Isla de Cuba", "Mapa",
+        "Caminos de Cuba", "1964",
+        "Red vial de la isla en un mapa de la CIA.",
+        "Library of Congress · 2002627935",
+        "https://www.loc.gov/item/2002627935/",
+    ),
+    Resource(
+        "laredo", "Estados Unidos", "Laredo · Texas · frontera con México", "Mapa",
+        "Laredo East", "1965",
+        "Hoja topográfica del USGS a escala 1:24 000. La fecha del mapa es anterior a la impresión.",
+        "University of North Texas",
+        "https://texashistory.unt.edu/ark:/67531/metapth455015/",
+        issued="1967",
+    ),
+    Resource(
+        "texas", "Estados Unidos", "Texas · Tejas", "Almanaque",
+        "Texas Almanac, 1966–1967", "1965",
+        "Edición del aniversario. Guía estatal e industrial de Texas.",
+        "University of North Texas",
+        "https://texashistory.unt.edu/ark:/67531/metapth113808/",
+    ),
+    Resource(
+        "orleans", "Estados Unidos", "Nueva Orleans · New Orleans · Luisiana · Louisiana", "Mapa",
+        "Nueva Orleans y sus alrededores", "1967",
+        "Levantamiento topográfico a escala 1:62 500. Consulta retrospectiva.",
+        "USGS · 867153",
+        "https://store.usgs.gov/product/867153",
+        issued="1969",
+    ),
+    Resource(
+        "le-pretre", "Estados Unidos", "Nueva Orleans · Vieux Carré · Luisiana", "Arquitectura",
+        "Le Pretre Mansion", "1836",
+        "Construcción original en 716 Dauphine Street. Archivo gráfico reunido después de 1933.",
+        "Library of Congress · HABS",
+        "https://www.loc.gov/item/la0024/",
+        rights="HABS · Sin restricciones conocidas para imágenes federales. El material de terceros puede tener restricciones.",
+    ),
+    Resource(
+        "miami", "Estados Unidos", "Miami · Florida · Dade", "Plano",
+        "Planos de seguros Sanborn", "1950",
+        "Cartografía urbana preparada para seguros contra incendios. Incluye el distrito de mayor densidad.",
+        "Library of Congress · Sanborn",
+        "https://www.loc.gov/item/sanborn01309_018/",
+        rights="Colección Sanborn declarada de dominio público por la Library of Congress.",
+    ),
+    Resource(
+        "plan-piloto", "Cuba", "La Habana · Havana", "Urbanismo",
+        "Plan piloto de La Habana", "1959",
+        "Directivas y diseños preliminares. La propuesta no acredita la ejecución de las obras.",
+        "University of Miami · Arquitectura",
+        "https://digitalcollections.library.miami.edu/digital/collection/arc5000/id/46/",
+        rights="© Autor de la obra, según University of Miami. Sólo referencia.",
+        status="Proyecto",
+    ),
+    Resource(
+        "pani", "México", "Monterrey · Nuevo León", "Archivo",
+        "Fondo Mario Pani Darqui", "1953",
+        "Año de fundación de la Fototeca del Tec. El fondo del arquitecto contiene documentos de distintas fechas y lugares.",
+        "Tecnológico de Monterrey",
+        "https://biblioteca.tec.mx/cervantina/fototeca",
+        status="Colección",
+    ),
+    Resource(
+        "republica", "México", "República Mexicana", "Mapa",
+        "Mapa de la República Mexicana", "1962",
+        "Carreteras, señales y tabla de distancias con cuatro recuadros.",
+        "UWM · American Geographical Society Library",
+        "https://collections.lib.uwm.edu/digital/collection/agdm/id/32855/",
+        rights="Derechos del Board of Regents of the University of Wisconsin System. Sólo referencia.",
+    ),
+    Resource(
+        "olimpico", "México", "Ciudad de México · Distrito Federal", "Urbanismo",
+        "Los sitios de competencia", "1967",
+        "Plano de las sedes previstas. Publicado en Calli, núm. 30, p. 25. Figura 5 en el estudio del IIE.",
+        "IIE-UNAM · Anales 96 (2010)",
+        "https://www.analesiie.unam.mx/pdf/96_77-107.pdf#page=11",
+        issued="noviembre–diciembre de 1967",
+        status="Proyecto",
+    ),
+    Resource(
+        "universitario", "México", "San Nicolás de los Garza · Monterrey · Nuevo León", "Lugar",
+        "Estadio Universitario", "1967",
+        "Ciudad Universitaria. El estadio abrió sus puertas el 30 de mayo.",
+        "UANL · Vida Universitaria",
+        "https://vidauniversitaria.uanl.mx/campus-uanl/estadio-universitario-testigo-de-las-maximas-hazanas-felinas/",
+        known="1967-05-30",
+        status="Existente",
+    ),
+    Resource(
+        "bellas-artes", "México", "Ciudad de México · Distrito Federal", "Arquitectura",
+        "Palacio de Bellas Artes", "1934",
+        "El antiguo proyecto del Teatro Nacional se inauguró como Palacio de Bellas Artes el 29 de septiembre.",
+        "INBAL · Palacio de Bellas Artes",
+        "https://inba.gob.mx/prensa/22803/efiartes2023",
+        known="1934-09-29",
+        status="Existente",
+    ),
+    Resource(
+        "obispado", "México", "Monterrey · Nuevo León", "Lugar",
+        "El Obispado", "1956",
+        "Palacio del Obispado. El museo regional abrió al público el 20 de septiembre.",
+        "INAH · El Obispado de Monterrey",
+        "https://www.inah.gob.mx/foto-del-dia/barroco-en-las-alturas-el-obispado-de-monterrey",
+        known="1956-09-20",
+        status="Existente",
+    ),
+    Resource(
+        "antropologia", "México", "Ciudad de México · Distrito Federal", "Lugar",
+        "Museo Nacional de Antropología", "1964",
+        "Sede del Bosque de Chapultepec, inaugurada el 17 de septiembre.",
+        "INAH · Museo Nacional de Antropología",
+        "https://inah.gob.mx/foto-del-dia/museo-nacional-de-antropologia-icono-de-la-cultura-en-mexico",
+        known="1964-09-17",
+        status="Existente",
+    ),
+)
+
+PEOPLE = {
+    "Vincent Massey": "https://www.gg.ca/en/governor-general/former-governors-general/vincent-massey",
+    "Pedro Rodríguez": "https://es.wikipedia.org/wiki/Pedro_Rodr%C3%ADguez_de_la_Vega",
+    "Erwin de Vries": "https://en.wikipedia.org/wiki/Erwin_de_Vries",
+    "Juan Máximo Martínez": "https://en.wikipedia.org/wiki/Juan_M%C3%A1ximo_Mart%C3%ADnez",
+    "Gustavo Díaz Ordaz": "https://es.wikipedia.org/wiki/Gustavo_D%C3%ADaz_Ordaz",
+    "Enriqueta Basilio": "https://es.wikipedia.org/wiki/Enriqueta_Basilio",
+    "John Love": "https://en.wikipedia.org/wiki/John_Love_%28racing_driver%29",
+    "Giovanni Battista Montini": "https://www.vatican.va/content/paul-vi/en/biografia/documents/hf_p-vi_spe_20190722_biografia.html",
+}
+SITES = {"Estadio Universitario": "universitario", "Palacio de Bellas Artes": "bellas-artes"}
+
+# Only reviewed issue, headline and full name combinations. No keyword scanning.
+CONTEXT = (
+    ("01-02", "Pedro Rodríguez gana en Sudáfrica", ["Pedro Rodríguez","John Love"]),
+    ("03-18", "Trece especialidades en el nuevo hospital de los petroleros", ["Gustavo Díaz Ordaz"]),
+    ("03-21", "Díaz Ordaz preside en Guelatao el acto agrario de los Chimalapas", ["Gustavo Díaz Ordaz"]),
+    ("03-28", "Bellas Artes lleva la obra de Erwin de Vries al vestíbulo", ["Erwin de Vries","Palacio de Bellas Artes"]),
+    ("04-13", "Obras de Piero Aversa en el Palacio de Bellas Artes", ["Palacio de Bellas Artes"]),
+    ("05-07", "Pedro Rodríguez suma dos puntos en Mónaco", ["Pedro Rodríguez"]),
+    ("05-30", "Un gol por bando al abrirse el Estadio Universitario", ["Estadio Universitario"]),
+    ("06-04", "Clark gana en Holanda y Pedro Rodríguez abandona tras 39 vueltas", ["Pedro Rodríguez"]),
+    ("06-18", "Gurney se impone en Bélgica con más de un minuto de ventaja", ["Pedro Rodríguez"]),
+    ("07-02", "Pedro Rodríguez suma un punto en el Gran Premio de Francia", ["Pedro Rodríguez"]),
+    ("07-13", "Los universitarios empatan a dos con el Orizaba en su nuevo estadio", ["Estadio Universitario"]),
+    ("07-15", "Pedro Rodríguez llega quinto en Silverstone", ["Pedro Rodríguez"]),
+    ("07-29", "Martínez llega cuarto en los diez mil metros", ["Juan Máximo Martínez"]),
+    ("08-02", "Bronce para Juan Máximo Martínez en los cinco mil", ["Juan Máximo Martínez"]),
+    ("08-04", "Enriqueta Basilio, cuarta en su serie", ["Enriqueta Basilio"]),
+    ("08-06", "Hulme gana en Alemania y Pedro Rodríguez ocupa el undécimo lugar", ["Pedro Rodríguez"]),
+    ("09-26", "Setenta años de Giovanni Battista Montini", ["Giovanni Battista Montini"]),
+    ("10-26", "Díaz Ordaz en la Casa Blanca", ["Gustavo Díaz Ordaz"]),
+    ("12-01", "Díaz Ordaz destaca la paz social al cumplir tres años de gobierno", ["Gustavo Díaz Ordaz"]),
+    ("12-30", "Pésame a Canadá", ["Vincent Massey"]),
+)
+
+
+def contextual_links():
+    by_slug = {r.slug: r for r in RESOURCES}
+    result = {}
+    for day, title, names in CONTEXT:
+        links = {}
+        for name in names:
+            if name in SITES:
+                entry = by_slug[SITES[name]]
+                if not entry.known or date.fromisoformat(entry.known) > date.fromisoformat("1967-" + day):
+                    continue
+                url = reverse("annual-atlas") + "?fecha=" + day + "#" + entry.slug
+            else:
+                url = PEOPLE[name]
+                parsed = urlsplit(url)
+                if parsed.scheme != "https" or parsed.hostname not in {
+                    "www.gg.ca", "www.vatican.va", "es.wikipedia.org", "en.wikipedia.org",
+                } or parsed.username is not None:
+                    continue
+            links[name] = url
+        result.setdefault(day, {})[title] = links
+    return result
