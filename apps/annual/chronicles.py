@@ -277,7 +277,7 @@ SECOND_BATCH = {
         "suyo. Todavía en marzo se presentó en Beverly Hills con un programa de anécdotas, poesía y "
         "lecturas de Shakespeare.",
         "Reconstrucción del 21 de julio de 1967 · Los Angeles Times, Hollywood Star Walk y obituario del "
-        "22 de julio de 1967, firma sin verificar",
+        "22 de julio de 1967, firmado por Art Berman",
         "https://projects.latimes.com/hollywood/star-walk/basil-rathbone/",
         "https://www.latimes.com/local/obituaries/archives/la-me-basil-rathbone-19670722-snap-story.html"),
     "08-12": _story(
