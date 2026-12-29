@@ -15,7 +15,8 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     call_command("seed")
     call_command("seed_annual")
     assert Edition.objects.count() == 365
-    assert Article.objects.count() == Review.objects.count() == 497
+    assert Article.objects.count() == 509
+    assert Review.objects.count() == 516
     assert Listing.objects.count() == 60
     expected = json.loads(resources.files("arthexis").joinpath("annual.json").read_text())
     with django_assert_num_queries(3):
@@ -26,9 +27,60 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     for day, original in expected["days"].items():
         assert actual["days"][day][:len(original)] == original
         added.extend(actual["days"][day][len(original):])
-    assert len(added) == 34
+    assert len(added) == 46
     assert all(row["refs"] and row["credit"].startswith("Síntesis de Arthexis") for row in added)
     assert sum(row["section"] == "Semblanza reconstruida" for row in added) == 1
     assert len(actual["days"]["01-19"][-1]["refs"]) == 2
     assert "Diana Baca" in actual["days"]["11-24"][-1]["credit"]
     assert "1966-11-04" in actual["days"]["11-07"][-1]["credit"]
+
+
+@pytest.mark.django_db
+def test_chronicles_preserve_all_earlier_copy_and_citations():
+    from apps.annual.chronicles import ADDITIONS, expanded
+    from apps.annual.selection import selection
+
+    call_command("seed_annual")
+    days = edition()["days"]
+    originals = selection()
+    updates = expanded()
+    assert len(updates) == 7 and len(ADDITIONS) == 12
+    for key, row in originals.items():
+        article = Article.objects.get(seed="review34/1967-" + key)
+        first = article.revision_set.get(number=1)
+        assert first.body == row["body"]
+        assert first.provenance == row["credit"]
+        assert set(first.citation_set.values_list("source__url", flat=True)) == set(row["refs"])
+        assert article.published == article.version == (2 if key in updates else 1)
+        assert updates.get(key, row) in days[key]
+    for key, row in ADDITIONS.items():
+        assert days[key].count(row) == 1
+        assert row["refs"] and row["credit"]
+    counts = [sum(r["section"] not in ("Semblanza reconstruida", "Diario Oficial", "Publicación oficial")
+                  and not any("dof.gob.mx" in url for url in r["refs"]) for r in items)
+              for items in days.values()]
+    assert counts.count(0) == 16
+    assert sum(max(0, 2 - count) for count in counts) == 331
+
+
+@pytest.mark.django_db
+def test_replay_leaves_unpublished_edits_alone(monkeypatch):
+    from apps.annual.management.commands import seed_annual
+    from apps.annual.models import Revision
+
+    with monkeypatch.context() as initial:
+        initial.setattr(seed_annual, "expanded", lambda: {})
+        initial.setattr(seed_annual, "ADDITIONS", {})
+        seed_annual.seed()
+    assert Article.objects.count() == 497
+    article = Article.objects.get(seed="review34/1967-01-02")
+    first = article.revision_set.get(number=1)
+    Revision.objects.create(article=article, number=2, title=first.title, body="Draft",
+                            category=first.category, place=first.place, provenance="Internal")
+    Article.objects.filter(pk=article.pk).update(version=2)
+    seed_annual.seed()
+    article.refresh_from_db()
+    assert (article.published, article.version) == (1, 2)
+    assert article.revision_set.get(number=2).body == "Draft"
+    assert edition()["days"]["01-02"][-1]["body"] == first.body
+    assert Article.objects.filter(version=2, published=2).count() == 6

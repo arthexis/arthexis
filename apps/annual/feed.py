@@ -6,6 +6,7 @@ from django.db.models import F, Prefetch
 
 from apps.configuration.codec import ConfigurationError
 
+from .chronicles import ADDITIONS, expanded
 from .models import Citation, Listing, Revision
 from .ribbons import segments
 from .selection import selection
@@ -14,6 +15,7 @@ from .selection import selection
 def edition(campaign=None):
     """Return the reader's existing compact year format without editorial metadata."""
     days, agenda = {}, {}
+    updates = expanded()
     rows = Revision.objects.filter(
         article__campaign__isnull=True, article__original__isnull=True,
         number=F("article__published"), review__isnull=False,
@@ -38,7 +40,10 @@ def edition(campaign=None):
         days.setdefault(key, []).append({
             "title": row.title, "body": row.body, "place": row.place.name, "section": row.category.name,
             "refs": [c.source.url for c in row.citation_set.all()]})
-        if (row.article.seed or "").startswith("review34/") and row.number == 1:
+        seed = row.article.seed or ""
+        if (seed.startswith(("review34/", "chronicle/")) and row.number == 1
+                or seed.startswith("review34/") and row.number == 2 and key in updates
+                and row.body == updates[key]["body"] and row.provenance == updates[key]["credit"]):
             days[key][-1]["credit"] = row.provenance
         if row.article.campaign_id:
             item = days[key][-1]
@@ -59,7 +64,9 @@ def edition(campaign=None):
             "p": item.place.name, "u": item.source.url})
     if len(days) != 365:
         fallback = json.loads(files("arthexis").joinpath("annual.json").read_text(encoding="utf8"))
-        for key, item in selection().items():
+        for key, item in (selection() | updates).items():
+            fallback["days"][key].append(item)
+        for key, item in ADDITIONS.items():
             fallback["days"][key].append(item)
         return fallback
     return {"days": days, "agenda": agenda}

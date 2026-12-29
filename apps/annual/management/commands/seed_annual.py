@@ -7,6 +7,7 @@ from django.apps import apps
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from apps.annual.chronicles import ADDITIONS, expanded
 from apps.annual.selection import selection
 
 
@@ -28,6 +29,9 @@ def seed():
                for key, rows in data["days"].items() for i, row in enumerate(rows)]
     stories.extend((date.fromisoformat("1967-" + key), None, row)
                    for key, row in selection().items())
+    stories.extend((date.fromisoformat("1967-" + key), "chronicle", row)
+                   for key, row in ADDITIONS.items())
+    updates = expanded()
     listings = [(key, i, row) for key, rows in data["agenda"].items()
                 for i, row in enumerate(rows)]
     lookup("Edition", "day", {day for day, _, _ in stories})
@@ -35,11 +39,14 @@ def seed():
                     | {r["p"] for _, _, r in listings})
     categories = lookup("Category", "name", {r["section"] for _, _, r in stories})
     sources = lookup("Source", "url", {url for _, _, r in stories for url in r["refs"]}
-                     | {r["u"] for _, _, r in listings})
+                     | {r["u"] for _, _, r in listings}
+                     | {u for row in updates.values() for u in row["refs"]})
     existing = set(table("Article").values_list("seed", flat=True))
     batch = []
     for day, position, row in stories:
         key = f"862/{day}/{position}" if position is not None else f"review34/{day}"
+        if position == "chronicle":
+            key = f"chronicle/{day}"
         if key not in existing:
             batch.append((day, key, row))
 
@@ -56,8 +63,32 @@ def seed():
     insert("Citation", ({"revision_id": v.pk, "source_id": sources[url]}
                         for v, (_, _, r) in zip(revisions, batch) for url in r["refs"]))
     insert("Review", ({"revision_id": v.pk, "note": (
+        "Historical chronicles I" if key.startswith("chronicle/") else
         "Approved selection of 34" if "credit" in row else "Published in #862"
-    )} for v, (_, _, row) in zip(revisions, batch)))
+    )} for v, (_, key, row) in zip(revisions, batch)))
+    # Append only to the unchanged, reviewed first printing. Never supersede an editor.
+    originals = selection()
+    for key, copy in updates.items():
+        day = date.fromisoformat("1967-" + key)
+        original = originals[key]
+        first = table("Revision").filter(
+            article__seed=f"review34/{day}", article__edition_id=day,
+            article__campaign=None, article__original=None, article__version=1,
+            article__published=1, number=1, author=None, review__isnull=False,
+            title=original["title"], body=original["body"], provenance=original["credit"],
+            place__name=original["place"], category__name=original["section"],
+        ).first()
+        if not first or set(first.citation_set.values_list("source__url", flat=True)) != set(original["refs"]):
+            continue
+        if not table("Article").filter(pk=first.article_id, version=1, published=1).update(
+                version=2, published=2):
+            continue
+        revision = table("Revision").create(
+            article_id=first.article_id, number=2, title=first.title, body=copy["body"],
+            place_id=first.place_id, category_id=first.category_id, provenance=copy["credit"])
+        insert("Citation", ({"revision_id": revision.pk, "source_id": sources[url]}
+                            for url in copy["refs"]))
+        table("Review").create(revision_id=revision.pk, note="Historical chronicles I · expansion")
     known = set(table("Listing").values_list("period", "position"))
     insert("Listing", ({"period": k, "position": i, "medium": r["m"], "title": r["t"],
                             "venue": r["v"], "hour": r["h"], "place_id": places[r["p"]],
