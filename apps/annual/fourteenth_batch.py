@@ -6,27 +6,28 @@ STORIES = {
         "Trece especialidades en el nuevo hospital de los petroleros",
         "Con asistencia del presidente Gustavo Díaz Ordaz se inauguró hoy el Hospital Regional "
         "de Petróleos Mexicanos en Minatitlán. El nuevo establecimiento, cuya planta tiene la "
-        "forma de una H, abre con trece especialidades. Al acto concurrió el doctor Vicente "
-        "Uribe, director del hospital. La empresa petrolera sustituye así el antiguo servicio "
-        "hospitalario de la colonia Primero de Mayo, donde la compañía El Águila había "
-        "levantado un hospital en 1920.",
-        "Reconstrucción del 18 de marzo de 1967 · Pemex, boletín regional del 22 de marzo de "
-        "2021, y Florencia Basulto Nelsón, Municipiosur, 20 de marzo de 2022. Testimonios "
-        "retrospectivos.",
+        "forma de una H, está equipado para trece especialidades. Al acto concurrió el doctor "
+        "Vicente Uribe, director del hospital. En la colonia Primero de Mayo, la compañía "
+        "El Águila había levantado en 1920 un hospital para los petroleros.",
+        "Reconstrucción del 18 de marzo de 1967 · Inauguración, no inicio de funciones. "
+        "Pemex, boletines regionales de 2013 y 2021, y Florencia Basulto Nelsón, "
+        "Municipiosur, 20 de marzo de 2022. Fuentes retrospectivas.",
+        "https://www.pemex.com/saladeprensa/boletines_regionales/Paginas/2013-182_coatzacoalcos.aspx",
         "https://www.pemex.com/saladeprensa/boletines_regionales/Paginas/2021-002_coatzacoalcos.aspx",
         "https://municipiosur.com/2022/03/20/55-anos-de-la-fundacion-del-hospital-regional-de-pemex-en-minatitlan-lo-puso-en-funcionamiento-gustavo-diaz-ordaz-en-pemex-nadie-se-acordo/amp/",
     ),
     ("03-21", "chimalapas"): (
         "Guelatao, Oaxaca", "Nacional",
-        "Se ejecutan las resoluciones agrarias de los Chimalapas",
-        "El presidente Gustavo Díaz Ordaz dio hoy ejecución en Guelatao a dos resoluciones que "
-        "reconocen y titulan los bienes comunales de Santa María y San Miguel Chimalapa. Los "
-        "dos pueblos oaxaqueños cuentan cada uno con su propia resolución. Ambas llevan fecha "
-        "del 10 de marzo y aparecieron el jueves 16 en el Diario Oficial de la Federación.",
-        "Reconstrucción del 21 de marzo de 1967 · Fecha de ejecución según los antecedentes "
-        "alegados en la controversia constitucional 121/2012, SCJN. Diario Oficial, 16 de marzo "
-        "de 1967, para la publicación. Sin consulta directa de las actas de ejecución.",
-        "https://www2.scjn.gob.mx/juridica/engroses/3/2012/9/3_146543_5569_firmado.pdf",
+        "Díaz Ordaz preside en Guelatao el acto agrario de los Chimalapas",
+        "Hoy tuvo lugar en Guelatao el acto de ejecución presidencial de dos resoluciones "
+        "que reconocen y titulan los bienes comunales de Santa María y San Miguel Chimalapa. "
+        "Gustavo Díaz Ordaz encabezó la ceremonia. Ambas resoluciones llevan fecha del 10 de "
+        "marzo y aparecieron el jueves 16 en el Diario Oficial de la Federación.",
+        "Reconstrucción del 21 de marzo de 1967 · Fecha de ejecución presidencial según los "
+        "alegatos recogidos en la controversia constitucional 121/2012, SCJN, pp. 74 y 81. "
+        "Se distingue de la ejecución en campo. Diario Oficial, 16 de marzo de 1967, para la "
+        "publicación. Sin consulta directa de las actas de ejecución.",
+        "https://www2.scjn.gob.mx/juridica/engroses/3/2012/9/3_146543_5569_firmado.pdf#page=74",
         "https://dof.gob.mx/nota_to_pdf.php?edicion=MAT&fecha=16%2F03%2F1967",
     ),
     ("03-25", "rayados-necaxa"): (
@@ -44,12 +45,11 @@ STORIES = {
     ),
     ("03-26", "nuevo-leon-copa"): (
         "México", "Deportes",
-        "Nuevo León responde en un minuto al gol del Cruz Azul",
-        "Poco le duró al Cruz Azul la ventaja en su partido de Copa con el Nuevo León. Héctor "
-        "Pulido convirtió un penal en el minuto 44 y, antes de que los equipos se fueran al "
-        "descanso, Arturo Herrera emparejó la cuenta para los regiomontanos. En la segunda "
-        "parte ninguno de los dos cuadros volvió a anotar. El encuentro de la primera jornada "
-        "terminó a un gol por bando.",
+        "Nuevo León empata a cinco minutos del final",
+        "Arturo Herrera consiguió en el minuto 85 el gol que dio al Nuevo León el empate "
+        "a uno frente al Cruz Azul. Los regiomontanos se habían ido al descanso en "
+        "desventaja por un penal que convirtió Héctor Pulido en el minuto 44. El encuentro "
+        "correspondió a la primera jornada de la Copa.",
         "Reconstrucción del 26 de marzo de 1967 · RSSSF, Mexico 1967/68, Copa, fase de grupos, "
         "primera jornada. José de Jesús Mora Rivera, Joel González Romero, Erik Francisco Lugo "
         "y Martín Toscano. Compilación de resultados.",
@@ -97,16 +97,13 @@ STORIES = {
     ("09-23", "cine-tlatelolco"): (
         "Ciudad de México", "Cine",
         "Abre el Cine Tlatelolco con La hora 25",
-        "Anthony Quinn y Virna Lisi son los primeros intérpretes que aparecen en el cartel del "
-        "nuevo Cine Tlatelolco. Para la inauguración de la sala se proyectó esta tarde La hora "
-        "25, película dirigida por Henri Verneuil. La acción del drama se sitúa en Rumania "
-        "durante la segunda guerra mundial. El edificio del cine es obra del arquitecto Julio "
-        "de la Peña.",
+        "Con la proyección de La hora 25 se inauguró hoy el Cine Tlatelolco. Anthony Quinn "
+        "y Virna Lisi encabezan el reparto de esta película dirigida por Henri Verneuil.",
         "Reconstrucción del 23 de septiembre de 1967 · Apertura de la sala, sin atribuir fecha "
         "de estreno nacional. Ignacio Arellano Mora, Expresión México, 24 de septiembre de "
-        "2020, y «Volver a Tlatelolco», Sonora Presente, 20 de enero de 2025. Crónicas "
-        "retrospectivas.",
+        "2020, y «Crónicas urbanas: Pompa y decadencia de los cines», SIPSE, 10 de marzo de "
+        "2014 (texto indexado). Crónicas retrospectivas.",
         "https://expresionmexico.com/2020/09/24/ex-cine-tlatelolco-cascaron-hueco-encierra-varios-peligros/",
-        "https://sonorapresente.com/2025/01/volver-a-tlatelolco/",
+        "https://sipse.com/amp/mexico/cronicas-urbanas-decadencia-cines-de-mexico-79588.html",
     ),
 }
