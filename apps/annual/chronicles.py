@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+from .fourth_batch import STORIES as FOURTH_STORIES
 from .selection import selection
 from .third_batch import STORIES
 
@@ -377,4 +378,6 @@ SECOND_BATCH = {
 
 THIRD_BATCH = {day: _story(*record) for day, record in STORIES.items()}
 
-ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH
+FOURTH_BATCH = {day: _story(*record) for day, record in FOURTH_STORIES.items()}
+
+ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH | FOURTH_BATCH
