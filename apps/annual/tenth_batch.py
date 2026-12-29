@@ -115,8 +115,9 @@ STORIES = {
     "11-04": (
         "Montevideo", "Deportes",
         "Racing se lleva la Copa Intercontinental en el Centenario",
-        "Un solo gol decidió en Montevideo el pleito que Racing y el Celtic habían dejado "
-        "pendiente en dos canchas. Los escoceses vencieron por uno a cero en Glasgow el 18 de "
+        "Un gol de Juan Carlos Cárdenas decidió en Montevideo el pleito que Racing y el Celtic "
+        "habían dejado pendiente en dos canchas. Los escoceses vencieron por uno a cero en "
+        "Glasgow el 18 de "
         "octubre. El miércoles, en Avellaneda, Racing remontó la desventaja inicial para ganar "
         "por dos a uno. Hoy, en el Estadio Centenario, el cuadro argentino se impuso por uno a "
         "cero en el partido de desempate.",
@@ -140,7 +141,7 @@ STORIES = {
     "11-20": (
         "Washington", "Internacional",
         "Una comisión estudiará la seguridad de los productos de consumo",
-        "El presidente Johnson firmó hoy en el Departamento de Comercio la ley que crea una "
+        "El presidente Johnson firmó hoy en el Salón Este de la Casa Blanca la ley que crea una "
         "comisión nacional sobre la seguridad de los productos. Al hablar de los peligros que "
         "pueden acompañar a los adelantos técnicos, hizo notar que también los industriales "
         "tienen interés en el asunto. A juicio del presidente, el fabricante que descuida la "
