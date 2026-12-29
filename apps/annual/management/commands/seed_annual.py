@@ -7,7 +7,7 @@ from django.apps import apps
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from apps.annual.chronicles import ADDITIONS, EIGHTH_BATCH, ELEVENTH_BATCH, FIFTH_BATCH, FOURTH_BATCH, NINTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, TENTH_BATCH, THIRD_BATCH, TWELFTH_BATCH, expanded
+from apps.annual.chronicles import ADDITIONS, EIGHTH_BATCH, ELEVENTH_BATCH, FIFTH_BATCH, FOURTH_BATCH, NINTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, TENTH_BATCH, THIRD_BATCH, TWELFTH_BATCH, THIRTEENTH_BATCH, expanded
 from apps.annual.selection import selection
 
 
@@ -31,6 +31,12 @@ def seed():
                    for key, row in selection().items())
     stories.extend((date.fromisoformat("1967-" + key), "chronicle", row)
                    for key, row in ADDITIONS.items())
+    batch_xiii = set()
+    for (key, slug), row in THIRTEENTH_BATCH.items():
+        day = date.fromisoformat("1967-" + key)
+        seed_key = f"chronicle/{day}/{slug}"
+        batch_xiii.add(seed_key)
+        stories.append((day, seed_key, row))
     updates = expanded()
     listings = [(key, i, row) for key, rows in data["agenda"].items()
                 for i, row in enumerate(rows)]
@@ -47,6 +53,8 @@ def seed():
         key = f"862/{day}/{position}" if position is not None else f"review34/{day}"
         if position == "chronicle":
             key = f"chronicle/{day}"
+        elif position in batch_xiii:
+            key = position
         if key not in existing:
             batch.append((day, key, row))
 
@@ -63,6 +71,7 @@ def seed():
     insert("Citation", ({"revision_id": v.pk, "source_id": sources[url]}
                         for v, (_, _, r) in zip(revisions, batch) for url in r["refs"]))
     insert("Review", ({"revision_id": v.pk, "note": (
+        "Historical chronicles XIII" if key in batch_xiii else
         "Historical chronicles XII" if key.startswith("chronicle/") and day.isoformat()[5:] in TWELFTH_BATCH else
         "Historical chronicles XI" if key.startswith("chronicle/") and day.isoformat()[5:] in ELEVENTH_BATCH else
         "Historical chronicles X" if key.startswith("chronicle/") and day.isoformat()[5:] in TENTH_BATCH else

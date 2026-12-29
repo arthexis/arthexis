@@ -12,6 +12,7 @@ from .seventh_batch import STORIES as SEVENTH_STORIES
 from .sixth_batch import STORIES as SIXTH_STORIES
 from .tenth_batch import STORIES as TENTH_STORIES
 from .third_batch import STORIES
+from .thirteenth_batch import STORIES as THIRTEENTH_STORIES
 from .twelfth_batch import STORIES as TWELFTH_STORIES
 
 RACE = "https://www.formula1.com/en/results/1967/races/244/south-africa/race-result"
@@ -405,3 +406,6 @@ ELEVENTH_BATCH = {day: _story(*record) for day, record in ELEVENTH_STORIES.items
 TWELFTH_BATCH = {day: _story(*record) for day, record in TWELFTH_STORIES.items()}
 
 ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH | SIXTH_BATCH | SEVENTH_BATCH | EIGHTH_BATCH | NINTH_BATCH | TENTH_BATCH | ELEVENTH_BATCH | TWELFTH_BATCH
+
+# Existing dates keep their original seed, even when another piece shares the date.
+THIRTEENTH_BATCH = {key: _story(*record) for key, record in THIRTEENTH_STORIES.items()}
