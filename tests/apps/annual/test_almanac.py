@@ -65,7 +65,18 @@ def test_public_issues_and_read_only_density(client, settings):
     assert "Historia documentada" not in html
     assert "Sin efeméride cotejada" not in html
     assert "Sin programación verificada" not in html
-    assert "Reconstrucción editorial de Arthexis" in html
+    assert "<footer>Editorial Arthexis · Horas locales." in html
+    assert "Almanaque del día" not in html and 'href="#desk"' not in html
+    assert '<section id="desk" tabindex="-1" aria-label="Almanaque de la edición">' in html
+    assert "SMN-CONAGUA · Observaciones históricas." in html
+    assert "Reconstrucción editorial no oficial" in sources
+    assert "Reconstrucción editorial no oficial" not in html.replace(sources, "")
+    assert "Los anuncios son recreaciones de Arthexis" in sources
+    assert "No consta que se publicaran en la fecha de la edición" in sources
+    assert "No hay patrocinio actual" in sources
+    assert "Selección de época. Sin anuncio" not in html
+    assert "Recreación publicitaria" not in html
+    assert "column(ad.product)" in html
     assert page.context["almanac"] == almanac()
     assert sum(map(len, page.context["edition"]["days"].values())) == 707
     assert "campaign" not in json.dumps(page.context["almanac"])

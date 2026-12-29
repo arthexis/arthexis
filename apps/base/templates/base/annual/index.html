@@ -109,10 +109,9 @@ article p,article small,nav strong{overflow-wrap:anywhere}
 #desk p,#desk a{font-size:17px;line-height:1.35}
 #desk small{display:block;text-transform:none;letter-spacing:0}
 #desk .advert{border:3px double;padding:14px;text-align:center}
-#desk .advert h3{font:400 26px/1.2 "Alfa Slab One",Georgia,serif}
+#desk .advert h2{font:400 26px/1.2 "Alfa Slab One",Georgia,serif}
 #desk .advert details{text-align:left}
 #desk summary{cursor:pointer}
-#desk-jump{display:block;text-align:center;font:600 16px/1.5 "Archivo Narrow",Arial,sans-serif;margin-top:10px}
 </style>
 </head>
 <body>
@@ -144,7 +143,6 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 </nav>
 <p id="notice" role="status"></p>
 <noscript>Activa JavaScript para consultar las ediciones de 1967.</noscript>
-{% if almanac %}<a id="desk-jump" href="#desk">Almanaque del día ↓</a>{% endif %}
 <main>
 <section id="lead" aria-label="Crónica del día"></section>
 <aside>
@@ -157,9 +155,11 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 {{ almanac|json_script:"desk-data" }}
 {% endif %}
 <section id="back"></section>
-<footer>Reconstrucción editorial de Arthexis · Horas locales.
+<footer>Editorial Arthexis · Horas locales.
 <details><summary>Fuentes y mapas</summary>Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.
 {% if almanac %}
+<p>El tiempo · Reconstrucción editorial no oficial a partir de observaciones históricas del SMN-CONAGUA.</p>
+<p>Publicidad · Los anuncios son recreaciones de Arthexis basadas en productos de la época. No consta que se publicaran en la fecha de la edición. No hay patrocinio actual.</p>
 <p>Santoral · <cite>Missale Romanum</cite> de 1962,
 <a href="https://media.churchmusicassociation.org/pdf/missale62.pdf#page=47" rel="noreferrer">calendario general</a> y
 <a href="https://media.churchmusicassociation.org/pdf/missale62.pdf#page=44" rel="noreferrer">tabla de fiestas móviles para 1967</a>.
