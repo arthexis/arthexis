@@ -7,7 +7,7 @@ from django.apps import apps
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from apps.annual.chronicles import ADDITIONS, FIFTH_BATCH, FOURTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, THIRD_BATCH, expanded
+from apps.annual.chronicles import ADDITIONS, EIGHTH_BATCH, FIFTH_BATCH, FOURTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, THIRD_BATCH, expanded
 from apps.annual.selection import selection
 
 
@@ -63,6 +63,7 @@ def seed():
     insert("Citation", ({"revision_id": v.pk, "source_id": sources[url]}
                         for v, (_, _, r) in zip(revisions, batch) for url in r["refs"]))
     insert("Review", ({"revision_id": v.pk, "note": (
+        "Historical chronicles VIII" if key.startswith("chronicle/") and day.isoformat()[5:] in EIGHTH_BATCH else
         "Historical chronicles VII" if key.startswith("chronicle/") and day.isoformat()[5:] in SEVENTH_BATCH else
         "Historical chronicles VI" if key.startswith("chronicle/") and day.isoformat()[5:] in SIXTH_BATCH else
         "Historical chronicles V" if key.startswith("chronicle/") and day.isoformat()[5:] in FIFTH_BATCH else
