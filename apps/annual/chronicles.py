@@ -1,4 +1,4 @@
-"""Historical copy for the first follow-up to the 34 selections. Dates are in 1967."""
+"""Historical copy following the 34 selections. Dates are in 1967."""
 
 from copy import deepcopy
 
@@ -99,7 +99,12 @@ def _games(title, body, page, event):
                   f"{GAMES}#page={page}")
 
 
-ADDITIONS = {
+def _press(issue, page):
+    return (f"https://ufdcimages.uflib.ufl.edu/AA/00/06/55/27/{issue:05}/"
+            f"AA00065527_{issue:05}.pdf#page={page}")
+
+
+FIRST_BATCH = {
     "01-09": _story(
         "Monterrey", "El tiempo", "Nieve sobre Monterrey y sus alrededores",
         "Una fuerte nevada cubre hoy Monterrey y sus alrededores.",
@@ -182,3 +187,188 @@ ADDITIONS = {
         "Diario de los Debates · Cámara de Diputados, 22 de diciembre, núm. 46, III y proyecto, arts. 2 a 5",
         DEBATES + "19671222.html"),
 }
+
+# One item per edition previously limited to Diario Oficial.
+SECOND_BATCH = {
+    "01-12": _story(
+        "Aguascalientes", "Vida local", "Las estudiantinas reúnen al público en el Jardín del Encino",
+        "Las bancas del Jardín del Encino recibieron anoche a un numeroso público para oír a las "
+        "estudiantinas. Entre los asistentes, en primera fila, se encontraban miembros del patronato que "
+        "organiza las fiestas del centenario del Instituto de Ciencias. El Sol del Centro publica hoy "
+        "una fotografía de la concurrencia. La noche de música forma parte de los festejos que "
+        "comenzaron esta semana en Aguascalientes, precisamente cuando una nevada, en la madrugada del "
+        "miércoles, vino a alterar el aspecto de la ciudad.",
+        "El Sol del Centro, 12 de enero de 1967, sección 1, p. 5 · Pie de foto del acto del 11, "
+        "reproducido por Jorge Alejandro Cardona Félix y Ana Victoria Velázquez Díaz, UAA, imagen 8",
+        "https://bovedacontreras.uaa.mx/wp-content/uploads/2023/08/014-FESTEJOS-DEL-CENTENARIO-DEL-IACT-EN-1967.-UN-ANALISIS-HEMEROGRAFICO.pdf#page=32"),
+    "02-16": _story(
+        "Santiago de Chile", "Cine", "Se habla de otra aventura de Juan Charrasqueado",
+        "¿Volverá Juan Charrasqueado a la pantalla? La Nación de Santiago recoge hoy en sus noticias del "
+        "cine mexicano un proyecto que llevaría por título Los amores de Juan Charrasqueado. El nombre "
+        "que adelanta el diario para encarnar al personaje es el de Julio Alemán. En la misma columna se "
+        "habla de la posible participación de Ana Martin, Emilio Fernández y Alma Delia Fuentes. Quedan "
+        "en el terreno de las conjeturas tanto el reparto como la realización de la cinta.",
+        "La Nación, Santiago de Chile, 16 de febrero de 1967, p. 26 · Notas del Cine Mexicano · Proyecto "
+        "sin fecha, firma sin verificar",
+        "https://culturadigital.udp.cl/dev/wp-content/uploads/2023/07/LN_1967_02_16.pdf#page=26"),
+    "02-20": _story(
+        "Madrid", "Cine", "El cine de Francisco del Villar llega al Ateneo de Madrid",
+        "El Cine Club del Ateneo de Madrid presentó hoy en su salón de actos El tejedor de milagros, "
+        "película mexicana de Francisco del Villar producida por Sagitario Films. De una semana a otra "
+        "ha cambiado por completo el programa de los lunes. El día 13 correspondió la pantalla a los "
+        "aficionados, con ocho películas experimentales en cinta de ocho milímetros. La primera sesión "
+        "de febrero había traído al Ateneo una producción de los estudios de Praga, La reineta dorada.",
+        "Reconstrucción del 20 de febrero de 1967 · Ateneo de Madrid, programa de mano del Cine Club y "
+        "Memoria 1962–1967, sesiones del 6, 13 y 20 de febrero",
+        "https://archivo.ateneodemadrid.com/index.php/informationobject/browse?collection=23926&creators=353&names=173311&sort=alphabetic&sortDir=desc&topLod=0&view=card",
+        "https://old.ateneodemadrid.com/content/download/15386/138228/file/Memoria%201962-1967%20web.pdf#page=126"),
+    "06-03": _story(
+        "México, D. F.", "Escenarios", "Hershl Gendel traerá al salón de la Kehilá el humor de Nueva York",
+        "El domingo 11, a las ocho de la noche, Hershl Gendel ofrecerá una sola función en el salón "
+        "grande de la Kehilá Ashkenazi. A los cuentos y monólogos de Sholem Aleijem y Moishe Nadir "
+        "seguirá una serie de escenas del propio Gendel sobre la vida de los judíos de Nueva York. Habrá "
+        "también lugar para el ingenio popular en lengua yiddish. El programa que da a conocer el "
+        "Departamento de Cultura incluye un apartado dedicado al origen de las expresiones que han "
+        "pasado de boca en boca.",
+        "Prensa Israelita, México, 1967-06-03, PDF 11 · Anuncio del Departamento de Cultura, Kehilá "
+        "Ashkenazi · Función prevista el 11 de junio",
+        _press(608, 11)),
+    "06-08": _story(
+        "México, D. F.", "Artes", "Cuevas descubre un mural sobre los tejados de la Zona Rosa",
+        "Para ver la nueva obra de José Luis Cuevas hubo que levantar la vista en la esquina de Génova y "
+        "Londres. El dibujante eligió una azotea de la Zona Rosa para presentar esta tarde su Mural "
+        "efímero. La cita era a las seis y media. Entre la concurrencia que se agolpó en las calles, el "
+        "propio autor tuvo que abrirse paso a pie, tras dejar su motocicleta a varias cuadras. Unos "
+        "aplaudieron a Cuevas y otros lo increparon. El cartel con que había anunciado la presentación "
+        "llevaba un autorretrato dentro de un círculo.",
+        "Reconstrucción del 8 de junio de 1967 · José Luis Cuevas, El mural efímero, entradas del 2 y 9 "
+        "de junio, Letras Libres, 28 de febrero de 1999 · UNAM, PDF p. 82",
+        "https://letraslibres.com/revista/el-mural-efimero/",
+        "https://tesiunamdocumentos.dgb.unam.mx/ptd2019/septiembre/0796071/0796071.pdf#page=82"),
+    "07-08": _story(
+        "México, D. F.", "Cine", "Monsiváis pasará de la radio a la tribuna para hablar de cine",
+        "Los oyentes de El cine y la crítica podrán escuchar el lunes a Carlos Monsiváis en persona. El "
+        "Instituto Cultural Mexicano Israelí anuncia para el día 10, a las ocho de la noche, una "
+        "conferencia de entrada libre en la que el escritor examinará la situación del cine en México. "
+        "Monsiváis lleva siete años ante el micrófono de Radio Universidad con su programa de crítica "
+        "cinematográfica. Colabora además en el suplemento cultural de Siempre! y en la Revista de la "
+        "Universidad. Entre los trabajos que dice tener en preparación figura una historia del cine "
+        "mexicano.",
+        "Prensa Israelita, México, 1967-07-08, PDF 9 · ¿Qué pasa con el cine en México? · Anuncio sin "
+        "firma visible para el 10 de julio",
+        _press(613, 9)),
+    "07-15": _story(
+        "Jerusalén", "Artes", "Acuarelas argentinas en un centro para la juventud de Jerusalén",
+        "Una colección de acuarelas del pintor argentino Juan Dell’Acqua se exhibió en los salones del "
+        "Centro Cultural Internacional para la Juventud de Jerusalén. Según informa hoy Prensa Israelita "
+        "de México, el Instituto Central de Relaciones Culturales Israel-Iberoamérica, España y Portugal "
+        "mantuvo en pie su proyecto de llevar a la sala la obra del acuarelista pese a las recientes "
+        "hostilidades. Correspondió al embajador argentino declarar abierta la muestra.",
+        "Prensa Israelita, México, 1967-07-15, PDF 2 · Muestra de pintura argentina en Jerusalén · Nota "
+        "sin firma visible, inauguración anterior sin fecha precisa",
+        _press(614, 2)),
+    "07-21": _story(
+        "Nueva York", "Cine y teatro", "Muere Basil Rathbone, el Sherlock Holmes de la pantalla",
+        "Basil Rathbone, a quien los espectadores identificaban desde hacía años con la figura de "
+        "Sherlock Holmes, murió hoy en Nueva York a los 75 años. En las aventuras cinematográficas del "
+        "detective inglés tuvo por compañero a Nigel Bruce en el papel del doctor Watson. Mucho antes de "
+        "formar esa pareja, Rathbone había hecho su aprendizaje en los escenarios. Nacido en "
+        "Johannesburgo y educado en Inglaterra, se incorporó en 1911 a la compañía teatral de un primo "
+        "suyo. Todavía en marzo se presentó en Beverly Hills con un programa de anécdotas, poesía y "
+        "lecturas de Shakespeare.",
+        "Reconstrucción del 21 de julio de 1967 · Los Angeles Times, Hollywood Star Walk y obituario del "
+        "22 de julio de 1967, firma sin verificar",
+        "https://projects.latimes.com/hollywood/star-walk/basil-rathbone/",
+        "https://www.latimes.com/local/obituaries/archives/la-me-basil-rathbone-19670722-snap-story.html"),
+    "08-12": _story(
+        "México, D. F.", "Música", "Cinco conciertos para el festival de música y canto yiddish",
+        "Del coro infantil a la música de cámara irá el programa del sexto festival de música y canto "
+        "yiddish que anuncian Bellas Artes y la Kehilá Ashkenazi. El jueves 17 abrirá el ciclo el coro "
+        "de la Unión Sefaradí en el Conservatorio Nacional. Para el sábado 26 se reserva el Palacio de "
+        "Bellas Artes, donde se anuncia al tenor Jean Peerce con el coro Hazamir. Las tres citas "
+        "restantes serán en el Conservatorio. Se anuncian coros para el 31 de agosto, música de cámara "
+        "para el 7 de septiembre y un recital de Netania Dovrath para el 14.",
+        "Prensa Israelita, México, 1967-08-12, PDF 2 · Anuncio del INBA y del Departamento de Cultura de "
+        "la Kehilá Ashkenazi · Programa del 17 de agosto al 14 de septiembre",
+        _press(618, 2)),
+    "08-16": _story(
+        "México, D. F.", "Danza", "Las canciones en yiddish, favoritas de la crítica de Prensa Israelita",
+        "El Sol de México señala hoy a Susana Benavides como una de las revelaciones del año en la danza "
+        "clásica. La bailarina figura en el elenco del Ballet Clásico de México junto con Laura "
+        "Urdapilleta, Sonia Castañeda y Jorge Cano. Entre las próximas actuaciones de Benavides se "
+        "anuncian dos obras de muy distinto repertorio, La amapola roja y La bella durmiente del bosque.",
+        "Referencia indirecta · El Sol de México, 16 de agosto de 1967, Susana Benavides; una "
+        "revelación, sin autor consignado · INBA, PDF p. 61, notas 93–94 · Actuaciones previstas sin día "
+        "preciso",
+        "https://inbadigital.bellasartes.gob.mx/jspui/bitstream/11271/876/1/382invpubinst.pdf#page=61"),
+    "09-23": _story(
+        "México, D. F.", "Crítica musical", "Las canciones de Netania Dovrath, preferidas de la crítica de Prensa Israelita",
+        "De los dos recitales de Netania Dovrath, el del martes 12 en Bellas Artes y el del jueves 14 en "
+        "el Conservatorio Nacional, la reseña que publica hoy Prensa Israelita guarda especial recuerdo "
+        "de las canciones en yiddish. Quien firma con las iniciales S. K. prefiere estas piezas a las "
+        "arias y encuentra en la interpretación de A Dudele inflexiones que dan nueva vida a una melodía "
+        "familiar. La soprano cantó también en polaco y en hebreo. Con su actuación concluyó el sexto "
+        "festival de música y canto yiddish, compuesto este año de cinco conciertos.",
+        "Prensa Israelita, México, 1967-09-23, PDF 6 · S. K., Netania Dovrath sinónimo de armonía · "
+        "Recitales del 12 y 14 de septiembre",
+        _press(624, 6)),
+    "10-23": _story(
+        "Puebla", "Industria", "Sale de la nueva planta de Puebla el primer Sedán",
+        "La planta poblana de Volkswagen de México terminó hoy el montaje de su primer Sedán. El "
+        "automóvil tiene ya una historia industrial en el Estado de México. En Xalostoc comenzó a "
+        "trabajar en 1962 la Promotora Mexicana de Automóviles, que dos años después tomó el nombre de "
+        "Volkswagen de México. Hasta el año pasado se habían construido en Xalostoc más de cincuenta mil "
+        "coches de este modelo. Mientras se armaban allí los Sedanes se preparaba la construcción de la "
+        "fábrica que hoy da su primera unidad en Puebla.",
+        "Reconstrucción del 23 de octubre de 1967 · Volkswagen de México, Historia del VW Sedan, PDF p. "
+        "8 · Primer ensamble en la nueva planta",
+        "https://www.vw.com.mx/idhub/content/dam/onehub_pkw/importers/mx/legal/informacion-corporativa/descargables/Historia%20del%20VW%20Sedan%202018.pdf#page=8"),
+    "11-11": _story(
+        "México, D. F.", "Música", "Una matiné más para la orquesta juvenil de Israel",
+        "La Orquesta Sinfónica Nacional Juvenil de Israel, Gadna, ofrecerá un concierto adicional en la "
+        "capital el domingo 19 de noviembre. La función, anunciada para las once y media de la mañana en "
+        "el salón de actos de la Kehilá Ashkenazi, estará a cargo de su director titular. El Directorio "
+        "Territorial del Keren Hayesod en México, que solicitó la nueva audición, dirige la invitación "
+        "en particular a los jóvenes. Figuran como patrocinadores el Instituto Nacional de Bellas Artes "
+        "y la Embajada de Israel en México.",
+        "Prensa Israelita, México, 1967-11-11, PDF 14 · Directorio Territorial del Keren Hayesod en "
+        "México, Concierto adicional · Anuncio para el 19 de noviembre",
+        _press(630, 14)),
+    "11-15": _story(
+        "México", "Sociedad", "México, entre los destinatarios de una propuesta de Alcohólicos Anónimos",
+        "Una carta enviada hoy a trece países, entre ellos México, propone a las juntas de Alcohólicos "
+        "Anónimos dar los primeros pasos para organizar una conferencia de servicio mundial. En octubre, "
+        "Bill W. presentó el proyecto a la junta de los Estados Unidos y el Canadá, que le dio su "
+        "aprobación. El memorándum plantea la posibilidad de que, andando el tiempo, los miembros de la "
+        "agrupación en el resto del mundo lleguen a ser más numerosos que los de esos dos países juntos.",
+        "Reconstrucción del envío del 15 de noviembre de 1967 · AA México, Las Reuniones de Servicio "
+        "Mundial, PDF p. 7, reproducción de la carta · Sin fecha de recepción",
+        "https://aamexico.org/assete/boletines/2970/233_A2970.pdf#page=7"),
+    "11-28": _story(
+        "México, D. F.", "Educación", "Conmemoran en el Politécnico la ley de instrucción pública de 1867",
+        "En el auditorio del Instituto Politécnico Nacional se conmemoró hoy, a pocos días de cumplirse "
+        "el siglo, la ley de instrucción pública del 2 de diciembre de 1867. Agustín Yáñez fue el orador "
+        "del acto, al que asistió el presidente de la República. El ordenamiento nació de los trabajos "
+        "que Benito Juárez encomendó a su ministro de Justicia e Instrucción Pública, Antonio Martínez "
+        "de Castro. Entre las instituciones que tuvieron su origen en la reforma de aquellos años figura "
+        "la Escuela Nacional Preparatoria.",
+        "Reconstrucción del 28 de noviembre de 1967 · Trayectoria de Agustín Yáñez, acto del centenario "
+        "· UNAM, La conformación de la legislación educativa mexicana, PDF p. 36",
+        "https://agustinyanez.com/phone/trayectoria.html",
+        "https://web.anuies.mx/aml/wp-content/uploads/sites/20/2021/01/DES010YANCUV1975.pdf#page=7",
+        "https://tesiunamdocumentos.dgb.unam.mx/ppt2002/0305491/0305491.pdf#page=36"),
+    "12-16": _story(
+        "México, D. F.", "Cultura", "León Felipe tomó la palabra por los premiados en Bellas Artes",
+        "Un poeta, un arquitecto y pintor y un hombre de ciencia recibieron los premios Elías Sourasky "
+        "de este año. El secretario de Educación Pública, Agustín Yáñez, entregó los galardones a León "
+        "Felipe, Juan O’Gorman y Jesús Alanís Ramírez el lunes 11 en la sala Manuel M. Ponce del Palacio "
+        "de Bellas Artes. A cada uno correspondieron cincuenta mil pesos y un diploma. Según la "
+        "información que publica hoy Prensa Israelita, fue León Felipe quien habló en nombre de los "
+        "tres. El poeta leyó también varios poemas suyos ante la concurrencia.",
+        "Prensa Israelita, México, 1967-12-16, PDF 7, 8 · Entrega de Premios Elías Sourasky y Entre "
+        "nosotros · Sin firma individual visible · Acto del 11 de diciembre",
+        _press(635, 7),
+        _press(635, 8)),
+}
+
+ADDITIONS = FIRST_BATCH | SECOND_BATCH

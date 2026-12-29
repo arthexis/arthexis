@@ -7,7 +7,7 @@ from django.apps import apps
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from apps.annual.chronicles import ADDITIONS, expanded
+from apps.annual.chronicles import ADDITIONS, SECOND_BATCH, expanded
 from apps.annual.selection import selection
 
 
@@ -63,9 +63,10 @@ def seed():
     insert("Citation", ({"revision_id": v.pk, "source_id": sources[url]}
                         for v, (_, _, r) in zip(revisions, batch) for url in r["refs"]))
     insert("Review", ({"revision_id": v.pk, "note": (
+        "Historical chronicles II" if key.startswith("chronicle/") and day.isoformat()[5:] in SECOND_BATCH else
         "Historical chronicles I" if key.startswith("chronicle/") else
         "Approved selection of 34" if "credit" in row else "Published in #862"
-    )} for v, (_, key, row) in zip(revisions, batch)))
+    )} for v, (day, key, row) in zip(revisions, batch)))
     # Append only to the unchanged, reviewed first printing. Never supersede an editor.
     originals = selection()
     for key, copy in updates.items():
