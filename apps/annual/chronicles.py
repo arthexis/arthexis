@@ -5,6 +5,7 @@ from copy import deepcopy
 from .fifth_batch import STORIES as FIFTH_STORIES
 from .fourth_batch import STORIES as FOURTH_STORIES
 from .selection import selection
+from .sixth_batch import STORIES as SIXTH_STORIES
 from .third_batch import STORIES
 
 RACE = "https://www.formula1.com/en/results/1967/races/244/south-africa/race-result"
@@ -383,4 +384,6 @@ FOURTH_BATCH = {day: _story(*record) for day, record in FOURTH_STORIES.items()}
 
 FIFTH_BATCH = {day: _story(*record) for day, record in FIFTH_STORIES.items()}
 
-ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH
+SIXTH_BATCH = {day: _story(*record) for day, record in SIXTH_STORIES.items()}
+
+ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH | SIXTH_BATCH
