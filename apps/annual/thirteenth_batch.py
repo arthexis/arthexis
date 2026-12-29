@@ -16,14 +16,14 @@ STORIES = {
     ),
     ("05-21", "mexico-benfica"): (
         "Ciudad de México", "Deportes",
-        "Tres goles de Fragoso en el triunfo sobre el Benfica",
-        "La selección mexicana venció hoy al Benfica por cuatro a cero en el Estadio Azteca. "
-        "Javier Fragoso abrió el marcador y volvió a anotar al comenzar la segunda mitad. Entre "
-        "el segundo y el tercer gol de Fragoso, Isidoro Díaz añadió el suyo. Ignacio Calderón "
-        "detuvo un penalti a Eusébio.",
-        "Reconstrucción del 21 de mayo de 1967 · Guillermo Gloria Fonseca, Archivos FutMex, 31 "
-        "de julio de 2015, ficha del amistoso del 21 de mayo de 1967. Fecha y marcador también "
-        "en 365Scores",
+        "México vence por cuatro a cero al Benfica",
+        "La selección mexicana ganó hoy por cuatro a cero al Benfica de Portugal en el "
+        "Estadio Azteca. Javier Fragoso e Isidoro Díaz figuraron entre los anotadores del "
+        "cuadro mexicano. El guardameta mexicano Ignacio Calderón detuvo un penalti a Eusébio.",
+        "Reconstrucción del 21 de mayo de 1967 · Boletín CIHF, núm. 34, pp. 23–24, y "
+        "Guillermo Gloria Fonseca, Archivos FutMex, 31 de julio de 2015. Las fuentes "
+        "difieren sobre la autoría del primer gol. Fecha y marcador también en 365Scores",
+        "https://cihf.com.ar/wp-content/uploads/2025/06/boletin34.pdf#page=23",
         "https://www.archivosfutmex.com/futmex2/archivos/date/2015/07",
         "https://www.365scores.com/es/news/historial-de-partidos-mexico-vs-clubes/",
     ),
@@ -59,9 +59,11 @@ STORIES = {
         "Saldívar anuncia su retiro después de vencer a Winstone",
         "Vicente Saldívar anunció su retiro al término de la pelea que sostuvo hoy con Howard "
         "Winstone en el Estadio Azteca. El campeón mexicano de peso pluma se impuso por nocaut "
-        "en este tercer encuentro con el galés.",
-        "Reconstrucción del 14 de octubre de 1967 · Crónicas retrospectivas de Relatos e "
-        "Historias en México e Izquierdazo sobre el combate del 14 de octubre",
+        "técnico en este tercer encuentro con el galés.",
+        "Reconstrucción del 14 de octubre de 1967 · Consejo Mundial de Boxeo, defensa del "
+        "título pluma ante Winstone. Crónicas retrospectivas de Relatos e Historias en "
+        "México e Izquierdazo sobre el combate del 14 de octubre",
+        "https://wbcboxing.com/un-dia-como-hoy-vicente-saldivar-defendio-titulo-wbc/",
         "https://relatosehistorias.mx/nuestras-historias/vicente-saldivar-el-zurdo-de-oro",
         "https://izquierdazo.com/historia/Vicente-Saldivar-y-los-90000-aficionados-en-el-Estadio-Azteca-El-idolo-que-les-rompio-el-corazon-20230505-0004.html",
     ),
