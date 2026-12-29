@@ -37,9 +37,9 @@ function calendar(key) {
   for (const label of ['Lu','Ma','Mi','Ju','Vi','Sá','Do']) add(grid,'span',label);
   for (const date of keys.filter(k=>k.startsWith(month.value))) {
     const cell = add(grid,'a',Number(date.slice(3)));
-    const hasListing = Boolean(agenda[date]);
+    const hasListing = Boolean(agenda[date] || date==='01-30'{% if almanac %} || deskData.calendar[date]?.films?.length{% endif %});
     cell.href = editionUrl(date);
-    cell.setAttribute('aria-label',format(date)+(hasListing?', con guía cultural':''));
+    cell.setAttribute('aria-label',format(date)+(hasListing?', con agenda':''));
     if (date.endsWith('-01')) cell.style.gridColumnStart = (stamp(date).getDay()+6)%7+1;
     if (date===key) cell.setAttribute('aria-current','date');
     if (hasListing) cell.dataset.listing = 'true';
@@ -50,7 +50,7 @@ function calendar(key) {
       window.scrollTo(0,0);
     };
   }
-  if (grid.querySelector('[data-listing]')) add(nav,'p','●  Guía cultural del día');
+  if (grid.querySelector('[data-listing]')) add(nav,'p','●  Agenda del día');
 }
 function attribution(article, item, prefix='') {
   add(article,'small',prefix+item.section+' · '+item.place);
@@ -101,25 +101,68 @@ function story(parent, item, prefix='') {
 function culture(key) {
   const guide = byId('guide');
   guide.replaceChildren();
-  const labels = {Cine:'En cartelera',Radio:'En la radio',Televisión:'En televisión',Prensa:'En las publicaciones',Historieta:'En las publicaciones',Fotonovela:'En las publicaciones',Discos:'Discos'};
+  const films = {% if almanac %}deskData.calendar[key].films || []{% else %}[]{% endif %};
+  const entries = agenda[key] || [];
+  const cinema = entries.filter(x=>x.m==='Cine');
+  const tv = entries.filter(x=>x.m==='Televisión');
+  function group(title) {
+    const box = add(guide,'section');
+    add(box,'h2',title);
+    return box;
+  }
+  function listing(box,x) {
+    link(add(box,'h3'),x.t,x.u);
+    add(box,'p',x.p+' · '+x.v+(x.h==='—'?'':' · '+x.h+' h'));
+  }
+  if (cinema.length || films.length) {
+    const box = group('En cartelera');
+    for (const x of cinema) {
+      // The August 17 opening repeats the same three theatres and evidence.
+      if (films.some(f=>!f.estimated && f.original===x.t && f.source===x.u &&
+          f.territory.includes(x.p) && f.note.includes(x.v) && x.h==='—')) continue;
+      listing(box,x);
+    }
+    for (const f of films) {
+      link(add(box,'h3'),f.title ? f.title+' ('+f.original+')' : f.original,f.source);
+      add(box,'small',f.territory+' · Estreno '+f.start);
+      add(box,'p',f.estimated ? 'En el estreno · '+f.note : f.note);
+      if (f.estimated) add(box,'small','Selección de estrenos recientes. Sin función confirmada hoy.');
+    }
+  }
+  if (tv.length || key==='01-30') {
+    const air = group('Al aire');
+    tv.forEach(x=>listing(air,x));
+    if (key==='01-30') {
+      add(air,'h3','Audiencia · Estados Unidos');
+      add(air,'p','Bonanza (NBC) · 32.7 % de los hogares con televisión. Estimación nacional de Nielsen para las dos semanas terminadas el 8 de enero.');
+      link(air,'Broadcasting · 30 de enero, p. 59','https://www.worldradiohistory.com/Archive-All-BC/Broadcasting-Magazine/BC-1967/1967-01-30-BC.pdf#page=59');
+    }
+  }
+  {% if not almanac %}otherCulture(key,title=>group(title));{% endif %}
+}
+function otherCulture(key,column,directory) {
+  const other = x=>x.m!=='Cine' && x.m!=='Televisión';
+  const labels = {Radio:'En la radio',Prensa:'En las publicaciones',Historieta:'En las publicaciones',Fotonovela:'En las publicaciones',Discos:'Discos'};
   function entry(parent,x) {
     const p = add(parent,'p');
     link(p,x.t,x.u);
     add(p,'span',' · '+x.p+' · '+x.v+(x.h==='—'?'':' · '+x.h+' h'));
   }
-  const listings = agenda[key] || [];
-  const monthly = agenda[key.slice(0,2)] || [];
-  if (!listings.length && !monthly.length) return;
-  add(guide,'h2','Guía cultural');
+  const listings = (agenda[key] || []).filter(other);
+  const monthly = (agenda[key.slice(0,2)] || []).filter(other);
+  if (!directory && !listings.length && !monthly.length) return;
+  const guide = column('Guía Cultural');
+  if (directory) directory(guide,key);
   for (const x of listings) {
-    const part = add(guide,'section');
+    const part = add(guide,'div');
     add(part,'h3',labels[x.m] || x.m);
     entry(part,x);
   }
-  if (listings.some(x=>x.v.startsWith('Anuncio') || x.v.includes('anunciada'))) add(guide,'p','La cartelera acredita el anuncio. No consta si se celebró la función o emisión.');
+  if (listings.some(x=>x.v.startsWith('Anuncio') || x.v.includes('anunciada'))) add(guide,'p','Programa anunciado, sin confirmación de la función o emisión.');
   if (monthly.length) {
-    add(guide,'h3','Del mes · sin día preciso');
-    monthly.forEach(x=>entry(guide,x));
+    const extras = add(guide,'details');
+    add(extras,'summary','Del mes · sin día preciso');
+    monthly.forEach(x=>entry(extras,x));
   }
   if (listings.some(x=>x.v.includes('Cash Box'))) add(guide,'p','La fecha es la del número de la revista, sin constancia de emisión en radio.');
 }
