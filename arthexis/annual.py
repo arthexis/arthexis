@@ -9,6 +9,7 @@ from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_safe
 
 from apps.annual.almanac import almanac
+from apps.annual.atlas import RESOURCES, contextual_links
 from apps.annual.feed import edition
 from arthexis.public_web import public_view
 
@@ -17,7 +18,19 @@ from arthexis.public_web import public_view
 @require_safe
 def annual(request):
     """Serve a single calendar so the browser can select the reader's local date."""
-    return render(request, "base/annual/index.html", {"edition": edition(), "almanac": almanac()})
+    return render(request, "base/annual/index.html", {
+        "edition": edition(), "almanac": almanac(), "context_links": contextual_links(),
+    })
+
+
+@public_view
+@require_safe
+def atlas(request):
+    """Read-only catalogue independent of reader identity and campaign state."""
+    return render(request, "base/annual/atlas.html", {
+        "resources": sorted(RESOURCES, key=lambda r: (r.country, r.place, r.title)),
+        "kinds": sorted({r.kind for r in RESOURCES}),
+    })
 
 
 _FONT_DIR = Path(__file__).with_name("annual_fonts")
