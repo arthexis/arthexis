@@ -102,7 +102,10 @@ article p,article small,nav strong{overflow-wrap:anywhere}
 @media (forced-colors:active) {
   .ribbon{background:Canvas;color:CanvasText;border:1px solid CanvasText}
 }
-#desk{border-block:4px double;margin:18px 0;padding:14px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:20px}
+#desk{border-block:4px double;margin:18px 0;padding:14px 0;display:flex;flex-wrap:wrap;gap:20px}
+#desk>*{flex:1 1 calc((100% - 40px)/3);min-width:min(100%,285px);box-sizing:border-box}
+#guide h3{font-size:21px;margin:10px 0 0}
+#guide small{display:block;text-transform:none;letter-spacing:0}
 #desk section{border-top:2px solid;padding-top:9px;overflow-wrap:anywhere}
 #desk h2{font-size:28px}
 #desk h3{font-size:21px;margin-top:10px}
@@ -112,6 +115,11 @@ article p,article small,nav strong{overflow-wrap:anywhere}
 #desk .advert h2{font:400 26px/1.2 "Alfa Slab One",Georgia,serif}
 #desk .advert details{text-align:left}
 #desk summary{cursor:pointer}
+#desk>div>section+section{margin-top:16px}
+#desk .prices p{margin:8px 0}
+#desk .prices a{font:600 18px "Archivo Narrow",sans-serif}
+#desk .advert{align-self:start}
+#desk .prices small{font-size:15px}
 </style>
 </head>
 <body>
@@ -158,6 +166,13 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 <footer>Editorial Arthexis · Horas locales.
 <details><summary>Fuentes y mapas</summary>Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.
 {% if almanac %}
+<p>Constelaciones · Cálculo aproximado para Monterrey (25°40′ N, 100°18′ O).
+Se toma el cruce oriental de la eclíptica con el horizonte.
+<a href="https://aa.usno.navy.mil/faq/sun_approx" rel="noreferrer">Posición solar</a> y
+<a href="https://aa.usno.navy.mil/faq/GAST" rel="noreferrer">tiempo sideral</a> · USNO.</p>
+<p>Agenda · Selección retrospectiva de fuentes de época y catálogos posteriores. Los anuncios acreditan la programación, sin confirmar por sí solos la celebración.</p>
+<p>Deportes · Selección de resultados de los últimos siete días. Los próximos encuentros se indican según anuncios de época.</p>
+<p>Mercados · Las referencias anuales y de cierre llevan la fecha del registro. Los precios locales pueden variar.</p>
 <p>El tiempo · Reconstrucción editorial no oficial a partir de observaciones históricas del SMN-CONAGUA.</p>
 <p>Publicidad · Los anuncios son recreaciones de Arthexis basadas en productos de la época. No consta que se publicaran en la fecha de la edición. No hay patrocinio actual.</p>
 <p>Santoral · <cite>Missale Romanum</cite> de 1962,

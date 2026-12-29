@@ -5,6 +5,8 @@ from datetime import date, timedelta
 from importlib.resources import files
 
 from .chronicle import chronicle
+from .sky1967 import sky
+from .sports1967 import SOURCES, sports
 
 
 def _load(name):
@@ -31,13 +33,15 @@ def almanac():
                 )
     previous = None
     for offset, (key, row) in enumerate(result.items()):
+        day = date.fromisoformat("1967-" + key)
+        row.update(sky=sky(day), sports=sports(day))
         available = [k for k, v in sorted(data["cards"].items()) if v["first"] <= key]
         if available:
             choice = available[offset % len(available)]
             if choice == previous:
                 choice = available[(offset + 1) % len(available)]
             row["ad"] = previous = choice
-    return {"calendar": result, "stations": _load("weather1967.json"), "cards": data["cards"]}
+    return {"calendar": result, "sportsSources": SOURCES, "stations": _load("weather1967.json"), "cards": data["cards"]}
 
 
 def coverage(public, desk):

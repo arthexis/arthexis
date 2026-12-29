@@ -1,4 +1,46 @@
 const deskData = JSON.parse(byId('desk-data').textContent);
+const visits = [
+  ['01-25','02-25','Carlos Mérida','Galería de Arte Mexicano · Milán 18',11],
+  ['02-14','03-04','Fernando García Ponce','Galería Juan Martín · Amberes 17',34],
+  ['03-20','04-12','Francisco Marín · Escultura','Salón de la Plástica Mexicana · Havre 7',44],
+  ['06-23','07-16','Babette Kornblith · Óleos y acuarelas','Museo del Palacio de Bellas Artes · Sala Internacional',101],
+  ['06-29','07-19','Xavier de Oteyza','Salón de la Plástica Mexicana · Havre 7',102],
+  ['07-03','07-23','María Teresa Toral · Grabado','Salón de la Plástica Mexicana · Havre 7',110],
+  ['07-21','08-13','Raúl Anguiano','Salón de la Plástica Mexicana · Havre 7',121],
+  ['10-23','11-18','Enrique Echeverría · Pintura','Galería de Arte Mexicano · Milán 18',149],
+  ['10-27','11-17','Sofía Bassi','Salón de la Plástica Mexicana · Havre 7',151],
+  ['11-15','12-09','Vicente Rojo','Galería Juan Martín · Amberes 17',163],
+  ['12-04','12-24','Jorge Wilmot · Cerámica','Galería de Arte Mexicano · Milán 18',169],
+  ['12-14','01-06','Gustavo Arias Murueta','Instituto Mexicano-Norteamericano de Relaciones Culturales · Hamburgo 115',174],
+];
+function visiting(guide,key) {
+  const current = visits.filter(([start,end])=>start<=key && (end<start || key<=end));
+  if (current.length) add(guide,'h3','Exposiciones en curso · D. F.');
+  for (const [start,end,name,venue,page] of current) {
+    const line = add(guide,'p');
+    link(line,name,'https://www.analesiie.unam.mx/index.php/analesiie/article/download/2480/2434/2856#page='+page);
+    const short = k=>k.split('-').reverse().join('/');
+    add(line,'small',venue+' · '+short(start)+' a '+short(end));
+  }
+  if (key>='04-28' && key<='05-19') {
+    add(guide,'h3','Moda y diseño · D. F.');
+    link(add(guide,'p'),'Ninon Collet · Exposición de joyería','https://www.analesiie.unam.mx/index.php/analesiie/article/download/2480/2434/2856#page=65');
+    add(guide,'small','Sala Museo de Arte Popular Roberto Montenegro · Balderas 125 · 28/04 a 19/05');
+  }
+  if (key==='11-18') {
+    add(guide,'h3','Moda y desfiles · Houston');
+    add(guide,'p','Anuncio · A las 21 h, desfile de prendas de University Men’s Shop y Craigs en el salón Silverman de la sinagoga Adath Emeth. Baile al término de la presentación.');
+    link(guide,'The Bellaire & Southwestern Texan · 15/11, p. 3','https://texashistory.unt.edu/ark:/67531/metapth521863/m1/3/');
+  }
+  const directory = add(guide,'details');
+  directory.open = !current.length && !guide.querySelector('h3');
+  add(directory,'summary','Museos · Directorio permanente');
+  link(add(directory,'p'),'Monterrey · El Obispado','https://www.inah.gob.mx/foto-del-dia/barroco-en-las-alturas-el-obispado-de-monterrey');
+  add(directory,'small','Palacio del Obispado · Museo desde 1956');
+  link(add(directory,'p'),'D. F. · Museo Nacional de Antropología','https://inah.gob.mx/foto-del-dia/museo-nacional-de-antropologia-icono-de-la-cultura-en-mexico');
+  add(directory,'small','Bosque de Chapultepec · Sede desde 1964');
+  add(directory,'small','Consúltense días y horas de visita en cada recinto.');
+}
 function renderDesk(key) {
   const root = byId('desk');
   root.replaceChildren();
@@ -9,8 +51,10 @@ function renderDesk(key) {
     add(box,'h2',title);
     return box;
   }
+  const extra = [];
   if (row.memory || row.births?.length) {
     const history = column('En un día como hoy');
+    extra.push(history);
     if (row.memory) {
       add(history,'p',row.memory.year+' · '+row.memory.summary);
       link(history,'Fuente de la efeméride',row.memory.source);
@@ -25,12 +69,19 @@ function renderDesk(key) {
   }
   if (row.feast) {
     const church = column('Santoral');
+    extra.push(church);
     add(church,'h3',row.feast.summary);
     add(church,'small','Misal de 1962 · Calendario general. La celebración local puede variar.');
   }
   const moon = column('La Luna');
   add(moon,'p',row.moon+' % de la cara visible iluminada.');
   add(moon,'small','Cálculo aproximado al mediodía de Ciudad de México (18 UTC). J. Meeus, Astronomical Algorithms, cap. 48.');
+
+  add(moon,'h3','Constelaciones');
+  add(moon,'p','Signo solar a mediodía · '+row.sky.sun);
+  add(moon,'small','Ascendentes · Monterrey, hora local (UTC−6)');
+  add(moon,'p',row.sky.rising.map((sign,i)=>['06','12','18'][i]+' h '+sign).join(' · '));
+  add(moon,'small','Zodiaco tropical · Convención astrológica, no constelaciones astronómicas.');
 
   const weather = column('El tiempo');
   const unit = (v,u)=>v===null?'sin dato':v+' '+u;
@@ -45,6 +96,7 @@ function renderDesk(key) {
 
   if (row.events.length) {
     const follow = column('En curso');
+    extra.push(follow);
     for (const event of row.events) {
       add(follow,'h3',event.title);
       add(follow,'small',event.status);
@@ -53,15 +105,7 @@ function renderDesk(key) {
       link(add(follow,'div'),event.update?'Fuente del día':'Fuente de apertura',event.ref);
     }
   }
-  if (row.films?.length) {
-    const cinema = column('Cartelera');
-    for (const film of row.films) {
-      add(cinema,'h3',film.title ? film.title+' ('+film.original+')' : film.original);
-      add(cinema,'small',film.territory+' · '+(film.estimated?'Selección editorial de 14 días. Sin función confirmada hoy.':'Estreno documentado'));
-      add(cinema,'p',film.note);
-      link(cinema,'Fuente del estreno · '+film.start,film.source);
-    }
-  }
+  otherCulture(key,column,visiting);
   if (row.games?.length) {
     const games = column('Juegos y pasatiempos');
     for (const review of row.games) {
@@ -69,6 +113,38 @@ function renderDesk(key) {
       add(games,'p',review.summary);
       link(games,'Selección editorial · fuente del juego',review.source);
     }
+  }
+  if (row.sports.length) {
+    const sport = column('Deportes');
+    for (const [when,code,score] of row.sports) {
+      const [name,url] = deskData.sportsSources[code];
+      const stamp = when.split('-').reverse().join('/');
+      add(sport,'h3',(code==='notice'?'Próximo · ':'')+stamp);
+      add(sport,'p',score);
+      link(sport,name,url);
+    }
+  }
+  const market = column('Mercados y precios');
+  market.className = 'prices';
+  add(market,'small','México · Pesos corrientes');
+  function quote(label,value,source,url) {
+    const line = add(market,'p');
+    link(line,label,url);
+    line.append(' · '+value);
+    add(line,'small',source);
+  }
+  quote('Paridad fija','Dólar de EE. UU. · $12.50','Banco de México · desde 1954','https://www.banxico.org.mx/mercados/d/%7BC260B142-835E-2F6B-D7BD-3C9E182BB8B9%7D.pdf#page=2');
+  quote('Mínimo por jornada','Oficial hojalatero de autos y camiones · Monterrey $31.50 · D. F. $32.50','INEGI · 1966–67','https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/integracion/pais/historicas10/Tema6_Salarios.pdf#page=95');
+  const end = key==='12-31';
+  quote('Combustibles · D. F.','Por litro · Mexolina $0.55 · Diésel $0.32','Pemex · 31 dic. '+(end?'1967':'1966'),'https://www.pemex.com/ri/Publicaciones/Anuario%20Estadistico%20Archivos/1988_ae_00_vc_e.pdf#page=127');
+  quote('Abasto · México','Tortilla de maíz $1.15 por kg · Bolillo, equivalente por kg '+(end?'$2.50':'$2.63'),'Referencia anual '+(end?'1967':'1966')+' · cuadro 4','https://ageconsearch.umn.edu/record/278344/files/ers-report-479.pdf#page=37');
+  // Pair brief columns on busy days without hiding articles or leaving an empty cell.
+  const hosts = [weather,moon];
+  while (root.childElementCount + Number(Boolean(row.ad)) > 6 && hosts.length && extra.length) {
+    const host = hosts.shift();
+    const stack = document.createElement('div');
+    host.replaceWith(stack);
+    stack.append(host,extra.pop());
   }
   if (row.ad) {
     const ad = cards[row.ad];
