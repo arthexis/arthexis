@@ -20,6 +20,7 @@ from .tenth_batch import STORIES as TENTH_STORIES
 from .third_batch import STORIES
 from .thirteenth_batch import STORIES as THIRTEENTH_STORIES
 from .twentieth_batch import STORIES as TWENTIETH_STORIES
+from .twenty_first_batch import STORIES as TWENTY_FIRST_STORIES
 from .twelfth_batch import STORIES as TWELFTH_STORIES
 
 RACE = "https://www.formula1.com/en/results/1967/races/244/south-africa/race-result"
@@ -423,3 +424,4 @@ SEVENTEENTH_BATCH = {key: _story(*record) for key, record in SEVENTEENTH_STORIES
 EIGHTEENTH_BATCH = {key: _story(*record) for key, record in EIGHTEENTH_STORIES.items()}
 NINETEENTH_BATCH = {key: _story(*record) for key, record in NINETEENTH_STORIES.items()}
 TWENTIETH_BATCH = {key: _story(*record) for key, record in TWENTIETH_STORIES.items()}
+TWENTY_FIRST_BATCH = {key: _story(*record) for key, record in TWENTY_FIRST_STORIES.items()}
