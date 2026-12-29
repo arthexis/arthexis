@@ -73,9 +73,10 @@ footer,#back{border-top:4px double;padding-top:12px;margin-top:18px}
 .grid span{color:#813420;border-block:1px solid}
 #calendar p{font-size:14px;margin:6px 0 0}
 #lead article:first-child h2{text-wrap:balance}
+#lead details p{overflow-wrap:anywhere}
 #lead summary{border-block:1px solid #b5ac98}
 #back article a{font-size:16px}
-#notice:empty{display:none}
+#back:empty,#notice:empty{display:none}
 @media(max-width:720px){
 h1{font-size:6.55vw}
 #date{font-size:clamp(16px,4.8vw,22px)}
@@ -143,12 +144,12 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 </nav>
 <p id="notice" role="status"></p>
 <noscript>Activa JavaScript para consultar las ediciones de 1967.</noscript>
-{% if almanac %}<a id="desk-jump" href="#desk">Almanaque · Efemérides, santoral y tiempo ↓</a>{% endif %}
+{% if almanac %}<a id="desk-jump" href="#desk">Almanaque del día ↓</a>{% endif %}
 <main>
 <section id="lead" aria-label="Crónica del día"></section>
 <aside>
 <nav id="calendar" aria-label="Ediciones del mes"></nav>
-<h2>Guía cultural</h2><div id="guide"></div>
+<div id="guide"></div>
 </aside>
 </main>
 {% if almanac %}
@@ -156,8 +157,15 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 {{ almanac|json_script:"desk-data" }}
 {% endif %}
 <section id="back"></section>
-<footer>Reconstrucción editorial · Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Las horas son locales.
-<details><summary>Fuentes y mapas</summary>Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.</details>
+<footer>Reconstrucción editorial de Arthexis · Horas locales.
+<details><summary>Fuentes y mapas</summary>Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.
+{% if almanac %}
+<p>Santoral · <cite>Missale Romanum</cite> de 1962,
+<a href="https://media.churchmusicassociation.org/pdf/missale62.pdf#page=47" rel="noreferrer">calendario general</a> y
+<a href="https://media.churchmusicassociation.org/pdf/missale62.pdf#page=44" rel="noreferrer">tabla de fiestas móviles para 1967</a>.
+No se ha verificado el uso local en México en 1967.</p>
+{% endif %}
+</details>
 <details><summary>Tipografía de la edición</summary>
 Alfa Slab One en la cabecera, Oswald en los titulares, Source Serif 4 en las crónicas y Archivo Narrow en las secciones.
 <a href="{% url 'annual-font-licenses' %}">Créditos y licencias SIL Open Font License 1.1</a>

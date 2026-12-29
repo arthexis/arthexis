@@ -3,7 +3,6 @@
 import json
 from datetime import date, timedelta
 from importlib.resources import files
-from urllib.parse import urlencode
 
 from .chronicle import chronicle
 
@@ -20,8 +19,8 @@ def almanac():
         for key, entry in data[code].items():
             result[key][code] = entry
     for key, feast in data["feast"].items():
-        query = urlencode({"search": feast["passages"], "version": "DHH"})
-        result[key]["feast"] = dict(feast, url="https://www.biblegateway.com/passage/?" + query)
+        # The reference calendar does not establish the readings used locally in 1967.
+        result[key]["feast"] = {"summary": feast["summary"]}
     for key, film in data["openings"].items():
         start = date.fromisoformat("1967-" + key)
         for offset in range(14):
