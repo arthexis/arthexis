@@ -12,6 +12,7 @@ from .seventh_batch import STORIES as SEVENTH_STORIES
 from .sixth_batch import STORIES as SIXTH_STORIES
 from .tenth_batch import STORIES as TENTH_STORIES
 from .third_batch import STORIES
+from .twelfth_batch import STORIES as TWELFTH_STORIES
 
 RACE = "https://www.formula1.com/en/results/1967/races/244/south-africa/race-result"
 UNIVERSITY = "https://www.uanl.mx/antecedentes-historicos-1953-1973/"
@@ -401,4 +402,6 @@ TENTH_BATCH = {day: _story(*record) for day, record in TENTH_STORIES.items()}
 
 ELEVENTH_BATCH = {day: _story(*record) for day, record in ELEVENTH_STORIES.items()}
 
-ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH | SIXTH_BATCH | SEVENTH_BATCH | EIGHTH_BATCH | NINTH_BATCH | TENTH_BATCH | ELEVENTH_BATCH
+TWELFTH_BATCH = {day: _story(*record) for day, record in TWELFTH_STORIES.items()}
+
+ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH | SIXTH_BATCH | SEVENTH_BATCH | EIGHTH_BATCH | NINTH_BATCH | TENTH_BATCH | ELEVENTH_BATCH | TWELFTH_BATCH
