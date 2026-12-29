@@ -111,10 +111,8 @@ STORIES = {
         "José Luis Benlliure expone en el Instituto Francés",
         "El Instituto Francés de América Latina presenta desde hoy en su sala de Nazas 43 una "
         "exposición de José Luis Benlliure. La semblanza del artista, nacido en Madrid en 1928, "
-        "recuerda tres lugares de aprendizaje en familia. En el taller del abuelo modelaba "
-        "barro, en el estudio del padre dibujaba arquitectura y en la cochera se metía debajo "
-        "de los automóviles para dibujar el mecanismo. La muestra se anuncia hasta el 11 de "
-        "agosto.",
+        "recuerda su aprendizaje en los talleres familiares y su afición de niño a dibujar "
+        "las piezas mecánicas de los automóviles. La muestra se anuncia hasta el 11 de agosto.",
         "Reconstrucción del 18 de julio de 1967 · Justino Fernández, Catálogo de las "
         "exposiciones de arte en 1967, IIE-UNAM, suplemento 37 (1968), PDF p. 120, ficha y "
         "semblanza",
@@ -140,11 +138,14 @@ STORIES = {
         "La cápsula de experimentos del Biosatellite II regresó hoy a la Tierra sin llegar a "
         "tocar el agua. Un avión la recogió sobre el Pacífico mientras descendía en paracaídas. "
         "El satélite había partido el jueves 7 con trece experimentos a bordo. La recuperación "
-        "permite ahora examinar en tierra el material que viajó en la cápsula. En febrero, el "
-        "primer vehículo de la serie había caído al mar cerca de Australia y se perdió.",
+        "permite ahora examinar en tierra el material que viajó en la cápsula. El primer "
+        "vehículo de la serie había reentrado en la atmósfera en febrero y, según informó la "
+        "NASA entonces, había caído aparentemente cerca de Australia. No se recuperó.",
         "Reconstrucción del 9 de septiembre de 1967 · NASA, Astronautics and Aeronautics 1967, "
-        "7–9 de septiembre · NASA, registro de recuperación del Biosatellite II",
+        "7–9 de septiembre y antecedente de febrero, PDF pp. 274 y 58 · NASA, registro de "
+        "recuperación del Biosatellite II",
         "https://www.nasa.gov/wp-content/uploads/2023/04/1967.pdf#page=274",
+        "https://www.nasa.gov/wp-content/uploads/2023/04/1967.pdf#page=58",
         "https://ntrs.nasa.gov/api/citations/19690022567/downloads/19690022567.pdf#page=16",
     ),
     "10-27": (
