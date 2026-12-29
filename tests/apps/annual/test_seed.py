@@ -71,7 +71,7 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
     assert counts.count(0) == 0
     # The June 24 report remains in Televisión, but its DOF reference excludes it here.
     canal = next(r for r in days["06-24"] if r["section"] == "Televisión")
-    assert "https://dof.gob.mx/index.php?day=24&month=6&year=1967" in canal["refs"]
+    assert "https://dof.gob.mx/index_111.php?day=24&month=06&year=1967" in canal["refs"]
     assert sum(max(0, 2 - count) for count in counts) == 202
 
 

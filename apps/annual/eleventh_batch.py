@@ -73,7 +73,7 @@ STORIES = {
         "UNAM. José María Navarro Peralta, Fútbol y Televisión en México (2007), folio "
         "digital 23, y Graciela del Carmen Aguilar Ibarra, Análisis de la radiodifusión "
         "en México (2009), folio digital 151",
-        "https://dof.gob.mx/index.php?day=24&month=6&year=1967",
+        "https://dof.gob.mx/index_111.php?day=24&month=06&year=1967",
         "https://ru.dgb.unam.mx/server/api/core/bitstreams/372fa71d-e849-4c00-b3ba-72d7d156a165/content#page=23",
         "https://ru.dgb.unam.mx/server/api/core/bitstreams/fe00be69-e159-4861-83d2-793c464c2295/content#page=151",
     ),
