@@ -40,7 +40,7 @@ function renderDesk(key) {
     add(weather,'p',obs ? 'Máx. '+unit(obs.maximum,'°C')+' · Mín. '+unit(obs.minimum,'°C')
         +' · Lluvia en 24 h '+unit(obs.mm,'mm') : 'Sin registro para esta fecha.');
   }
-  add(weather,'small','SMN-CONAGUA · Observaciones históricas. Reconstrucción editorial no oficial.');
+  add(weather,'small','SMN-CONAGUA · Observaciones históricas.');
   link(weather,'Condiciones del SMN','https://wwwsmn.conagua.gob.mx/es/terminos-y-condiciones');
 
   if (row.events.length) {
@@ -71,13 +71,12 @@ function renderDesk(key) {
     }
   }
   if (row.ad) {
-    const box = column('Recreación publicitaria');
-    box.className = 'advert';
     const ad = cards[row.ad];
-    add(box,'h3',ad.product);
+    const box = column(ad.product);
+    box.className = 'advert';
+    box.setAttribute('aria-label','Publicidad de época');
     add(box,'strong',ad.maker+' · '+ad.market);
     add(box,'p',ad.text);
-    add(box,'small','Selección de época. Sin anuncio confirmado en esta fecha ni patrocinio actual.');
     const detail = add(box,'details');
     add(detail,'summary','Procedencia y derechos');
     add(detail,'p',ad.evidence);
