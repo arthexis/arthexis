@@ -15,8 +15,8 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     call_command("seed")
     call_command("seed_annual")
     assert Edition.objects.count() == 365
-    assert Article.objects.count() == 618
-    assert Review.objects.count() == 625
+    assert Article.objects.count() == 631
+    assert Review.objects.count() == 638
     assert Listing.objects.count() == 60
     expected = json.loads(resources.files("arthexis").joinpath("annual.json").read_text())
     with django_assert_num_queries(3):
@@ -27,7 +27,7 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     for day, original in expected["days"].items():
         assert actual["days"][day][:len(original)] == original
         added.extend(actual["days"][day][len(original):])
-    assert len(added) == 155
+    assert len(added) == 168
     assert all(row["refs"] and row["credit"].startswith("Síntesis de Arthexis") for row in added)
     assert sum(row["section"] == "Semblanza reconstruida" for row in added) == 1
     assert len(actual["days"]["01-19"][-1]["refs"]) == 2
@@ -44,7 +44,7 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
     days = edition()["days"]
     originals = selection()
     updates = expanded()
-    assert len(updates) == 7 and len(ADDITIONS) == 121
+    assert len(updates) == 7 and len(ADDITIONS) == 134
     for key, row in originals.items():
         article = Article.objects.get(seed="review34/1967-" + key)
         first = article.revision_set.get(number=1)
@@ -69,7 +69,7 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
                   and not any("dof.gob.mx" in url for url in r["refs"]) for r in items)
               for items in days.values()]
     assert counts.count(0) == 0
-    assert sum(max(0, 2 - count) for count in counts) == 222
+    assert sum(max(0, 2 - count) for count in counts) == 209
 
 
 @pytest.mark.django_db
@@ -96,9 +96,9 @@ def test_replay_leaves_unpublished_edits_alone(monkeypatch):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("previous", [509, 525, 542, 550, 557, 572, 588, 603])
+@pytest.mark.parametrize("previous", [509, 525, 542, 550, 557, 572, 588, 603, 618])
 def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
-    from apps.annual.chronicles import EIGHTH_BATCH, FIFTH_BATCH, FIRST_BATCH, FOURTH_BATCH, NINTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, THIRD_BATCH
+    from apps.annual.chronicles import EIGHTH_BATCH, FIFTH_BATCH, FIRST_BATCH, FOURTH_BATCH, NINTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, TENTH_BATCH, THIRD_BATCH
     from apps.annual.management.commands import seed_annual
 
     assert FIRST_BATCH.keys().isdisjoint(SECOND_BATCH)
@@ -116,7 +116,9 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
     assert through_seventh.keys().isdisjoint(EIGHTH_BATCH)
     through_eighth = through_seventh | EIGHTH_BATCH
     assert through_eighth.keys().isdisjoint(NINTH_BATCH)
-    baselines = {509: FIRST_BATCH, 525: prior, 542: through_third, 550: through_fourth, 557: through_fifth, 572: through_sixth, 588: through_seventh, 603: through_eighth}
+    through_ninth = through_eighth | NINTH_BATCH
+    assert through_ninth.keys().isdisjoint(TENTH_BATCH)
+    baselines = {509: FIRST_BATCH, 525: prior, 542: through_third, 550: through_fourth, 557: through_fifth, 572: through_sixth, 588: through_seventh, 603: through_eighth, 618: through_ninth}
     with monkeypatch.context() as patch:
         patch.setattr(seed_annual, "ADDITIONS", baselines[previous])
         call_command("seed_annual")
@@ -146,6 +148,10 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
     )
     assert Review.objects.filter(note="Historical chronicles VIII").count() == 15
     assert Review.objects.filter(note="Historical chronicles IX").count() == 15
+    assert Review.objects.filter(note="Historical chronicles X").count() == 13
+    assert set(TENTH_BATCH) == set(
+        "02-14 03-09 03-10 03-17 03-29 04-16 07-05 08-03 09-07 11-04 11-10 11-20 12-09".split()
+    )
     assert set(NINTH_BATCH) == set(
         "01-10 01-29 01-31 02-04 04-12 05-12 06-06 06-07 06-16 06-20 06-22 07-12 07-25 08-24 12-25".split()
     )
@@ -154,7 +160,7 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
     )
     assert "AP/AFNB" in EIGHTH_BATCH["12-21"]["credit"]
     assert "sepelio el 10" in EIGHTH_BATCH["08-10"]["credit"]
-    for key, record in (SEVENTH_BATCH | EIGHTH_BATCH | NINTH_BATCH).items():
+    for key, record in (SEVENTH_BATCH | EIGHTH_BATCH | NINTH_BATCH | TENTH_BATCH).items():
         assert record["credit"].startswith("Síntesis de Arthexis · Reconstrucción del ")
         assert len(before["days"][key]) == (2 if key in baselines[previous] else 1)
         assert not before["agenda"].get(key)
@@ -162,7 +168,7 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
     if previous < 572:
         for key in SIXTH_BATCH:
             assert len(before["days"][key]) == 1 and not before["agenda"].get(key)
-    pending = {day: row for day, row in (THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH | SIXTH_BATCH | SEVENTH_BATCH | EIGHTH_BATCH | NINTH_BATCH).items()
+    pending = {day: row for day, row in (THIRD_BATCH | FOURTH_BATCH | FIFTH_BATCH | SIXTH_BATCH | SEVENTH_BATCH | EIGHTH_BATCH | NINTH_BATCH | TENTH_BATCH).items()
                if day not in baselines[previous]}
     for date_key, item in pending.items():
         others = [r for r in before["days"][date_key]
