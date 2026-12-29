@@ -3,6 +3,7 @@
 from copy import deepcopy
 
 from .selection import selection
+from .third_batch import STORIES
 
 RACE = "https://www.formula1.com/en/results/1967/races/244/south-africa/race-result"
 UNIVERSITY = "https://www.uanl.mx/antecedentes-historicos-1953-1973/"
@@ -374,4 +375,6 @@ SECOND_BATCH = {
         _press(635, 8)),
 }
 
-ADDITIONS = FIRST_BATCH | SECOND_BATCH
+THIRD_BATCH = {day: _story(*record) for day, record in STORIES.items()}
+
+ADDITIONS = FIRST_BATCH | SECOND_BATCH | THIRD_BATCH
