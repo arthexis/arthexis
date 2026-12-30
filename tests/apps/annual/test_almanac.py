@@ -78,7 +78,7 @@ def test_public_issues_and_read_only_density(client, settings):
     assert "Recreación publicitaria" not in html
     assert "column(ad.product)" in html
     assert page.context["almanac"] == almanac()
-    assert sum(map(len, page.context["edition"]["days"].values())) == 772
+    assert sum(map(len, page.context["edition"]["days"].values())) == 784
     assert "campaign" not in json.dumps(page.context["almanac"])
     assert client.get("/1967?fecha=12-27&drift=1").content == page.content
     assert client.get("/1967/mesa").status_code == 404
@@ -87,12 +87,12 @@ def test_public_issues_and_read_only_density(client, settings):
     rows = list(csv.DictReader(StringIO(out.getvalue())))
     assert len({r["fecha"] for r in rows}) == len(rows) == 365
     for field, total in {
-        "noticias": 771, "semblanzas": 1, "efemerides": 22, "nacimientos": 9,
+        "noticias": 783, "semblanzas": 1, "efemerides": 22, "nacimientos": 9,
         "santoral_dhh": 18, "en_curso": 201, "peliculas": 67, "estrenos": 5,
         "09048": 365, "19049": 306, "juegos": 0,
     }.items():
         assert sum(int(r[field]) for r in rows) == total
-    assert sum(bool(r["prioridad"]) for r in rows) == 20
+    assert sum(bool(r["prioridad"]) for r in rows) == 15
 
 
 def test_reader_distinguishes_private_variants():
