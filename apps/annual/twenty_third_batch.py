@@ -179,9 +179,9 @@ STORIES = {
         "México", "Futbol",
         "Dos goles de Hernández en el triunfo del Atlante",
         "El Atlante se impuso al Irapuato por tres a uno. Bernardo Hernández abrió la cuenta a los "
-        "23 minutos y Luis Cazaña empató de penalti antes del descanso. José Luis Desachy devolvió "
-        "la ventaja al Atlante y Hernández completó la cuenta a los 68 minutos. Terminaron sin "
-        "goles los encuentros León–Veracruz y Cruz Azul–Necaxa.",
+        "23 minutos. José Luis Desachy amplió la ventaja a los 50 y Hernández marcó el tercero a "
+        "los 68. Luis Cazaña descontó de penalti a los 75. Terminaron sin goles los encuentros "
+        "León–Veracruz y Cruz Azul–Necaxa.",
         "Reconstrucción del 26 de noviembre de 1967 · RSSSF, campeonato mexicano 1967–68, registro "
         "retrospectivo del 26 de noviembre",
         "https://rsssf.org/tablesm/mex68.html",
