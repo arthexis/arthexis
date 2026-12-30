@@ -56,7 +56,49 @@ GRANDS_PRIX = {
     "10-01": "Estados Unidos · Jim Clark",
     "10-22": "México · Jim Clark",
 }
+# Dated results and performances. The key is the day of play, not the
+# publication date of the archive. Keep announcements independent of scores.
+REPORTS = {
+    "02-22": ("libertadores", "Deportivo Italia 0–3 Cruzeiro"),
+    "02-24": ("basket", "Wilt Chamberlain, de Filadelfia, encestó sus 18 tiros de campo ante Baltimore."),
+    "02-26": ("libertadores", "Cerro Porteño 1–0 Guaraní"),
+    "03-04": ("libertadores", "Universitario 1–0 Sport Boys"),
+    "03-06": ("concacaf", "México 4–0 Nicaragua"),
+    "03-10": ("concacaf", "México 0–1 Guatemala"),
+    "03-12": ("concacaf", "México 4–0 Trinidad y Tobago"),
+    "03-14": ("concacaf", "México 1–0 Haití"),
+    "03-19": ("concacaf", "Honduras 0–1 México"),
+    "04-02": ("cup", "Guadalajara 0–1 Cruz Azul"),
+    "05-14": ("cup", "Atlas 1–1 Toluca"),
+    "05-18": ("cup", "Final en el Azteca · Atlas 2–1 Veracruz"),
+    "05-21": ("selection", "México 4–0 Benfica"),
+    "05-28": ("selection", "Unión Soviética 2–0 México"),
+    "05-30": ("stadium", "Inauguración del Estadio Universitario · Monterrey 1–1 Atlético de Madrid"),
+    "06-11": ("tournament", "México 5–0 Sheffield Wednesday"),
+    "06-15": ("tournament", "México 1–0 América"),
+    "06-20": ("tournament", "México 2–0 Toluca"),
+    "06-22": ("tournament", "México 1–2 Bologna"),
+    "06-29": ("tournament", "México 3–0 Espanyol"),
+    "08-03": ("league2", "Guadalajara 2–1 Necaxa"),
+    "08-19": ("league2", "Nuevo León 2–0 Irapuato"),
+    "09-07": ("league2", "UNAM 1–1 Atlas"),
+    "09-21": ("league2", "Necaxa 2–0 Morelia"),
+    "09-24": ("league2", "UNAM 2–1 Toluca"),
+    "09-30": ("league2", "Nuevo León 0–2 Guadalajara"),
+    "10-11": ("league2", "Atlante 3–0 América"),
+    "11-02": ("league2", "Necaxa 1–1 Toluca"),
+    "11-30": ("league2", "Necaxa 3–1 León"),
+    "12-23": ("league2", "Nuevo León 1–1 Veracruz"),
+    "12-24": ("league2", "Atlas 0–1 UNAM"),
+}
 SOURCES = {
+    "libertadores": ("Copa Libertadores", "https://rsssf.org/sacups/copa67.html"),
+    "basket": ("Baloncesto · NBA", "https://www.nba.com/news/history-this-date-in-nba-feb"),
+    "concacaf": ("Concacaf · Tegucigalpa", "https://www.rsssf.org/tablesm/mex-intres6069.html"),
+    "selection": ("Futbol · Amistoso", "https://rsssf.org/tablesm/mex-intres.html"),
+    "stadium": ("Monterrey · Archivo UANL", "https://www.uanl.mx/noticias/estadio-universitario-50-anos-de-grandes-historias-2/"),
+    "tournament": ("Torneo Ciudad de México", "https://rsssf.org/tablesm/mex-intres.html"),
+    "notice-nfl": ("Green Bay Press-Gazette · 26/12, transcripción", "https://www.packershistory.net/_files/ugd/9213bc_095cd4ed66e84a678de3e5bf0fcfc44e.pdf#page=13"),
     "league": ("Liga", "https://rsssf.org/tablesm/mex67.html"),
     "cup": ("Copa México", "https://rsssf.org/tablesm/mex68.html"),
     "league2": ("Liga", "https://rsssf.org/tablesm/mex68.html"),
@@ -73,6 +115,8 @@ def sports(day):
         if played.year != 1967:
             break
         key = played.strftime("%m-%d")
+        if key in REPORTS:
+            items.append((key, *REPORTS[key]))
         if key in MONTERREY:
             competition = "league" if key < "03-01" else "cup" if key < "07-01" else "league2"
             items.append((key, competition, MONTERREY[key]))
@@ -82,4 +126,6 @@ def sports(day):
             items.append((key, "football", "Green Bay 35–10 Kansas City"))
     if date(1967, 1, 3) <= day < date(1967, 1, 15):
         items.append(("01-15", "notice", "Green Bay y Kansas City en Los Ángeles"))
+    if date(1967, 12, 26) <= day < date(1967, 12, 31):
+        items.append(("12-31", "notice-nfl", "Final de la NFL · Green Bay y Dallas en Lambeau Field"))
     return items

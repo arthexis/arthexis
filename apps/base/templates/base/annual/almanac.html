@@ -108,6 +108,7 @@ function renderDesk(key) {
   otherCulture(key,column,visiting);
   if (row.games?.length) {
     const games = column('Juegos y pasatiempos');
+    extra.push(games);
     for (const review of row.games) {
       add(games,'h3',review.title);
       add(games,'p',review.summary);
@@ -119,7 +120,7 @@ function renderDesk(key) {
     for (const [when,code,score] of row.sports) {
       const [name,url] = deskData.sportsSources[code];
       const stamp = when.split('-').reverse().join('/');
-      add(sport,'h3',(code==='notice'?'Próximo · ':'')+stamp);
+      add(sport,'h3',(code.startsWith('notice')?'Próximo · ':'')+stamp);
       add(sport,'p',score);
       link(sport,name,url);
     }
