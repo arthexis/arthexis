@@ -70,6 +70,7 @@ REPORTS = {
     "03-19": ("concacaf", "Honduras 0–1 México"),
     "04-02": ("cup", "Guadalajara 0–1 Cruz Azul"),
     "05-14": ("cup", "Atlas 1–1 Toluca"),
+    "05-17": ("selection", "México 0–1 Cruzeiro en León"),
     "05-18": ("cup", "Final en el Azteca · Atlas 2–1 Veracruz"),
     "05-21": ("selection", "México 4–0 Benfica"),
     "05-28": ("selection", "Unión Soviética 2–0 México"),
@@ -88,6 +89,7 @@ REPORTS = {
     "10-11": ("league2", "Atlante 3–0 América"),
     "11-02": ("league2", "Necaxa 1–1 Toluca"),
     "11-30": ("league2", "Necaxa 3–1 León"),
+    "12-09": ("packers", "Los Ángeles 27–24 Green Bay"),
     "12-23": ("league2", "Nuevo León 1–1 Veracruz"),
     "12-24": ("league2", "Atlas 0–1 UNAM"),
 }
@@ -98,6 +100,8 @@ SOURCES = {
     "selection": ("Futbol · Amistoso", "https://rsssf.org/tablesm/mex-intres.html"),
     "stadium": ("Monterrey · Archivo UANL", "https://www.uanl.mx/noticias/estadio-universitario-50-anos-de-grandes-historias-2/"),
     "tournament": ("Torneo Ciudad de México", "https://rsssf.org/tablesm/mex-intres.html"),
+    "packers": ("NFL · Archivo de Green Bay", "https://www.packers.com/news/letters-to-lee-remmel-2459862"),
+    "notice-west": ("AP · The Taylor Daily Press · 21/12, p. 7", "https://texashistory.unt.edu/ark:/67531/metapth1782256/m1/7/"),
     "notice-nfl": ("Green Bay Press-Gazette · 26/12, transcripción", "https://www.packershistory.net/_files/ugd/9213bc_095cd4ed66e84a678de3e5bf0fcfc44e.pdf#page=13"),
     "league": ("Liga", "https://rsssf.org/tablesm/mex67.html"),
     "cup": ("Copa México", "https://rsssf.org/tablesm/mex68.html"),
@@ -122,10 +126,14 @@ def sports(day):
             items.append((key, competition, MONTERREY[key]))
         if key in GRANDS_PRIX:
             items.append((key, "race", GRANDS_PRIX[key]))
+        if key == "12-23":
+            items.append((key, "packers", "Final del Oeste · Green Bay 28–7 Los Ángeles"))
         if key == "01-15":
             items.append((key, "football", "Green Bay 35–10 Kansas City"))
     if date(1967, 1, 3) <= day < date(1967, 1, 15):
         items.append(("01-15", "notice", "Green Bay y Kansas City en Los Ángeles"))
+    if date(1967, 12, 21) <= day < date(1967, 12, 23):
+        items.append(("12-23", "notice-west", "Final del Oeste de la NFL · Green Bay y Los Ángeles en Milwaukee"))
     if date(1967, 12, 26) <= day < date(1967, 12, 31):
         items.append(("12-31", "notice-nfl", "Final de la NFL · Green Bay y Dallas en Lambeau Field"))
     return items

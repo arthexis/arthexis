@@ -155,9 +155,14 @@ function culture(key) {
       if (f.estimated) add(box,'small','Selección de estrenos recientes. Sin función confirmada hoy.');
     }
   }
-  if (tv.length || key==='01-30') {
+  if (tv.length || key==='01-30' || key==='12-31') {
     const air = group('Al aire');
     tv.forEach(x=>listing(air,x));
+    if (key==='12-31') {
+      add(air,'h3','Final de la NFL · Estados Unidos');
+      add(air,'p','Anunciado por radio y televisión en CBS el encuentro entre Green Bay y Dallas. Se exceptúa de la transmisión televisiva la zona de Green Bay.');
+      link(air,'The Baytown Sun · 31/12, p. 11','https://texashistory.unt.edu/ark:/67531/metapth1061591/m1/11/');
+    }
     if (key==='01-30') {
       add(air,'h3','Audiencia · Estados Unidos');
       add(air,'p','Bonanza (NBC) · 32.7 % de los hogares con televisión. Estimación nacional de Nielsen para las dos semanas terminadas el 8 de enero.');

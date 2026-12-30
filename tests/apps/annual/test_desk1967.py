@@ -49,11 +49,15 @@ def test_recent_results_and_announcement_boundaries():
     for key, row in calendar.items():
         codes = [code for _, code, _ in row["sports"]]
         assert ("notice" in codes) == ("01-03" <= key < "01-15")
+        assert ("notice-west" in codes) == ("12-21" <= key < "12-23")
+        assert ("packers" in codes) == ("12-09" <= key <= "12-15" or "12-23" <= key <= "12-29")
         assert ("notice-nfl" in codes) == ("12-26" <= key < "12-31")
         assert ("football" in codes) == ("01-15" <= key <= "01-21")
         for played, code, label in row["sports"]:
             assert SOURCES[code][1].startswith("https://")
-            if code == "notice-nfl":
+            if code == "notice-west":
+                assert played == "12-23" and "Milwaukee" in label and "28" not in label
+            elif code == "notice-nfl":
                 assert played == "12-31" and "Lambeau Field" in label
             elif code == "notice":
                 assert played == "01-15" and "35" not in label
@@ -68,6 +72,8 @@ def test_desk_coverage_and_opening_identity():
     desk = almanac()["calendar"]
     agenda = _load("annual.json")["agenda"]
     assert len(desk) == 365 and all(row["sports"] for row in desk.values())
+    assert ("05-17", "selection", "México 0–1 Cruzeiro en León") in desk["05-17"]["sports"]
+    assert ("12-23", "packers", "Final del Oeste · Green Bay 28–7 Los Ángeles") in desk["12-23"]["sports"]
     assert ("12-23", "league2", "Nuevo León 1–1 Veracruz") in desk["12-29"]["sports"]
     assert ("12-24", "league2", "Atlas 0–1 UNAM") in desk["12-30"]["sports"]
     assert not any(k == "12-23" for k, _, _ in desk["12-30"]["sports"])
