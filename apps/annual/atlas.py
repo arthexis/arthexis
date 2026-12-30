@@ -228,6 +228,74 @@ RESOURCES = (
         "https://s3.amazonaws.com/archives.phillipscollection.org/pdf/IRD_7423_0.pdf#page=3",
         issued="23 de julio de 1956", status="Existente",
     ),
+    Resource(
+        "rectoria", "México", "San Nicolás de los Garza · Monterrey · Nuevo León", "Lugar",
+        "Torre de Rectoría de la Universidad de Nuevo León", "1961",
+        "En Ciudad Universitaria, la torre fue inaugurada el 8 de septiembre por "
+        "el presidente Adolfo López Mateos.",
+        "UANL · Antecedentes históricos 1953–1973 · Septiembre de 1961",
+        "https://www.uanl.mx/antecedentes-historicos-1953-1973/",
+        status="Existente",
+    ),
+    Resource(
+        "anuario-arquitectura", "México", "Monterrey · Nuevo León", "Archivo",
+        "Anuario de la Facultad de Arquitectura", "Curso 1967–1968",
+        "La ficha describe planes de estudio, trabajos escolares y organizaciones "
+        "estudiantiles de la Universidad de Nuevo León. Consulta retrospectiva.",
+        "Hemeroteca Digital UANL · Fondo Universitario · 12617",
+        "https://hemerotecadigital.uanl.mx/items/show/12617",
+        issued="1 de junio de 1968", status="Retrospectiva",
+        rights="Sólo ficha bibliográfica. La Hemeroteca protege sus contenidos.",
+    ),
+    Resource(
+        "saens", "Estados Unidos", "Roma · Condado de Starr · Texas", "Arquitectura",
+        "Nestor Saéns Store", "Informe de 1962",
+        "Edificio de ladrillo en Hidalgo Street y Juarez Alley. Fue cantina y sirvió "
+        "temporalmente de aula. El informe lo describe sin ocupante, como almacén de "
+        "maquinaria. Se desconoce su uso en 1967.",
+        "National Park Service · Historic American Buildings Survey · HABS TX-3129 · Roma, Texas",
+        "https://tile.loc.gov/storage-services/master/pnp/habshaer/tx/tx0200/tx0202/data/tx0202data.pdf#page=2",
+        online=False,
+        rights="Referencia al informe federal. Las fotografías y los materiales de terceros "
+        "requieren una comprobación independiente.",
+    ),
+    Resource(
+        "bigfoot", "Estados Unidos", "Bigfoot · Condado de Frio · Texas", "Mapa",
+        "Bigfoot Quadrangle", "1964",
+        "Hoja topográfica de poblaciones, relieve y cursos de agua a escala 1:24 000. "
+        "Proyección policónica, datum NAD27.",
+        "USGS · University of North Texas Libraries · metapth455940",
+        "https://texashistory.unt.edu/ark:/67531/metapth455940/",
+        issued="Impresión de 1967",
+        rights="Referencia a la hoja del USGS. Consultar la cartela y las condiciones de UNT.",
+    ),
+    Resource(
+        "overtown", "Estados Unidos", "Overtown · Miami · Florida", "Plano",
+        "Parcelario de Overtown", "1967",
+        "La traza de las calles y la división de las parcelas figuran en el plano de 1967 "
+        "reproducido en un estudio posterior del barrio.",
+        "University of Miami · Overtown Map Project · Historic Plat Map, p. 3",
+        "https://www.cucd.arc.miami.edu/_assets/pdf/Overtown-Report.pdf#page=3",
+        status="Retrospectiva",
+        rights="Sólo enlace. No se ha acreditado permiso para reproducir el plano ni el estudio.",
+    ),
+    Resource(
+        "poey", "Cuba", "La Habana · Capitolio", "Lugar",
+        "Museo de Ciencias Felipe Poey", "1964",
+        "El museo abrió al público en el Capitolio habanero el 26 de mayo. La crónica "
+        "recuerda los dioramas y el planetario de aquella etapa.",
+        "Savia · N.º 82 · Historia del museo, p. 1",
+        "https://sos-de-fra-1.exo.io/patria-libros/books/National_Museum_of_Natural_History/Revista_Savia_2019_05.pdf#page=1",
+        issued="26 de mayo de 2019", status="Existente",
+    ),
+    Resource(
+        "artes-decorativas", "Cuba", "El Vedado · La Habana", "Lugar",
+        "Museo Nacional de Artes Decorativas", "1964",
+        "El 24 de julio se inauguró en El Vedado este museo dedicado a las artes decorativas.",
+        "Cuba Travel · Guía de La Habana, p. 37",
+        "https://www.cuba.travel/Portals/0/Publicaciones/Destinations/Habana/Gu%C3%ADa%20gratis%20para%20viajar%20a%20La%20Habana%202020.pdf?ver=VRkIdZnzlvq-tZ-VIEacUw%3D%3D#page=37",
+        issued="Guía de 2020", status="Existente",
+    ),
 )
 
 PEOPLE = {
