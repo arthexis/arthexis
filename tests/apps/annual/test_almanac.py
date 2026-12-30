@@ -78,7 +78,7 @@ def test_public_issues_and_read_only_density(client, settings):
     assert "Recreación publicitaria" not in html
     assert "column(ad.product)" in html
     assert page.context["almanac"] == almanac()
-    assert sum(map(len, page.context["edition"]["days"].values())) == 727
+    assert sum(map(len, page.context["edition"]["days"].values())) == 740
     assert "campaign" not in json.dumps(page.context["almanac"])
     assert client.get("/1967?fecha=12-27&drift=1").content == page.content
     assert client.get("/1967/mesa").status_code == 404
