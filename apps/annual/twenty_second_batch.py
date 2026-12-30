@@ -73,12 +73,12 @@ STORIES = {
     ("05-15", "cordelia-urueta"): (
         "Distrito Federal", "Arte",
         "Cordelia Urueta expone en la calle de Milán",
-        "Un lienzo de dos metros y medio de largo por noventa centímetros de alto encabeza el "
-        "catálogo de Cordelia Urueta. La pintora de Coyoacán lo ha titulado Trayecto "
-        "horizontal. Éste y otro óleo sobre tela, Ventana de infancia, figuran en la exposición "
-        "que abre hoy la Galería de Arte Mexicano en Milán 18.",
+        "La Galería de Arte Mexicano abre hoy en Milán 18 una exposición de óleos de "
+        "Cordelia Urueta. «Desde su origen» y «Metamorfosis» encabezan el catálogo de "
+        "veinte obras de la pintora nacida en Coyoacán. La muestra permanecerá abierta "
+        "hasta el 15 de junio.",
         "Reconstrucción del 15 de mayo de 1967 · Justino Fernández, Catálogo de las "
-        "exposiciones de arte en 1967, IIE-UNAM (1968), PDF p. 70–71",
+        "exposiciones de arte en 1967, IIE-UNAM (1968), PDF p. 70",
         "https://www.analesiie.unam.mx/index.php/analesiie/article/download/2480/2434/2856#page=70",
     ),
     ("06-15", "seleccion-america"): (
