@@ -371,6 +371,76 @@ RESOURCES = (
             "https://fincafoundation.org/preservation-ordered/",
         ),),
     ),
+    Resource(
+        "catalogo-jauregui", "México", "República Mexicana", "Archivo",
+        "Mapas y planos contemporáneos de México", "1968",
+        "Catálogo de Ernesto Jáuregui O. para localizar referencias cartográficas. "
+        "Sólo se cotejó la ficha bibliográfica, sin consultar la obra completa ni los mapas.",
+        "IIS-UNAM · Repositorio Universitario · IIS/5966",
+        "https://ru.iis.sociales.unam.mx/handle/IIS/5966",
+        rights="La ficha indica CC BY-NC-SA 4.0 para la obra. Comprobar por separado los derechos de cada mapa.",
+        issued="1968", status="Referencia posterior", online=False,
+    ),
+    Resource(
+        "estacion-golfo", "México", "Monterrey · Nuevo León", "Arquitectura",
+        "Antigua estación del Golfo", "1967",
+        "El 7 de junio de 1967 la Secretaría de Comunicaciones y Transportes autorizó "
+        "la donación del edificio ferroviario. El oficio por sí solo no acredita la apertura "
+        "de una oficina de Correos ni la prestación de servicios en esa fecha.",
+        "Diario Oficial de la Federación · 24 de septiembre de 1970, p. 17, considerando tercero",
+        "https://dof.gob.mx/abrirPDF.php?anio=1970&archivo=24091970-MAT.pdf&repo=repositorio%2F#page=17",
+        issued="Decreto publicado en 1970", status="Antecedente documental", online=False,
+    ),
+    Resource(
+        "carso-cuba", "Cuba", "Isla de Cuba", "Mapa",
+        "Mapa carsológico de Cuba", "1968",
+        "Carta de la Academia de Ciencias de Cuba para situar a grandes rasgos las regiones "
+        "de relieve cársico. Es una referencia geográfica posterior al año del periódico.",
+        "Academia de Ciencias de Cuba · Universidad de Florida · AA00083150",
+        "https://ufdcimages.uflib.ufl.edu/AA/00/08/31/50/00001/AA00083150_00001.pdf#page=1",
+        issued="1968", status="Referencia posterior",
+    ),
+    Resource(
+        "hojas-icgc", "Cuba", "Cuba · serie nacional", "Archivo",
+        "Cinco hojas cartográficas de Cuba", "1967",
+        "La bibliografía registra las hojas 29, 36, 47, 55 y 59 del ICGC a escala 1:100 000. "
+        "La relación no reproduce las hojas ni precisa el territorio que abarca cada una.",
+        "Revista de la Biblioteca Nacional José Martí · enero–abril de 1970, Fuentes cartográficas, núm. 2",
+        "https://ufdcimages.uflib.ufl.edu/AA/00/06/82/07/00063/Revista%20BNJM_1970_enero-abril.pdf#page=64",
+        issued="Hojas de 1967 citadas en 1970", status="Bibliografía", online=False,
+    ),
+    Resource(
+        "san-antonio-east", "Estados Unidos", "San Antonio · Texas", "Mapa",
+        "San Antonio East Quadrangle", "1967",
+        "Hoja topográfica del sector oriental de San Antonio a escala 1:24 000. "
+        "La fecha de la carta es 1967. El ejemplar conservado se imprimió dos años después.",
+        "USGS · Universidad del Norte de Texas · metapth447149",
+        "https://texashistory.unt.edu/ark:/67531/metapth447149/",
+        issued="Impresión de 1969",
+    ),
+    Resource(
+        "san-luis-pass", "Estados Unidos", "Isla de Galveston · Texas", "Mapa",
+        "San Luis Pass", "1942–1943",
+        "El extremo occidental de la isla y el paso hacia el golfo de México, según fotografías "
+        "aéreas de 1942 y comprobaciones en tierra de 1943. La línea de costa pudo variar para 1967.",
+        "Cuerpo de Ingenieros del Ejército estadounidense · Universidad del Norte de Texas · metapth492899",
+        "https://texashistory.unt.edu/ark:/67531/metapth492899/",
+        issued="1955", status="Cartografía anterior",
+    ),
+    Resource(
+        "galveston-puerto", "Estados Unidos", "Galveston · Pelican Island · Texas", "Plano",
+        "El puerto de Galveston y el paso a Pelican Island", "1957 y 1967",
+        "El informe sitúa en 1957 la terminación del puente entre ambas islas y presenta "
+        "estimaciones de población para 1967. Los planos de mejora del canal muestran propuestas "
+        "posteriores, sin acreditar que esas obras existieran en 1967.",
+        "Cuerpo de Ingenieros del Ejército estadounidense · Universidad del Norte de Texas · metapth1048134",
+        "https://texashistory.unt.edu/ark:/67531/metapth1048134/",
+        issued="Informe de 1971", status="Retrospectiva",
+        supplements=((
+            "Galveston Harbor and Channel · p. 25, cuadro 1 y puente",
+            "https://texashistory.unt.edu/ark:/67531/metapth1048134/m2/1/high_res_d/report.pdf#page=37",
+        ),),
+    ),
 )
 
 PEOPLE = {

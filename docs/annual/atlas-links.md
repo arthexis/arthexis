@@ -76,3 +76,17 @@ Se leyó el contenido de los nueve destinos por GET con TLS verificado (200). En
 | Biblioteca Nacional | Revista de la Biblioteca Nacional José Martí, fascículo nominal de octubre a diciembre de 1957. El edificio se describe en PDF 7. El encabezado y la nota del discurso inaugural en PDF 15 acreditan el 21 de febrero de 1958. Sin fecha precisa de impresión. |
 | Metro | Boletín M68 núm. 73 de 2022. Ceremonia del 19 de junio de 1967. La inauguración de 1969 y sus fotografías quedan fuera de la ficha histórica. |
 | Finca Vigía | Cuba Travel, PDF 57, fecha la conversión en museo. Patrick Steel, 2005, corrobora el uso museístico sin precisar el día. Sin trasladar restauraciones, horarios ni condiciones actuales. |
+
+## Lote V
+
+Las ocho consultas HTTPS devolvieron 200 sin redirecciones. Sólo se enlazan cuatro fichas con material gráfico y el suplemento de Galveston. Las tres citas de archivo conservan su localizador en el registro. No se reproduce cartografía.
+
+| Referencia | Alcance comprobado |
+|---|---|
+| IIS/5966 | Metadatos del catálogo de Jáuregui O., 1968. Sin consulta del PDF ni acreditación de los mapas individuales. |
+| Monterrey | DOF, 24 septiembre 1970, p. 17, considerando tercero. Autorización del 7 junio 1967. No identifica la estación sin localizar del índice UANL. |
+| Carso | Cartela de la Academia de Ciencias de Cuba, PDF 1, 1968. |
+| ICGC | Revista BNJM, enero–abril 1970, PDF 64, Fuentes cartográficas, entrada 2. Verificación visual de sigla y números. Sin hojas individuales. |
+| San Antonio East | UNT, Date on Map 1967, Imprint Year 1969. |
+| San Luis Pass | UNT, notas de la hoja sobre fotografías y comprobación en tierra, 1942 y 1943. Edición de 1955. |
+| Galveston | UNT, informe de 1971. PDF 37, impresa 25, cuadro 1 y puente. Láminas en PDF 93 y 95, sin trasladar propuestas al año 1967. |
