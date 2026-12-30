@@ -177,6 +177,57 @@ RESOURCES = (
         known="1964-09-17",
         status="Existente",
     ),
+    Resource(
+        "comandancia", "Estados Unidos", "San Antonio · Texas", "Lugar",
+        "Spanish Governor’s Palace · Comandancia", "1930",
+        "El edificio restaurado abrió como museo municipal el 7 de julio.",
+        "Texas State Historical Association · Spanish Governor’s Palace, Comandancia",
+        "https://www.tshaonline.org/handbook/entries/spanish-governors-palace-comandancia",
+        status="Existente", online=False,
+    ),
+    Resource(
+        "cabildo", "Estados Unidos", "Nueva Orleans · Luisiana", "Lugar",
+        "El Cabildo y el Presbytère", "1908–1912",
+        "La ciudad cedió ambos edificios al museo en 1908. La inauguración del museo "
+        "se celebró el 30 de abril de 1912, en el centenario de la incorporación de Luisiana.",
+        "Louisiana State Museums · Historia de los museos estatales",
+        "https://louisianastatemuseum.org/history-louisiana-state-museums",
+        status="Existente", online=False,
+    ),
+    Resource(
+        "vizcaya", "Estados Unidos", "Miami · Florida", "Lugar",
+        "Vizcaya", "1953",
+        "La casa y los jardines de James Deering pasaron a manos del condado en 1951. "
+        "Vizcaya recibió al público como museo desde 1953.",
+        "Vizcaya Museum and Gardens · Vizcaya After Deering",
+        "https://vizcaya.org/yours-truly/vizcaya-after-deering/",
+        status="Existente", online=False,
+    ),
+    Resource(
+        "baytown", "Estados Unidos", "Baytown · Highlands · Texas", "Directorio",
+        "Directorio urbano de Baytown y Highlands", "1967",
+        "Referencia para localizar comercios y servicios del área de la bahía. Edición anual.",
+        "Robert Morton Baldwin · The Portal to Texas History · metapth1582422",
+        "https://texashistory.unt.edu/ark:/67531/metapth1582422/",
+        issued="1967",
+    ),
+    Resource(
+        "casa-marti", "Cuba", "La Habana · Habana Vieja", "Lugar",
+        "Museo Casa Natal de José Martí", "1925",
+        "Museo fundado el 28 de enero. Su acervo comprende documentos históricos.",
+        "Cuba Travel · Cultura en La Habana · Museo Casa Natal de José Martí",
+        "https://www.cuba.travel/destinos/lahabana/quehacer/cultura",
+        status="Existente",
+    ),
+    Resource(
+        "palacio-habana", "Cuba", "La Habana", "Lugar",
+        "Palacio de Bellas Artes", "1955",
+        "El Museo Nacional abrió su nueva sede al público el 14 de diciembre. "
+        "Lo consigna la carta dirigida a Duncan Phillips el 23 de julio de 1956.",
+        "Patronato de Bellas Artes y Museos Nacionales · The Phillips Collection · IRD 7423, p. 3",
+        "https://s3.amazonaws.com/archives.phillipscollection.org/pdf/IRD_7423_0.pdf#page=3",
+        issued="23 de julio de 1956", status="Existente",
+    ),
 )
 
 PEOPLE = {
