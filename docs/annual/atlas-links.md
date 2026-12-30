@@ -60,3 +60,19 @@ Se cotejaron los títulos con las 24 fichas publicadas y se revisaron las respue
 | Artes Decorativas | La guía de 2020, página digital 37, da el 24 de julio de 1964. Se omiten cifras de acervo y condiciones de visita modernas. |
 
 Se validaron seis destinos directos con HTTPS y sin redirecciones en la red de prueba. La disponibilidad puede variar según la red de consulta.
+
+## Lote IV · Siete fichas y nueve destinos documentales
+
+Las 31 fichas anteriores se conservan. De las 38 resultantes, 29 llevan enlaces y nueve se consultan en archivo. Hay 31 enlaces activos, contando la segunda hoja de Brownsville y la corroboración de Finca Vigía. Sin incorporar planos, fotos ni facsímiles. Ninguna alta enlaza desde una crónica.
+
+Se leyó el contenido de los nueve destinos por GET con TLS verificado (200). En un segundo cotejo de los libros de Nuevo León hubo un 406 y el cliente de navegador no resolvió sus dominios. Ambos se conservan sin enlace activo. El acceso puede variar según la red.
+
+| Ficha | Evidencia y límites |
+|---|---|
+| Fraccionamientos | Geografía de Nuevo León, mapa 3, p. 151, PDF 153. Aprobaciones de 1961 a 1966 reconstruidas a partir del Plan Director de 1967. La leyenda fecha en 2020 la mancha urbana. |
+| Ferrocarril | Índice de Reportajes de Alvarado, PDF 9–10, capítulo de 16 mm, entrada 78. El 27 de junio de 1997 fecha la introducción. No hay estación identificada ni película consultada. |
+| Mercado Juárez | Vizcaya, PDF 121, p. 103. Inauguración de 1909. Datos editoriales en PDF 6. Sin inferir el estado del inmueble en 1967. |
+| Brownsville | Fichas de UNT, campos Date on Map e Imprint Year. Oeste 1956/1959, este 1955/1961. Sin verificar pasos fronterizos ni reproducir hojas. |
+| Biblioteca Nacional | Revista de la Biblioteca Nacional José Martí, fascículo nominal de octubre a diciembre de 1957. El edificio se describe en PDF 7. El encabezado y la nota del discurso inaugural en PDF 15 acreditan el 21 de febrero de 1958. Sin fecha precisa de impresión. |
+| Metro | Boletín M68 núm. 73 de 2022. Ceremonia del 19 de junio de 1967. La inauguración de 1969 y sus fotografías quedan fuera de la ficha histórica. |
+| Finca Vigía | Cuba Travel, PDF 57, fecha la conversión en museo. Patrick Steel, 2005, corrobora el uso museístico sin precisar el día. Sin trasladar restauraciones, horarios ni condiciones actuales. |
