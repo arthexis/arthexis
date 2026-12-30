@@ -1,0 +1,33 @@
+# Atlas de 1967 · Revisión de enlaces
+
+## Procedimiento antes de incorporar o sustituir una referencia
+
+1. Abrir la tarjeta en escritorio y móvil con sesión anónima. Hacer GET por HTTPS y validar certificado, cada redirección y URL final. Detenerse ante HTTP, errores TLS o peticiones de excepción.
+2. Leer el contenido. Descartar desafíos automáticos, accesos con contraseña, avisos de error y portadas genéricas aunque respondan 200. En aplicaciones con JavaScript esperar la ficha y contrastar el identificador con el catálogo. En PDF cotejar el plano, pie, página y año.
+3. Buscar un destino institucional estable o una copia de archivo con procedencia y derechos verificables. Mantener institución, signatura y derechos. Cuando no haya un destino corroborado, conservar la cita con `online=False`. No incrustar ni redistribuir las obras.
+4. Anotar el resultado, comprobar filtros y regreso a la edición y ejecutar `pytest tests/apps/annual/test_atlas.py`. Las pruebas locales no consultan sitios externos. Repetir la verificación manual al cambiar destinos.
+
+## Inventario de la revisión
+
+Los códigos HTTP son observaciones del entorno de prueba. No prueban una caída general. Chromium rechazó el certificado del proxy en la navegación externa directa, incluso para fichas válidas. Se hicieron consultas HTTPS independientes con validación TLS y cotejo de contenido mediante un segundo lector web. Los destinos Commons se verificaron por el lector web, con restricciones locales. No se certifica compatibilidad universal.
+
+| Referencia original | Destino | Evidencia |
+|---|---|---|
+| `https://conl-mx.s3.amazonaws.com/documents/document_files/000/000/180/original/Ciudad_dispersa.pdf?1629499673=#page=16` | Se conserva | PDF de 92 páginas. Mapa 1.8 en p. 16. |
+| `https://actas.uanl.mx/index.php/revista/article/view/83` | Se conserva | Ficha de Actas, UANL. Plano panorámico con selección comercial. |
+| `https://documents1.worldbank.org/curated/en/126171468282926535/pdf/multi0page.pdf#page=38` | Se conserva | 403 en la salida local. Segundo lector HTTPS abrió el informe de 38 páginas del Banco Mundial. |
+| `https://digitalcollections.library.tamu.edu/node/5587` | Consulta en archivo | La ficha indexada acredita el plano de Francisco Rojo García de 1963, identificador local 1198264 y signatura G4924.H3 1963 .T8. El acceso directo devolvió 403 y el segundo lector no pudo volver a abrirla. |
+| `https://www.loc.gov/item/2002627935/` | `https://commons.wikimedia.org/wiki/File:Cuba._LOC_2002627935.jpg` | 403 local. Commons identifica el mismo número de control y el origen federal del mapa. |
+| `https://texashistory.unt.edu/ark:/67531/metapth455015/` | Se conserva | Ficha UNT de Laredo East. |
+| `https://texashistory.unt.edu/ark:/67531/metapth113808/` | Se conserva | Ficha UNT del Texas Almanac, 1966–1967. |
+| `https://store.usgs.gov/product/867153` | Consulta en archivo | 403 local. El catálogo indexa 867153, sin acceso directo comprobado. |
+| `https://www.loc.gov/item/la0024/` | `https://commons.wikimedia.org/wiki/Category:Le_Pretre_Mansion,_New_Orleans` | 403 local. Galería Commons del inmueble con fotografías HABS de 716 Dauphine. No atribuir a HABS todas las fotos. |
+| `https://www.loc.gov/item/sanborn01309_018/` | `https://commons.wikimedia.org/wiki/Category:Sanborn_Fire_Insurance_Map_from_Miami,_Dade_County,_Florida,_Volume_1,_1950` | 403 local. Volumen 1 de 1950 en Commons, 97 archivos. |
+| `https://digitalcollections.library.miami.edu/digital/collection/arc5000/id/46/` | Consulta en archivo | 503 local. Identificación indirecta del plano en el catálogo arc5000/46. Derechos del creador. |
+| `https://biblioteca.tec.mx/cervantina/fototeca` | `https://tec.mx/es/patrimonio-cultural` | 404 local. Patrimonio Cultural del Tec identifica el archivo de Mario Pani en su Fototeca. |
+| `https://collections.lib.uwm.edu/digital/collection/agdm/id/32855/` | Se conserva | El HTML sin JS es sólo la aplicación CONTENTdm. Ficha 32855 corroborada con metadatos del documento y manifiesto IIIF de UWM. |
+| `https://www.analesiie.unam.mx/pdf/96_77-107.pdf#page=11` | Se conserva | PDF de 31 páginas. Figura 5 en p. 11. |
+| `https://vidauniversitaria.uanl.mx/campus-uanl/estadio-universitario-testigo-de-las-maximas-hazanas-felinas/` | `https://www.uanl.mx/noticias/estadio-universitario-50-anos-de-grandes-historias-2/` | 503 local. La crónica de la UANL documenta la inauguración de 1967. |
+| `https://inba.gob.mx/prensa/22803/efiartes2023` | `https://sic.cultura.gob.mx/ficha.php?table=teatro&table_id=396` | 403 local. SIC Teatro 396 acredita 29/09/1934. |
+| `https://www.inah.gob.mx/foto-del-dia/barroco-en-las-alturas-el-obispado-de-monterrey` | `https://sic.cultura.gob.mx/ficha.php?table=museo&table_id=612` | 403 local. SIC Museo 612 acredita 20/09/1956. |
+| `https://inah.gob.mx/foto-del-dia/museo-nacional-de-antropologia-icono-de-la-cultura-en-mexico` | `https://sic.cultura.gob.mx/ficha.php?table=museo&table_id=807` | 403 local. SIC Museo 807 acredita 17/09/1964. |

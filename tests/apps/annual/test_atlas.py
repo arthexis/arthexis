@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 import pytest
 from django.test import override_settings
 from django.urls import reverse
+from django.utils.html import escape
 
 from apps.annual.atlas import CONTEXT, PEOPLE, RESOURCES, SITES, contextual_links
 from apps.annual.feed import edition
@@ -18,9 +19,19 @@ def test_public_atlas(client):
     assert page.status_code == 200 and client.post(path).status_code == 405
     assert client.get(path + "?fecha=07-09&campaign=1&drift=1").content == page.content
     assert len(RESOURCES) == len({entry.slug for entry in RESOURCES}) == 18
+    assert {r.slug for r in RESOURCES if not r.online} == {"habana", "orleans", "plan-piloto"}
+    assert b"1198264" in page.content and b"G4924.H3 1963 .T8" in page.content
+    assert b"digitalcollections.library.tamu.edu/node/5587" not in page.content
     for entry in RESOURCES:
         assert entry.rights and entry.source and entry.place and entry.year
-        assert urlsplit(entry.url).scheme == "https"
+        parsed = urlsplit(entry.url)
+        assert parsed.scheme == "https" and parsed.hostname and not parsed.username
+        card = page.content.decode().split(f'<article id="{entry.slug}"')[1].split("</article>")[0]
+        assert escape(entry.source) in card
+        assert (f'href="{escape(entry.url)}"' in card) == entry.online
+        assert ("Consulta en archivo" in card) != entry.online
+        if not entry.online:
+            assert "<a " not in card
         assert f'id="{entry.slug}"'.encode() in page.content
     assert b'context-links' not in page.content
     assert b'<img' not in page.content
