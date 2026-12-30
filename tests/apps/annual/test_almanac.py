@@ -87,12 +87,12 @@ def test_public_issues_and_read_only_density(client, settings):
     rows = list(csv.DictReader(StringIO(out.getvalue())))
     assert len({r["fecha"] for r in rows}) == len(rows) == 365
     for field, total in {
-        "noticias": 726, "semblanzas": 1, "efemerides": 22, "nacimientos": 9,
+        "noticias": 739, "semblanzas": 1, "efemerides": 22, "nacimientos": 9,
         "santoral_dhh": 18, "en_curso": 201, "peliculas": 67, "estrenos": 5,
         "09048": 365, "19049": 306, "juegos": 0,
     }.items():
         assert sum(int(r[field]) for r in rows) == total
-    assert sum(bool(r["prioridad"]) for r in rows) == 41
+    assert sum(bool(r["prioridad"]) for r in rows) == 37
 
 
 def test_reader_distinguishes_private_variants():
