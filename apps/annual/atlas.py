@@ -53,8 +53,10 @@ RESOURCES = (
         "habana", "Cuba", "La Habana · Havana", "Plano",
         "Plano de la Habana", "1963",
         "Calles, relieve pictórico e índice. Plano de Francisco Rojo García.",
-        "Texas A&M · Digital Collections",
+        "Historic Maps of Cuba, Cushing Memorial Library and Archives, Texas A&M University · "
+        "1198264 · G4924.H3 1963 .T8",
         "https://digitalcollections.library.tamu.edu/node/5587",
+        online=False,
         rights="Sin copyright conocido en Estados Unidos según la ficha. Otros territorios pueden aplicar restricciones.",
     ),
     Resource(

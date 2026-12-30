@@ -16,7 +16,7 @@ Los códigos HTTP son observaciones del entorno de prueba. No prueban una caída
 | `https://conl-mx.s3.amazonaws.com/documents/document_files/000/000/180/original/Ciudad_dispersa.pdf?1629499673=#page=16` | Se conserva | PDF de 92 páginas. Mapa 1.8 en p. 16. |
 | `https://actas.uanl.mx/index.php/revista/article/view/83` | Se conserva | Ficha de Actas, UANL. Plano panorámico con selección comercial. |
 | `https://documents1.worldbank.org/curated/en/126171468282926535/pdf/multi0page.pdf#page=38` | Se conserva | 403 en la salida local. Segundo lector HTTPS abrió el informe de 38 páginas del Banco Mundial. |
-| `https://digitalcollections.library.tamu.edu/node/5587` | Se conserva | 403 local. Segundo lector confirmó el título, Francisco Rojo García y 1963. |
+| `https://digitalcollections.library.tamu.edu/node/5587` | Consulta en archivo | La ficha indexada acredita el plano de Francisco Rojo García de 1963, identificador local 1198264 y signatura G4924.H3 1963 .T8. El acceso directo devolvió 403 y el segundo lector no pudo volver a abrirla. |
 | `https://www.loc.gov/item/2002627935/` | `https://commons.wikimedia.org/wiki/File:Cuba._LOC_2002627935.jpg` | 403 local. Commons identifica el mismo número de control y el origen federal del mapa. |
 | `https://texashistory.unt.edu/ark:/67531/metapth455015/` | Se conserva | Ficha UNT de Laredo East. |
 | `https://texashistory.unt.edu/ark:/67531/metapth113808/` | Se conserva | Ficha UNT del Texas Almanac, 1966–1967. |
