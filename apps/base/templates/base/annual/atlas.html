@@ -53,7 +53,11 @@ footer{border-top:4px double;margin-top:25px;padding:12px 0}
 <strong>{{ r.place }}</strong>
 <p>{{ r.note }}</p>
 {% if r.issued %}<p>Edición · {{ r.issued }}</p>{% endif %}
+{% if r.online %}
 <a href="{{ r.url }}" rel="noreferrer">{{ r.source }} ↗</a>
+{% else %}
+<p>{{ r.source }} · Consulta en archivo</p>
+{% endif %}
 <details><summary>Derechos</summary><p>{{ r.rights }}</p></details>
 </article>
 {% endfor %}
