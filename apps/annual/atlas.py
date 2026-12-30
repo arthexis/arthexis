@@ -308,7 +308,7 @@ RESOURCES = (
         issued="Estudio de 2024", status="Retrospectiva", online=False,
     ),
     Resource(
-        "ferrocarril-indice", "México", "Nuevo León · estación sin localizar", "Archivo",
+        "ferrocarril-indice", "México", "Archivo UANL (Nuevo León) · estación sin localizar", "Archivo",
         "Estación del Ferrocarril", "1967",
         "El índice de Reportajes de Alvarado registra este título en el apartado de películas "
         "de 16 mm. La entrada no identifica la estación ni permite ver la filmación.",
