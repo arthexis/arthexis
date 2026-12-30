@@ -2,6 +2,7 @@ const deskData = JSON.parse(byId('desk-data').textContent);
 const visits = [
   ['01-25','02-25','Carlos Mérida','Galería de Arte Mexicano · Milán 18',11],
   ['02-14','03-04','Fernando García Ponce','Galería Juan Martín · Amberes 17',34],
+  ['02-16','03-09','Akihisa Miyoshi · Óleos y dibujos','Galería Sagitario · Oaxaca 6',40],
   ['03-20','04-12','Francisco Marín · Escultura','Salón de la Plástica Mexicana · Havre 7',44],
   ['06-23','07-16','Babette Kornblith · Óleos y acuarelas','Museo del Palacio de Bellas Artes · Sala Internacional',101],
   ['06-29','07-19','Xavier de Oteyza','Salón de la Plástica Mexicana · Havre 7',102],
@@ -31,6 +32,11 @@ function visiting(guide,key) {
     add(guide,'h3','Moda y desfiles · Houston');
     add(guide,'p','Anuncio · A las 21 h, desfile de prendas de University Men’s Shop y Craigs en el salón Silverman de la sinagoga Adath Emeth. Baile al término de la presentación.');
     link(guide,'The Bellaire & Southwestern Texan · 15/11, p. 3','https://texashistory.unt.edu/ark:/67531/metapth521863/m1/3/');
+  }
+  if (key==='12-15') {
+    add(guide,'h3','Indumentaria · D. F.');
+    link(add(guide,'p'),'Indumentaria indígena','https://www.analesiie.unam.mx/index.php/analesiie/article/download/2480/2434/2856#page=175');
+    add(guide,'small','Museo Nacional de Antropología · Sala de Exposiciones · 15/12');
   }
   const directory = add(guide,'details');
   directory.open = !current.length && !guide.querySelector('h3');
@@ -136,6 +142,7 @@ function renderDesk(key) {
   }
   quote('Paridad fija','Dólar de EE. UU. · $12.50','Banco de México · desde 1954','https://www.banxico.org.mx/mercados/d/%7BC260B142-835E-2F6B-D7BD-3C9E182BB8B9%7D.pdf#page=2');
   quote('Mínimo por jornada','Oficial hojalatero de autos y camiones · Monterrey $31.50 · D. F. $32.50','INEGI · 1966–67','https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/integracion/pais/historicas10/Tema6_Salarios.pdf#page=95');
+  quote('Mínimo por jornada','Oficial joyero-platero · Monterrey $31.50 · Guadalajara $29.25 · D. F. $32.50','INEGI · 1966–67','https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/integracion/pais/historicas10/Tema6_Salarios.pdf#page=97');
   const end = key==='12-31';
   quote('Combustibles · D. F.','Por litro · Mexolina $0.55 · Diésel $0.32','Pemex · 31 dic. '+(end?'1967':'1966'),'https://www.pemex.com/ri/Publicaciones/Anuario%20Estadistico%20Archivos/1988_ae_00_vc_e.pdf#page=127');
   quote('Abasto · México','Tortilla de maíz $1.15 por kg · Bolillo, equivalente por kg '+(end?'$2.50':'$2.63'),'Referencia anual '+(end?'1967':'1966')+' · cuadro 4','https://ageconsearch.umn.edu/record/278344/files/ers-report-479.pdf#page=37');
