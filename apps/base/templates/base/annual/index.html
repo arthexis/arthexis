@@ -92,7 +92,14 @@ article p,article small,nav strong{overflow-wrap:anywhere}
 #desk summary{cursor:pointer}
 #desk>div>section+section{margin-top:16px}
 #desk .prices p{margin:8px 0}
-#desk .prices a{font:600 18px "Archivo Narrow",sans-serif}
+#desk .scoreboard table{table-layout:fixed;width:100%;border-collapse:collapse;font-size:17px;line-height:1.2}
+#desk .scoreboard th,#desk .scoreboard td{padding:5px 0;text-align:left;vertical-align:top}
+#desk .scoreboard th{font:600 17px/1.2 "Archivo Narrow",sans-serif}
+#desk .scoreboard th:first-child:not([colspan]){width:3.3em}
+#desk .scoreboard tbody tr{border-top:1px dotted}
+#desk .scoreboard tbody tr:first-child{border-top:1px solid}
+#desk .scoreboard small{line-height:1.1}
+#desk .prices a,#desk .scoreboard a{font:600 18px "Archivo Narrow",sans-serif}
 #desk .advert{align-self:start}
 #desk .prices small{font-size:15px}
 </style>

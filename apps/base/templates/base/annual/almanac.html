@@ -123,12 +123,30 @@ function renderDesk(key) {
   }
   if (row.sports.length) {
     const sport = column('Deportes');
-    for (const [when,code,score] of row.sports) {
-      const [name,url] = deskData.sportsSources[code];
-      const stamp = when.split('-').reverse().join('/');
-      add(sport,'h3',(code.startsWith('notice')?'Próximo · ':'')+stamp);
-      add(sport,'p',score);
-      link(sport,name,url);
+    sport.className = 'scoreboard';
+    const table = add(sport,'table');
+    table.setAttribute('aria-label','Deportes');
+    const head = add(add(table,'thead'),'tr');
+    add(head,'th','Fecha').scope = 'col';
+    add(head,'th','Encuentro y resultado').scope = 'col';
+    for (const upcoming of [false,true]) {
+      const matches = row.sports.filter(([,code])=>code.startsWith('notice')===upcoming);
+      if (!matches.length) continue;
+      const group = add(table,'tbody');
+      if (upcoming) {
+        const label = add(add(group,'tr'),'th','Próximos encuentros');
+        label.colSpan = 2;
+        label.scope = 'rowgroup';
+      }
+      for (const [when,code,score] of matches) {
+        const [name,url] = deskData.sportsSources[code];
+        const tr = add(group,'tr');
+        const date = add(tr,'th');
+        date.scope = 'row';
+        add(date,'time',when.split('-').reverse().join('/')).dateTime = '1967-'+when;
+        const cell = add(tr,'td',score);
+        link(add(cell,'small'),name,url);
+      }
     }
   }
   const market = column('Mercados y precios');
