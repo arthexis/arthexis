@@ -31,3 +31,16 @@ Los códigos HTTP son observaciones del entorno de prueba. No prueban una caída
 | `https://inba.gob.mx/prensa/22803/efiartes2023` | `https://sic.cultura.gob.mx/ficha.php?table=teatro&table_id=396` | 403 local. SIC Teatro 396 acredita 29/09/1934. |
 | `https://www.inah.gob.mx/foto-del-dia/barroco-en-las-alturas-el-obispado-de-monterrey` | `https://sic.cultura.gob.mx/ficha.php?table=museo&table_id=612` | 403 local. SIC Museo 612 acredita 20/09/1956. |
 | `https://inah.gob.mx/foto-del-dia/museo-nacional-de-antropologia-icono-de-la-cultura-en-mexico` | `https://sic.cultura.gob.mx/ficha.php?table=museo&table_id=807` | 403 local. SIC Museo 807 acredita 17/09/1964. |
+
+## Segunda selección · Estados Unidos y Cuba
+
+Se conservan las 18 referencias anteriores. Las seis incorporaciones son de consulta independiente. No generan enlaces desde noticias. Las fechas de apertura no garantizan visitas, tarifas ni horarios en un día determinado. Sólo se cita el material, sin reproducir imágenes ni transcribir datos personales.
+
+| Referencia | Comprobación y decisión |
+| --- | --- |
+| Baytown | Ficha de UNT, metapth1582422, 1967, incluye Highlands. |
+| Casa Natal | Cuba Travel, entrada del museo en la guía de La Habana. Se usa la fecha de fundación y se excluyen horarios y dirección actuales. |
+| Palacio de Bellas Artes | IRD 7423, página digital 3. Carta de 1956 sobre la apertura de 1955. |
+| Comandancia, Cabildo y Vizcaya | El texto institucional consultado por lector secundario acredita los hitos. Los GET directos devolvieron 403 en la red de prueba. Se conserva la referencia de archivo sin enlace activo. |
+
+El Obispado y el Museo Nacional de Antropología ya tienen ficha. Se reserva el número de julio de Interfolia hasta ubicar un documento geográfico concreto.

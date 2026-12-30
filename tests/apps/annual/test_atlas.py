@@ -18,8 +18,12 @@ def test_public_atlas(client):
     page = client.get(path)
     assert page.status_code == 200 and client.post(path).status_code == 405
     assert client.get(path + "?fecha=07-09&campaign=1&drift=1").content == page.content
-    assert len(RESOURCES) == len({entry.slug for entry in RESOURCES}) == 18
-    assert {r.slug for r in RESOURCES if not r.online} == {"habana", "orleans", "plan-piloto"}
+    assert len(RESOURCES) == len({entry.slug for entry in RESOURCES}) == 24
+    assert {r.slug for r in RESOURCES if not r.online} == {
+        "habana", "orleans", "plan-piloto", "comandancia", "cabildo", "vizcaya",
+    }
+    assert len({entry.url for entry in RESOURCES}) == 24
+    assert sum(entry.online for entry in RESOURCES) == 18
     assert b"1198264" in page.content and b"G4924.H3 1963 .T8" in page.content
     assert b"digitalcollections.library.tamu.edu/node/5587" not in page.content
     for entry in RESOURCES:
