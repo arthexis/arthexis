@@ -18,12 +18,13 @@ def test_public_atlas(client):
     page = client.get(path)
     assert page.status_code == 200 and client.post(path).status_code == 405
     assert client.get(path + "?fecha=07-09&campaign=1&drift=1").content == page.content
-    assert len(RESOURCES) == len({entry.slug for entry in RESOURCES}) == 31
+    assert len(RESOURCES) == len({entry.slug for entry in RESOURCES}) == 38
     assert {r.slug for r in RESOURCES if not r.online} == {
         "habana", "orleans", "plan-piloto", "comandancia", "cabildo", "vizcaya", "saens",
+        "fraccionamientos", "mercado-juarez",
     }
-    assert len({entry.url for entry in RESOURCES}) == 31
-    assert sum(entry.online for entry in RESOURCES) == 24
+    assert len({entry.url for entry in RESOURCES}) == 38
+    assert sum(entry.online for entry in RESOURCES) == 29
     assert b"tile.loc.gov/storage-services/master/pnp/habshaer/tx/tx0200/tx0202" not in page.content
     assert b"HABS TX-3129" in page.content
     assert b"1198264" in page.content and b"G4924.H3 1963 .T8" in page.content
@@ -36,6 +37,10 @@ def test_public_atlas(client):
         assert escape(entry.source) in card
         assert (f'href="{escape(entry.url)}"' in card) == entry.online
         assert ("Consulta en archivo" in card) != entry.online
+        for label, url in entry.supplements:
+            parsed = urlsplit(url)
+            assert entry.online and label and parsed.scheme == "https" and parsed.hostname and not parsed.username
+            assert f'href="{escape(url)}" rel="noreferrer">{escape(label)} ↗</a>' in card
         if not entry.online:
             assert "<a " not in card
         assert f'id="{entry.slug}"'.encode() in page.content
@@ -77,7 +82,7 @@ def test_editorial_context_is_explicit_and_dated(monkeypatch):
 
 
 def test_third_atlas_selection_preserves_historical_scope():
-    additions = {r.slug: r for r in RESOURCES[24:]}
+    additions = {r.slug: r for r in RESOURCES[24:31]}
     assert set(additions) == {
         "rectoria", "anuario-arquitectura", "saens", "bigfoot",
         "overtown", "poey", "artes-decorativas",
@@ -91,3 +96,27 @@ def test_third_atlas_selection_preserves_historical_scope():
     assert "Capitolio" in additions["poey"].place
     assert "Obispo" not in additions["poey"].place
     assert not additions["saens"].online
+
+
+def test_fourth_atlas_selection_keeps_dates_and_sources_separate():
+    additions = {r.slug: r for r in RESOURCES[31:]}
+    assert set(additions) == {
+        "fraccionamientos", "ferrocarril-indice", "mercado-juarez", "brownsville",
+        "biblioteca-marti", "metro-obras", "finca-vigia",
+    }
+    assert not set(additions).intersection(SITES.values())
+    assert not any(item.known for item in additions.values())
+    urls = [entry.url for entry in RESOURCES]
+    urls.extend(url for entry in RESOURCES for _, url in entry.supplements)
+    assert len(set(urls)) == len(urls) == 40
+    assert "2020" in additions["fraccionamientos"].note
+    assert "sin localizar" in additions["ferrocarril-indice"].place
+    assert "1909" in additions["mercado-juarez"].note
+    border = additions["brownsville"]
+    assert "1956 impresa en 1959" in border.source and border.url.endswith("metapth457439/")
+    ((east, url),) = border.supplements
+    assert "1955 impresa en 1961" in east and url.endswith("metapth446655/")
+    library = additions["biblioteca-marti"]
+    assert library.year == "1958" and "1957" in library.issued
+    assert additions["metro-obras"].status == "En construcción"
+    assert "21 de julio de 1962" in additions["finca-vigia"].note

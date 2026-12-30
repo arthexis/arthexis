@@ -23,6 +23,7 @@ class Resource:
     issued: str = ""
     status: str = "Documento"
     online: bool = True
+    supplements: tuple[tuple[str, str], ...] = ()
 
 
 RESOURCES = (
@@ -295,6 +296,80 @@ RESOURCES = (
         "Cuba Travel · Guía de La Habana, p. 37",
         "https://www.cuba.travel/Portals/0/Publicaciones/Destinations/Habana/Gu%C3%ADa%20gratis%20para%20viajar%20a%20La%20Habana%202020.pdf?ver=VRkIdZnzlvq-tZ-VIEacUw%3D%3D#page=37",
         issued="Guía de 2020", status="Existente",
+    ),
+    Resource(
+        "fraccionamientos", "México", "Monterrey y municipios vecinos · Nuevo León", "Mapa",
+        "Fraccionamientos aprobados", "1961–1966",
+        "Noé Francisco Márquez Zavala reconstruyó las aprobaciones a partir del Plan Director "
+        "de la Subregión Monterrey de 1967. La aprobación de un fraccionamiento no acredita "
+        "su ocupación. La mancha urbana es de 2020. Los límites municipales son de referencia.",
+        "Fondo Editorial de Nuevo León · Geografía de Nuevo León, mapa 3, p. 151 (PDF 153)",
+        "https://fondoeditorialnl.gob.mx/wp-content/uploads/2025/06/610-Geografia-de-Nuevo-Leon-2024.pdf#page=153",
+        issued="Estudio de 2024", status="Retrospectiva", online=False,
+    ),
+    Resource(
+        "ferrocarril-indice", "México", "Archivo UANL (Nuevo León) · estación sin localizar", "Archivo",
+        "Estación del Ferrocarril", "1967",
+        "El índice de Reportajes de Alvarado registra este título en el apartado de películas "
+        "de 16 mm. La entrada no identifica la estación ni permite ver la filmación.",
+        "Dinorah Zapata Vázquez · UANL, índice de la videoteca, núm. 78, p. 7 (PDF 10)",
+        "https://cd.dgb.uanl.mx/bitstream/handle/201504211/7227/19412.pdf?isAllowed=y&sequence=1#page=10",
+        issued="Introducción fechada en 1997", status="Retrospectiva",
+    ),
+    Resource(
+        "mercado-juarez", "México", "Monterrey · Nuevo León", "Lugar",
+        "Mercado Juárez", "1909",
+        "El mercado se inauguró el 2 de abril de 1909. La historia de la ciudad sitúa la "
+        "obra en el periodo de la gran industria. Sin datos de puestos ni tarifas de 1967.",
+        "Isidro Vizcaya Canales · Los orígenes de la industrialización de Monterrey, p. 103 (PDF 121)",
+        "https://www.fondoeditorialnl.gob.mx/pdfs/losorigenes.pdf#page=121",
+        issued="Obra de 1969, reimpresa en 2017", status="Retrospectiva", online=False,
+    ),
+    Resource(
+        "brownsville", "Estados Unidos", "Brownsville · Texas · frontera con México", "Mapa",
+        "Brownsville en dos hojas", "1955–1956",
+        "Las hojas topográficas del oeste y del este se leen a escala 1:24 000, con proyección "
+        "policónica y datum NAD27. Los trazados no confirman qué cruces operaban en 1967.",
+        "USGS · UNT · West Brownsville, hoja de 1956 impresa en 1959",
+        "https://texashistory.unt.edu/ark:/67531/metapth457439/",
+        supplements=((
+            "USGS · UNT · East Brownsville, hoja de 1955 impresa en 1961",
+            "https://texashistory.unt.edu/ark:/67531/metapth446655/",
+        ),),
+        rights="Sólo enlaces a las fichas del USGS en la Universidad del Norte de Texas. "
+        "Consultar las cartelas y las condiciones del archivo.",
+    ),
+    Resource(
+        "biblioteca-marti", "Cuba", "La Habana · Plaza de la República al inaugurarse", "Arquitectura",
+        "Biblioteca Nacional José Martí", "1958",
+        "El 21 de febrero se inauguró el edificio, dispuesto en torno a una torre para los "
+        "libros y las colecciones. El discurso de Emeterio S. Santovenia fecha la ceremonia.",
+        "Revista de la Biblioteca Nacional José Martí · UFDC, pp. 11 y 19 (PDF 7 y 15)",
+        "https://ufdcimages.uflib.ufl.edu/AA/00/06/82/07/00038/Revista%20BNJM_1957_octubre-diciembre.pdf#page=7",
+        issued="Fascículo de octubre a diciembre de 1957, publicado después del acto de 1958",
+        status="Existente",
+    ),
+    Resource(
+        "metro-obras", "México", "Distrito Federal · Ciudad de México", "Lugar",
+        "Comienzan las obras del Metro", "1967",
+        "El 19 de junio Alfonso Corona del Rosal presidió la ceremonia de inicio de las obras. "
+        "El proyecto inicial iba de Chapultepec a Zaragoza. En 1967 aún no había servicio.",
+        "Centro Cultural Universitario Tlatelolco · UNAM, Boletín M68 núm. 73",
+        "https://tlatelolco.unam.mx/boletin-m68-n73/",
+        issued="5 de septiembre de 2022", status="En construcción",
+    ),
+    Resource(
+        "finca-vigia", "Cuba", "San Francisco de Paula · La Habana", "Lugar",
+        "Finca Vigía", "1962",
+        "La casa donde vivió Ernest Hemingway en San Francisco de Paula se convirtió en museo "
+        "el 21 de julio de 1962. Las fuentes posteriores no fijan las condiciones de visita de 1967.",
+        "Cuba Travel · Guía de La Habana, p. 57",
+        "https://www.cuba.travel/Portals/0/Publicaciones/Destinations/Habana/Gu%C3%ADa%20gratis%20para%20viajar%20a%20La%20Habana%202020.pdf?ver=VRkIdZnzlvq-tZ-VIEacUw%3D%3D#page=57",
+        issued="Guía de 2020", status="Existente",
+        supplements=((
+            "Patrick Steel · Museums Journal, mayo de 2005 · Finca Vigía Foundation",
+            "https://fincafoundation.org/preservation-ordered/",
+        ),),
     ),
 )
 

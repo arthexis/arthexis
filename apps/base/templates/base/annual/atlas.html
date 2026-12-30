@@ -55,6 +55,9 @@ footer{border-top:4px double;margin-top:25px;padding:12px 0}
 {% if r.issued %}<p>Edición · {{ r.issued }}</p>{% endif %}
 {% if r.online %}
 <a href="{{ r.url }}" rel="noreferrer">{{ r.source }} ↗</a>
+{% for label, url in r.supplements %}
+<br><a href="{{ url }}" rel="noreferrer">{{ label }} ↗</a>
+{% endfor %}
 {% else %}
 <p>{{ r.source }} · Consulta en archivo</p>
 {% endif %}
