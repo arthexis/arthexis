@@ -44,3 +44,19 @@ Se conservan las 18 referencias anteriores. Las seis incorporaciones son de cons
 | Comandancia, Cabildo y Vizcaya | El texto institucional consultado por lector secundario acredita los hitos. Los GET directos devolvieron 403 en la red de prueba. Se conserva la referencia de archivo sin enlace activo. |
 
 El Obispado y el Museo Nacional de Antropología ya tienen ficha. Se reserva el número de julio de Interfolia hasta ubicar un documento geográfico concreto.
+
+## Tercera selección · México, Texas, Florida y Cuba
+
+Se cotejaron los títulos con las 24 fichas publicadas y se revisaron las respuestas HTTPS completas. Las siete fichas son independientes de las noticias. No se incorporan facsímiles, datos personales, tarifas ni horarios actuales.
+
+| Ficha | Evidencia y límite |
+| --- | --- |
+| Torre de Rectoría | La cronología de la UANL sitúa la inauguración el 8 de septiembre de 1961. La página de Memoria Universitaria 107 devolvió un error con estado 200 y se descartó como destino. |
+| Anuario | La ficha 12617 fecha la edición el 1 de junio de 1968. Uso retrospectivo del curso 1967–68. No se presupone acceso al volumen íntegro. |
+| Roma | El texto del informe HABS TEX-3129, páginas digitales 2 y 6, se consultó por lector secundario. El PDF directo devolvió 403. Cita sin enlace. Se fecha el informe de 1962 y se omite el año de construcción. |
+| Bigfoot | UNT distingue la fecha de la hoja de la de impresión. Se toman escala, proyección y datum de la ficha. |
+| Overtown | El pie de la página digital 3 identifica el plano de 1967. No se trasladan proyectos del informe posterior. |
+| Felipe Poey | Savia 82, página digital 1. El relato de 2019 sitúa la apertura en el Capitolio en 1964. Los dioramas y el planetario se mencionan para una etapa, sin atribuirles función diaria. |
+| Artes Decorativas | La guía de 2020, página digital 37, da el 24 de julio de 1964. Se omiten cifras de acervo y condiciones de visita modernas. |
+
+Se validaron seis destinos directos con HTTPS y sin redirecciones en la red de prueba. La disponibilidad puede variar según la red de consulta.
