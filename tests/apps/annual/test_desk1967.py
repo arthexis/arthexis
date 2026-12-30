@@ -49,10 +49,13 @@ def test_recent_results_and_announcement_boundaries():
     for key, row in calendar.items():
         codes = [code for _, code, _ in row["sports"]]
         assert ("notice" in codes) == ("01-03" <= key < "01-15")
+        assert ("notice-nfl" in codes) == ("12-26" <= key < "12-31")
         assert ("football" in codes) == ("01-15" <= key <= "01-21")
         for played, code, label in row["sports"]:
             assert SOURCES[code][1].startswith("https://")
-            if code == "notice":
+            if code == "notice-nfl":
+                assert played == "12-31" and "Lambeau Field" in label
+            elif code == "notice":
                 assert played == "01-15" and "35" not in label
             else:
                 elapsed = date.fromisoformat("1967-" + key) - date.fromisoformat("1967-" + played)
@@ -64,7 +67,12 @@ def test_desk_coverage_and_opening_identity():
 
     desk = almanac()["calendar"]
     agenda = _load("annual.json")["agenda"]
-    assert sum(bool(row["sports"]) for row in desk.values()) == 275
+    assert len(desk) == 365 and all(row["sports"] for row in desk.values())
+    assert ("12-23", "league2", "Nuevo León 1–1 Veracruz") in desk["12-29"]["sports"]
+    assert ("12-24", "league2", "Atlas 0–1 UNAM") in desk["12-30"]["sports"]
+    assert not any(k == "12-23" for k, _, _ in desk["12-30"]["sports"])
+    assert not any("Atlante" in line for _, _, line in desk["12-30"]["sports"])
+    assert all(row.get("ad") for row in desk.values())
     assert sum(len(v) for v in agenda.values()) == 60
     duplicates = []
     days_with_cinema = set()
