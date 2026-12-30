@@ -66,7 +66,9 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
         "01-12 02-16 02-20 06-03 06-08 07-08 07-15 07-21 "
         "08-12 08-16 09-23 10-23 11-11 11-15 11-28 12-16"
     ).split():
-        assert len(days[key]) == (3 if key in {"01-12", "02-16", "07-15", "08-12", "09-02", "09-23", "11-28"} else 2)
+        assert len(days[key]) == (3 if key in {
+            "01-12", "02-16", "07-15", "08-12", "09-02", "09-23", "10-23", "11-28", "12-16",
+        } else 2)
         original, addition = days[key][:2]
         assert original["section"] in ("Diario Oficial", "Publicación oficial")
         assert addition == ADDITIONS[key]
