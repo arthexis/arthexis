@@ -19,6 +19,7 @@ let active = notebook ? "2027" :
 picker.value = active;
 // Only save source on an explicit switch. Never store standard input or output.
 const draftKey = "intercal.return-source.v1";
+const rawSlot = "intercal.return-raw.v1";
 let edited = false;
 if (!notebook) document.addEventListener("DOMContentLoaded", () => {
   try {
@@ -26,6 +27,9 @@ if (!notebook) document.addEventListener("DOMContentLoaded", () => {
     if (draft === null) return;
     sessionStorage.removeItem(draftKey);
     const source = document.getElementById("source");
+    const saved = sessionStorage.getItem(rawSlot);
+    sessionStorage.removeItem(rawSlot);
+    if (saved && draft==="") source.r80 = JSON.parse(saved);
     source.value = draft;
     source.dispatchEvent(new Event("input"));
   } catch {
@@ -45,7 +49,10 @@ picker.onchange = () => {
       : "Se conservará el programa en esta pestaña, pero no la entrada ni la salida. ¿Continuar?")) return;
     if (!notebook) {
       try {
-        sessionStorage.setItem(draftKey, document.getElementById("source").value);
+        const source = document.getElementById("source");
+        sessionStorage.removeItem(rawSlot);
+        if (source.r80) sessionStorage.setItem(rawSlot, JSON.stringify(source.r80));
+        sessionStorage.setItem(draftKey, source.value);
       } catch {
         window.alert("No se pudo conservar el programa. Descárgalo antes de abrir Uranus desde /uranus.");
         return;
@@ -61,6 +68,6 @@ picker.onchange = () => {
 window.addEventListener("pageshow", event => {
   picker.value = active;
   if (!notebook && event.persisted) {
-    try { sessionStorage.removeItem(draftKey); } catch { /* Storage disabled. */ }
+    try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(rawSlot); } catch { /* Storage disabled. */ }
   }
 });

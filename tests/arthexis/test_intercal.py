@@ -23,7 +23,7 @@ def test_editor_without_release(client, monkeypatch, tmp_path):
         assert client.get("/intercal/ui/runtime.js").status_code == 200
         assert client.head(BASE + "site/engine.mjs").status_code == 503
     assert b"<title>INTERCAL</title>" in page.content
-    assert b"<h1>INTERCAL</h1>" in page.content
+    assert b"<h1>INTERCAL<span>.</span></h1>" in page.content
     assert page.status_code == 200
     assert (BASE + intercal.SOURCE).encode() in page.content
     assert b"__REVISION__" not in page.content

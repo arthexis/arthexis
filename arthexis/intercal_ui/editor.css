@@ -41,9 +41,7 @@ footer{border-top:1px solid var(--line);padding:18px 0}
  nav b,small{display:none}
 }
 #warning{font-size:14px;margin:6px 0}
-#deck{max-height:48vh;overflow:auto}
 #deck article{background:#f5eaca;border:1px solid #b8ab86;border-left:5px solid #b74b2d;padding:10px;margin:8px 0 14px;font:13px/1.45 monospace;break-inside:avoid}
-#deck article div{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
 #deck .punch{display:block;width:100%;padding:0;background:transparent;border:0;margin:6px 0}
 .punch svg{display:block;width:100%}
 .mark{opacity:0}
@@ -51,7 +49,7 @@ footer{border-top:1px solid var(--line);padding:18px 0}
 @media print{
  body:has(#cards:not([hidden])) :is(header,.headline,main>p,nav,.console,footer,.bar,#warning,#source,.mark,#deck small,.hint){display:none}
  main,.desk,.panel,#deck{display:block;width:100%;max-height:none;overflow:visible;padding:0;border:none}
- #deck article{break-inside:avoid;print-color-adjust:exact}
+ #deck article{break-inside:avoid;print-color-adjust:exact;margin:0 0 4mm}
 }
 .shade{opacity:.2}
 .field-editor{border:1px solid var(--line);border-radius:10px;background:#fffefa;color:var(--ink);width:min(330px,92vw);padding:20px}
@@ -59,16 +57,23 @@ footer{border-top:1px solid var(--line);padding:18px 0}
 .field-editor :is(input,select){display:block;width:100%;font:16px monospace;padding:10px;margin:8px 0;color:inherit;background:white;border:1px solid #999}
 .field-editor button{margin-right:6px}
 .field-editor button:first-of-type{background:var(--ink);color:white}
-@media print{.shade,.field-editor,#editText,dialog::backdrop{display:none}}
+@media print{.shade,.field-editor,dialog::backdrop{display:none}}
 
 .field-editor{max-height:calc(100dvh - 24px);overflow:auto}
-.field-editor.above{margin:12px auto auto}
-.field-editor.below{margin:auto auto 12px}
+#warning:empty,.feedback:empty,.floating p:empty{display:none}
+#deck article{position:relative}
+.feedback{display:block;position:absolute;left:6px;right:6px;top:0;background:#fffefa;color:#853600;padding:3px 6px;pointer-events:none;overflow-wrap:anywhere}
+.feedback.below{top:auto;bottom:0}
+html:has(#cards:not([hidden])){scrollbar-gutter:stable}
+.field-editor.floating{position:fixed;inset:auto;margin:0;padding:12px;width:min(300px,94vw);box-shadow:0 4px 20px #17272030}
+.floating::backdrop{background:transparent}
+.floating button{font-size:13px;padding:7px}
+.floating p{font-size:14px;color:#853600;margin:4px 0}
+
 #deck .punch{touch-action:manipulation;user-select:none}
 .program{justify-content:space-between}
 .program>div{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
-.program button,#editText{font-size:13px;padding:7px 10px}
-#editText{margin-top:5px}
+.program button{font-size:13px;padding:7px 10px}
 
 .structure-tools{display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:0;background:#fffefa;padding:4px 0;z-index:1}
 .structure-tools button{font-size:13px;padding:9px}
@@ -76,3 +81,20 @@ footer{border-top:1px solid var(--line);padding:18px 0}
 .structure output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 monospace;padding:10px;background:#f4f3ec;margin-bottom:12px}
 @media print{.structure-tools{display:none}}
 #deck .punch{scroll-margin-top:52px}
+
+@media screen{
+  #deck.stacked article:not(.front){display:none}
+  #deck.stacked:has(.card-tabs) article.front{margin-right:6px;box-shadow:3px 3px #b8ab86,6px 6px #eee0be}
+}
+.card-tabs{position:relative;display:flex;gap:3px;overflow-x:auto;flex:1 0 100%;min-width:0}
+.card-tabs button{flex:none;min-width:38px;border-radius:6px 6px 0 0}
+.card-tabs button:focus-visible{outline-offset:-3px}
+.structure-tools select{min-width:0;max-width:100%;font:600 13px system-ui;padding:6px}
+#deck:not(.stacked) .card-tabs,.print-title{display:none}
+@media print{
+ #deck article.spare,#deck article>strong:first-child{display:none}
+ #deck article .print-title{display:block}
+}
+
+#rawError[hidden]{display:none}
+#rawError{color:var(--ink);font:14px/1.5 monospace}
