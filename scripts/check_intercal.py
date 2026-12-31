@@ -119,10 +119,11 @@ def main():
             expect(other.locator("h1")).to_have_text("INTERCAL")
             expect(picker).to_have_value(year)
         other.wait_for_load_state("domcontentloaded")
-        picker.select_option("1967")
         source = other.locator("#source")
         program = "DO GIVE UP\n" * 12 + "DO .1 <- #42\n"
         source.fill(program)
+        picker.select_option("1967")
+        expect(source).to_be_hidden()
         expect(other.locator(".punch")).to_have_count(2)
         first, second = other.locator(".punch").all()
         first.focus()
@@ -131,6 +132,8 @@ def main():
         other.keyboard.press("Tab")
         expect(second).to_be_focused()
         assert "columna 1 ·" in second.get_attribute("aria-label")
+        other.keyboard.press("Space")
+        assert source.input_value() == program.replace("DO .1", "(32768) DO .1")
         other.keyboard.press("Space")
         assert source.input_value() == program
         paper = second.locator("svg")
@@ -146,6 +149,24 @@ def main():
         other.keyboard.press("Shift+Tab")
         expect(first).to_be_focused()
         assert "columna 62 ·" in first.get_attribute("aria-label")
+        second.focus()
+        other.keyboard.press("Shift+F10")
+        dialog = other.get_by_role("dialog")
+        dialog.get_by_role("spinbutton").fill("65536")
+        dialog.get_by_text("Aplicar").click()
+        expect(dialog).to_be_visible()
+        other.keyboard.press("Escape")
+        expect(second).to_be_focused()
+        assert source.input_value() == program
+        other.mouse.click(
+            box["x"] + box["width"] * 54.5 / 80, box["y"] + 1, button="right"
+        )
+        assert source.input_value() == program
+        dialog.get_by_role("spinbutton").fill("123")
+        dialog.get_by_text("Aplicar").click()
+        program = program.replace("#42", "#123")
+        assert source.input_value() == program
+        expect(second).to_be_focused()
         other.once("dialog", lambda dialog: dialog.accept())
         picker.select_option("2027")
         expect(other.locator("h1")).to_have_text("Uranus")
@@ -153,6 +174,35 @@ def main():
         expect(source).to_have_value(program)
         assert other.url == origin + "/intercal"
         assert other.evaluate("sessionStorage.getItem('intercal.return-source.v1')") is None
+        mobile = browser.new_page(has_touch=True, viewport={"width": 390, "height": 900})
+        mobile.goto(origin + "/intercal")
+        original = "DO :1 <- '.1$#2'~'.3$#4'\nPLEASE READ OUT :1\nDO GIVE UP\n"
+        text = mobile.locator("#source")
+        text.fill(original)
+        mobile.locator("#edition").select_option("1967")
+        expect(text).to_be_hidden()
+        assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        grid = mobile.locator(".punch svg").bounding_box()
+        point = {
+            "x": grid["x"] + grid["width"] * 42.5 / 80,
+            "y": grid["y"] + grid["height"] * 2.5 / 12,
+        }
+        touch = mobile.context.new_cdp_session(mobile)
+        touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+        menu = mobile.get_by_role("dialog")
+        expect(menu).to_be_visible()
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        assert text.input_value() == original
+        menu.locator("select").select_option("2")
+        menu.get_by_text("Aplicar").click()
+        assert text.input_value() == original.replace(".3$#4", ".3~#4")
+        mobile.locator("#editText").click()
+        expect(text).to_be_visible()
+        text.fill("DO NOTE THIS")
+        mobile.locator("#edition").select_option("1967")
+        expect(text).to_be_visible()
+        expect(text).to_have_value("DO NOTE THIS")
+        expect(mobile.locator("#warning")).to_contain_text("Línea 1")
         browser.close()
 
 
