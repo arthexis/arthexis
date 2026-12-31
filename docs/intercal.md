@@ -1,4 +1,4 @@
-# Intercal-67 in the browser
+# INTERCAL in the browser
 
 The anonymous GET/HEAD route /intercal needs no compiler service. Source,
 standard input and outputs live in the tab. The editor keeps one private worker per tab.
@@ -77,3 +77,18 @@ With Playwright and Chromium available, run python scripts/check_intercal.py
 in another terminal. Set CHROMIUM to select a browser executable and
 INTERCAL_PORT to override port 8000. The check blocks non-loopback requests.
 A loopback server is required for modules. No public network is needed.
+
+### Editor editions
+
+Both /intercal and /intercal-67 open INTERCAL in 1972 (classic terminal).
+Select 1967 to add the source-backed R80-F55/2 card view. Numeric positions
+are editable by pointer or arrows and Space. Edit structure in the terminal.
+Unsupported lines remain executable through the ordinary compiler with its
+original diagnostics. Printing uses the local browser. Both editions share
+the same text, input, output and compiler.
+
+2027 navigates to the existing /uranus notebook. The same selector returns
+to /intercal (1972) or /intercal?edition=1967. Save edits before switching
+between applications. Neither program nor runtime state is transferred.
+98472 is disabled pending a future design for agents with GitHub references
+and line-by-line explanations.
