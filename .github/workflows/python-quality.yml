@@ -68,10 +68,29 @@ jobs:
         run: python3 .github/scripts/validate_version_only_pr.py "$BASE_SHA" "$HEAD_SHA"
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        if: env.VERSION_PR != 'true'
         with:
           python-version: '3.12'
           cache: pip
+      - name: Check workflow triggers with CI Base
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          guard="$(mktemp -d "$RUNNER_TEMP/ci-base.XXXXXXXX")"
+          cd "$guard"
+          curl --fail --silent --show-error --max-time 45 \
+            "https://raw.githubusercontent.com/arthexis/ci-base/883d51552a22ac404782893d3968f143baaedf36/check_triggers.py" \
+            --output check_triggers.py
+          echo "288398a5bedf53d6978c3c6b19a14a8bd103a7a377a7776c295443686f3e41f5  check_triggers.py" | sha256sum --check -
+          python -I -m pip install --only-binary=:all: PyYAML==6.0.3
+          python -I check_triggers.py "$GITHUB_WORKSPACE" --repo arthexis/arthexis --default-branch main
+
+          # A path filter must never excuse an automatic main run.
+          mkdir -p fixture/.github/workflows
+          echo 'on: {push: {branches: ["m*"], paths: ["docs/**"]}}' > fixture/.github/workflows/ci.yml
+          if python -I check_triggers.py fixture --repo arthexis/arthexis > result; then
+            exit 1
+          fi
+          grep -Fx '.github/workflows/ci.yml: push can trigger on main' result
       - name: Install actionlint
         if: env.VERSION_PR != 'true'
         shell: bash

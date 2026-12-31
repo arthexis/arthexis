@@ -1,4 +1,4 @@
-"""Keep the release evidence contract until the central guard is pinned."""
+"""Protect the CI Base invocation and exact PR release evidence."""
 
 from pathlib import Path
 
@@ -9,13 +9,19 @@ pytestmark = pytest.mark.workflow
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 
 
-def test_only_pr_and_explicit_entry_points():
-    for file in sorted(WORKFLOWS.glob("*.y*ml")):
-        events = yaml.load(file.read_text(), Loader=yaml.BaseLoader)["on"]
-        assert isinstance(events, dict) and events, file
-        assert set(events) <= {
-            "pull_request", "pull_request_target", "workflow_call", "workflow_dispatch"
-        }, file
+def test_central_trigger_guard_runs_before_evidence():
+    doc = yaml.load((WORKFLOWS / "python-quality.yml").read_text(), Loader=yaml.BaseLoader)
+    steps = doc["jobs"]["quality"]["steps"]
+    guard, = (s for s in steps if s.get("name") == "Check workflow triggers with CI Base")
+    assert "if" not in guard and "continue-on-error" not in guard
+    assert steps.index(guard) < next(i for i, s in enumerate(steps) if s.get("id") == "tree_evidence")
+    script = guard["run"]
+    pin = "883d51552a22ac404782893d3968f143baaedf36"
+    digest = "288398a5bedf53d6978c3c6b19a14a8bd103a7a377a7776c295443686f3e41f5"
+    download = f"https://raw.githubusercontent.com/arthexis/ci-base/{pin}/check_triggers.py"
+    verify = f'echo "{digest}  check_triggers.py" | sha256sum --check -'
+    check = 'python -I check_triggers.py "$GITHUB_WORKSPACE" --repo arthexis/arthexis --default-branch main'
+    assert script.index(download) < script.index(verify) < script.index(check)
 
 
 @pytest.mark.parametrize("file,job", [
