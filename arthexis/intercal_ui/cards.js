@@ -214,6 +214,7 @@ function instruction(line, lineNumber) {
       rows[0].bits = rows[0].bits.slice(0,73)+bits(+chance.text,7);
     } else emit("1110",chance);
   }
+  rows[0].head = {bodyStart, label: Number(own.text || 0)};
   return rows;
 }
 
@@ -247,6 +248,7 @@ export function decode(deck) {
     lines[i] = lines[i].slice(0,start)+value+lines[i].slice(start+text.length);
   const result = lines.join("\n");
   const check = encode(result);
+  if (changes.length) validateLabels(original,check);
   requireCard(check.rows.length === deck.rows.length &&
     check.rows.every((row,i)=>row.bits === deck.rows[i].bits),
     "Campo estructural. Edita el texto en la terminal");
@@ -289,10 +291,7 @@ export function editField(deck,index,column,value) {
   lines[row.lineNumber] = field.replace(value);
   const source = lines.join("\n");
   const check = encode(source);
-  if (field.column === 0 && value) {
-    requireCard(!check.rows.some((r,i)=>i!==index && r.bits.startsWith(replacement)),
-      "Etiqueta repetida");
-  }
+  validateLabels(deck,check);
   requireCard(check.rows.length === deck.rows.length && check.rows.every((r,i)=>
     r.bits === (i===index ? expected : deck.rows[i].bits)), "Cambio incompatible con la estructura");
   return source;
@@ -300,4 +299,68 @@ export function editField(deck,index,column,value) {
 
 export function blockAt(row,column) {
   return row?.blocks.find(b=>column >= b.column && column < b.column+b.width);
+}
+
+// Track literal destinations by value, independently of physical row offsets.
+// Existing unresolved targets may belong to the library. Never bind them
+// locally or introduce another unresolved reference through a card edit.
+function labelState(deck) {
+  const labels = new Set(), references = new Map();
+  for (const {head,bits} of deck.rows) {
+    if (!head) continue;
+    if (head.label) {
+      requireCard(!labels.has(head.label),
+        "Etiqueta repetida ("+head.label+"). Edita el texto en la terminal.");
+      labels.add(head.label);
+    }
+    if ([1,8,9,13].includes(parseInt(bits.slice(20,25),2))) {
+      const target = parseInt(bits.slice(25,41),2);
+      references.set(target,(references.get(target) || 0)+1);
+    }
+  }
+  return {labels,references};
+}
+
+function validateLabels(before,after) {
+  const old = labelState(before), next = labelState(after);
+  const hint = ". Para cambiar referencias, edita el texto en la terminal.";
+  for (const [target,count] of next.references) {
+    if (next.labels.has(target)) {
+      requireCard(old.labels.has(target) || !old.references.has(target),
+        "Esta etiqueta cambiaría una referencia existente ("+target+")"+hint);
+    } else {
+      requireCard(!old.labels.has(target),"Etiqueta todavía referenciada ("+target+")"+hint);
+      requireCard(count <= (old.references.get(target) || 0),
+        "Destino sin etiqueta local ("+target+")"+hint);
+    }
+  }
+}
+
+// Structural edits operate on source instructions, never physical rows.
+// A replacement keeps the original label, spelling and qualifiers verbatim.
+export function structure(deck, line, action, input = "") {
+  requireCard(deck.version === version && !/[\r\n]/.test(input), "Usa una sola instrucción");
+  const lines = deck.source.split("\n");
+  const anchor = deck.rows.find(row => row.lineNumber === line && row.head);
+  requireCard(anchor && ["before","after","replace","delete"].includes(action));
+  const original = lines[line];
+  const index = action === "after" ? line+1 : line;
+  const insert = action === "before" || action === "after";
+  const remove = action === "delete";
+  const next = insert ? input : original.slice(0,anchor.head.bodyStart)+input;
+  if (!remove) {
+    requireCard(input.trim(), "Falta la instrucción");
+    const [candidate] = instruction(next,index);
+    requireCard(insert || candidate.head.bodyStart === anchor.head.bodyStart,
+      "Conserva el inicio y escribe sólo la operación");
+  }
+  lines.splice(index,insert ? 0 : 1,...(remove ? [] : [next]));
+  const result = encode(lines.join("\n"));
+  const heads = result.rows.filter(row=>row.head);
+  requireCard(heads.length,"Conserva al menos una instrucción");
+  validateLabels(deck,result);
+  requireCard(decode(result) === result.source);
+  const focus = heads.find(row=>row.lineNumber>=index) || heads.at(-1);
+  return {source:result.source, row:result.rows.indexOf(focus), count:result.rows.length,
+    before:insert ? "" : original, after:remove ? "" : next};
 }

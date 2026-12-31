@@ -69,3 +69,10 @@ footer{border-top:1px solid var(--line);padding:18px 0}
 .program>div{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
 .program button,#editText{font-size:13px;padding:7px 10px}
 #editText{margin-top:5px}
+
+.structure-tools{display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:0;background:#fffefa;padding:4px 0;z-index:1}
+.structure-tools button{font-size:13px;padding:9px}
+.field-editor.structure{width:min(460px,94vw)}
+.structure output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 monospace;padding:10px;background:#f4f3ec;margin-bottom:12px}
+@media print{.structure-tools{display:none}}
+#deck .punch{scroll-margin-top:52px}

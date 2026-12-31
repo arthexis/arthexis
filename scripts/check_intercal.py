@@ -61,6 +61,105 @@ def check_reserved_hold(page, origin):
     expect(text).to_have_value("DO .1 <- #43")
 
 
+def check_label_guards(page, origin):
+    page.goto(origin + "/intercal")
+    text, edition = page.locator("#source"), page.locator("#edition")
+    card, warning = page.locator(".punch"), page.locator("#warning")
+    for command in ("(1) NEXT", "REINSTATE (1)", "COME FROM (1)", "ABSTAIN FROM (1)"):
+        original = f"DO {command}\n(1) DO GIVE UP"
+        edition.select_option("1972")
+        text.fill(original)
+        edition.select_option("1967")
+        card.focus()
+        page.keyboard.press("ArrowDown")
+        for _ in range(15):
+            page.keyboard.press("ArrowRight")
+        page.keyboard.press("Space")
+        expect(warning).to_contain_text("referenciada")
+        expect(text).to_have_value(original)
+        grid = card.locator("svg").bounding_box()
+        x = grid["x"] + grid["width"] * 15.5 / 80
+        y = grid["y"] + grid["height"] * 1.5 / 12
+        page.mouse.click(x, y)
+        expect(text).to_have_value(original)
+        page.mouse.click(x, y, button="right")
+        menu = page.get_by_role("dialog")
+        menu.get_by_role("spinbutton").fill("2")
+        menu.get_by_text("Aplicar").click()
+        expect(menu.get_by_role("alert")).to_contain_text("referenciada")
+        expect(text).to_have_value(original)
+        page.keyboard.press("Escape")
+        page.keyboard.press("ArrowUp")
+        for _ in range(15):
+            page.keyboard.press("ArrowLeft")
+    edition.select_option("1972")
+    original = "DO (1000) NEXT\nDO GIVE UP"
+    text.fill(original)
+    edition.select_option("1967")
+    card.focus()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Shift+F10")
+    menu.get_by_role("spinbutton").fill("1000")
+    menu.get_by_text("Aplicar").click()
+    expect(menu.get_by_role("alert")).to_contain_text("referencia existente")
+    expect(text).to_have_value(original)
+    menu.get_by_role("spinbutton").fill("17")
+    menu.get_by_text("Aplicar").click()
+    expect(text).to_have_value("DO (1000) NEXT\n(17) DO GIVE UP")
+
+
+def check_structure(page, origin):
+    page.goto(origin + "/intercal")
+    text = page.locator("#source")
+    original = "DO GIVE UP\n" * 10 + "DO (1000) NEXT\n(1000) PLEASE DO .1 <- #42\n"
+    text.fill(original)
+    page.locator("#edition").select_option("1967")
+    edit = page.locator(".structure-tools button").first
+    dialog = page.locator("dialog.structure")
+    save = dialog.get_by_text("Confirmar")
+    action = dialog.locator("select").nth(1)
+    edit.click()
+    dialog.locator("select").first.select_option("11")
+    action.select_option("delete")
+    expect(save).to_be_disabled()
+    expect(dialog.locator("output")).to_contain_text("referenciada")
+    action.select_option("before")
+    nested = "DO :1 <- '.1$#2'~'.3$#4'"
+    dialog.locator("input").fill(nested)
+    expect(dialog.locator("output")).to_contain_text("15 filas")
+    page.keyboard.press("Escape")
+    assert text.input_value() == original
+    edit.click()
+    dialog.locator("select").first.select_option("11")
+    action.select_option("before")
+    dialog.locator("input").fill(nested)
+    save.click()
+    assert text.input_value() == original.replace("(1000) PLEASE", nested + "\n(1000) PLEASE")
+    expect(page.locator(".punch")).to_have_count(2)
+    expect(page.locator(".punch").first).to_be_focused()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_text("Deshacer", exact=True).click()
+    assert text.input_value() == original
+    edit.click()
+    dialog.locator("select").first.select_option("11")
+    dialog.locator("input").fill("READ OUT #42")
+    save.click()
+    assert text.input_value() == original.replace(".1 <- #42", "READ OUT #42")
+    edit.click()
+    dialog.locator("select").first.select_option("0")
+    action.select_option("delete")
+    save.click()
+    assert text.input_value().startswith("DO GIVE UP\n" * 9 + "DO (1000) NEXT")
+    page.get_by_text("Romanos", exact=True).click()
+    edit.click()
+    dialog.locator("select").first.select_option("0")
+    dialog.locator("input").fill(".1 <- #42")
+    save.click()
+    page.locator("#run").click()
+    expect(page.locator("#state")).to_have_text("Completado", timeout=65000)
+    expect(page.locator("#output")).to_have_text("XLII")
+
+
 def main():
     origin = "http://127.0.0.1:" + str(int(os.getenv("INTERCAL_PORT", "8000")))
     blocked = []
@@ -260,6 +359,8 @@ def main():
         expect(text).to_have_value("DO NOTE THIS")
         expect(mobile.locator("#warning")).to_contain_text("Línea 1")
         check_reserved_hold(mobile, origin)
+        check_label_guards(mobile, origin)
+        check_structure(mobile, origin)
         browser.close()
 
 
