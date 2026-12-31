@@ -60,6 +60,70 @@ def portable_limits(page):
     assert export().read_bytes() == accepted.read_bytes()
 
 
+def session_contract(page):
+    workers, requests = [], []
+    page.on("worker", lambda worker: workers.append(worker.url))
+    page.on("request", lambda req: requests.append(req.url.split("/")[-1]))
+    page.reload()
+    programs = page.locator(".program")
+    first, second = programs.nth(0), programs.nth(1)
+
+    def execute(cell, output, hit):
+        cell.locator(".run").click()
+        expect(cell.locator("[role=status]")).to_contain_text("Completado", timeout=65000)
+        expect(cell.locator("pre")).to_have_text(output)
+        expect(cell.locator("small")).to_contain_text("Caché reutilizada" if hit else "Sin reutilizar")
+
+    execute(second, "Hola!", False)
+    execute(second, "Hola!", True)
+    source = "DO WRITE IN .1\nPLEASE READ OUT .1\nDO GIVE UP\n"
+    for cell, number in ((first, "ONE"), (second, "TWO")):
+        cell.locator("textarea").first.fill(source)
+        cell.locator("summary").click()
+        cell.locator("textarea").last.fill(number + "\n")
+    execute(first, "I", False)
+    execute(second, "II", True)
+    expect(first.locator("pre")).to_have_text("I")
+    second.locator("textarea").last.fill("THREE\n")
+    expect(second.locator("small")).to_be_empty()
+    execute(second, "III", True)
+    for _ in range(2):
+        second.get_by_role("button", name="Subir celda").click()
+    expect(first.locator("pre")).to_have_text("III")
+    expect(second.locator("pre")).to_have_text("I")
+    execute(second, "I", True)
+    assert len(workers) == 1 and workers[0].endswith("/site/session.mjs")
+    for asset in ("clang.wasm", "lld.wasm", "sysroot.tar", "libick.a"):
+        assert requests.count(asset) == 1, (asset, requests)
+
+    second.locator("textarea").first.fill(
+        "DO (4999) NEXT\nPLEASE DO GIVE UP\nDO GIVE UP\nDO GIVE UP\n"
+    )
+    page.locator("#all").click()
+    expect(page.locator("#progress")).to_contain_text("1 de 3 completadas · Error de compilación", timeout=65000)
+    expect(first.locator("pre")).to_have_text("III")
+    expect(programs.last.locator("pre")).to_be_empty()
+    loop = "DO (1) NEXT\nPLEASE DO GIVE UP\n(1) DO FORGET #1\nDO (1) NEXT\n"
+    first.locator("textarea").first.fill(loop)
+    with page.expect_worker():
+        page.locator("#all").click()
+    page.locator("#halt").click()
+    expect(page.locator("#progress")).to_contain_text("0 de 3 completadas · Detenido")
+    expect(second.locator("pre")).to_be_empty()
+    page.clock.install()
+    second.locator("textarea").first.fill(source)
+    execute(second, "I", False)
+    expect(first.locator("pre")).to_be_empty()
+    page.clock.fast_forward(121000)
+    execute(second, "I", False)
+    first.locator(".run").click()
+    page.clock.fast_forward(61000)
+    expect(first.locator("[role=status]")).to_contain_text("Tiempo agotado")
+    execute(second, "I", False)
+    expect(first.locator("pre")).to_be_empty()
+    assert len(workers) == 5
+
+
 def main():
     origin = "http://127.0.0.1:" + str(int(os.getenv("INTERCAL_PORT", "8000")))
     with sync_playwright() as playwright:
@@ -149,6 +213,7 @@ def main():
         expect(page.locator("#progress")).to_contain_text("0 de 3")
         expect(programs.nth(1).locator("[role=status]")).to_have_text("Sin ejecutar")
         portable_limits(page)
+        session_contract(page)
         assert not blocked, blocked
         browser.close()
 

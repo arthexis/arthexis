@@ -2,8 +2,13 @@
 
 The notebook and /intercal share one [audited release mount](intercal.md)
 and one browser runtime. There is no server kernel, account or program
-upload. Each code cell is a complete program. One runs at a time and its
-worker terminates after success, failure, cancellation or timeout.
+upload. Each code cell is a complete program. One runs at a time in the same tab-local session as other cells.
+The pinned engine and fixed plain profile scope one exact-source module slot.
+Cell position and stdin do not affect compilation. Every invocation gets a
+fresh WASI instance, input and output. Only the active cell receives the result.
+Each successful run displays total time and reuse below the output. These
+metrics stay out of exports. Errors, stop, timeout, pagehide and two idle
+minutes discard the worker. Run all still stops on the first failure.
 Editing code or input clears that cell's output. Markdown supports two
 heading levels, bold and inline code. HTML is literal text.
 

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // INTERCAL-72 introduction © 1973 Donald R. Woods and James M. Lyon.
 // Translation, abridgment and new exercises by Arthexis, 2026-12-27.
-import {available, download, examples, execute} from "/intercal/ui/runtime.js";
+import {available, execute} from "/intercal/ui/session.js";
+import {download, examples} from "/intercal/ui/runtime.js";
 
 const get = id => document.getElementById(id);
 const cells = new Map();
@@ -92,13 +93,17 @@ function program(cell, panel, bar, number) {
   output.tabIndex = 0;
   const status = cell.status = element(bar, "span", "Sin ejecutar");
   status.setAttribute("role", "status");
+  const timing = cell.timing = element(panel, "small");
   input.oninput = editor.oninput = () => {
+    if (running === cell) stop.click();
+    timing.textContent = "";
     output.textContent = "";
     cell.count = null;
     status.textContent = "Sin ejecutar";
   };
   run.onclick = () => {
     if (!batch) get("progress").textContent = "";
+    timing.textContent = "";
     running = cell;
     refresh();
     editor.readOnly = input.readOnly = true;
@@ -106,9 +111,19 @@ function program(cell, panel, bar, number) {
     output.textContent = "";
     cell.count = ++sequence;
     status.textContent = "Compilando y ejecutando…";
-    stop.onclick = execute(editor.value, input.value, (state, text) => {
+    const source = editor.value, stdin = input.value;
+    stop.onclick = execute(source, stdin, (state, text, stats) => {
+      stop.onclick = null;
+      if (editor.value !== source || input.value !== stdin) {
+        state = "Sin ejecutar";
+        text = "";
+        cell.count = null;
+      } else if (stats && state === "Completado") {
+        timing.textContent = stats.total.toFixed(1) + " ms · " +
+          (stats.hit ? "Caché reutilizada" : "Sin reutilizar");
+      }
       output.textContent = text;
-      status.textContent = "[" + cell.count + "] " + state;
+      status.textContent = cell.count === null ? state : "[" + cell.count + "] " + state;
       running = null;
       stop.disabled = true;
       editor.readOnly = input.readOnly = false;
@@ -209,6 +224,7 @@ function next() {
 get("all").onclick = () => {
   const queue = ordered().filter(c => c.run);
   for (const c of queue) {
+    c.timing.textContent = "";
     c.output.textContent = "";
     c.count = null;
     c.status.textContent = "Sin ejecutar";
