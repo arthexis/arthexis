@@ -595,7 +595,7 @@ STORIES = {
         "se abre en el Salón de la Plástica Mexicana, en Havre 7, y está anunciada hasta el "
         "día 23 de julio.",
         "Reconstrucción del 03/07/1967 · Justino Fernández, Catálogo de las exposiciones de "
-        "arte en 1967, IIE-UNAM (1968), pp. 13 y 112. Fecha de la muestra según el catálogo "
+        "arte en 1967, IIE-UNAM (1968), pp. 11 y 112. Fecha de la muestra según el catálogo "
         "retrospectivo.",
         "https://www.analesiie.unam.mx/index.php/analesiie/article/download/2480/2434/2856#page=110",
         "https://www.analesiie.unam.mx/index.php/analesiie/article/download/2480/2434/2856#page=11",
