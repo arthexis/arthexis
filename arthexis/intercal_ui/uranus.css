@@ -2,14 +2,17 @@
 :root{background:#f7f6fa;color:#24223b;font:16px/1.55 system-ui,sans-serif;--line:#d9d6e5;--purple:#54419e}
 body{margin:0}
 header,main{width:min(930px,92%);margin:auto}
-header,nav,.tools,.mast{display:flex;align-items:center;gap:10px}
+header,nav,.tools{display:flex;align-items:center;gap:10px}
 header{padding:20px 0;border-bottom:1px solid var(--line)}
 a{color:var(--purple);text-underline-offset:3px}
 header a{text-decoration:none;font-weight:650}
 header a:first-child{letter-spacing:.15em;color:inherit}
-.mast{justify-content:space-between;padding:24px 0}
-.mast p{margin:10px 0}
-.mast svg{max-width:33%;height:auto}
+.headline.mast{display:grid;grid-template-columns:clamp(58px,20vw,210px) 1fr auto;gap:0 clamp(6px,2vw,24px);padding-bottom:18px}
+.mast svg{grid-area:1/1/3/2;width:100%;height:auto;align-self:center}
+.mast .subtitle{grid-area:2/2/3/4;line-height:1.3}
+.mast p{margin:4px 0 0}
+.mast .edition-picker{grid-area:1/3}
+@media(max-width:600px){.mast .subtitle{font-size:14px}.mast small{letter-spacing:0}}
 h1{font:normal clamp(50px,9vw,88px)/1 Georgia,serif;letter-spacing:-.055em;margin:8px 0}
 small,.tools,header,.tip,#engine,aside{font:13px/1.5 ui-monospace,monospace}
 small{letter-spacing:.09em;color:var(--purple)}

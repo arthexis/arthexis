@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Source-backed R80. Field edits
+// are decoded against the original spans and checked by re-encoding.
+const version = "R80-F55/2";
+const zero = n => "0".repeat(n);
+function requireCard(ok, message = "Formato no representable en tarjetas") {
+  if (!ok) throw new Error(message);
+}
+function bits(value, width) {
+  requireCard(Number.isInteger(value) && value >= 0 && value < 2 ** width);
+  return value.toString(2).padStart(width, "0");
+}
+function instruction(line, lineNumber) {
+  const tokens = [...line.matchAll(/PLEASE(?=N'T)|DO(?=N'T)|N'T|<-|\d+|[A-Z]+|[^\s]/g)];
+  let pos = 0;
+  const peek = () => tokens[pos]?.[0];
+  const take = word => peek() === word && Boolean(tokens[pos++]);
+  const need = word => requireCard(take(word));
+  const number = (min = 1, max = 65535) => {
+    const token = tokens[pos++];
+    requireCard(token && /^\d+$/.test(token[0]) && +token[0] >= min && +token[0] <= max,
+      "Número fuera de rango o ausente");
+    return {min,max,start:token.index, text:token[0], width:max === 99 ? 7 : 16};
+  };
+  const label = () => {
+    need("(");
+    const value = number();
+    need(")");
+    return value;
+  };
+  const own = peek() === "(" ? label() : zero(16);
+  const introStart = tokens[pos]?.index;
+  const intro = take("PLEASE") ? (take("DO") ? 2 : 1) : take("DO") ? 0 : -1;
+  requireCard(intro >= 0);
+  const negative = take("NOT") || take("N'T");
+  const prefixEnd = tokens[pos-1].index + tokens[pos-1][0].length;
+  const chance = take("%") ? number(1,99) : null;
+  const prefix = bits(intro,2) + Number(negative) + Number(!!chance);
+  const bodyStart = tokens[pos]?.index;
+  const rows = [];
+  function emit(op, ...parts) {
+    let row = "";
+    const fields = [];
+    for (const part of [...(typeof op === "string"
+      ? [zero(16),op,zero(5)] : [own,prefix,bits(op,5)]), ...parts]) {
+      if (typeof part === "string") row += part;
+      else {
+        fields.push({...part, column:row.length});
+        row += bits(+part.text,part.width);
+      }
+    }
+    requireCard(row.length <= 80);
+    const blocks = [];
+    if (typeof op === "string") {
+      blocks.push({column:16,width:4,name:"Continuación"});
+    } else {
+      const start = tokens[0].index;
+      blocks.push({column:0,width:16,name:"Etiqueta",min:0,max:65535,
+        replace:n => line.slice(0,start)+(n ? "("+n+") " : "")+line.slice(introStart)});
+      const options = {};
+      const suffix = negative && line.slice(prefixEnd-3,prefixEnd) === "N'T" ? "N'T" : " NOT";
+      for (const [i,word] of ["DO","PLEASE","PLEASE DO"].entries()) {
+        for (const n of [0,1]) options[i*4+n*2+Number(!!chance)] =
+          word+(n ? suffix : "");
+      }
+      blocks.push({column:16,width:4,name:"Inicio y abstención",options,
+        replace:n => line.slice(0,introStart)+options[n]+" "+line.slice(prefixEnd).trimStart()});
+      const commands = {1:"NEXT",8:"ABSTAIN FROM",9:"REINSTATE",13:"COME FROM"};
+      const optionsByShape = commands[op] ? commands :
+        op >= 14 ? {[op & ~1]:op<16?"Escalar 16":op<18?"Elemento 16":"Dimensionar 16", [op|1]:op<16?"Escalar 32":op<18?"Elemento 32":"Dimensionar 32"} :
+        {[op]:op===11?"READ OUT":"GIVE UP"};
+      blocks.push({column:20,width:5,name:"Instrucción",options:optionsByShape,
+        replace:n => {
+          if (commands[op]) {
+            const target = line.slice(bodyStart).match(/\([^)]*\)/)[0];
+            return line.slice(0,bodyStart)+(n===1 ? target+" NEXT" : commands[n]+" "+target);
+          }
+          return line.slice(0,bodyStart)+".:,;,;"[n-14]+line.slice(bodyStart+1);
+        }});
+    }
+    for (const field of fields) {
+      if (field.column === 0) continue;
+      blocks.push(numericBlock(field,line));
+    }
+    if (op === 11 || (op === "1101" && parts[0].length === 1))
+      blocks.push({column:25,width:2,name:"Longitud de lista"});
+    if ((op === "1101" && parts.length === 1) || op === 18 || op === 19)
+      blocks.push({column:op === "1101" ? 25 : 41,width:16,name:"Dimensiones"});
+    if (op === 16 || op === 17) {
+      blocks.push({column:41,width:3,name:"Modo de índice"});
+      if (parts[1] === "001") blocks.push({column:44,width:16,name:"Dimensiones"});
+    }
+    rows.push({bits:row.padEnd(80,"0"),fields,lineNumber,blocks});
+  }
+
+  // Parse only explicit grouping. Never guess precedence or silently skip text.
+  function primary(depth) {
+    requireCard(depth < 48, "Expresión demasiado profunda");
+    const token = peek();
+    if (token === "'" || token === '"') {
+      pos++;
+      const child = expression(depth+1);
+      need(token);
+      return child;
+    }
+    const type = "#.:,;".indexOf(token);
+    requireCard(type >= 0);
+    pos++;
+    const tagStart = tokens[pos-1].index;
+    const unaryStart = tokens[pos]?.index;
+    const unary = ["&","V","?"].indexOf(peek());
+    if (unary >= 0) pos++;
+    const id = number(type ? 1 : 0);
+    if (type < 3) id.tagStart = tagStart;
+    let node = {type,id};
+    if (type >= 3) {
+      need("SUB");
+      const indices = [primary(depth+1)];
+      while (["#", ".", ":"].includes(peek())) indices.push(primary(depth+1));
+      node = {op:type+3,id,indices,at:tagStart};
+    }
+    return unary < 0 ? node : {op:3+unary,a:node,at:unaryStart};
+  }
+  function expression(depth = 0) {
+    const a = primary(depth);
+    const at = tokens[pos]?.index;
+    const op = take("$") ? 1 : take("~") ? 2 : 0;
+    return op ? {op,a,b:primary(depth),at} : a;
+  }
+
+  // 1100 expression, 1101 list/index, 1110 probability. The opcode
+  // columns are empty on control rows. Emit pending children A before B.
+  function tree(op, destination, root) {
+    const node = root.op ? root : {op:0,a:root};
+    const pending = [];
+    function operand(child) {
+      if (!child) return [zero(18)];
+      if (child.op) {
+        pending.push(child);
+        return ["11"+zero(16)];
+      }
+      return [bits(child.type,2),child.id];
+    }
+    const indices = node.indices;
+    const a = indices ? ["00",node.id] : operand(node.a);
+    const b = operand(indices ? indices[0] : node.b);
+    emit(op,destination,bits(node.op,3),...a,...b);
+    const blocks = rows.at(-1).blocks;
+    const options = node.op === 0 ? {0:"Copia"} : node.op <= 2 ?
+      {1:"MINGLE",2:"SELECT"} : node.op <= 5 ?
+      {3:"AND",4:"OR",5:"XOR"} : {6:"SUB 16",7:"SUB 32"};
+    blocks.push({column:41,width:3,name:"Operador",options,
+      replace:n => line.slice(0,node.at)+" $~&V?,;"[n]+line.slice(node.at+1)});
+    if (indices) Object.assign(blocks.find(b=>b.column===46),{column:44,width:18,name:"Arreglo"});
+    if (a[0].startsWith("11")) blocks.push({column:44,width:18,name:"A · subexpresión"});
+    if (b[0].startsWith("11")) blocks.push({column:62,width:18,name:"B · subexpresión"});
+    for (const child of pending) tree("1100",zero(16),child);
+    if (indices) {
+      // Explicit dimension count for SUB, including rank one.
+      emit("1101",bits(indices.length,16));
+      for (const index of indices.slice(1)) tree("1101",zero(16),index);
+    }
+  }
+  const type = ".:,;".indexOf(peek());
+  if (type >= 0) {
+    pos++;
+    const dest = number();
+    const indices = [];
+    if (take("SUB")) {
+      requireCard(type >= 2);
+      do indices.push(primary(0)); while (peek() !== "<-");
+    }
+    need("<-");
+    const op = 14 + type + (type >= 2 && !indices.length ? 2 : 0);
+    const value = expression();
+    if (indices.length === 1 && !indices[0].op && !value.op) {
+      emit(op,dest,"000",bits(indices[0].type,2),indices[0].id,bits(value.type,2),value.id);
+    } else if (indices.length) {
+      emit(op,dest,"001",bits(indices.length,16));
+      for (const index of indices) tree("1101",zero(16),index);
+      tree("1100",zero(16),value);
+    } else if (type >= 2) {
+      const dims = [value];
+      while (take("BY")) dims.push(expression());
+      emit(op,dest,bits(dims.length,16));
+      for (const dim of dims) tree("1101",zero(16),dim);
+    } else tree(op,dest,value);
+  } else if (take("READ")) {
+    need("OUT");
+    const items = [];
+    do {
+      const kind = "#.:,;".indexOf(peek());
+      requireCard(kind >= 0);
+      pos++;
+      const tagStart = tokens[pos-1].index;
+      items.push([bits(kind,3),{...number(kind ? 1 : 0),tagStart,list:true}]);
+    } while (take("+"));
+    for (let i=0;i<items.length;i+=2)
+      emit(i ? "1101" : 11, String(+(i+2<items.length)),String(+(i+1<items.length)),
+        ...items[i],...(items[i+1] || []));
+  } else if (take("GIVE")) { need("UP"); emit(12); }
+  else if (take("ABSTAIN")) { need("FROM"); emit(8,label()); }
+  else if (take("REINSTATE")) emit(9,label());
+  else if (take("COME")) { need("FROM"); emit(13,label()); }
+  else if (peek() === "(") { const target = label(); need("NEXT"); emit(1,target); }
+  else throw new Error(/NEXT/.test(line) ? "NEXT calculado sin soporte en Wasm" :
+    "Texto sin representación mecánica. Se conserva en la terminal");
+  requireCard(pos === tokens.length);
+  // Small transfers have spare space. Never append to NEXT or GIVE UP.
+  if (chance) {
+    if ([1,8,9,12,13].includes(parseInt(rows[0].bits.slice(20,25),2))) {
+      rows[0].blocks.push(numericBlock({...chance,column:73},line));
+      rows[0].fields.push({...chance,column:73});
+      rows[0].bits = rows[0].bits.slice(0,73)+bits(+chance.text,7);
+    } else emit("1110",chance);
+  }
+  return rows;
+}
+
+export function encode(source) {
+  const rows = [];
+  source.split("\n").forEach((line,i) => {
+    if (!line.trim()) return;
+    try {
+      for (const row of instruction(line,i)) rows.push(row);
+    } catch (error) { throw new Error("Línea "+(i+1)+" · "+error.message); }
+  });
+  return {version,source,rows};
+}
+
+export function decode(deck) {
+  requireCard(deck.version === version,"Versión R80 desconocida");
+  const original = encode(deck.source);
+  requireCard(original.rows.length === deck.rows.length);
+  const lines = deck.source.split("\n");
+  const changes = [];
+  original.rows.forEach(({fields,lineNumber},i) => {
+    const row = deck.rows[i].bits;
+    requireCard(/^[01]{80}$/.test(row));
+    for (const field of fields) {
+      const {column,width,text} = field;
+      const value = parseInt(row.slice(column,column+width),2);
+      if (value !== +text) changes.push({...field,lineNumber,value});
+    }
+  });
+  for (const {lineNumber:i,start,text,value} of changes.sort((a,b)=>b.start-a.start))
+    lines[i] = lines[i].slice(0,start)+value+lines[i].slice(start+text.length);
+  const result = lines.join("\n");
+  const check = encode(result);
+  requireCard(check.rows.length === deck.rows.length &&
+    check.rows.every((row,i)=>row.bits === deck.rows[i].bits),
+    "Campo estructural. Edita el texto en la terminal");
+  return result;
+}
+
+function numericBlock(field,line) {
+  const {column,width,min,max,start,text,tagStart,list} = field;
+  const tags = tagStart === undefined ? "" : list ? "#.:,;" : "#.:";
+  const extra = tags ? (list ? 3 : 2) : 0;
+  const name = width === 7 ? "Porcentaje" : tags ? "Operando" : "Identificador";
+  return {column:column-extra,width:width+extra,name,min,max,tags,
+    replace:n => {
+      const value = n % 65536;
+      const head = tags ? line.slice(0,tagStart)+tags[Math.floor(n/65536)]+
+        line.slice(tagStart+1,start) : line.slice(0,start);
+      return head+value+line.slice(start+text.length);
+    }};
+}
+
+// A field can change only its own bits. Re-parse the proposed source before
+// committing, including all continuation headers and neighbouring rows.
+export function editField(deck,index,column,value) {
+  const row = deck.rows[index];
+  const field = blockAt(row,column);
+  requireCard(deck.version === version && field?.replace,"Campo fijo. Edita el texto.");
+  const {width,options,max,tags} = field;
+  const replacement = bits(value,width);
+  requireCard(tags || max === undefined || value <= max, "Número fuera de rango");
+  if (options) requireCard(Object.hasOwn(options,value),"Opción incompatible");
+  else {
+    const tag = Math.floor(value/65536);
+    const min = tags ? Number(tag !== 0) : field.min;
+    requireCard((!tags || tag < tags.length) && value%65536 >= min && value%65536 <= max,
+      "Número fuera de rango");
+  }
+  const expected = row.bits.slice(0,field.column)+replacement+row.bits.slice(field.column+width);
+  if (expected === row.bits) return deck.source;
+  const lines = deck.source.split("\n");
+  lines[row.lineNumber] = field.replace(value);
+  const source = lines.join("\n");
+  const check = encode(source);
+  if (field.column === 0 && value) {
+    requireCard(!check.rows.some((r,i)=>i!==index && r.bits.startsWith(replacement)),
+      "Etiqueta repetida");
+  }
+  requireCard(check.rows.length === deck.rows.length && check.rows.every((r,i)=>
+    r.bits === (i===index ? expected : deck.rows[i].bits)), "Cambio incompatible con la estructura");
+  return source;
+}
+
+export function blockAt(row,column) {
+  return row?.blocks.find(b=>column >= b.column && column < b.column+b.width);
+}
