@@ -33,6 +33,7 @@ STORIES = {
         "Reconstrucción del 23/01/1967 · NASA SP-4008, cronología retrospectiva, pp. 14–15. Fecha "
         "de la noticia de Ames, sin asignar día al hallazgo.",
         "https://www.nasa.gov/wp-content/uploads/2023/04/1967.pdf#page=25",
+        "https://ntrs.nasa.gov/api/citations/19690016269/downloads/19690016269.pdf#page=25",
     ),
     ("03-11", "muerte-ramirez"): (
         "Xochimilco, Distrito Federal", "Lucha libre",
@@ -194,15 +195,18 @@ STORIES = {
         "https://publicaciones.iib.unam.mx/index.php/boletin/issue/view/10",
     ),
     ("11-27", "jose-miranda"): (
-        "México", "Universidad",
+        "Sevilla, España", "Universidad",
         "Fallece el historiador José Miranda González",
-        "Murió hoy, a los 64 años, el historiador José Miranda González. Nacido en Gijón, se "
+        "Murió hoy en Sevilla, a los 64 años, el historiador José Miranda González. Nacido en Gijón, se "
         "naturalizó mexicano en 1944. Hace diez años pasó del Instituto de Derecho Comparado al de "
         "Historia de la Universidad Nacional, donde se dedicaba de tiempo completo a la "
         "investigación.",
         "Reconstrucción del 27/11/1967 · UNAM, Instituto de Investigaciones Históricas, ficha "
-        "retrospectiva de José Miranda González, p. 370. Expediente 885 citado por esa ficha.",
+        "retrospectiva de José Miranda González, p. 370. Expediente 885 citado por esa ficha. "
+        "Lugar del fallecimiento según la nota necrológica indexada de Estudios de Historia "
+        "Novohispana, núm. 2 (1968).",
         "https://historicas.unam.mx/publicaciones/publicadigital/libros/lostrabajos/Miranda_Gonzalez.pdf#page=1",
+        "https://novohispana.historicas.unam.mx/index.php/ehn/article/view/3210",
     ),
     ("12-13", "pioneer-ocho"): (
         "Florida", "Ciencia",
