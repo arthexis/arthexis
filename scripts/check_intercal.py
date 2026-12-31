@@ -118,6 +118,41 @@ def main():
             picker.select_option(year)
             expect(other.locator("h1")).to_have_text("INTERCAL")
             expect(picker).to_have_value(year)
+        other.wait_for_load_state("domcontentloaded")
+        picker.select_option("1967")
+        source = other.locator("#source")
+        program = "DO GIVE UP\n" * 12 + "DO .1 <- #42\n"
+        source.fill(program)
+        expect(other.locator(".punch")).to_have_count(2)
+        first, second = other.locator(".punch").all()
+        first.focus()
+        for _ in range(61):
+            other.keyboard.press("ArrowRight")
+        other.keyboard.press("Tab")
+        expect(second).to_be_focused()
+        assert "columna 1 ·" in second.get_attribute("aria-label")
+        other.keyboard.press("Space")
+        assert source.input_value() == program
+        paper = second.locator("svg")
+        paper.scroll_into_view_if_needed()
+        box = paper.bounding_box()
+        other.mouse.click(box["x"] + box["width"] * 61.5 / 80, box["y"] + box["height"] / 24)
+        expect(second).to_be_focused()
+        assert "columna 62 ·" in second.get_attribute("aria-label")
+        assert source.input_value() == program.replace("#42", "#43")
+        other.keyboard.press("Space")
+        assert source.input_value() == program
+        other.keyboard.press("ArrowLeft")
+        other.keyboard.press("Shift+Tab")
+        expect(first).to_be_focused()
+        assert "columna 62 ·" in first.get_attribute("aria-label")
+        other.once("dialog", lambda dialog: dialog.accept())
+        picker.select_option("2027")
+        expect(other.locator("h1")).to_have_text("Uranus")
+        picker.select_option("1972")
+        expect(source).to_have_value(program)
+        assert other.url == origin + "/intercal"
+        assert other.evaluate("sessionStorage.getItem('intercal.return-source.v1')") is None
         browser.close()
 
 
