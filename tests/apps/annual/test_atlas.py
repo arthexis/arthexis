@@ -18,14 +18,14 @@ def test_public_atlas(client):
     page = client.get(path)
     assert page.status_code == 200 and client.post(path).status_code == 405
     assert client.get(path + "?fecha=07-09&campaign=1&drift=1").content == page.content
-    assert len(RESOURCES) == len({entry.slug for entry in RESOURCES}) == 56
+    assert len(RESOURCES) == len({entry.slug for entry in RESOURCES}) == 61
     assert {r.slug for r in RESOURCES if not r.online} == {
         "habana", "orleans", "plan-piloto", "comandancia", "cabildo", "vizcaya", "saens",
         "fraccionamientos", "mercado-juarez",
         "catalogo-jauregui", "estacion-golfo", "hojas-icgc", "southwesterner",
     }
-    assert len({entry.url for entry in RESOURCES}) == 56
-    assert sum(entry.online for entry in RESOURCES) == 43
+    assert len({entry.url for entry in RESOURCES}) == 61
+    assert sum(entry.online for entry in RESOURCES) == 48
     assert b"tile.loc.gov/storage-services/master/pnp/habshaer/tx/tx0200/tx0202" not in page.content
     assert b"HABS TX-3129" in page.content
     assert b"1198264" in page.content and b"G4924.H3 1963 .T8" in page.content
@@ -188,5 +188,18 @@ def test_seventh_atlas_selection_distinguishes_original_dates_and_later_editions
     assert pair.supplements[0][1].endswith("metapth446514/")
     urls = [r.url for r in RESOURCES]
     urls.extend(url for r in RESOURCES for _, url in r.supplements)
-    assert len(set(urls)) == len(urls) == 61
-    assert sum(r.online + len(r.supplements) for r in RESOURCES) == 48
+    assert len(set(urls)) == len(urls) == 69
+    assert sum(r.online + len(r.supplements) for r in RESOURCES) == 56
+
+
+def test_tlatelolco_records_separate_event_and_distribution():
+    from apps.annual import tlatelolco
+
+    records = {entry.slug: entry for entry in RESOURCES[56:]}
+    assert records["copredal-acuerdo"].url == tlatelolco.SPEECH_12
+    assert records["copredal-clausura"].url == tlatelolco.SPEECH_14
+    assert "28 de febrero" in records["copredal-actas"].issued
+    treaty = records["tratado-tlatelolco"]
+    assert treaty.year == "14 de febrero de 1967" and "26 de abril de 1968" in treaty.issued
+    assert treaty.url == tlatelolco.TREATY
+    assert records["fondo-garcia-robles"].year == "1930–1992"

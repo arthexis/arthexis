@@ -89,7 +89,11 @@ def test_review_batch_ids():
 def test_private_read_only_view(settings, client, django_user_model, admin_user):
     settings.PUBLIC_WEB = True
     call_command("seed_annual")
-    assert len(live_records()) == 523
+    # The frozen selector excludes second printings until separately reviewed.
+    original = dict(
+        records(json.loads(Path("arthexis/annual.json").read_text()), "862")
+    )
+    assert live_records().keys() == original.keys() - {"02-12.0", "02-14.0"}
     owner = django_user_model.objects.create_superuser(username="editor")
     bootstrap_owner(actor=owner)
     state = OwnerState.objects.get()
