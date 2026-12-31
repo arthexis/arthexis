@@ -43,7 +43,8 @@ worker with the original manifest when following wasm/RECOVERY.md.
 
 The separate session.mjs and vendor/browsercc/toolchain.mjs adapters are
 served as inspectable JS with revalidation. The verified ZIP, legacy
-engine.mjs used by Uranus and immutable member URLs remain unchanged.
+engine.mjs and immutable member URLs remain unchanged. Uranus uses the
+same session adapter in its own tab.
 Adapters check pinned source anchors and fail closed on contract drift.
 
 Each worker fixes the release, adapter code, plain profile, target, ABI

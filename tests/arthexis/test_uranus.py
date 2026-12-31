@@ -10,6 +10,7 @@ def test_uranus_is_a_separate_local_notebook(client):
     page = client.get("/uranus")
     assert page.status_code == 200
     assert b"Uranus" in page.content
+    assert b"site/session.mjs" in page.content
     assert b"Uranus" not in client.get("/intercal").content
     assert b"Donald R. Woods" in page.content
     assert REVISION.encode() in page.content
@@ -22,5 +23,6 @@ def test_uranus_is_a_separate_local_notebook(client):
     code = client.get("/uranus/ui/uranus.js")
     assert code.status_code == 200
     assert b'from "/intercal/ui/runtime.js"' in code.content
+    assert b'from "/intercal/ui/session.js"' in code.content
     assert client.get("/uranus/ui/runtime.js").status_code == 404
     assert client.get("/intercal/ui/uranus.js").status_code == 404
