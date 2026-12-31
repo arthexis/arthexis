@@ -32,7 +32,9 @@ def main():
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         expect(page).to_have_title("INTERCAL")
         expect(page.locator("h1")).to_have_text("INTERCAL")
-        expect(page.locator("#edition")).to_have_value("1967")
+        expect(page.locator("#edition")).to_have_value("1972")
+        expect(page.locator("#cards")).to_be_hidden()
+        page.locator("#edition").select_option("1967")
         expect(page.locator(".punch")).to_have_count(1)
         run = page.locator("#run")
         metrics = page.locator("#metrics")
@@ -105,6 +107,17 @@ def main():
         execute("XIV", False)
         assert len(workers) == 5
         assert not blocked, blocked
+        other = browser.new_page()
+        other.goto(origin + "/intercal-67")
+        picker = other.locator("#edition")
+        expect(picker).to_have_value("1972")
+        for year in ("1967", "1972"):
+            picker.select_option("2027")
+            expect(other.locator("h1")).to_have_text("Uranus")
+            expect(picker).to_have_value("2027")
+            picker.select_option(year)
+            expect(other.locator("h1")).to_have_text("INTERCAL")
+            expect(picker).to_have_value(year)
         browser.close()
 
 
