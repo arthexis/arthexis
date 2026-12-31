@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {encode,decode} from "../../arthexis/intercal_ui/cards.js";
+import {encode,decode,structure} from "../../arthexis/intercal_ui/cards.js";
 import {examples} from "../../arthexis/intercal_ui/runtime.js";
 
 for (const s of [...Object.values(examples), "(1000) PLEASE DON'T %99 :2 <- .1$#3",
@@ -49,3 +49,22 @@ assert.throws(()=>edit("DO GIVE UP",20,1));
 assert.throws(()=>edit("DO .1 <- #0",45,65536));
 assert.throws(()=>edit("(1) DO GIVE UP\nDO GIVE UP",0,1,1));
 assert.throws(()=>edit(four,16,0,1));
+
+const src = "DO GIVE UP\n".repeat(11)+"DO (1000) NEXT\n(1000) PLEASE DON'T %25 .1 <- #42\nDO GIVE UP\n";
+const base = encode(src);
+const add = structure(base,12,"before",four);
+assert.equal(add.row,12);
+assert.equal(add.count,base.rows.length+3);
+assert.equal(add.source,src.replace("(1000) PLEASE",four+"\n(1000) PLEASE"));
+assert.equal(structure(encode(add.source),12,"delete").source,src);
+assert.equal(structure(base,12,"replace","READ OUT #9").source,
+  src.replace(".1 <- #42","READ OUT #9"));
+assert.throws(()=>structure(base,12,"delete"),/referenciada/);
+assert.throws(()=>structure(base,12,"after","(1000) DO GIVE UP"),/repetida/);
+assert.throws(()=>structure(base,12,"replace","NOT GIVE UP"));
+assert.throws(()=>structure(base,12,"replace","READ OUT #65536"));
+assert.throws(()=>structure(base,12,"before","DO NOTE MORE"));
+assert.throws(()=>structure(base,12,"after","DO GIVE UP\nDO GIVE UP"));
+assert.throws(()=>structure(encode("DO (1) NEXT"),0,"after","(1) DO GIVE UP"));
+assert.equal(structure(encode("DO GIVE UP"),0,"after","DO GIVE UP").source,"DO GIVE UP\nDO GIVE UP");
+assert.equal(base.source,src);
