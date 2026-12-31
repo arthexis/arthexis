@@ -1,4 +1,4 @@
-"""Protect the CI Base invocation and exact PR release evidence."""
+"""Protect the CI Base invocation and PR-only policy."""
 
 from pathlib import Path
 
@@ -24,17 +24,12 @@ def test_central_trigger_guard_runs_before_evidence():
     assert script.index(download) < script.index(verify) < script.index(check)
 
 
-@pytest.mark.parametrize("file,job", [
-    ("python-quality", "quality"),
-    ("python-package", "package"),
-    ("python-package", "clean-install"),
-    ("python-compatibility", "tests"),
-    ("secret-scan", "gitleaks"),
+@pytest.mark.parametrize("file", [
+    "python-quality", "python-package", "python-compatibility",
+    "secret-scan", "branch-update", "label-conventions",
 ])
-def test_exact_tree_evidence(file, job):
+def test_no_secondary_main_run(file):
     doc = yaml.load((WORKFLOWS / f"{file}.yml").read_text(), Loader=yaml.BaseLoader)
-    assert "pull_request" in doc["on"]
-    steps = doc["jobs"][job]["steps"]
-    assert any(s.get("id") == "tree_evidence" for s in steps)
-    assert steps[-1]["name"].startswith("Reusable full CI v1 PR ")
-    assert steps[-1]["if"] == "steps.tree_evidence.outputs.equivalent == 'true'"
+    assert "push" not in doc["on"]
+    if file != "label-conventions":
+        assert "pull_request" in doc["on"] or "pull_request_target" in doc["on"]

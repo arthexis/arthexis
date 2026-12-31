@@ -19,8 +19,9 @@
 <button>Hola</button><button>Romanos</button><button>Criba</button></nav>
 <section class="desk">
 <div class="panel">
-<div class="bar"><label for="source">programa.i</label><button id="save">↓ Descargar .i</button></div>
-<div id="cards"><div class="bar">R80 · 12 × 80 <button id="printDeck">Imprimir</button></div><p id="warning" role="status"></p><div id="deck"></div></div>
+<div class="bar program"><label for="source">programa.i <span id="format" hidden>· R80 · 12 × 80</span></label>
+<div><button id="printDeck" hidden>Imprimir</button> <button id="save">↓ Descargar .i</button></div></div>
+<div id="cards" hidden><p id="warning" role="status"></p><div id="deck"></div><button id="editText">Editar texto · 1972</button></div>
 <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
 <div class="bar"><button id="run" class="run" disabled>▶ Ejecutar</button>
 <button id="stop" disabled>■ Detener</button><small>Ctrl + Enter</small></div>

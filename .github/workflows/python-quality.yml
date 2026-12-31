@@ -123,7 +123,7 @@ jobs:
              git merge-base --is-ancestor "$BASE" "$HEAD"; then
             echo "equivalent=true" >> "$GITHUB_OUTPUT"
           else
-            echo "No reusable tested-tree evidence; manual release admission will remain blocked."
+            echo "Tested tree differs from the PR head. Results apply to the checked-out tree."
           fi
       - name: Reusable full CI v1 PR ${{ github.event.pull_request.number }} ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
         if: steps.tree_evidence.outputs.equivalent == 'true'

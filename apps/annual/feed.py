@@ -5,6 +5,7 @@ from apps.configuration.codec import ConfigurationError
 
 from .archive import bundled
 from .chronicles import expanded
+from . import tlatelolco
 from .models import Citation, Listing, Revision
 from .ribbons import segments
 
@@ -26,6 +27,10 @@ def public_credit(row, updates):
     """Only credit actually exposed in Fuentes can affect public chronology."""
     seed = row.article.seed or ""
     key = row.article.edition_id.isoformat()[5:]
+    patch = tlatelolco.EXPANSIONS.get(seed)
+    if (patch and row.number == 2 and row.title == patch["title"]
+            and row.body == patch["body"] and row.provenance == patch["credit"]):
+        return row.provenance
     if (seed.startswith(("review34/", "chronicle/")) and row.number == 1
             or seed.startswith("review34/") and row.number == 2 and key in updates
             and row.body == updates[key]["body"] and row.provenance == updates[key]["credit"]):
