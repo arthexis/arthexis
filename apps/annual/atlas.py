@@ -498,6 +498,67 @@ RESOURCES = (
         "https://texashistory.unt.edu/ark%3A/67531/metapth451071/m2/1/high_res_d/TX_Longhorn%20Cavern_109327_1967_24000_geo.pdf#page=1",
         issued="Carta fechada en 1967",
     ),
+    Resource(
+        "teatro-republica", "México", "Monterrey · Nuevo León", "Arquitectura",
+        "Teatro de la República", "1957–1958",
+        "Bajo la Plaza de la República, en la calle 5 de Mayo entre Zaragoza y Zuazua, "
+        "la sala de cámara reunió 207 asientos en torno al escenario. Se inauguró el "
+        "2 de mayo de 1957. La reseña no acredita funciones ni apertura en 1967.",
+        "Edmundo Derbez García · Memoria UANL, abril de 2012, p. 4",
+        "https://memoria.uanl.mx/index.php/mu/article/download/145/145/144#page=2",
+        rights="Sólo enlace. Derechos de la fotografía y el cartel sin verificar.",
+        issued="Reseña de 2012",
+    ),
+    Resource(
+        "houston-golfo", "Estados Unidos", "Houston · Texas", "Mapa",
+        "Houston y la costa del Golfo", "1956",
+        "La carta regional a escala 1:250 000 sitúa Houston respecto de Baytown y "
+        "Galveston. Permite seguir las grandes vías de comunicación, sin precisar "
+        "el trazado de las calles en 1967.",
+        "U.S. Army Corps of Engineers · Universidad del Norte de Texas · metapth445014",
+        "https://texashistory.unt.edu/ark:/67531/metapth445014/",
+        issued="Impresión de 1963",
+    ),
+    Resource(
+        "orleans-ball-room", "Estados Unidos", "Nueva Orleans · Luisiana", "Arquitectura",
+        "Orleans Ball Room", "1963",
+        "En el número 717 de Orleans Street, en el Vieux Carré, una comunidad religiosa "
+        "utilizaba el antiguo salón como escuela. El informe recoge la polémica sobre "
+        "su posible conversión en motel. Quedan sin confirmar el uso y el acceso en 1967.",
+        "Woodrow W. Wilkins · HABS LA-1155, verano de 1963 · Biblioteca del Congreso, PDF p. 2",
+        "https://tile.loc.gov/storage-services/master/pnp/habshaer/la/la0100/la0139/data/la0139data.pdf#page=2",
+        rights="Informe federal HABS. Verificar por separado los derechos de terceros.",
+    ),
+    Resource(
+        "arte-colonial", "Cuba", "Sancti Spíritus", "Lugar",
+        "Museo de Arte Colonial", "1967",
+        "La casa de la familia Reyes Castillo data de 1744. Su inauguración como museo "
+        "tuvo lugar el 10 de octubre de 1967. No constan aquí los horarios de aquel año.",
+        "Cuba Travel · Cultura, apartado Museo de Arte Colonial · Intervención, 2014, fig. 4, p. 71",
+        "https://www.cuba.travel/destinos/trinidad/cultura",
+        issued="Referencias retrospectivas",
+    ),
+    Resource(
+        "historico-26-julio", "Cuba", "Santiago de Cuba", "Lugar",
+        "Museo Histórico 26 de Julio", "1967",
+        "Jorge Rolando García Perdigón fecha la creación del museo el 25 de julio de "
+        "1967. Su cuadro menciona colecciones históricas y documentales, sin precisar "
+        "la sede, las piezas expuestas ni el acceso del público en aquella fecha.",
+        "Jorge Rolando García Perdigón · Intervención, núm. 9, 2014, fig. 4, p. 71",
+        "https://www.scielo.org.mx/pdf/inter/v5n9/v5n9a8.pdf#page=7",
+        issued="Estudio de 2014",
+    ),
+    Resource(
+        "van-raub-elmendorf", "Estados Unidos", "San Antonio · Texas", "Mapa",
+        "Van Raub y Elmendorf", "1967",
+        "Dos hojas a escala 1:24 000 permiten comparar el entorno rural al noroeste "
+        "y al sureste de San Antonio. Ambas incorporan una revisión fotográfica de "
+        "1973. Los cambios de esa revisión no describen el terreno de 1967.",
+        "USGS · Universidad del Norte de Texas · Van Raub, metapth451418 y Elmendorf, metapth446514",
+        "https://texashistory.unt.edu/ark:/67531/metapth451418/",
+        issued="Impresión de 1975 según el catálogo de UNT",
+        supplements=(("Elmendorf · USGS", "https://texashistory.unt.edu/ark:/67531/metapth446514/"),),
+    ),
 )
 
 PEOPLE = {
