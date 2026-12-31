@@ -130,7 +130,7 @@ export function mountDeck(source) {
         if (x<0 || x>=80 || y<0 || y>=12) return;
         return Math.floor(y)*80+Math.floor(x);
       }
-      let hold, timer, consumed = false;
+      let hold, timer, touchIndex, consumed = false, menuOpened = false;
       function stopHold() {
         clearTimeout(timer);
         hold = null;
@@ -139,21 +139,28 @@ export function mountDeck(source) {
         if (index === undefined || !surface.isConnected) return false;
         cursor = index;
         locate();
-        consumed = Boolean(activate(false));
-        return consumed;
+        // A hold owns the following synthetic click even on a reserved
+        // position. Only suppress native context menus for an actual editor.
+        consumed = true;
+        menuOpened = Boolean(activate(false));
       }
       surface.onpointerdown = event => {
         stopHold();
-        consumed = false;
+        consumed = menuOpened = false;
+        touchIndex = undefined;
         if (event.pointerType !== "touch" || !event.isPrimary) return;
         hold = event;
-        const index = hit(event);
+        touchIndex = hit(event);
         timer = setTimeout(() => {
           stopHold();
-          open(index);
+          open(touchIndex);
         }, 550);
       };
-      surface.onpointerup = surface.onpointercancel = stopHold;
+      surface.onpointerup = stopHold;
+      surface.onpointercancel = () => {
+        stopHold();
+        consumed = true;
+      };
       surface.onpointermove = event => {
         if (hold && Math.hypot(event.clientX-hold.clientX,event.clientY-hold.clientY)>8) stopHold();
         highlight(hit(event) ?? cursor);
@@ -162,12 +169,15 @@ export function mountDeck(source) {
       surface.onfocus = () => highlight(cursor);
       surface.onblur = () => highlight(-1);
       surface.oncontextmenu = event => {
+        const index = hit(hold ?? event);
         stopHold();
-        if (consumed || open(hit(event))) event.preventDefault();
+        if (!consumed) open(index);
+        if (menuOpened) event.preventDefault();
       };
       surface.onclick = event => {
         if (event.detail && consumed) return;
-        const index = event.detail ? hit(event) : cursor;
+        // Chromium may snap a second tap to the previous click coordinates.
+        const index = event.detail ? (touchIndex ?? hit(event)) : cursor;
         if (index === undefined) return;
         cursor = index;
         locate();
