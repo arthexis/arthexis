@@ -76,15 +76,26 @@ def source():
     ) for day, key, row in stories}
     if len(notes) != len(stories):
         raise ValueError("Duplicate seed identity")
+    from apps.annual.models import POLARITY_CODES
+
+    for key, original in originals.items():
+        if key in updates:
+            label, patch = updates[key]
+            if "polarity" in original and "polarity" not in patch:
+                patch = {**patch, "polarity": original["polarity"]}
+                updates[key] = (label, patch)
+        for row in (original, updates.get(key, (None, {}))[1]):
+            if "polarity" in row and row["polarity"] not in POLARITY_CODES[1:]:
+                raise ValueError(f"Invalid polarity for {key}")
     return data, stories, notes, updates
 
 
 @transaction.atomic
-def seed():
+def seed(registry=apps):
     """Add missing records without changing existing publications."""
 
     def table(name):
-        return apps.get_model("annual", name)._base_manager
+        return registry.get_model("annual", name)._base_manager
 
     def lookup(name, field, values):
         model = table(name)
@@ -114,6 +125,7 @@ def seed():
     revisions = insert("Revision", (
         {"article_id": a.pk, "number": 1, "title": r["title"], "body": r["body"],
              "place_id": places[r["place"]], "category_id": categories[r["section"]],
+             **({"polarity": r["polarity"]} if "polarity" in r else {}),
              "provenance": r.get("credit", key)} for a, (_, key, r) in zip(articles, batch)))
     insert("Citation", ({"revision_id": v.pk, "source_id": sources[url]}
                         for v, (_, _, r) in zip(revisions, batch) for url in r["refs"]))
@@ -138,7 +150,8 @@ def seed():
             continue
         revision = table("Revision").create(
             article_id=first.article_id, number=2, title=first.title, body=copy["body"],
-            place_id=first.place_id, category_id=first.category_id, provenance=copy["credit"])
+            place_id=first.place_id, category_id=first.category_id, provenance=copy["credit"],
+            **({"polarity": copy["polarity"]} if "polarity" in copy else {}))
         insert("Citation", ({"revision_id": revision.pk, "source_id": sources[url]}
                             for url in copy["refs"]))
         table("Review").create(revision_id=revision.pk, note=f"{label} · expansion")

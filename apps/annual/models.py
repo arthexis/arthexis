@@ -72,11 +72,16 @@ class Article(models.Model):
         ]
 
 
+POLARITIES = (("daga", "Daga ♠"), ("copa", "Copa ♥"), ("hilo", "Hilo ♣"), ("velo", "Velo ♦"))
+POLARITY_CODES = ("", *dict(POLARITIES))
+
+
 class Revision(ImmutableModel):
     article = models.ForeignKey(Article, on_delete=models.PROTECT)
     number = models.PositiveIntegerField()
     title = models.CharField(max_length=180)
     body = models.TextField()
+    polarity = models.CharField(max_length=4, choices=POLARITIES, blank=True, default="", db_default="")
     place = models.ForeignKey(Place, on_delete=models.PROTECT)
     category = models.ForeignKey(Category, on_delete=models.PROTECT)
     provenance = models.CharField(max_length=400)
@@ -84,8 +89,10 @@ class Revision(ImmutableModel):
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["article", "number"],
-                                               name="annual_revision")]
+        constraints = [
+            models.UniqueConstraint(fields=["article", "number"], name="annual_revision"),
+            models.CheckConstraint(condition=Q(polarity__in=POLARITY_CODES), name="annual_polarity"),
+        ]
 
 
 class Citation(ImmutableModel):

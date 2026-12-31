@@ -17,6 +17,10 @@ main{display:grid;grid-template-columns:2fr 1fr;gap:28px;margin-top:24px}
 aside{border-left:1px solid;padding-left:24px}
 article,section,aside{min-width:0}
 article{padding-bottom:18px}
+article.marked{position:relative}
+.polarity{position:absolute;right:2px;bottom:0;font:15px/18px Georgia,serif;opacity:0;pointer-events:none}
+@media screen{article.marked:is(.pointed,:focus-visible,:focus-within:not(:focus),.touched)>.polarity{opacity:.8}}
+@media print{.polarity{display:none}}
 article+article,aside section{border-top:1px solid;padding-top:14px}
 h2,h3,p{margin:0 0 10px}
 h2,h3{font:600 1em/1.1 Oswald,"Arial Narrow",Arial,sans-serif;letter-spacing:-.012em;overflow-wrap:anywhere}

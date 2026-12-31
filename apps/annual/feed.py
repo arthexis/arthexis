@@ -61,6 +61,7 @@ def edition(campaign=None, *, anchors=None):
     for row in rows:
         key = row.article.edition_id.strftime("%m-%d")
         days.setdefault(key, []).append({
+            **({"polarity": row.polarity} if row.polarity else {}),
             "title": row.title, "body": row.body, "place": row.place.name, "section": row.category.name,
             "refs": [c.source.url for c in row.citation_set.all()]})
         seed = row.article.seed or ""
