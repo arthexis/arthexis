@@ -17,7 +17,21 @@ document.querySelector(".headline").append(label);
 let active = notebook ? "2027" :
   new URLSearchParams(location.search).get("edition") === "1967" ? "1967" : "1972";
 picker.value = active;
+// Only save source on an explicit switch. Never store standard input or output.
+const draftKey = "intercal.return-source.v1";
 let edited = false;
+if (!notebook) document.addEventListener("DOMContentLoaded", () => {
+  try {
+    const draft = sessionStorage.getItem(draftKey);
+    if (draft === null) return;
+    sessionStorage.removeItem(draftKey);
+    const source = document.getElementById("source");
+    source.value = draft;
+    source.dispatchEvent(new Event("input"));
+  } catch {
+    // Storage may be disabled. The editor remains usable without it.
+  }
+});
 document.addEventListener("input", event => {
   if (event.target !== picker) edited = true;
 });
@@ -26,7 +40,17 @@ picker.onchange = () => {
   if (next === "98472") { picker.value = active; return; }
   if (notebook || next === "2027") {
     picker.value = active;
-    if (edited && !window.confirm("Al cambiar de aplicación puedes perder cambios. ¿Continuar?")) return;
+    if (edited && !window.confirm(notebook
+      ? "Al salir del cuaderno puedes perder cambios. ¿Continuar?"
+      : "Se conservará el programa en esta pestaña, pero no la entrada ni la salida. ¿Continuar?")) return;
+    if (!notebook) {
+      try {
+        sessionStorage.setItem(draftKey, document.getElementById("source").value);
+      } catch {
+        window.alert("No se pudo conservar el programa. Descárgalo antes de abrir Uranus desde /uranus.");
+        return;
+      }
+    }
     location.assign(next === "2027" ? "/uranus" :
       next === "1967" ? "/intercal?edition=1967" : "/intercal");
     return;
@@ -34,4 +58,9 @@ picker.onchange = () => {
   active = next;
   document.dispatchEvent(new Event("editionchange"));
 };
-window.addEventListener("pageshow", () => { picker.value = active; });
+window.addEventListener("pageshow", event => {
+  picker.value = active;
+  if (!notebook && event.persisted) {
+    try { sessionStorage.removeItem(draftKey); } catch { /* Storage disabled. */ }
+  }
+});
