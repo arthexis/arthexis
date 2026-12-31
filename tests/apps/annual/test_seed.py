@@ -15,8 +15,8 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     call_command("seed")
     call_command("seed_annual")
     assert Edition.objects.count() == 365
-    assert Article.objects.count() == 824
-    assert Review.objects.count() == 833
+    assert Article.objects.count() == 844
+    assert Review.objects.count() == 853
     assert Listing.objects.count() == 60
     expected = json.loads(resources.files("arthexis").joinpath("annual.json").read_text())
     with django_assert_num_queries(3):
@@ -28,10 +28,10 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
         start = 1 if day in {"02-12", "02-14"} else 0
         assert actual["days"][day][start:len(original)] == original[start:]
         added.extend(actual["days"][day][len(original):])
-    assert len(added) == 361
+    assert len(added) == 381
     assert all(row["refs"] and row["credit"].startswith("Síntesis de Arthexis") for row in added)
     assert sum(row["section"] == "Semblanza reconstruida" for row in added) == 1
-    assert len(actual["days"]["01-19"][-1]["refs"]) == 2
+    assert len(actual["days"]["01-19"][-2]["refs"]) == 2
     assert "Diana Baca" in actual["days"]["11-24"][-1]["credit"]
     radio = [row for row in actual["days"]["11-07"] if row["title"] == "Solicitud de radio en Guadalajara"]
     assert len(radio) == 1 and "1966-11-04" in radio[0]["credit"]
@@ -88,7 +88,7 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
     assert "de $24.25 a $27.50 el primero de enero de 1968" in wage["body"]
     assert "https://dof.gob.mx/index.php?day=28&month=12&year=1967" in wage["refs"]
     assert wage not in days["12-31"]
-    assert sum(max(0, 2 - count) for count in counts) == 20
+    assert sum(max(0, 2 - count) for count in counts) == 0
 
 
 @pytest.mark.django_db
@@ -114,6 +114,7 @@ def test_replay_leaves_unpublished_edits_alone(monkeypatch):
         initial.setattr(seed_annual, "TWENTY_SIXTH_BATCH", {})
         initial.setattr(seed_annual, "TWENTY_SEVENTH_BATCH", {})
         initial.setattr(seed_annual, "TWENTY_EIGHTH_BATCH", {})
+        initial.setattr(seed_annual, "TWENTY_NINTH_BATCH", {})
         initial.setattr(seed_annual, "TWENTY_FIFTH_BATCH", {})
         seed_annual.seed()
     assert Article.objects.count() == 497
@@ -161,6 +162,7 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
     baselines = {509: FIRST_BATCH, 525: prior, 542: through_third, 550: through_fourth, 557: through_fifth, 572: through_sixth, 588: through_seventh, 603: through_eighth, 618: through_ninth, 631: through_tenth, 639: through_eleventh, 645: through_twelfth, 651: through_twelfth, 659: through_twelfth, 664: through_twelfth, 674: through_twelfth, 686: through_twelfth, 697: through_twelfth, 707: through_twelfth, 717: through_twelfth, 727: through_twelfth, 740: through_twelfth, 758: through_twelfth, 772: through_twelfth, 784: through_twelfth, 785: through_twelfth, 807: through_twelfth}
     with monkeypatch.context() as patch:
         patch.setattr(seed_annual, "ADDITIONS", baselines[previous])
+        patch.setattr(seed_annual, "TWENTY_NINTH_BATCH", {})
         patch.setattr(seed_annual, "TWENTY_EIGHTH_BATCH", {})
         if previous < 807:
             patch.setattr(seed_annual, "TWENTY_SEVENTH_BATCH", {})
@@ -373,6 +375,11 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
         "02-13 02-18 02-20 03-21 04-05 04-27 05-09 05-31 06-11 "
         "06-17 06-24 08-08 08-16 08-21 09-11 11-11 11-18".split()
     )
+    assert Review.objects.filter(note="Historical chronicles XXIX").count() == 20
+    assert {day for day, _ in seed_annual.TWENTY_NINTH_BATCH} == set(
+        "01-04 01-19 01-23 03-11 03-16 03-23 04-18 04-26 05-10 06-01 "
+        "07-10 07-19 09-21 10-02 10-03 11-02 11-13 11-27 12-13 12-27".split()
+    )
     pending = {}
     for threshold, batch in (
         (674, seed_annual.SIXTEENTH_BATCH),
@@ -393,7 +400,7 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
         else:
             for (day, _), item in batch.items():
                 assert before["days"][day].count(item) == 1
-    for (day, slug), item in (pending | seed_annual.TWENTY_EIGHTH_BATCH).items():
+    for (day, slug), item in (pending | seed_annual.TWENTY_EIGHTH_BATCH | seed_annual.TWENTY_NINTH_BATCH).items():
         rows = before["days"][day]
         assert sum(r["section"] not in ("Diario Oficial", "Publicación oficial", "Semblanza reconstruida")
                    and not any("dof.gob.mx" in u for u in r["refs"]) for r in rows) == 1
@@ -413,11 +420,11 @@ def test_tlatelolco_upgrades_only_the_two_intact_printings(monkeypatch):
         prior.setattr(tlatelolco, "EXPANSIONS", {})
         call_command("seed_annual")
     before = edition()
-    assert Revision.objects.count() == 831
+    assert Revision.objects.count() == 851
     call_command("seed_annual")
     call_command("seed_annual")
     after = edition()
-    assert Revision.objects.count() == 833
+    assert Revision.objects.count() == 853
     for key, document in (("02-12", "COPREDAL/S/Inf.52"), ("02-14", "9068")):
         seed = f"862/1967-{key}/0"
         first, second = Revision.objects.filter(article__seed=seed).order_by("number")
@@ -432,3 +439,25 @@ def test_tlatelolco_upgrades_only_the_two_intact_printings(monkeypatch):
         assert second.article.version == second.article.published == 2
         before["days"][key][0] = new
     assert before == after
+
+
+@pytest.mark.django_db
+def test_xxix_preserves_the_complete_post_tlatelolco_archive(monkeypatch):
+    from apps.annual.management.commands import seed_annual
+    from apps.annual.models import Citation, Revision
+
+    with monkeypatch.context() as prior:
+        prior.setattr(seed_annual, "TWENTY_NINTH_BATCH", {})
+        call_command("seed_annual")
+    before = edition()
+    assert Article.objects.count() == 824 and Revision.objects.count() == 833
+    rows = {model: list(model.objects.order_by("pk").values_list())
+            for model in (Article, Revision, Review, Citation)}
+    for _ in range(2):
+        call_command("seed_annual")
+        assert Article.objects.count() == 844 and Revision.objects.count() == 853
+        for model, original in rows.items():
+            assert list(model.objects.order_by("pk").values_list()[:len(original)]) == original
+    for (day, _), story in seed_annual.TWENTY_NINTH_BATCH.items():
+        before["days"][day].append(story)
+    assert edition() == before
