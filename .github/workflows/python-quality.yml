@@ -1,8 +1,6 @@
 name: python / Quality
 
 on:
-  push:
-    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
@@ -65,24 +63,36 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Reconcile equivalent pre-merge CI
-        if: github.event_name == 'push'
-        id: reuse
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BEFORE_SHA: ${{ github.event.before }}
-        run: python3 .github/scripts/reuse_pr_ci.py python-quality.yml
       - name: Validate version-only PR
         if: env.VERSION_PR == 'true'
         run: python3 .github/scripts/validate_version_only_pr.py "$BASE_SHA" "$HEAD_SHA"
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
-        if: env.VERSION_PR != 'true' && steps.reuse.outputs.reuse != 'true'
         with:
           python-version: '3.12'
           cache: pip
+      - name: Check workflow triggers with CI Base
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          guard="$(mktemp -d "$RUNNER_TEMP/ci-base.XXXXXXXX")"
+          cd "$guard"
+          curl --fail --silent --show-error --max-time 45 \
+            "https://raw.githubusercontent.com/arthexis/ci-base/883d51552a22ac404782893d3968f143baaedf36/check_triggers.py" \
+            --output check_triggers.py
+          echo "288398a5bedf53d6978c3c6b19a14a8bd103a7a377a7776c295443686f3e41f5  check_triggers.py" | sha256sum --check -
+          python -I -m pip install --only-binary=:all: PyYAML==6.0.3
+          python -I check_triggers.py "$GITHUB_WORKSPACE" --repo arthexis/arthexis --default-branch main
+
+          # A path filter must never excuse an automatic main run.
+          mkdir -p fixture/.github/workflows
+          echo 'on: {push: {branches: ["m*"], paths: ["docs/**"]}}' > fixture/.github/workflows/ci.yml
+          if python -I check_triggers.py fixture --repo arthexis/arthexis > result; then
+            exit 1
+          fi
+          grep -Fx '.github/workflows/ci.yml: push can trigger on main' result
       - name: Install actionlint
-        if: env.VERSION_PR != 'true' && steps.reuse.outputs.reuse != 'true'
+        if: env.VERSION_PR != 'true'
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -93,7 +103,7 @@ jobs:
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  ${archive}" | sha256sum --check -
           tar -xzf "${archive}" -C "${RUNNER_TEMP}" actionlint
       - name: GitHub Actions workflow lint
-        if: env.VERSION_PR != 'true' && steps.reuse.outputs.reuse != 'true'
+        if: env.VERSION_PR != 'true'
         run: |
           "${RUNNER_TEMP}/actionlint" -shellcheck=
 
@@ -113,7 +123,7 @@ jobs:
              git merge-base --is-ancestor "$BASE" "$HEAD"; then
             echo "equivalent=true" >> "$GITHUB_OUTPUT"
           else
-            echo "No reusable tested-tree evidence; native CI will be required on main."
+            echo "Tested tree differs from the PR head. Results apply to the checked-out tree."
           fi
       - name: Reusable full CI v1 PR ${{ github.event.pull_request.number }} ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
         if: steps.tree_evidence.outputs.equivalent == 'true'
