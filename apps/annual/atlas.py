@@ -490,7 +490,7 @@ def contextual_links():
                 entry = by_slug[SITES[name]]
                 if not entry.known or date.fromisoformat(entry.known) > date.fromisoformat("1967-" + day):
                     continue
-                url = reverse("annual-atlas") + "?fecha=" + day + "#" + entry.slug
+                url = reverse("annual-day-atlas", args=day.split("-")) + "#" + entry.slug
             else:
                 url = PEOPLE[name]
                 parsed = urlsplit(url)

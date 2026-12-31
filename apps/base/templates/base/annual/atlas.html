@@ -32,7 +32,7 @@ footer{border-top:4px double;margin-top:25px;padding:12px 0}
 </head>
 <body>
 <header>
-<div class="strip"><a class="return" href="{% url 'annual-1967' %}">← El Correo del Mundo</a><span>Archivo geográfico · 1967</span></div>
+<div class="strip"><a class="return" href="{{ return_path }}">← El Correo del Mundo</a><span>Archivo geográfico · 1967</span></div>
 <h1>Atlas del Anillo Dorado</h1>
 <p>Planos, caminos y edificios de México, Cuba y el sur de los Estados Unidos.</p>
 </header>
@@ -67,7 +67,7 @@ footer{border-top:4px double;margin-top:25px;padding:12px 0}
 </div></section>
 {% endfor %}
 </main>
-<footer>Índice de consulta · Incluye estudios posteriores y proyectos. Las fechas de impresión se distinguen de las del levantamiento. <a class="return" href="{% url 'annual-1967' %}">Volver al periódico</a></footer>
+<footer>Índice de consulta · Incluye estudios posteriores y proyectos. Las fechas de impresión se distinguen de las del levantamiento. <a class="return" href="{{ return_path }}">Volver al periódico</a></footer>
 <script>
 const byId = id=>document.getElementById(id);
 const normalized = s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
@@ -96,10 +96,10 @@ byId('clear').onclick = ()=>{
 };
 byId('filters').hidden = false;
 const key = new URLSearchParams(location.search).get('fecha');
-if (/^\d{2}-\d{2}$/.test(key)) {
+if (location.pathname.replace(/\/$/, "") === "/1967/atlas" && /^\d{2}-\d{2}$/.test(key)) {
   const day = new Date('1967-'+key+'T00:00:00Z');
   if (Number.isFinite(+day) && day.toISOString().slice(5,10)===key) {
-    document.querySelectorAll('.return').forEach(a=>a.search='?fecha='+key);
+    document.querySelectorAll('.return').forEach(a=>a.href='/1967/'+key.replace('-', '/'));
   }
 }
 filter();

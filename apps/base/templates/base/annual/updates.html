@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Últimas Actualizaciones · Página {{ page.number }} · El Correo del Mundo</title>
+<style>
+{% include "base/annual/paper.css.html" %}
+h2{font:600 clamp(28px,4vw,42px)/1.2 Oswald,sans-serif;margin:24px 0 4px}
+p{font-size:17px;margin:5px 0 18px}
+ol{list-style:none;padding:0;margin:0;border-top:3px double}
+li{display:grid;grid-template-columns:175px 1fr;gap:6px 20px;padding:15px 0;border-bottom:1px solid}
+li a{color:inherit;font:600 24px/1.2 Oswald,sans-serif;text-decoration-thickness:1px}
+small{display:block;overflow-wrap:anywhere}
+li div{min-width:0}
+li small:first-child{color:#743122}
+nav{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0}
+nav a,.strip a{padding:10px 0}
+@media(max-width:580px){li{grid-template-columns:1fr}.strip{letter-spacing:0}}
+</style>
+</head>
+<body>
+<header>
+<div class="strip"><a href="{% url 'annual-1967' %}">← Volver al diario</a><span>Archivo · 1967</span></div>
+<h1>El Correo del Mundo</h1>
+</header>
+<main>
+<h2>Últimas Actualizaciones</h2>
+<p>Por fecha de incorporación al archivo o de aprobación de la última corrección, en hora de Monterrey. Cada titular abre su edición de 1967.</p>
+<nav aria-label="Páginas del índice">
+{% if page.has_previous %}<a rel="prev" href="?page={{ page.previous_page_number }}">← Anterior</a>{% endif %}
+<span>Página {{ page.number }} de {{ page.paginator.num_pages }} · {{ page.paginator.count }} artículos</span>
+{% if page.has_next %}<a rel="next" href="?page={{ page.next_page_number }}">Siguiente →</a>{% endif %}
+</nav>
+<ol start="{{ page.start_index }}">
+{% load tz %}
+{% for row in page %}
+<li>
+<small>{% if row.updated %}{% if row.imported %}Incorporación{% else %}Aprobación{% endif %} editorial<br>
+{% timezone "America/Monterrey" %}<time datetime="{{ row.updated|date:'c' }}">{{ row.updated|date:"d/m/Y · H:i" }}</time>{% endtimezone %}{% else %}Sin fecha acreditada{% endif %}</small>
+<div>
+<a href="{% url 'annual-day' row.day|date:'m' row.day|date:'d' %}#{{ row.fragment }}">{{ row.title }}</a>
+<small>Edición del <time datetime="{{ row.day|date:'Y-m-d' }}">{{ row.day|date:"d/m/Y" }}</time> · {{ row.section }}</small>
+</div>
+</li>
+{% empty %}<li>Sin artículos publicados.</li>{% endfor %}
+</ol>
+</main>
+<nav aria-label="Continuar la lectura">
+{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">← Anterior</a>{% endif %}
+<a href="{% url 'annual-1967' %}">Volver al diario</a>
+{% if page.has_next %}<a href="?page={{ page.next_page_number }}">Siguiente →</a>{% endif %}
+</nav>
+</body></html>

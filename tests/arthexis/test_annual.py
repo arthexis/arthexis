@@ -12,7 +12,7 @@ pytestmark = pytest.mark.django_db
 @override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
 def test_annual_public_calendar(client):
     assert reverse("annual-1967") == "/1967"
-    page = client.get("/1967?fecha=12-27")
+    page = client.get("/1967")
     assert page.status_code == 200
     assert client.get("/1967/").content == page.content
     assert client.post("/1967").status_code == 405

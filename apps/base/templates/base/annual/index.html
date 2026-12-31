@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>El Correo del Mundo · 1967</title>
-<link rel="canonical" href="https://arthexis.com/1967">
+<link rel="canonical" href="https://arthexis.com{{ canonical|default:'/1967' }}">
 <style>
 {% include "base/annual/paper.css.html" %}
 nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:12px 0;border-bottom:1px solid}
@@ -29,7 +29,8 @@ aside p,details{font-size:18px}
 summary{cursor:pointer;padding:8px 0}
 footer{display:grid;grid-template-columns:1fr auto;gap:5px 12px}
 footer>details{grid-column:1/-1}
-footer>a{justify-self:end;text-align:right}
+footer .links{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 16px}
+#lead article:target{border-left:3px solid;padding-left:12px;scroll-margin-top:12px}
 @media(max-width:580px){footer{grid-template-columns:1fr}}
 article p a.context{color:inherit;text-decoration-thickness:1px;text-decoration-color:#843219}
 article p a.context:is(:hover,:focus-visible){color:#843219;text-decoration-thickness:2px}
@@ -146,7 +147,8 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 {% endif %}
 <section id="back"></section>
 <footer>Editorial Arthexis · Horas locales.
-<a id="atlas-link" href="{% url 'annual-atlas' %}">Atlas del Anillo Dorado</a>
+<div class="links"><a id="atlas-link" href="{% url 'annual-atlas' %}">Atlas del Anillo Dorado</a>
+<a href="{% url 'annual-updates' %}">Últimas Actualizaciones</a></div>
 <details><summary>Fuentes y mapas</summary>{% if context_links %}<p>Las referencias biográficas modernas pueden incluir hechos posteriores a esta edición.</p>{% endif %}Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.
 {% if almanac %}
 <p>Constelaciones · Cálculo aproximado para Monterrey (25°40′ N, 100°18′ O).
@@ -170,6 +172,7 @@ Alfa Slab One en la cabecera, Oswald en los titulares, Source Serif 4 en las cr�
 </details>
 </footer>
 {{ edition|json_script:"edition" }}
+{% if anchors %}{{ anchors|json_script:"story-anchors" }}{% endif %}
 {% if context_links %}{{ context_links|json_script:"context-links" }}{% endif %}
 <script>
 {% include "base/annual/reader.html" %}
