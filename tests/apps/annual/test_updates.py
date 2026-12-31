@@ -7,9 +7,9 @@ from django.core.management import call_command
 from django.urls import resolve, reverse
 
 from apps.annual import editor
-from apps.annual.archive import BATCHES, ORIGINAL, SELECTION
+from apps.annual.archive import BATCHES, bundled, dates
 from apps.annual.feed import edition
-from apps.annual.models import Revision
+from apps.annual.models import Article, Revision
 from apps.annual.updates import updates
 
 pytestmark = pytest.mark.django_db
@@ -48,9 +48,9 @@ def test_updates_match_archive_and_all_reader_targets(client):
         assert client.get(url, {"page": page}).status_code == 404
     fallback = updates()
     assert len(fallback) == len({item.fragment for item in fallback}) == 784
-    assert sum(item.updated == ORIGINAL for item in fallback) == 463
-    assert sum(item.updated == SELECTION for item in fallback) == 34 - 7
-    assert fallback[0].updated == datetime.fromisoformat(BATCHES[-1][1])
+    assert sum(item.updated == datetime.fromisoformat(BATCHES["Published in #862"][0]) for item in fallback) == 463
+    assert sum(item.updated == datetime.fromisoformat(BATCHES["Approved selection of 34"][0]) for item in fallback) == 34 - 7
+    assert fallback[0].updated == datetime.fromisoformat(BATCHES["Historical chronicles XXV"][0])
     call_command("seed_annual")
     assert updates() == fallback
     call_command("seed_annual")
@@ -80,7 +80,7 @@ def test_only_editorial_changes_reorder_public_articles(client, admin_user, monk
     published = updates()
     assert published[0].updated == clock and published[1:] == before
     clock += timedelta(days=1)
-    editor.draft(state, pk, 1, day, None, None, copy)
+    editor.draft(state, pk, 1, day, None, None, dict(copy, provenance="Internal correction"))
     editor.publish(state, pk, 2, "historical", "noop")
     assert updates() == published
     editor.draft(state, pk, 2, day, None, None, dict(copy, title="Cambio"))
@@ -99,3 +99,66 @@ def test_only_editorial_changes_reorder_public_articles(client, admin_user, monk
     assert current[1:] == before
     assert current[0].fragment == published[0].fragment
     assert current[0].updated == clock and current[0].title == "Cambio"
+
+    clock += timedelta(days=1)
+    sources = ["https://example.org/", "https://example.org/second"]
+    for version, ordered in ((4, sources), (5, sources[::-1])):
+        editor.draft(state, pk, version - 1, day, None, None, dict(copy, title="Cambio", sources=ordered))
+        editor.publish(state, pk, version, "historical", "sources")
+        assert updates()[0].updated == clock
+        clock += timedelta(days=1)
+
+
+def test_every_seed_revision_has_evidence():
+    call_command("seed_annual")
+    _, _, batches = bundled()
+    identities = set(Revision.objects.values_list("article__seed", "number"))
+    assert set(batches) == set(BATCHES)
+    assert len(identities) == sum(map(len, batches.values()))
+    assert identities == dates(batches).keys()
+    assert all(item.imported and item.updated for item in updates())
+
+
+def test_missing_evidence_preserves_last_batch(client, monkeypatch):
+    # Simulate adding XXV before recording the editorial commit.
+    baseline = updates()
+    label = "Historical chronicles XXV"
+    record = BATCHES[label]
+    monkeypatch.delitem(BATCHES, label)
+    missing = updates()
+    assert len(missing) == 784
+    assert missing[:-12] == baseline[12:]
+    assert [item.fragment for item in missing[-12:]] == [item.fragment for item in baseline[:12]]
+    assert all(item.imported and item.updated is None for item in missing[-12:])
+    assert sum(map(len, edition()["days"].values())) == 784
+    call_command("seed_annual")
+    call_command("seed_annual")
+    assert updates() == missing
+    assert client.get(reverse("annual-updates"), {"page": 32}).content.count(b"Sin fecha acreditada") == 9
+    for invalid in (("invalid", *record[1:]), (record[0], "", record[2]), (*record[:2], "wrong")):
+        monkeypatch.setitem(BATCHES, label, invalid)
+        assert updates() == missing
+    monkeypatch.setitem(BATCHES, label, record)
+    assert updates() == baseline
+
+
+def test_change_to_visible_credit_is_public(admin_user, monkeypatch):
+    call_command("seed_annual")
+    state = SimpleNamespace(owner=admin_user, epoch=1)
+    clock = datetime(2032, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: clock)
+    article = Article.objects.filter(seed__startswith="chronicle/").first()
+    original = article.revision_set.get(number=1)
+    day = article.edition_id.isoformat()
+    copy = dict(title=original.title, body=original.body, place=original.place.name,
+                category=original.category.name, provenance="Internal editorial note",
+                sources=list(original.citation_set.order_by("pk").values_list("source__url", flat=True)))
+    def story():
+        return next(r for r in edition()["days"][day[5:]] if r["title"] == original.title)
+
+    assert story()["credit"] == original.provenance
+    editor.draft(state, article.pk, 1, day, None, None, copy)
+    editor.publish(state, article.pk, 2, "historical", "withdraw old credit")
+    assert "credit" not in story()
+    assert updates()[0].updated == clock
+    assert updates()[0].title == original.title

@@ -3,7 +3,7 @@ from django.db.models import F, Prefetch
 
 from apps.configuration.codec import ConfigurationError
 
-from .archive import archive
+from .archive import bundled
 from .chronicles import expanded
 from .models import Citation, Listing, Revision
 from .ribbons import segments
@@ -20,6 +20,17 @@ def public_revisions():
 def anchor(seed, pk=None):
     """A stable fragment across corrected titles and editorial reordering."""
     return "nota-" + (seed.replace("/", "-") if seed else str(pk))
+
+
+def public_credit(row, updates):
+    """Only credit actually exposed in Fuentes can affect public chronology."""
+    seed = row.article.seed or ""
+    key = row.article.edition_id.isoformat()[5:]
+    if (seed.startswith(("review34/", "chronicle/")) and row.number == 1
+            or seed.startswith("review34/") and row.number == 2 and key in updates
+            and row.body == updates[key]["body"] and row.provenance == updates[key]["credit"]):
+        return row.provenance
+    return None
 
 
 def edition(campaign=None, *, anchors=None):
@@ -50,10 +61,9 @@ def edition(campaign=None, *, anchors=None):
         seed = row.article.seed or ""
         if anchors is not None:
             anchors.setdefault(key, []).append(anchor(seed, row.article_id))
-        if (seed.startswith(("review34/", "chronicle/")) and row.number == 1
-                or seed.startswith("review34/") and row.number == 2 and key in updates
-                and row.body == updates[key]["body"] and row.provenance == updates[key]["credit"]):
-            days[key][-1]["credit"] = row.provenance
+        credit = public_credit(row, updates)
+        if credit:
+            days[key][-1]["credit"] = credit
         if row.article.campaign_id:
             item = days[key][-1]
             item["kind"] = row.article.kind
@@ -72,7 +82,7 @@ def edition(campaign=None, *, anchors=None):
             "m": item.medium, "t": item.title, "v": item.venue, "h": item.hour,
             "p": item.place.name, "u": item.source.url})
     if len(days) != 365:
-        fallback, entries = archive()
+        fallback, entries, _ = bundled()
         if anchors is not None:
             anchors.clear()
             for seed, (key, _, _) in entries.items():

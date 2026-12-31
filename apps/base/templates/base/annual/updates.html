@@ -36,8 +36,8 @@ nav a,.strip a{padding:10px 0}
 {% load tz %}
 {% for row in page %}
 <li>
-<small>{% if row.imported %}Integración{% else %}Aprobación{% endif %} editorial<br>
-{% timezone "America/Monterrey" %}<time datetime="{{ row.updated|date:'c' }}">{{ row.updated|date:"d/m/Y · H:i" }}</time>{% endtimezone %}</small>
+<small>{% if row.updated %}{% if row.imported %}Incorporación{% else %}Aprobación{% endif %} editorial<br>
+{% timezone "America/Monterrey" %}<time datetime="{{ row.updated|date:'c' }}">{{ row.updated|date:"d/m/Y · H:i" }}</time>{% endtimezone %}{% else %}Sin fecha acreditada{% endif %}</small>
 <div>
 <a href="{% url 'annual-day' row.day|date:'m' row.day|date:'d' %}#{{ row.fragment }}">{{ row.title }}</a>
 <small>Edición del <time datetime="{{ row.day|date:'Y-m-d' }}">{{ row.day|date:"d/m/Y" }}</time> · {{ row.section }}</small>

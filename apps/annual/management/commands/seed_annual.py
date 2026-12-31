@@ -11,25 +11,14 @@ from apps.annual.chronicles import ADDITIONS, EIGHTH_BATCH, ELEVENTH_BATCH, FIFT
 from apps.annual.selection import selection
 
 
-@transaction.atomic
-def seed():
-    """Add missing records without changing existing publications."""
-
-    def table(name):
-        return apps.get_model("annual", name)._base_manager
-
-    def lookup(name, field, values):
-        model = table(name)
-        seen = dict(model.values_list(field, "pk"))
-        model.bulk_create([model.model(**{field: v}) for v in sorted(values - seen.keys())])
-        return dict(model.values_list(field, "pk"))
-
+def source():
+    """Canonical imports for both database seeding and the bundled reader."""
     data = json.loads(files("arthexis").joinpath("annual.json").read_text(encoding="utf8"))
-    stories = [(date.fromisoformat("1967-" + key), i, row)
+    stories = [(date.fromisoformat("1967-" + key), f"862/1967-{key}/{i}", row)
                for key, rows in data["days"].items() for i, row in enumerate(rows)]
-    stories.extend((date.fromisoformat("1967-" + key), None, row)
+    stories.extend((date.fromisoformat("1967-" + key), f"review34/1967-{key}", row)
                    for key, row in selection().items())
-    stories.extend((date.fromisoformat("1967-" + key), "chronicle", row)
+    stories.extend((date.fromisoformat("1967-" + key), f"chronicle/1967-{key}", row)
                    for key, row in ADDITIONS.items())
     batch_notes = {}
     for label, records in (
@@ -55,39 +44,7 @@ def seed():
             batch_notes[seed_key] = label
             stories.append((day, seed_key, row))
     updates = expanded()
-    listings = [(key, i, row) for key, rows in data["agenda"].items()
-                for i, row in enumerate(rows)]
-    lookup("Edition", "day", {day for day, _, _ in stories})
-    places = lookup("Place", "name", {r["place"] for _, _, r in stories}
-                    | {r["p"] for _, _, r in listings})
-    categories = lookup("Category", "name", {r["section"] for _, _, r in stories})
-    sources = lookup("Source", "url", {url for _, _, r in stories for url in r["refs"]}
-                     | {r["u"] for _, _, r in listings}
-                     | {u for row in updates.values() for u in row["refs"]})
-    existing = set(table("Article").values_list("seed", flat=True))
-    batch = []
-    for day, position, row in stories:
-        key = f"862/{day}/{position}" if position is not None else f"review34/{day}"
-        if position == "chronicle":
-            key = f"chronicle/{day}"
-        elif position in batch_notes:
-            key = position
-        if key not in existing:
-            batch.append((day, key, row))
-
-    def insert(name, rows):
-        qs = table(name)
-        return qs.bulk_create([qs.model(**row) for row in rows])
-
-    articles = insert("Article", ({"edition_id": day, "seed": key, "version": 1, "published": 1}
-                                  for day, key, _ in batch))
-    revisions = insert("Revision", (
-        {"article_id": a.pk, "number": 1, "title": r["title"], "body": r["body"],
-             "place_id": places[r["place"]], "category_id": categories[r["section"]],
-             "provenance": r.get("credit", key)} for a, (_, key, r) in zip(articles, batch)))
-    insert("Citation", ({"revision_id": v.pk, "source_id": sources[url]}
-                        for v, (_, _, r) in zip(revisions, batch) for url in r["refs"]))
-    insert("Review", ({"revision_id": v.pk, "note": (
+    notes = {key: (
         batch_notes[key] if key in batch_notes else
         "Historical chronicles XII" if key.startswith("chronicle/") and day.isoformat()[5:] in TWELFTH_BATCH else
         "Historical chronicles XI" if key.startswith("chronicle/") and day.isoformat()[5:] in ELEVENTH_BATCH else
@@ -102,7 +59,52 @@ def seed():
         "Historical chronicles II" if key.startswith("chronicle/") and day.isoformat()[5:] in SECOND_BATCH else
         "Historical chronicles I" if key.startswith("chronicle/") else
         "Approved selection of 34" if "credit" in row else "Published in #862"
-    )} for v, (day, key, row) in zip(revisions, batch)))
+    ) for day, key, row in stories}
+    if len(notes) != len(stories):
+        raise ValueError("Duplicate seed identity")
+    return data, stories, notes, updates
+
+
+@transaction.atomic
+def seed():
+    """Add missing records without changing existing publications."""
+
+    def table(name):
+        return apps.get_model("annual", name)._base_manager
+
+    def lookup(name, field, values):
+        model = table(name)
+        seen = dict(model.values_list(field, "pk"))
+        model.bulk_create([model.model(**{field: v}) for v in sorted(values - seen.keys())])
+        return dict(model.values_list(field, "pk"))
+
+    data, stories, notes, updates = source()
+    listings = [(key, i, row) for key, rows in data["agenda"].items()
+                for i, row in enumerate(rows)]
+    lookup("Edition", "day", {day for day, _, _ in stories})
+    places = lookup("Place", "name", {r["place"] for _, _, r in stories}
+                    | {r["p"] for _, _, r in listings})
+    categories = lookup("Category", "name", {r["section"] for _, _, r in stories})
+    sources = lookup("Source", "url", {url for _, _, r in stories for url in r["refs"]}
+                     | {r["u"] for _, _, r in listings}
+                     | {u for row in updates.values() for u in row["refs"]})
+    existing = set(table("Article").values_list("seed", flat=True))
+    batch = [(day, key, row) for day, key, row in stories if key not in existing]
+
+    def insert(name, rows):
+        qs = table(name)
+        return qs.bulk_create([qs.model(**row) for row in rows])
+
+    articles = insert("Article", ({"edition_id": day, "seed": key, "version": 1, "published": 1}
+                                  for day, key, _ in batch))
+    revisions = insert("Revision", (
+        {"article_id": a.pk, "number": 1, "title": r["title"], "body": r["body"],
+             "place_id": places[r["place"]], "category_id": categories[r["section"]],
+             "provenance": r.get("credit", key)} for a, (_, key, r) in zip(articles, batch)))
+    insert("Citation", ({"revision_id": v.pk, "source_id": sources[url]}
+                        for v, (_, _, r) in zip(revisions, batch) for url in r["refs"]))
+    insert("Review", ({"revision_id": v.pk, "note": notes[key]}
+                      for v, (_, key, _) in zip(revisions, batch)))
     # Append only to the unchanged, reviewed first printing. Never supersede an editor.
     originals = selection()
     for key, copy in updates.items():
