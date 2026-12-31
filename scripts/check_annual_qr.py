@@ -1,5 +1,6 @@
 """Offline reader smoke test. Needs Playwright, Chromium, Pillow and zxing-cpp locally."""
 import io
+import json
 import os
 import sys
 from pathlib import Path
@@ -36,13 +37,21 @@ def main():
     with override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"]):
         html = Client().get("/1967/12/29").content
 
+    # Synthetic reviewed copy only in this offline fixture. Never write the archive.
+    _, rest = html.split(b'<script id="edition" type="application/json">', 1)
+    raw, _ = rest.split(b'</script>', 1)
+    data = json.loads(raw)
+    for item, code in zip(data["days"]["12-29"], ("daga", "copa")):
+        item["polarity"] = code
+    fixture = html.replace(raw, json.dumps(data).replace("<", r"\u003c").encode(), 1)
+
     def local(route):
         url = urlsplit(route.request.url)
         if url.hostname == "arthexis.com" and url.path.startswith("/1967/fonts/"):
             route.fulfill(path=str(root / "arthexis/annual_fonts" / Path(url.path).name),
                           content_type="font/woff2")
         elif url.hostname == "arthexis.com" and route.request.is_navigation_request():
-            route.fulfill(body=html, content_type="text/html; charset=utf-8")
+            route.fulfill(body=fixture if "marked" in url.query else html, content_type="text/html; charset=utf-8")
         else:
             route.abort()
 
@@ -51,7 +60,7 @@ def main():
         file.write_bytes(html)
         browser = runner.chromium.launch(executable_path=os.getenv("CHROMIUM"))
         for width in (390, 1366):
-            page = browser.new_page(viewport={"width": width, "height": 900})
+            page = browser.new_page(viewport={"width": width, "height": 900}, has_touch=width == 390)
             page.route("https://**/*", local)
             page.goto("https://arthexis.com/1967/12/29?drift=0&token=example#private")
             check(page, "12/29?drift=0", 2)
@@ -70,6 +79,30 @@ def main():
             check(page, "02/28", 2)
             page.locator("#next").click()
             check(page, "03/01", 2)
+            page.goto("https://arthexis.com/1967/12/29?drift=0&marked")
+            marks = page.locator("#lead .polarity")
+            assert sorted(marks.all_text_contents()) == ["♠", "♥"]
+            assert marks.filter(has_text="♠").get_attribute("aria-label") == "Polaridad editorial · Daga"
+            articles = page.locator("#lead article")
+            def visible():
+                return marks.evaluate_all("nodes=>nodes.map(n=>Number(getComputedStyle(n).opacity)>0)")
+            assert visible() == [False, False]
+            if width == 390:
+                articles.first.locator("h2").tap()
+                assert visible() == [True, False]
+                articles.nth(1).locator("h2").tap()
+            else:
+                articles.first.locator("h2").hover()
+                assert visible() == [True, False]
+                articles.nth(1).locator("h2").hover()
+            assert visible() == [False, True]
+            page.mouse.move(0, 0)
+            articles.first.focus()
+            page.keyboard.press("Tab")
+            page.keyboard.press("Shift+Tab")
+            assert visible() == [True, False]
+            page.emulate_media(media="print")
+            assert marks.first.is_hidden()
             page.close()
         browser.close()
 
