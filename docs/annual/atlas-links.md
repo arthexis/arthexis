@@ -104,3 +104,21 @@ Cinco fichas y un suplemento. Se preservan los 45 registros previos. El único v
 | Longhorn Cavern | Cartela del PDF de UNT, fotos de 1966, campo de 1967, escala 1:24 000. Sólo enlace, sin reproducir el mapa. |
 
 Los cinco destinos activos respondieron por HTTPS con 200 y contenido concordante en la comprobación documental. La disponibilidad puede variar según la red.
+
+## Lote VII
+
+Se conservan las 50 fichas y los 21 contextos previos. Seis fichas nuevas elevan el
+total a 56, con 43 enlaces principales, cinco suplementos y 13 consultas en archivo.
+Los siete destinos añadidos respondieron a GET por HTTPS con certificado válido,
+estado 200 y contenido concordante, sin redirecciones. Se enlazan las fichas ARK
+de UNT para los mapas. También se comprobaron las tres cartelas en sus PDF.
+El acceso puede variar según la red. Sólo se incluyen enlaces, sin reproducir imágenes.
+
+| Recurso | Cotejo y límites |
+|---|---|
+| Teatro de la República | Memoria UANL, abril de 2012, p. 4 (PDF 2). Inauguración y aforo original. El relato de 1957–1958 no acredita actividad en 1967. |
+| Houston | UNT metapth445014. Carta regional del Cuerpo de Ingenieros fechada en 1956, impresión de 1963. |
+| Orleans Ball Room | HABS LA-1155, PDF 2. El informe de Wilkins sitúa la escuela en 1963 y describe una conversión en discusión. Se desconoce su desenlace en 1967. |
+| Museo de Arte Colonial | Cuba Travel, apartado del museo en Cultura. El 10 de octubre de 1967 coincide con la figura 4 de Intervención enlazada en la ficha de Santiago de Cuba. |
+| Museo Histórico 26 de Julio | Intervención, 2014, p. 71 (PDF 7), figura 4 cotejada directamente. La fecha de creación es el 25 de julio de 1967. No se deducen condiciones de visita. |
+| Van Raub y Elmendorf | UNT metapth451418 y metapth446514. Ambas cartelas dicen «Photorevised 1973» bajo la fecha de 1967. El año de impresión 1975 procede de las dos fichas de UNT. |

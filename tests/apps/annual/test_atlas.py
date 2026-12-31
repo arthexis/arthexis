@@ -18,14 +18,14 @@ def test_public_atlas(client):
     page = client.get(path)
     assert page.status_code == 200 and client.post(path).status_code == 405
     assert client.get(path + "?fecha=07-09&campaign=1&drift=1").content == page.content
-    assert len(RESOURCES) == len({entry.slug for entry in RESOURCES}) == 50
+    assert len(RESOURCES) == len({entry.slug for entry in RESOURCES}) == 56
     assert {r.slug for r in RESOURCES if not r.online} == {
         "habana", "orleans", "plan-piloto", "comandancia", "cabildo", "vizcaya", "saens",
         "fraccionamientos", "mercado-juarez",
         "catalogo-jauregui", "estacion-golfo", "hojas-icgc", "southwesterner",
     }
-    assert len({entry.url for entry in RESOURCES}) == 50
-    assert sum(entry.online for entry in RESOURCES) == 37
+    assert len({entry.url for entry in RESOURCES}) == 56
+    assert sum(entry.online for entry in RESOURCES) == 43
     assert b"tile.loc.gov/storage-services/master/pnp/habshaer/tx/tx0200/tx0202" not in page.content
     assert b"HABS TX-3129" in page.content
     assert b"1198264" in page.content and b"G4924.H3 1963 .T8" in page.content
@@ -149,7 +149,7 @@ def test_fifth_atlas_selection_distinguishes_reference_and_issue_dates():
 
 
 def test_sixth_atlas_selection_keeps_the_boundary_document_separate_from_the_map():
-    additions = {r.slug: r for r in RESOURCES[45:]}
+    additions = {r.slug: r for r in RESOURCES[45:50]}
     assert set(additions) == {"el-paso", "chamizal", "southwesterner", "aula-magna", "longhorn-cavern"}
     assert set(additions).intersection(SITES.values()) == {"chamizal"}
     assert {r.slug: r.known for r in additions.values() if r.known} == {"chamizal": "1967-10-28"}
@@ -162,7 +162,31 @@ def test_sixth_atlas_selection_keeps_the_boundary_document_separate_from_the_map
     assert not additions["southwesterner"].online
     assert "2019" in additions["aula-magna"].issued
     assert additions["longhorn-cavern"].year == "1966–1967"
+    urls = [r.url for r in RESOURCES[:50]]
+    urls.extend(url for r in RESOURCES[:50] for _, url in r.supplements)
+    assert len(set(urls)) == len(urls) == 54
+    assert sum(r.online + len(r.supplements) for r in RESOURCES[:50]) == 41
+
+
+def test_seventh_atlas_selection_distinguishes_original_dates_and_later_editions():
+    additions = {r.slug: r for r in RESOURCES[50:56]}
+    assert set(additions) == {
+        "teatro-republica", "houston-golfo", "orleans-ball-room",
+        "arte-colonial", "historico-26-julio", "van-raub-elmendorf",
+    }
+    assert not set(additions).intersection(SITES.values())
+    assert not any(r.known for r in additions.values())
+    assert additions["teatro-republica"].year == "1957–1958"
+    assert additions["orleans-ball-room"].year == "1963"
+    assert "10 de octubre de 1967" in additions["arte-colonial"].note
+    assert "25 de julio de 1967" in additions["historico-26-julio"].note
+    houston = additions["houston-golfo"]
+    assert houston.year == "1956" and "1963" in houston.issued
+    pair = additions["van-raub-elmendorf"]
+    assert pair.year == "1967" and "1973" in pair.note and "1975" in pair.issued
+    assert pair.url.endswith("metapth451418/")
+    assert pair.supplements[0][1].endswith("metapth446514/")
     urls = [r.url for r in RESOURCES]
     urls.extend(url for r in RESOURCES for _, url in r.supplements)
-    assert len(set(urls)) == len(urls) == 54
-    assert sum(r.online + len(r.supplements) for r in RESOURCES) == 41
+    assert len(set(urls)) == len(urls) == 61
+    assert sum(r.online + len(r.supplements) for r in RESOURCES) == 48
