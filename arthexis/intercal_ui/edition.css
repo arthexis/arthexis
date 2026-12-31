@@ -1,0 +1,6 @@
+.headline{display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap}
+.headline .edition-picker{margin-left:auto;font:600 13px/1.5 ui-monospace,monospace;color:#172720;letter-spacing:normal}
+.edition-picker select{font:inherit;padding:6px;background:#fffefa;color:inherit;border:1px solid;border-radius:5px}
+.edition-picker select:focus-visible{outline:3px solid #3388ee;outline-offset:2px}
+@media(max-width:520px){.headline h1{font-size:clamp(26px,9vw,40px)}}
+@media print{.edition-picker{display:none}}
