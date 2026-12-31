@@ -5,7 +5,7 @@ export function mountDeck(source) {
   const get = id => document.getElementById(id);
   const edition = get("edition"), container = get("deck"), warning = get("warning");
   const print = get("printDeck");
-  edition.onchange = refresh;
+  document.addEventListener("editionchange", refresh);
   print.onclick = () => window.print();
   let cursor = 0;
   function refresh() {
