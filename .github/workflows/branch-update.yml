@@ -1,8 +1,6 @@
 name: Branch Update
 
 on:
-  push:
-    branches: [main]
   pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review, unlabeled]
   workflow_dispatch:
@@ -190,12 +188,5 @@ jobs:
                   gh pr list --repo "$REPOSITORY" --state open --limit 1000                     --json number --jq '.[].number'
                 )
               fi
-              ;;
-            push)
-              while IFS= read -r pr_number; do
-                update_pr "$pr_number"
-              done < <(
-                gh pr list --repo "$REPOSITORY" --state open --limit 1000                   --json number --jq '.[].number'
-              )
               ;;
           esac

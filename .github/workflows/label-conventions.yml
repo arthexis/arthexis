@@ -1,10 +1,6 @@
 name: Reconcile automation labels
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/label-conventions.yml
   workflow_dispatch:
 
 permissions:

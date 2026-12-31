@@ -1,8 +1,6 @@
 name: python / Python compatibility
 
 on:
-  push:
-    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
@@ -46,7 +44,6 @@ jobs:
     name: Classify test scope
     runs-on: ubuntu-latest
     outputs:
-      reuse: ${{ steps.reuse.outputs.reuse }}
       matrix: ${{ steps.scope.outputs.matrix }}
       workflow_only: ${{ steps.scope.outputs.workflow_only }}
       mixed_scope: ${{ steps.scope.outputs.mixed_scope }}
@@ -66,13 +63,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Reconcile equivalent pre-merge CI
-        if: github.event_name == 'push'
-        id: reuse
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BEFORE_SHA: ${{ github.event.before }}
-        run: python3 .github/scripts/reuse_pr_ci.py python-compatibility.yml
       - name: Determine test scope
         id: scope
         shell: bash
@@ -124,7 +114,6 @@ jobs:
 
   tests:
     needs: classify
-    if: needs.classify.outputs.reuse != 'true'
     name: Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     env:
@@ -244,7 +233,7 @@ jobs:
              git merge-base --is-ancestor "$BASE" "$HEAD"; then
             echo "equivalent=true" >> "$GITHUB_OUTPUT"
           else
-            echo "No reusable tested-tree evidence; native CI will be required on main."
+            echo "No reusable tested-tree evidence; manual release admission will remain blocked."
           fi
       - name: Reusable full CI v1 PR ${{ github.event.pull_request.number }} ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
         if: steps.tree_evidence.outputs.equivalent == 'true'
@@ -260,14 +249,8 @@ jobs:
         env:
           TEST_RESULT: ${{ needs.tests.result }}
           CLASSIFY_RESULT: ${{ needs.classify.result }}
-          REUSE: ${{ needs.classify.outputs.reuse }}
         run: |
           [[ "$CLASSIFY_RESULT" == "success" ]] || exit 1
-          if [[ "$REUSE" == "true" ]]; then
-            [[ "$TEST_RESULT" == "skipped" ]] || exit 1
-            echo "Native equivalent pre-merge compatibility evidence verified"
-            exit 0
-          fi
           if [[ "$TEST_RESULT" != "success" ]]; then
             echo "Python compatibility matrix result: $TEST_RESULT"
             exit 1
