@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-import {encode,decode} from "./cards.js";
+import {encode,blockAt,editField} from "./cards.js";
 
 export function mountDeck(source) {
   const get = id => document.getElementById(id);
   const edition = get("edition"), container = get("deck"), warning = get("warning");
   const print = get("printDeck");
   document.addEventListener("editionchange", refresh);
+  get("editText").onclick = () => {
+    edition.value = "1972";
+    edition.dispatchEvent(new Event("change"));
+    source.focus();
+  };
   print.onclick = () => window.print();
   const positions = new Map();
-  function refresh() {
+  source.addEventListener("blur", () => {
+    if (edition.value === "1967" && !source.hidden) refresh();
+  });
+  function refresh(event) {
     get("cards").hidden = edition.value !== "1967";
+    print.hidden = get("format").hidden = get("cards").hidden;
+    source.hidden = false;
+    get("editText").hidden = true;
     container.replaceChildren();
     warning.textContent = "";
     print.disabled = true;
@@ -20,8 +31,14 @@ export function mountDeck(source) {
     const lines = source.value.split("\n");
     const count = Math.ceil(deck.rows.length/12);
     if (!count) { warning.textContent = "Escribe tu programa abajo."; return; }
+    if (event?.type !== "editionchange" && document.activeElement === source) {
+      warning.textContent = "Texto representable. Al terminar de escribir, sal del editor para ver las tarjetas.";
+      return;
+    }
+    source.hidden = true;
+    get("editText").hidden = false;
     print.disabled = false;
-    warning.textContent = "Edita números con las flechas y espacio o toca una posición. Para otros cambios usa el texto.";
+    warning.textContent = "Clic o espacio para perforar. Clic derecho, pulsación larga o Mayús+F10 para editar el campo. Flechas para mover.";
     for (let page=0;page<count;page++) {
       let cursor = positions.get(page) ?? 0;
       const rows = deck.rows.slice(page*12,page*12+12);
@@ -49,47 +66,125 @@ export function mountDeck(source) {
       }
       path(dots,"#b4a986");
       path(holes,"#162c26");
+      const shade = path("","#bf6923");
+      shade.setAttribute("class","shade");
+      function highlight(index) {
+        const y = Math.floor(index/80);
+        const block = blockAt(rows[y],index%80);
+        shade.setAttribute("d", block ? "M"+block.column*10+" "+y*16+"h"+block.width*10+"v16h-"+block.width*10+"z" : "");
+      }
       const mark = path("","#bb3918");
       mark.setAttribute("class","mark");
       const position = document.createElement("small");
       function locate() {
         positions.set(page, cursor);
+        highlight(cursor);
         const col = cursor%80, row = Math.floor(cursor/80);
         mark.setAttribute("d","M"+(col*10)+" "+row*16+"h10v16h-10z");
         const punched = rows[row]?.bits[col] === "1";
         position.textContent = "Fila "+(row+1)+" · columna "+(col+1)+(punched?" · perforada":" · vacía");
+        position.textContent += " · "+(blockAt(rows[row],col)?.name || "Reserva");
         surface.setAttribute("aria-label",title.textContent+" · "+position.textContent);
       }
-      function toggle() {
+      function commit(value) {
+        if (source.readOnly || source.value !== deck.source) throw new Error("El programa ha cambiado");
+        const result = editField(deck,page*12+Math.floor(cursor/80),cursor%80,value);
+        if (result === source.value) return;
+        source.value = result;
+        source.dispatchEvent(new Event("input"));
+        return () => container.querySelectorAll(".punch")[page]?.focus({preventScroll:true});
+      }
+      function activate(toggle) {
         if (source.readOnly) return;
         const row = rows[Math.floor(cursor/80)], col = cursor%80;
-        if (!row) { warning.textContent = "Fila vacía. Añade una instrucción en el texto."; return; }
-        const old = row.bits;
-        row.bits = old.slice(0,col)+(old[col]==="1"?"0":"1")+old.slice(col+1);
-        try { source.value = decode(deck); }
-        catch (error) { row.bits = old; warning.textContent = error.message; return; }
-        source.dispatchEvent(new Event("input"));
-        container.querySelectorAll(".punch")[page]?.focus({preventScroll:true});
+        const field = blockAt(row,col);
+        if (!field?.replace) {
+          warning.textContent = (field?.name || "Reserva")+" · Edita la estructura en el texto.";
+          return;
+        }
+        const current = parseInt(row.bits.slice(field.column,field.column+field.width),2);
+        if (!toggle) {
+          surface.focus({preventScroll:true});
+          promptField(field,current,commit,surface);
+          return true;
+        }
+        try { commit(current ^ (1 << (field.column+field.width-1-col)))?.(); }
+        catch (error) { warning.textContent = error.message; }
       }
       surface.onkeydown = event => {
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); get("run").click(); return; }
+        if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10") || event.key === "Enter") {
+          if (activate(false)) event.preventDefault();
+          return;
+        }
         const delta = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-80,ArrowDown:80}[event.key];
         if (!delta) return;
         event.preventDefault();
         cursor = Math.max(0,Math.min(959,cursor+delta));
         locate();
       };
-      surface.onclick = event => {
-        if (event.detail) {
-          const rect = paper.getBoundingClientRect();
-          const x = Math.floor((event.clientX-rect.left)*80/rect.width);
-          const y = Math.floor((event.clientY-rect.top)*12/rect.height);
-          if (x<0 || x>=80 || y<0 || y>=12) return;
-          cursor = y*80+x;
-        }
+      function hit(event) {
+        const rect = paper.getBoundingClientRect();
+        const x = (event.clientX-rect.left)*80/rect.width;
+        const y = (event.clientY-rect.top)*12/rect.height;
+        if (x<0 || x>=80 || y<0 || y>=12) return;
+        return Math.floor(y)*80+Math.floor(x);
+      }
+      let hold, timer, touchIndex, consumed = false, menuOpened = false;
+      function stopHold() {
+        clearTimeout(timer);
+        hold = null;
+      }
+      function open(index) {
+        if (index === undefined || !surface.isConnected) return false;
+        cursor = index;
         locate();
-        toggle();
+        // A hold owns the following synthetic click even on a reserved
+        // position. Only suppress native context menus for an actual editor.
+        consumed = true;
+        menuOpened = Boolean(activate(false));
+      }
+      surface.onpointerdown = event => {
+        stopHold();
+        consumed = menuOpened = false;
+        touchIndex = undefined;
+        if (event.pointerType !== "touch" || !event.isPrimary) return;
+        hold = event;
+        touchIndex = hit(event);
+        timer = setTimeout(() => {
+          stopHold();
+          open(touchIndex);
+        }, 550);
+      };
+      surface.onpointerup = stopHold;
+      surface.onpointercancel = () => {
+        stopHold();
+        consumed = true;
+      };
+      surface.onpointermove = event => {
+        if (hold && Math.hypot(event.clientX-hold.clientX,event.clientY-hold.clientY)>8) stopHold();
+        highlight(hit(event) ?? cursor);
+      };
+      surface.onpointerleave = () => highlight(surface.matches(":focus") ? cursor : -1);
+      surface.onfocus = () => highlight(cursor);
+      surface.onblur = () => highlight(-1);
+      surface.oncontextmenu = event => {
+        const index = hit(hold ?? event);
+        stopHold();
+        if (!consumed) open(index);
+        if (menuOpened) event.preventDefault();
+      };
+      surface.onclick = event => {
+        if (event.detail && consumed) return;
+        // Chromium may snap a second tap to the previous click coordinates.
+        const index = event.detail ? (touchIndex ?? hit(event)) : cursor;
+        if (index === undefined) return;
+        cursor = index;
+        locate();
+        activate(true);
       };
       locate();
+      highlight(-1);
       surface.append(paper);
       const translation = document.createElement("div");
       translation.textContent = [...new Set(rows.map(row=>row.lineNumber))]
@@ -99,4 +194,58 @@ export function mountDeck(source) {
     }
   }
   return refresh;
+}
+
+function promptField(field,current,commit,surface) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "field-editor";
+  dialog.setAttribute("aria-label",field.name);
+  const form = document.createElement("form");
+  const label = document.createElement("label");
+  label.textContent = field.name+" · "+(field.column+1)+"–"+(field.column+field.width);
+  const input = document.createElement(field.options ? "select" : "input");
+  const kind = document.createElement("select");
+  if (field.options) {
+    for (const [value,name] of Object.entries(field.options)) input.add(new Option(name,value));
+    input.value = current;
+  } else {
+    input.type = "number";
+    input.required = true;
+    input.min = field.min;
+    input.max = field.max;
+    input.value = current%65536;
+    if (field.tags) {
+      kind.setAttribute("aria-label","Tipo");
+      const names = ["# Constante",". Escalar 16",": Escalar 32",", Arreglo 16","; Arreglo 32"];
+      for (let i=0;i<field.tags.length;i++) kind.add(new Option(names[i],i));
+      kind.value = Math.floor(current/65536);
+      kind.onchange = () => { input.min = kind.value === "0" ? 0 : 1; };
+      form.append(kind);
+    }
+  }
+  const error = document.createElement("p");
+  error.role = "alert";
+  const apply = document.createElement("button");
+  apply.textContent = "Aplicar";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.textContent = "Cancelar";
+  cancel.onclick = () => dialog.close();
+  label.append(input);
+  form.append(label,error,apply,cancel);
+  dialog.append(form);
+  dialog.onclose = () => dialog.remove();
+  form.onsubmit = event => {
+    event.preventDefault();
+    try {
+      const restore = commit(Number(input.value)+Number(kind.value)*65536);
+      dialog.close();
+      restore?.();
+    } catch (e) { error.textContent = e.message; }
+  };
+  document.body.append(dialog);
+  const {top,bottom} = surface.getBoundingClientRect();
+  dialog.classList.add(top > innerHeight-bottom ? "above" : "below");
+  dialog.showModal();
+  input.focus();
 }
