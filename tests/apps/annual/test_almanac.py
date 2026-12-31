@@ -52,7 +52,7 @@ def test_calendar_and_provenance():
 def test_public_issues_and_read_only_density(client, settings):
     settings.PUBLIC_WEB = True
     call_command("seed_annual")
-    page = client.get("/1967?fecha=12-27")
+    page = client.get("/1967/12/27")
     assert page.status_code == 200
     html = page.content.decode()
     for text in ("Liturgia de hoy", "biblegateway.com", "extraordinaryform.org", "DHH", "Dios Habla Hoy"):
@@ -80,7 +80,7 @@ def test_public_issues_and_read_only_density(client, settings):
     assert page.context["almanac"] == almanac()
     assert sum(map(len, page.context["edition"]["days"].values())) == 784
     assert "campaign" not in json.dumps(page.context["almanac"])
-    assert client.get("/1967?fecha=12-27&drift=1").content == page.content
+    assert client.get("/1967/12/27?drift=1").content == page.content
     assert client.get("/1967/mesa").status_code == 404
     out = StringIO()
     call_command("annual_coverage", stdout=out)

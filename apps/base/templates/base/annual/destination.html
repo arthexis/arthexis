@@ -1,3 +1,3 @@
-<header>{{ doc.place }} · {% if doc.period|length == 2 %}Mes {{ doc.period }} de 1967 · sin día documentado{% else %}<a href="/1967?fecha={{ doc.period }}">1967-{{ doc.period }}</a>{% endif %}</header>
+<header>{{ doc.place }} · {% if doc.period|length == 2 %}Mes {{ doc.period }} de 1967 · sin día documentado{% else %}<a href="/1967/{{ doc.period|slice:":2" }}/{{ doc.period|slice:"3:" }}">1967-{{ doc.period }}</a>{% endif %}</header>
 <h3>{{ doc.title }}</h3>
 {% for ref in doc.refs %}<a href="{{ ref }}" rel="noreferrer">Fuente {{ forloop.counter }} · {{ ref|cut:"https://"|truncatechars:40 }}</a> {% endfor %}

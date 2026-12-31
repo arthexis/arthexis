@@ -1,33 +1,72 @@
 """Read-only historical edition, curated independently of operational data."""
 
+import re
+from datetime import date
 from pathlib import Path
 
 from django.conf import settings
-from django.http import Http404, HttpResponse
+from django.core.paginator import EmptyPage, Paginator
+from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect
 from django.shortcuts import render
+from django.urls import reverse
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_safe
 
 from apps.annual.almanac import almanac
 from apps.annual.atlas import RESOURCES, contextual_links
 from apps.annual.feed import edition
+from apps.annual.updates import updates
 from arthexis.public_web import public_view
+
+
+def _day_path(month, day):
+    try:
+        date(1967, int(month), int(day))
+    except ValueError as exc:
+        raise Http404 from exc
+    return reverse("annual-day", args=(month, day))
 
 
 @public_view
 @require_safe
-def annual(request):
+def annual(request, month=None, day=None):
     """Serve a single calendar so the browser can select the reader's local date."""
+    canonical = _day_path(month, day) if month else reverse("annual-1967")
+    query = request.GET.copy()
+    legacy = query.get("fecha")
+    if legacy is not None:
+        if not month and re.fullmatch(r"[0-9]{2}-[0-9]{2}", legacy) and legacy != "02-29":
+            canonical = _day_path(legacy[:2], legacy[3:])
+        if month or canonical != reverse("annual-1967"):
+            del query["fecha"]
+            return HttpResponsePermanentRedirect(canonical + ("?" + query.urlencode() if query else ""))
+    anchors = {}
     return render(request, "base/annual/index.html", {
-        "edition": edition(), "almanac": almanac(), "context_links": contextual_links(),
+        "canonical": canonical, "anchors": anchors,
+        "edition": edition(anchors=anchors), "almanac": almanac(), "context_links": contextual_links(),
     })
 
 
 @public_view
 @require_safe
-def atlas(request):
+def latest(request):
+    """Paginate all public articles by their most recent editorial change."""
+    raw = request.GET.get("page", "1")
+    if not raw.isascii() or not raw.isdecimal() or len(raw) > 8:
+        raise Http404
+    try:
+        page = Paginator(updates(), 25).page(int(raw))
+    except EmptyPage as exc:
+        raise Http404 from exc
+    return render(request, "base/annual/updates.html", {"page": page})
+
+
+@public_view
+@require_safe
+def atlas(request, month=None, day=None):
     """Read-only catalogue independent of reader identity and campaign state."""
     return render(request, "base/annual/atlas.html", {
+        "return_path": _day_path(month, day) if month else reverse("annual-1967"),
         "resources": sorted(RESOURCES, key=lambda r: (r.country, r.place, r.title)),
         "kinds": sorted({r.kind for r in RESOURCES}),
     })

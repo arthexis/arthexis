@@ -1,5 +1,6 @@
 const byId = id => document.getElementById(id);
 const {days, agenda} = JSON.parse(byId('edition').textContent);
+const anchors = JSON.parse(byId('story-anchors')?.textContent || '{}');
 const keys = Object.keys(days).sort();
 {% if almanac %}{% include "base/annual/almanac.html" %}{% endif %}
 const month = byId('month'), day = byId('day');
@@ -26,7 +27,12 @@ function link(parent, text, href) {
   node.rel = 'noreferrer';
 }
 function editionUrl(key) {
-  return (location.protocol==='file:'?'#':location.pathname+'?')+'fecha='+key;
+  if (location.protocol==='file:') return key?'#fecha='+key:'#';
+  {% if desk %}
+  return location.pathname+(key?'?fecha='+key:'');
+  {% else %}
+  return '/1967'+(key?'/'+key.replace('-', '/'):'');
+  {% endif %}
 }
 function calendar(key) {
   const nav = byId('calendar');
@@ -106,6 +112,8 @@ function narrative(article, item, key) {
 }
 function story(parent, item, prefix='', key) {
   const article = add(parent,'article');
+  const id = anchors[key]?.[days[key].indexOf(item)];
+  if (id) article.id = id;
   attribution(article,item,prefix);
   copyField(article,'h2',item.title);
   narrative(article,item,key);
@@ -116,7 +124,7 @@ function story(parent, item, prefix='', key) {
   if (item.credit) add(refs,'p',item.credit);
   if (item.kind==='alternative') {
     add(refs,'p','Basada en la revisión histórica '+item.basis+'. Las fuentes documentan el hecho original.');
-    link(refs,'Consultar la edición histórica del día','/1967?fecha='+month.value+'-'+day.value);
+    link(refs,'Consultar la edición histórica del día','/1967/'+month.value+'/'+day.value);
   }
   for (const url of item.refs) {
     const host = new URL(url).hostname;
@@ -202,7 +210,8 @@ function localKey() {
   return pad(now.getMonth()+1)+'-'+pad(now.getDate());
 }
 function show() {
-  let key = new URLSearchParams(location.protocol==='file:' ? location.hash.slice(1) : location.search).get('fecha') ?? localKey();
+  const path = location.pathname.match(/^\/1967\/([0-9]{2})\/([0-9]{2})\/?$/);
+  let key = path ? path[1]+'-'+path[2] : new URLSearchParams(location.protocol==='file:' ? location.hash.slice(1) : location.search).get('fecha') ?? localKey();
   let notice = '';
   if (!keys.includes(key)) {
     notice = key==='02-29'?'1967 no tuvo 29 de febrero. Se muestra el 28.':'Fecha inválida. Se muestra el 1 de enero.';
@@ -227,8 +236,14 @@ function show() {
   back.replaceChildren();
   const score = x => x.section==='Diario Oficial'?1:/Distrito Federal|Ciudad de México|Acapulco|Tijuana/.test(x.place)?-1:0;
   const items = [...days[key]].sort((a,b)=>score(a)-score(b));
-  byId('atlas-link').href = "{% url 'annual-atlas' %}?fecha="+key;
+  byId('atlas-link').href = '/1967/'+key.replace('-', '/')+'/atlas';
+  {% if not desk %}
+  if (location.protocol!=='file:') {
+    document.querySelector('link[rel=canonical]').href = 'https://arthexis.com'+editionUrl(path?key:null);
+  }
+  {% endif %}
   items.forEach(x=>story(lead,x,'',key));
+  if (/^#nota-/.test(location.hash)) byId(location.hash.slice(1))?.scrollIntoView();
   calendar(key);
   culture(key);
   {% if almanac %}renderDesk(key);{% endif %}
@@ -248,7 +263,7 @@ function show() {
 }
 function go(key) {
   if (location.protocol==='file:') location.hash = key?'fecha='+key:'';
-  else history.pushState(null,'',key?location.pathname+'?fecha='+key:location.pathname);
+  else history.pushState(null,'',editionUrl(key));
   show();
 }
 for (let i=1;i<=12;i++) month.add(new Option(stamp(pad(i)+'-01').toLocaleString('es',{month:'long'}),pad(i)));

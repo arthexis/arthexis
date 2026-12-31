@@ -1,25 +1,32 @@
 """Project only the reviewed version of each public article."""
-import json
-from importlib.resources import files
-
 from django.db.models import F, Prefetch
 
 from apps.configuration.codec import ConfigurationError
 
-from .chronicles import ADDITIONS, FIFTEENTH_BATCH, FOURTEENTH_BATCH, THIRTEENTH_BATCH, SIXTEENTH_BATCH, SEVENTEENTH_BATCH, EIGHTEENTH_BATCH, NINETEENTH_BATCH, TWENTIETH_BATCH, TWENTY_FIRST_BATCH, TWENTY_SECOND_BATCH, TWENTY_THIRD_BATCH, TWENTY_FOURTH_BATCH, TWENTY_FIFTH_BATCH, expanded
+from .archive import archive
+from .chronicles import expanded
 from .models import Citation, Listing, Revision
 from .ribbons import segments
-from .selection import selection
 
 
-def edition(campaign=None):
+def public_revisions():
+    """Only reviewed, currently published historical articles."""
+    return Revision.objects.filter(
+        article__campaign__isnull=True, article__original__isnull=True,
+        number=F("article__published"), review__isnull=False,
+    )
+
+
+def anchor(seed, pk=None):
+    """A stable fragment across corrected titles and editorial reordering."""
+    return "nota-" + (seed.replace("/", "-") if seed else str(pk))
+
+
+def edition(campaign=None, *, anchors=None):
     """Return the reader's existing compact year format without editorial metadata."""
     days, agenda = {}, {}
     updates = expanded()
-    rows = Revision.objects.filter(
-        article__campaign__isnull=True, article__original__isnull=True,
-        number=F("article__published"), review__isnull=False,
-    ).select_related("article", "place", "category").prefetch_related(
+    rows = public_revisions().select_related("article", "place", "category").prefetch_related(
         Prefetch("citation_set", queryset=Citation.objects.select_related("source").order_by("pk"))
     ).order_by("article_id")
     if campaign:
@@ -41,6 +48,8 @@ def edition(campaign=None):
             "title": row.title, "body": row.body, "place": row.place.name, "section": row.category.name,
             "refs": [c.source.url for c in row.citation_set.all()]})
         seed = row.article.seed or ""
+        if anchors is not None:
+            anchors.setdefault(key, []).append(anchor(seed, row.article_id))
         if (seed.startswith(("review34/", "chronicle/")) and row.number == 1
                 or seed.startswith("review34/") and row.number == 2 and key in updates
                 and row.body == updates[key]["body"] and row.provenance == updates[key]["credit"]):
@@ -63,13 +72,10 @@ def edition(campaign=None):
             "m": item.medium, "t": item.title, "v": item.venue, "h": item.hour,
             "p": item.place.name, "u": item.source.url})
     if len(days) != 365:
-        fallback = json.loads(files("arthexis").joinpath("annual.json").read_text(encoding="utf8"))
-        for key, item in (selection() | updates).items():
-            fallback["days"][key].append(item)
-        for key, item in ADDITIONS.items():
-            fallback["days"][key].append(item)
-        for batch in (THIRTEENTH_BATCH, FOURTEENTH_BATCH, FIFTEENTH_BATCH, SIXTEENTH_BATCH, SEVENTEENTH_BATCH, EIGHTEENTH_BATCH, NINETEENTH_BATCH, TWENTIETH_BATCH, TWENTY_FIRST_BATCH, TWENTY_SECOND_BATCH, TWENTY_THIRD_BATCH, TWENTY_FOURTH_BATCH, TWENTY_FIFTH_BATCH):
-            for (key, _slug), item in batch.items():
-                fallback["days"][key].append(item)
+        fallback, entries = archive()
+        if anchors is not None:
+            anchors.clear()
+            for seed, (key, _, _) in entries.items():
+                anchors.setdefault(key, []).append(anchor(seed))
         return fallback
     return {"days": days, "agenda": agenda}

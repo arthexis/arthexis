@@ -72,7 +72,7 @@ def test_editorial_context_is_explicit_and_dated(monkeypatch):
                 resource, = [r for r in RESOURCES if r.slug == SITES[name]]
                 assert resource.status == "Existente"
                 assert date.fromisoformat(resource.known) <= date.fromisoformat("1967-" + key)
-                assert target == f"/1967/atlas?fecha={key}#{resource.slug}"
+                assert target == f"/1967/{key[:2]}/{key[3:]}/atlas#{resource.slug}"
             else:
                 assert urlsplit(target).scheme == "https"
     assert links["12-30"]["Pésame a Canadá"]["Vincent Massey"].startswith("https://www.gg.ca/")
