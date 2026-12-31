@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+import {punches} from "./cards.js";
 import {mountDeck} from "./deck.js";
 import {available, execute} from "./session.js";
 import {examples, download} from "./runtime.js";
@@ -9,6 +10,10 @@ const metrics = get("metrics");
 let cancel, ready = false;
 const refresh = mountDeck(source);
 function select(button) {
+  if (button && source.r80) {
+    if (!confirm("¿Reemplazar el mazo R80 sin traducción por este ejemplo?")) return;
+    source.r80 = undefined;
+  }
   metrics.textContent = "";
   for (const item of document.querySelectorAll("nav button"))
     item.setAttribute("aria-pressed", item === button);
@@ -32,6 +37,11 @@ function busy(value) {
   stop.disabled = !value;
 }
 run.onclick = () => {
+  if (source.r80) {
+    state.textContent = "R80 · Sin traducción";
+    output.textContent = source.r80.reason;
+    return;
+  }
   metrics.textContent = "";
   busy(true);
   state.textContent = "Compilando y ejecutando…";
@@ -58,7 +68,12 @@ stop.onclick = () => cancel?.();
 source.onkeydown = e => {
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run.click(); }
 };
-get("save").onclick = () => download("programa.i", source.value);
+get("save").onclick = () => {
+  if (!source.r80) return download("programa.i",source.value);
+  state.textContent = "R80 · Sin traducción .i";
+  output.textContent = source.r80.reason;
+  download("programa.r80",punches(source.r80.rows));
+};
 async function check() {
   retry.hidden = true;
   ready = await available();
