@@ -15,6 +15,7 @@ from django.views.decorators.http import require_safe
 from apps.annual.almanac import almanac
 from apps.annual.atlas import RESOURCES, contextual_links
 from apps.annual.feed import edition
+from apps.annual.news_map import news_map
 from apps.annual.updates import updates
 from arthexis.public_web import public_view
 
@@ -67,6 +68,8 @@ def latest(request):
 def atlas(request, month=None, day=None):
     """Read-only catalogue independent of reader identity and campaign state."""
     return render(request, "base/annual/atlas.html", {
+        "map": news_map(request.GET.get("sin_punto", "1")),
+        "show_unplaced": "sin_punto" in request.GET,
         "return_path": _day_path(month, day) if month else reverse("annual-1967"),
         "resources": sorted(RESOURCES, key=lambda r: (r.country, r.place, r.title)),
         "kinds": sorted({r.kind for r in RESOURCES}),
