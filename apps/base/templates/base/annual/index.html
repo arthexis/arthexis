@@ -27,11 +27,25 @@ small{text-transform:uppercase;letter-spacing:.07em}
 h3{font-size:25px}
 aside p,details{font-size:18px}
 summary{cursor:pointer;padding:8px 0}
-footer{display:grid;grid-template-columns:1fr auto;gap:5px 12px}
-footer>details{grid-column:1/-1}
+footer{display:flex;align-items:flex-start;gap:clamp(12px,2vw,24px)}
+#imprint{margin:0;flex:0 0 111px;max-width:111px;text-align:center;break-inside:avoid;
+  color:#111;font:600 14px/1.25 "Archivo Narrow",Arial,sans-serif;overflow-wrap:anywhere}
+#imprint svg,#qr-link{display:block}
+#qr-link:focus-visible{outline:2px solid;outline-offset:2px}
+#imprint time,#imprint span{display:block}
+#imprint time{border-block:1px solid;padding:2px 0;margin-bottom:3px}
+#imprint .price{border-top:1px dotted;margin-top:3px;padding-top:3px}
+.press{flex:1;min-width:0;overflow-wrap:anywhere}
+.press-line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 14px;margin-bottom:5px}
+.press details{font-size:15px;line-height:1.35}
+.press details p{margin:5px 0}
+.press summary{padding:5px 0;min-height:34px}
+.press details a{font-size:inherit}
 footer .links{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 16px}
 #lead article:target{border-left:3px solid;padding-left:12px;scroll-margin-top:12px}
-@media(max-width:580px){footer{grid-template-columns:1fr}}
+@media(max-width:580px){footer .links{justify-content:flex-start;gap:4px 10px}
+  .press summary{min-height:44px;padding:10px 0}}
+@media(max-width:340px){footer{flex-direction:column}.press{width:100%}}
 article p a.context{color:inherit;text-decoration-thickness:1px;text-decoration-color:#843219}
 article p a.context:is(:hover,:focus-visible){color:#843219;text-decoration-thickness:2px}
 footer,#back{border-top:4px double;padding-top:12px;margin-top:18px}
@@ -146,9 +160,23 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 {{ almanac|json_script:"desk-data" }}
 {% endif %}
 <section id="back"></section>
-<footer>Editorial Arthexis · Horas locales.
+<footer>
+{% if not desk %}
+<figure id="imprint" hidden>
+<a id="qr-link" aria-label="Abrir el enlace público de esta edición" rel="noreferrer">
+<svg width="111" height="111" viewBox="-4 -4 37 37" shape-rendering="crispEdges" aria-hidden="true">
+<rect x="-4" y="-4" width="37" height="37" fill="#f6f1e3"/>
+<path id="qr-ink" fill="#000"/>
+</svg>
+</a>
+<figcaption><time id="print-date"></time><span>Drift 0</span>
+<span class="price">{{ cover_price|default:"50¢ M.N." }}</span>Precio recreado</figcaption>
+</figure>
+{% endif %}
+<div class="press">
+<div class="press-line"><span>Editorial Arthexis · Horas locales.</span>
 <div class="links"><a id="atlas-link" href="{% url 'annual-atlas' %}">Atlas del Anillo Dorado</a>
-<a href="{% url 'annual-updates' %}">Últimas Actualizaciones</a></div>
+<a href="{% url 'annual-updates' %}">Últimas Actualizaciones</a></div></div>
 <details><summary>Fuentes y mapas</summary>{% if context_links %}<p>Las referencias biográficas modernas pueden incluir hechos posteriores a esta edición.</p>{% endif %}Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.
 {% if almanac %}
 <p>Constelaciones · Cálculo aproximado para Monterrey (25°40′ N, 100°18′ O).
@@ -170,6 +198,7 @@ No se ha verificado el uso local en México en 1967.</p>
 Alfa Slab One en la cabecera, Oswald en los titulares, Source Serif 4 en las crónicas y Archivo Narrow en las secciones.
 <a href="{% url 'annual-font-licenses' %}">Créditos y licencias SIL Open Font License 1.1</a>
 </details>
+</div>
 </footer>
 {{ edition|json_script:"edition" }}
 {% if anchors %}{{ anchors|json_script:"story-anchors" }}{% endif %}

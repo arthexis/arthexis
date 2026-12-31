@@ -43,6 +43,7 @@ def annual(request, month=None, day=None):
     anchors = {}
     return render(request, "base/annual/index.html", {
         "canonical": canonical, "anchors": anchors,
+        "cover_price": getattr(settings, "ANNUAL_COVER_PRICE", None),
         "edition": edition(anchors=anchors), "almanac": almanac(), "context_links": contextual_links(),
     })
 

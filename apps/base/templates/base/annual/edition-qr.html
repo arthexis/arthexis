@@ -1,0 +1,91 @@
+// Local QR Model 2, version 3-M, byte mode, mask 0. Only short ASCII edition URLs.
+// One block: 44 data bytes, 26 Reed-Solomon check bytes, seven remainder bits.
+function editionMatrix(url) {
+  if (url.length>42 || /[^ -~]/.test(url)) throw new RangeError('URL de edición no admitida');
+  const size = 29;
+  const cells = Array.from({length:size},()=>Array(size).fill(null));
+  const bytes = [0x40 | url.length>>4];
+  let carry = url.length & 15;
+  for (const c of url) {
+    const value = c.charCodeAt(0);
+    bytes.push((carry<<4) | value>>4);
+    carry = value & 15;
+  }
+  bytes.push(carry<<4); // four terminator bits
+  for (let i=0;bytes.length<44;i++) bytes.push(i%2 ? 0x11 : 0xec);
+
+  function product(x,y) {
+    let result = 0;
+    while (y) {
+      if (y&1) result ^= x;
+      x = (x<<1) ^ (x&128 ? 0x11d : 0);
+      y >>= 1;
+    }
+    return result;
+  }
+  const polynomial = [1];
+  for (let i=0,root=1;i<26;i++,root=product(root,2)) {
+    polynomial.push(0);
+    for (let j=i+1;j>0;j--) polynomial[j] ^= product(polynomial[j-1],root);
+  }
+  const parity = Array(26).fill(0);
+  for (const byte of bytes) {
+    const factor = byte ^ parity.shift();
+    parity.push(0);
+    for (let j=0;j<26;j++) parity[j] ^= product(factor,polynomial[j+1]);
+  }
+  bytes.push(...parity,0);
+
+  // Finder squares with separators, alignment square and timing tracks.
+  for (let i=0;i<size;i++) cells[i][6] = cells[6][i] = i%2===0;
+  for (const [x,y,r] of [[3,3,4],[25,3,4],[3,25,4],[22,22,2]]) {
+    for (let dy=-r;dy<=r;dy++) for (let dx=-r;dx<=r;dx++) {
+      if (!cells[y+dy] || x+dx<0 || x+dx>=size) continue;
+      const d = Math.max(Math.abs(dx),Math.abs(dy));
+      cells[y+dy][x+dx] = r===2 ? d!==1 : d!==2 && d!==4;
+    }
+  }
+  // Two copies of the format word for M / mask 0, skipping timing cells.
+  for (let i=0;i<15;i++) {
+    const dark = Boolean(0x5412 & (1<<i));
+    if (i<8) {
+      cells[i<6 ? i : i+1][8] = dark;
+      cells[8][size-1-i] = dark;
+    } else {
+      cells[8][i===8 ? 7 : 14-i] = dark;
+      cells[size-15+i][8] = dark;
+    }
+  }
+  cells[size-8][8] = true;
+  let bit = 0, up = true;
+  for (let right=size-1;right>0;right-=2) {
+    if (right===6) right--;
+    for (let row=0;row<size;row++) {
+      const y = up ? size-1-row : row;
+      for (let x=right;x>=right-1;x--) {
+        if (cells[y][x]!==null) continue;
+        const value = Boolean(bytes[bit>>3] & (128>>(bit%8)));
+        cells[y][x] = value !== ((x+y)%2===0);
+        bit++;
+      }
+    }
+    up = !up;
+  }
+  return cells;
+}
+
+function printEdition(key, url) {
+  const stamp = byId('imprint');
+  const matrix = editionMatrix(url);
+  const path = [];
+  matrix.forEach((row,y)=>row.forEach((dark,x)=>{
+    if (dark) path.push('M'+x+' '+y+'h1v1h-1z');
+  }));
+  byId('qr-ink').setAttribute('d',path.join(''));
+  byId('qr-link').href = url;
+  const date = byId('print-date');
+  date.dateTime = '1967-'+key;
+  date.textContent = new Date(date.dateTime+'T12:00:00').toLocaleDateString(
+    'es-MX',{day:'numeric',month:'short',year:'numeric'});
+  stamp.hidden = false;
+}
