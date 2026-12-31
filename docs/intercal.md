@@ -88,7 +88,9 @@ original diagnostics. Printing uses the local browser. Both editions share
 the same text, input, output and compiler.
 
 2027 navigates to the existing /uranus notebook. The same selector returns
-to /intercal (1972) or /intercal?edition=1967. Save edits before switching
-between applications. Neither program nor runtime state is transferred.
+to /intercal (1972) or /intercal?edition=1967. When leaving the editor via the selector, the source is kept in tab-local
+session storage and consumed on the next editor load. It is never passed in
+the URL or imported into the notebook. Save notebook edits before leaving.
+Standard input, output and runtime state are not transferred.
 98472 is disabled pending a future design for agents with GitHub references
 and line-by-line explanations.
