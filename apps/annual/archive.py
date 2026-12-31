@@ -148,6 +148,10 @@ BATCHES = {
         "2026-12-31T22:17:21+00:00", "d720af4acdec20db43e698e31224779db3c8656f",
         "6835a27b9b2883504005019691595dd8ea9fbe29326783d02f05c1bc833f059d",
     ),
+    "Historical chronicles XXXIII": (
+        "2026-12-31T22:38:56+00:00", "cee69f306f1b985d0a5b0ca7803e1128f4735fc0",
+        "4daa4a76845efcdf276c153e290b20cebe440f25f6b18b267c32ee9dfa9ddae1",
+    ),
 }
 
 
