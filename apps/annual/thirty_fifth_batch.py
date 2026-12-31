@@ -639,7 +639,7 @@ STORIES = {
     ),
     ("08-02", "trejo-carrillo"): (
         "México, D. F.", "Artes",
-        "Dos exposiciones en Insurgentes Sur",
+        "Raquel Trejo y Humberto Carrillo Gil en la Galería Chapultepec",
         "Las obras recientes de Raquel Trejo se presentan hoy en la Galería Chapultepec. En la "
         "misma casa, en el número 11 bis de Insurgentes Sur, la galería propone al público "
         "volver a descubrir la pintura de Humberto Carrillo Gil con una exposición de sus "
