@@ -30,8 +30,10 @@ def main():
         page.on("request", lambda request: resources.append(request.url.split("/")[-1]))
         page.goto(origin + "/intercal")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        expect(page).to_have_title("Intercal-67")
-        expect(page.locator("h1")).to_have_text("Intercal-67")
+        expect(page).to_have_title("INTERCAL")
+        expect(page.locator("h1")).to_have_text("INTERCAL")
+        expect(page.locator("#edition")).to_have_value("1967")
+        expect(page.locator(".punch")).to_have_count(1)
         run = page.locator("#run")
         metrics = page.locator("#metrics")
 
@@ -52,6 +54,12 @@ def main():
             if name == "Hola":
                 for _ in range(3):
                     execute(output, True)
+        expect(page.locator(".punch")).to_have_count(2)
+        program = page.locator("#source").input_value()
+        page.locator("#edition").select_option("1972")
+        expect(page.locator("#cards")).to_be_hidden()
+        expect(page.locator("#source")).to_have_value(program)
+        expect(page.locator("#output")).to_have_text("II III V VII XI")
         page.locator("#source").fill("DO WRITE IN .1\nPLEASE READ OUT .1\nDO GIVE UP\n")
         for number, expected, hit in (("ONE", "I", False), ("TWO", "II", True), ("ONE", "I", True)):
             page.locator("#stdin").fill(number + "\n")
