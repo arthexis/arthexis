@@ -19,10 +19,11 @@ def test_editor_without_release(client, monkeypatch, tmp_path):
     assert client.post("/intercal").status_code == 405
     with override_settings(PUBLIC_WEB=False):
         page = client.get("/intercal")
+        assert client.get("/intercal-67").content == page.content
         assert client.get("/intercal/ui/runtime.js").status_code == 200
         assert client.head(BASE + "site/engine.mjs").status_code == 503
-    assert b"<title>Intercal-67</title>" in page.content
-    assert b"<h1>Intercal<span>-67</span></h1>" in page.content
+    assert b"<title>INTERCAL</title>" in page.content
+    assert b"<h1>INTERCAL</h1>" in page.content
     assert page.status_code == 200
     assert (BASE + intercal.SOURCE).encode() in page.content
     assert b"__REVISION__" not in page.content
