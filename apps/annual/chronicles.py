@@ -36,6 +36,7 @@ from .thirty_third_batch import STORIES as THIRTY_THIRD_STORIES
 from .thirty_fourth_batch import STORIES as THIRTY_FOURTH_STORIES
 from .thirty_fifth_batch import STORIES as THIRTY_FIFTH_STORIES
 from .thirty_sixth_batch import STORIES as THIRTY_SIXTH_STORIES
+from .thirty_seventh_batch import STORIES as THIRTY_SEVENTH_STORIES
 from .twelfth_batch import STORIES as TWELFTH_STORIES
 
 RACE = "https://www.formula1.com/en/results/1967/races/244/south-africa/race-result"
@@ -455,3 +456,4 @@ THIRTY_THIRD_BATCH = {key: _story(*record) for key, record in THIRTY_THIRD_STORI
 THIRTY_FOURTH_BATCH = {key: _story(*record) for key, record in THIRTY_FOURTH_STORIES.items()}
 THIRTY_FIFTH_BATCH = {key: _story(*record) for key, record in THIRTY_FIFTH_STORIES.items()}
 THIRTY_SIXTH_BATCH = {key: _story(*record) for key, record in THIRTY_SIXTH_STORIES.items()}
+THIRTY_SEVENTH_BATCH = {key: _story(*record) for key, record in THIRTY_SEVENTH_STORIES.items()}
