@@ -105,9 +105,13 @@ An unsupported textual program remains available in 1972 and can still
 run through the compiler with its ordinary diagnostics.
 
 2027 navigates to the existing /uranus notebook. The same selector returns
-to /intercal (1972) or /intercal?edition=1967. When leaving the editor via the selector, the source (or unresolved physical rows with their source layout) is kept in tab-local
-session storage and consumed on the next editor load. It is never passed in
-the URL or imported into the notebook. Save notebook edits before leaving.
-Standard input, output and runtime state are not transferred.
+to /intercal (1972) or /intercal?edition=1967. Active years show the first
+eight characters of the C-INTERCAL component revision in the verified
+CycloneDX SBOM. The emitter, headers and runtime must agree. Without the
+artifact the selector displays years alone. No compiler changes on a view switch.
+
+The three starter files and user programs have stable IDs. A rename changes
+the visible name and download name. No code goes in a URL. See
+[Uranus](uranus.md) for local storage, export and erasure.
 98472 is disabled pending a future design for agents with GitHub references
 and line-by-line explanations.

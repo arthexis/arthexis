@@ -140,7 +140,7 @@ def check_raw(page, origin):
         expect(page.locator("#output")).to_contain_text(f"fila {row+1}")
         with page.expect_download() as event:
             page.locator("#save").click()
-        assert event.value.suggested_filename == "programa.r80"
+        assert event.value.suggested_filename.endswith(".r80")
         bits = event.value.path().read_text().splitlines()
         assert len(bits) == 12 and all(len(r) == 80 for r in bits)
         assert bits[row][col] == "1" or (row, col) in ((2, 16), (1, 14))
@@ -150,7 +150,6 @@ def check_raw(page, origin):
         picker.select_option("1967")
         assert paper.locator("path").nth(1).get_attribute("d") == raw
         if col == 79:
-            page.once("dialog", lambda d: d.accept())
             picker.select_option("2027")
             expect(page.locator("h1")).to_have_text("Uranus")
             picker.select_option("1967")
@@ -358,7 +357,7 @@ def check_structure(page, origin):
     action.select_option("delete")
     save.click()
     assert text.input_value().startswith("DO GIVE UP\n" * 9 + "DO (1000) NEXT")
-    page.get_by_text("Romanos", exact=True).click()
+    page.get_by_text("Romanos.i", exact=True).click()
     edit.press("Shift+Enter")
     dialog.locator("select").first.select_option("0")
     dialog.locator("input").fill(".1 <- #42")
@@ -415,7 +414,7 @@ def main():
             ("Romanos", "XIV"),
             ("Criba", "II III V VII XI"),
         ):
-            page.get_by_role("button", name=name).click()
+            page.get_by_role("button", name=name+".i").click()
             execute(output, False)
             if name == "Hola":
                 for _ in range(3):
@@ -435,6 +434,7 @@ def main():
         assert len(workers) == 1
         for asset in ("clang.wasm", "lld.wasm", "sysroot.tar", "libick.a"):
             assert resources.count(asset) == 1, (asset, resources)
+        greeting = page.locator("#source").input_value()
         page.locator("#source").fill(
             "DO (4999) NEXT\nPLEASE DO GIVE UP\nDO GIVE UP\nDO GIVE UP\n"
         )
@@ -454,6 +454,7 @@ def main():
         with page.expect_download() as event:
             page.locator("#save").click()
         assert event.value.path().read_text() == page.locator("#source").input_value()
+        page.locator("#source").fill(greeting)
         page.clock.install()
         page.get_by_role("button", name="Hola").click()
         execute("Hola!", False)
@@ -531,7 +532,6 @@ def main():
         program = program.replace("#42", "#123")
         assert source.input_value() == program
         expect(second).to_be_focused()
-        other.once("dialog", lambda dialog: dialog.accept())
         picker.select_option("2027")
         expect(other.locator("h1")).to_have_text("Uranus")
         picker.select_option("1972")

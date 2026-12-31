@@ -1,6 +1,8 @@
 """Anonymous INTERCAL editor. Only the browser handles user programs."""
 
 import hashlib
+import json
+import re
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -63,7 +65,7 @@ def _headers(response):
 @require_safe
 def editor(request, filename="index.html"):
     """Serve the editor only with a verified release on public hosts."""
-    if filename not in {"index.html", "editor.js", "runtime.js", "editor.css", "session.js", "cards.js", "deck.js", "edition.js", "edition.css"}:
+    if filename not in {"index.html", "editor.js", "runtime.js", "editor.css", "session.js", "cards.js", "programs.js", "deck.js", "edition.js", "edition.css"}:
         raise Http404
     return _ui(filename)
 
@@ -86,10 +88,27 @@ def _release():
         raise
 
 
+def _compiler_version():
+    """Use the verified pair's common emitter/runtime revision, never a guessed release."""
+    try:
+        manifest = json.loads(_release().read("site/sbom.cdx.json"))
+        parts = {item["name"]: item.get("version") for item in manifest["components"]}
+        emitter = parts["C-INTERCAL emitter"]
+        if (manifest["metadata"]["component"]["version"] == REVISION
+                and emitter == parts["C-INTERCAL libick and headers"]
+                and re.fullmatch(r"[a-f0-9]{40}", emitter)):
+            return emitter.encode("ascii")
+    except (OSError, BadZipFile, ValueError, KeyError, TypeError):
+        pass
+    return b""
+
+
 def _ui(filename):
     if settings.PUBLIC_WEB:
         _release()
     data = (UI / filename).read_bytes().replace(b"__REVISION__", REVISION.encode())
+    if filename == "edition.js":
+        data = data.replace(b"__COMPILER__", _compiler_version())
     response = HttpResponse(data, content_type=TYPES[Path(filename).suffix])
     response["Cache-Control"] = "no-cache"
     return _headers(response)

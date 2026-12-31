@@ -38,22 +38,18 @@ def portable_limits(page):
     }""", padding)
     accepted = export()
     assert accepted.stat().st_size == limit - 1
-    page.locator("#save").click()
-    expect(page.locator("#message")).to_contain_text("Guardado")
-    page.evaluate("window.savedCopy = sessionStorage.getItem('uranus.v1')")
+    page.evaluate("window.savedCopy = localStorage.getItem('intercal.programs.v1')")
     last = page.locator("section > textarea").last
     last.evaluate("el => el.value += 'é'")
     original = last.input_value()
     page.locator("#export").click()
     expect(page.locator("#message")).to_contain_text("No se exportó")
-    page.locator("#save").click()
-    expect(page.locator("#message")).to_contain_text("No se pudo guardar")
     page.locator("#file").set_input_files(
         {"name": "over.ipynb", "mimeType": "application/json", "buffer": accepted.read_bytes() + b"  "}
     )
     expect(page.locator("#message")).to_contain_text("No se abrió")
     assert last.input_value() == original and len(downloads) == 3
-    assert page.evaluate("savedCopy === sessionStorage.getItem('uranus.v1')")
+    assert page.evaluate("savedCopy === localStorage.getItem('intercal.programs.v1')")
     page.locator("#file").set_input_files(accepted)
     expect(page.locator("#message")).to_contain_text("Cuaderno abierto")
     assert last.input_value() == original[:-1]
@@ -163,7 +159,7 @@ def main():
         with page.expect_download() as event:
             page.locator("#export").click()
         data = json.loads(event.value.path().read_bytes())
-        assert data["nbformat"] == 4
+        assert data["format"] == "uranus" and data["version"] == 1
         assert data["cells"][1]["outputs"][0]["text"].strip() == "XIV"
         page.set_viewport_size({"width": 360, "height": 820})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -191,11 +187,9 @@ def main():
         note.get_by_role("button", name="Eliminar celda").click()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         undo.click()
-        page.locator("#save").click()
-        expect(page.locator("#message")).to_contain_text("Guardado")
+        expect(page.locator("#save,#restore")).to_have_count(0)
         page.reload()
         page.on("dialog", lambda dialog: dialog.accept())
-        page.locator("#restore").click()
         expect(page.locator("section").nth(-2).locator("strong")).to_have_text("Mundo")
         expect(first.locator("pre")).to_be_empty()
         page.locator(".note").last.get_by_role("button", name="Eliminar celda").click()
@@ -213,6 +207,8 @@ def main():
         expect(page.locator("#progress")).to_contain_text("0 de 3")
         expect(programs.nth(1).locator("[role=status]")).to_have_text("Sin ejecutar")
         portable_limits(page)
+        page.locator("#erase").click()
+        expect(page.locator(".program")).to_have_count(3)
         session_contract(page)
         assert not blocked, blocked
         browser.close()
