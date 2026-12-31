@@ -145,9 +145,16 @@ def _worker(archive, *, session=False):
         (b'"libick.a"]){', b'"libick.a"].map(async file => {'),
         (b"}\n    return files;", b"}));\n    return files;"),
         (b"let module,hit=false", b"let load_ms=0,module,hit=false"),
-        (b"runtime??=loadRuntime()", b"const loading=performance.now(); runtime??=loadRuntime()"),
-        (b"const result=await compile(", b"await Promise.all([runtime,prepare()]); "
-         b"load_ms=performance.now()-loading; const result=await compile("),
+        (b"let runtime, cached;", b"let runtime, cached;\n" + (UI / "preload.js").read_bytes()),
+        (b"self.onmessage=async ({data})=>{",
+         b'self.onmessage=async ({data})=>{ if(data?.mode==="prepare")return warm();'),
+        (b"const m=await createIck({",
+         b"const startLoad=performance.now(),emitter=await prepareCompiler();"
+         b"load_ms=performance.now()-startLoad;"
+         b"const m=await createIck({instantiateWasm(imports,ready){"
+         b"const instance=new WebAssembly.Instance(emitter,imports);"
+         b"ready(instance,emitter);return instance.exports;},"),
+        (b"runtime??=loadRuntime().catch(error=>{runtime=null;throw error;});", b""),
         (b"compile:compilation,\n        run:", b"compile:compilation,load_ms,\n        run:"),
     )
     for token, replacement in changes:
