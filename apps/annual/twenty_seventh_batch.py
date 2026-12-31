@@ -202,7 +202,7 @@ STORIES = {
         "a su vez una exposición de Vicente Rojo, anunciada hasta el 9 de diciembre.",
         "Reconstrucción del 15 de noviembre de 1967 · Justino Fernández, Catálogo de las "
         "exposiciones de arte en 1967, IIE-UNAM (1968), PDF 163. Vicente Rojo y Arnost Paderlik. "
-        "El plazo corresponde sólo a la primera muestra.",
+        "El plazo corresponde sólo a la exposición de Vicente Rojo.",
         "https://www.analesiie.unam.mx/index.php/analesiie/article/download/2480/2434/2856#page=163",
     ),
     ("12-06", "marchand-paisajes"): (
