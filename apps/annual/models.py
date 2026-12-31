@@ -7,6 +7,13 @@ from django.db.models import Q
 
 from apps.configuration.models import ImmutableModel
 
+from .drift import (
+    Drift as Drift,
+    DriftCampaign as DriftCampaign,
+    DriftDerivedEvent as DriftDerivedEvent,
+    DriftHistoricalReference as DriftHistoricalReference,
+)
+
 
 class Edition(models.Model):
     day = models.DateField(primary_key=True)

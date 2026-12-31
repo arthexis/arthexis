@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 
 from django.urls import reverse
 
+from . import tlatelolco
+
 
 @dataclass(frozen=True)
 class Resource:
@@ -558,6 +560,52 @@ RESOURCES = (
         "https://texashistory.unt.edu/ark:/67531/metapth451418/",
         issued="Impresión de 1975 según el catálogo de UNT",
         supplements=(("Elmendorf · USGS", "https://texashistory.unt.edu/ark:/67531/metapth446514/"),),
+    ),
+    Resource(
+        "copredal-acuerdo", "México", "Tlatelolco · Distrito Federal", "Discurso",
+        "Alfonso García Robles ante la comisión preparatoria", "12 de febrero de 1967",
+        "En la sesión 47, el presidente de la comisión recapitula la negociación y el debate "
+        "sobre la entrada en vigor del tratado. Véanse las páginas 12 y 13.",
+        "OPANAL · COPREDAL/S/Inf.52", tlatelolco.SPEECH_12,
+        issued="12 de febrero de 1967",
+    ),
+    Resource(
+        "copredal-actas", "México", "Tlatelolco · Distrito Federal", "Actas resumidas",
+        "Del texto aprobado al Acta Final", "12 a 14 de febrero de 1967",
+        "La sesión 47 recoge la aprobación del tratado. Las sesiones 48 y 49, del 13 y 14, "
+        "tratan las dos lecturas del Acta Final. Las fechas de reunión preceden a la "
+        "distribución de estos resúmenes.",
+        "OPANAL · COPREDAL/AR/47, 48 y 49", tlatelolco.MINUTES_47,
+        issued="28 de febrero de 1967",
+        supplements=(("Sesión 48", tlatelolco.MINUTES_48), ("Sesión 49", tlatelolco.MINUTES_49)),
+    ),
+    Resource(
+        "copredal-clausura", "México", "Tlatelolco · Distrito Federal", "Discurso y acta",
+        "La clausura y la apertura a firma", "14 de febrero de 1967",
+        "García Robles, al frente de la delegación mexicana, sitúa el acuerdo regional en "
+        "el camino hacia el desarme. El acta de la sesión 50 identifica a los países "
+        "llamados a firmar. La firma no equivale a la ratificación.",
+        "OPANAL · COPREDAL/S/Inf.55 y COPREDAL/AR/50", tlatelolco.SPEECH_14,
+        issued="Discurso del 14 de febrero. Acta distribuida el 28 de febrero de 1967",
+        supplements=(("Sesión 50", tlatelolco.MINUTES_50),),
+    ),
+    Resource(
+        "tratado-tlatelolco", "México", "Tlatelolco · Distrito Federal", "Tratado",
+        "Tratado de Tlatelolco", "14 de febrero de 1967",
+        "Texto original en español desde la página 282, con los dos protocolos adicionales. "
+        "Los artículos 25, 26 y 28 distinguen firma, ratificación y entrada en vigor. "
+        "Las notas del registro incluyen hechos posteriores a la ceremonia.",
+        "Naciones Unidas · Colección de Tratados, vol. 634, núm. 9068", tlatelolco.TREATY,
+        issued="Registrado por México el 26 de abril de 1968",
+    ),
+    Resource(
+        "fondo-garcia-robles", "México", "Ciudad de México · archivo de la Cancillería", "Directorio",
+        "Fondo Alfonso García Robles", "1930–1992",
+        "Guía posterior para localizar el fondo. El intervalo corresponde a la documentación. "
+        "La relación no identifica expedientes concretos de Tlatelolco ni acredita su acceso.",
+        "Secretaría de Relaciones Exteriores · Archivos Particulares",
+        "https://portales.sre.gob.mx/acervo/images/dir_archivos/Archivos_Parti.pdf",
+        issued="Directorio sin fecha impresa",
     ),
 )
 
