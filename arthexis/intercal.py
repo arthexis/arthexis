@@ -10,8 +10,10 @@ from asgiref.sync import sync_to_async
 from django.core.handlers.asgi import ASGIRequest
 from django.conf import settings
 from django.http import FileResponse, Http404, HttpResponse, StreamingHttpResponse
+from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_safe
 
+from arthexis.intercal_delivery import NotAcceptable, representation
 from arthexis.public_web import public_view
 
 REVISION = "c68889f4d4f508620cafb597a6993f586877e202"
@@ -184,6 +186,11 @@ def asset(request, member):
         if member == "site/vendor/browsercc/toolchain.mjs":
             return _toolchain(archive)
         entry = archive.getinfo(member)
+        encoded, varies = representation(request, archive, entry)
+    except NotAcceptable:
+        return _headers(HttpResponse(status=406, headers={
+            "Cache-Control": "no-store", "Vary": "Accept-Encoding",
+        }))
     except KeyError as error:
         raise Http404 from error
     except (OSError, BadZipFile, ValueError):
@@ -191,7 +198,7 @@ def asset(request, member):
     if request.method == "HEAD":
         response = HttpResponse()
     else:
-        stream = archive.open(entry)
+        stream = encoded or archive.open(entry)
         if isinstance(request, ASGIRequest):
             response = StreamingHttpResponse(_async_chunks(stream))
         else:
@@ -200,6 +207,10 @@ def asset(request, member):
     response["Content-Type"] = TYPES.get(
         Path(member).suffix, "application/octet-stream"
     )
-    response["Content-Length"] = entry.file_size
+    if varies:
+        patch_vary_headers(response, ["Accept-Encoding"])
+    if encoded:
+        response["Content-Encoding"] = "gzip"
+    response["Content-Length"] = encoded.length if encoded else entry.file_size
     response["Cache-Control"] = "public, max-age=31536000, immutable"
     return _headers(response)
