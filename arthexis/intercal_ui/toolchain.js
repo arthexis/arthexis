@@ -11,9 +11,11 @@ async function resource(name) {
 
 async function loadModule(name) {
   const response = await resource(name);
-  return WebAssembly.compileStreaming
+  const module = await (WebAssembly.compileStreaming
     ? WebAssembly.compileStreaming(response)
-    : WebAssembly.compile(await response.arrayBuffer());
+    : WebAssembly.compile(await response.arrayBuffer()));
+  performance.mark(name+"-compiled");
+  return module;
 }
 
 let assets;
