@@ -7,7 +7,7 @@ export function mountDeck(source) {
   const print = get("printDeck");
   document.addEventListener("editionchange", refresh);
   print.onclick = () => window.print();
-  let cursor = 0;
+  const positions = new Map();
   function refresh() {
     get("cards").hidden = edition.value !== "1967";
     container.replaceChildren();
@@ -23,6 +23,7 @@ export function mountDeck(source) {
     print.disabled = false;
     warning.textContent = "Edita números con las flechas y espacio o toca una posición. Para otros cambios usa el texto.";
     for (let page=0;page<count;page++) {
+      let cursor = positions.get(page) ?? 0;
       const rows = deck.rows.slice(page*12,page*12+12);
       const card = document.createElement("article");
       const title = document.createElement("strong");
@@ -52,6 +53,7 @@ export function mountDeck(source) {
       mark.setAttribute("class","mark");
       const position = document.createElement("small");
       function locate() {
+        positions.set(page, cursor);
         const col = cursor%80, row = Math.floor(cursor/80);
         mark.setAttribute("d","M"+(col*10)+" "+row*16+"h10v16h-10z");
         const punched = rows[row]?.bits[col] === "1";
