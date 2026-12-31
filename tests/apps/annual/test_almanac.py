@@ -65,7 +65,7 @@ def test_public_issues_and_read_only_density(client, settings):
     assert "Historia documentada" not in html
     assert "Sin efeméride cotejada" not in html
     assert "Sin programación verificada" not in html
-    assert "<footer>Editorial Arthexis · Horas locales." in html
+    assert "Editorial Arthexis · Horas locales." in html.split("<footer>")[1].split("</footer>")[0]
     assert "Almanaque del día" not in html and 'href="#desk"' not in html
     assert '<section id="desk" tabindex="-1" aria-label="Almanaque de la edición">' in html
     assert "SMN-CONAGUA · Observaciones históricas." in html

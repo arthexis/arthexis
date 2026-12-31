@@ -26,12 +26,23 @@ function link(parent, text, href) {
   node.href = href;
   node.rel = 'noreferrer';
 }
+{% if not desk %}
+{% include "base/annual/edition-qr.html" %}
+// Only the historical edition is public. Never copy arbitrary query data or fragments.
+function publicPath(key) {
+  return '/1967'+(key?'/'+key.replace('-', '/'):'');
+}
+function sharePath(key) {
+  const values = new URLSearchParams(location.search).getAll('drift');
+  return publicPath(key)+(values.length===1 && values[0]==='0'?'?drift=0':'');
+}
+{% endif %}
 function editionUrl(key) {
   if (location.protocol==='file:') return key?'#fecha='+key:'#';
   {% if desk %}
   return location.pathname+(key?'?fecha='+key:'');
   {% else %}
-  return '/1967'+(key?'/'+key.replace('-', '/'):'');
+  return sharePath(key);
   {% endif %}
 }
 function calendar(key) {
@@ -226,7 +237,13 @@ function show() {
   byId('next').disabled = index===364;
   byId('prev').onclick = ()=>go(keys[index-1]);
   byId('next').onclick = ()=>go(keys[index+1]);
+  {% if desk %}
   byId('share').href = editionUrl(key);
+  {% else %}
+  const target = 'https://arthexis.com'+sharePath(key);
+  byId('share').href = target;
+  printEdition(key,target);
+  {% endif %}
   byId('date').textContent = format(key);
   document.title = 'El Correo del Mundo · '+format(key);
   byId('number').textContent = 'Núm. '+(index+1);
@@ -239,7 +256,7 @@ function show() {
   byId('atlas-link').href = '/1967/'+key.replace('-', '/')+'/atlas';
   {% if not desk %}
   if (location.protocol!=='file:') {
-    document.querySelector('link[rel=canonical]').href = 'https://arthexis.com'+editionUrl(path?key:null);
+    document.querySelector('link[rel=canonical]').href = 'https://arthexis.com'+publicPath(path?key:null);
   }
   {% endif %}
   items.forEach(x=>story(lead,x,'',key));
