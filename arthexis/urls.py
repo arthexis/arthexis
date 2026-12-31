@@ -24,6 +24,7 @@ urlpatterns = [
     path("uranus", intercal.uranus, name="uranus"),
     path("uranus/ui/<str:filename>", intercal.uranus),
     path("intercal", intercal.editor, name="intercal"),
+    path("intercal-67", intercal.editor),
     path("intercal/ui/<str:filename>", intercal.editor),
     path(f"intercal/{intercal.REVISION}/<path:member>", intercal.asset),
     path("1967", annual, name="annual-1967"),
