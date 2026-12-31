@@ -47,10 +47,10 @@ def test_updates_match_archive_and_all_reader_targets(client):
     for page in ("0", "-1", "34", "abc", "999999999999"):
         assert client.get(url, {"page": page}).status_code == 404
     fallback = updates()
-    assert len(fallback) == len({item.fragment for item in fallback}) == 807
+    assert len(fallback) == len({item.fragment for item in fallback}) == 824
     assert sum(item.updated == datetime.fromisoformat(BATCHES["Published in #862"][0]) for item in fallback) == 463
     assert sum(item.updated == datetime.fromisoformat(BATCHES["Approved selection of 34"][0]) for item in fallback) == 34 - 7
-    assert fallback[0].updated == datetime.fromisoformat(BATCHES["Historical chronicles XXVII"][0])
+    assert fallback[0].updated == datetime.fromisoformat(BATCHES["Historical chronicles XXVIII"][0])
     call_command("seed_annual")
     assert updates() == fallback
     call_command("seed_annual")
@@ -120,22 +120,22 @@ def test_every_seed_revision_has_evidence():
 
 
 def test_missing_evidence_preserves_last_batch(client, monkeypatch):
-    # Simulate adding XXVII before recording the editorial commit.
+    # Simulate adding XXVIII before recording the editorial commit.
     baseline = updates()
-    label = "Historical chronicles XXVII"
+    label = "Historical chronicles XXVIII"
     record = BATCHES[label]
     monkeypatch.delitem(BATCHES, label)
     missing = updates()
-    assert len(missing) == 807
-    assert missing[:-22] == baseline[22:]
-    assert [item.fragment for item in missing[-22:]] == [item.fragment for item in baseline[:22]]
-    assert all(item.imported and item.updated is None for item in missing[-22:])
-    assert sum(map(len, edition()["days"].values())) == 807
+    assert len(missing) == 824
+    assert missing[:-17] == baseline[17:]
+    assert [item.fragment for item in missing[-17:]] == [item.fragment for item in baseline[:17]]
+    assert all(item.imported and item.updated is None for item in missing[-17:])
+    assert sum(map(len, edition()["days"].values())) == 824
     call_command("seed_annual")
     call_command("seed_annual")
     assert updates() == missing
-    assert client.get(reverse("annual-updates"), {"page": 32}).content.count(b"Sin fecha acreditada") == 15
-    assert client.get(reverse("annual-updates"), {"page": 33}).content.count(b"Sin fecha acreditada") == 7
+    assert client.get(reverse("annual-updates"), {"page": 32}).content.count(b"Sin fecha acreditada") == 0
+    assert client.get(reverse("annual-updates"), {"page": 33}).content.count(b"Sin fecha acreditada") == 17
     for invalid in (("invalid", *record[1:]), (record[0], "", record[2]), (*record[:2], "wrong")):
         monkeypatch.setitem(BATCHES, label, invalid)
         assert updates() == missing
