@@ -47,15 +47,18 @@ STORIES = {
         "21. ComSatCorp, comunicado indirecto.",
         "https://www.nasa.gov/wp-content/uploads/2023/04/1967.pdf#page=32",
     ),
-    ("02-21", "barbados-gatt"): (
+    ("02-15", "barbados-gatt"): (
         "Barbados", "Economía",
         "Barbados se incorpora al acuerdo de aranceles y comercio",
         "Barbados pasó hoy a ser parte contratante de pleno derecho del Acuerdo General sobre "
         "Aranceles Aduaneros y Comercio. La isla antillana es la primera en incorporarse este "
         "año al convenio, conocido en el comercio internacional por sus iniciales inglesas, "
         "GATT.",
-        "Reconstrucción del 21/02/1967 · Anuario de las Naciones Unidas de 1967, registro "
-        "retrospectivo, p. 926. Fecha de ingreso.",
+        "Reconstrucción del 15/02/1967 · OMC, relación de partes contratantes del GATT y ficha "
+        "de Barbados, ambas retrospectivas. Coinciden en el 15 de febrero. El Anuario de la "
+        "ONU de 1967, p. 926, consigna el 21.",
+        "https://www.wto.org/english/thewto_e/gattmem_e.htm",
+        "https://www.wto.org/english/thewto_E/countries_E/barbados_E.htm",
         "https://digitallibrary.un.org/record/860183/files/1122896-EN.pdf#page=935",
     ),
     ("02-23", "saros-guayana"): (
