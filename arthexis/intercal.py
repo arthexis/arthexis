@@ -61,7 +61,7 @@ def _headers(response):
 @require_safe
 def editor(request, filename="index.html"):
     """Serve the editor only with a verified release on public hosts."""
-    if filename not in {"index.html", "editor.js", "runtime.js", "editor.css", "session.js", "cards.js", "deck.js"}:
+    if filename not in {"index.html", "editor.js", "runtime.js", "editor.css", "session.js", "cards.js", "deck.js", "edition.js", "edition.css"}:
         raise Http404
     return _ui(filename)
 
