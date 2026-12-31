@@ -8,6 +8,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.annual.chronicles import ADDITIONS, EIGHTH_BATCH, ELEVENTH_BATCH, FIFTH_BATCH, FOURTH_BATCH, NINTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, TENTH_BATCH, THIRD_BATCH, TWELFTH_BATCH, THIRTEENTH_BATCH, FOURTEENTH_BATCH, FIFTEENTH_BATCH, SIXTEENTH_BATCH, SEVENTEENTH_BATCH, EIGHTEENTH_BATCH, NINETEENTH_BATCH, TWENTIETH_BATCH, TWENTY_FIRST_BATCH, TWENTY_SECOND_BATCH, TWENTY_THIRD_BATCH, TWENTY_FOURTH_BATCH, TWENTY_FIFTH_BATCH, TWENTY_SIXTH_BATCH, TWENTY_SEVENTH_BATCH, TWENTY_EIGHTH_BATCH, TWENTY_NINTH_BATCH, expanded
+from apps.annual.focus_v1 import backfill
 from apps.annual.selection import selection
 from apps.annual import tlatelolco
 
@@ -160,6 +161,9 @@ def seed(registry=apps):
                             "venue": r["v"], "hour": r["h"], "place_id": places[r["p"]],
                             "source_id": sources[r["u"]]}
                        for k, i, r in listings if (k, i) not in known))
+
+    if registry is apps:
+        backfill(registry)
 
 
 class Command(BaseCommand):

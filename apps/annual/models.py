@@ -124,3 +124,28 @@ class Listing(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["period", "position"],
                                               name="annual_listing")]
+
+
+class NewsFocus(ImmutableModel):
+    """Optional reviewed geography belonging to one edition of a story."""
+
+    revision = models.OneToOneField(Revision, related_name="focus", on_delete=models.PROTECT)
+    canonical = models.CharField(max_length=160)
+    precision = models.CharField(max_length=8, choices=[
+        ("city", "Ciudad"), ("region", "Región"), ("country", "País"),
+    ])
+    latitude = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    provenance = models.CharField(max_length=400)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(canonical="") & ~Q(provenance="") & (
+                    Q(precision="city", latitude__isnull=False, longitude__isnull=False,
+                      latitude__range=(-90, 90), longitude__range=(-180, 180))
+                    | Q(precision__in=("region", "country"), latitude=None, longitude=None)
+                ),
+                name="annual_focus_coordinates",
+            ),
+        ]

@@ -21,7 +21,7 @@ def test_drift_upgrade_replay_and_restore(tmp_path):
         from django.db.migrations.executor import MigrationExecutor
         from apps.annual.models import (
             Article, Campaign, Drift, DriftCampaign, DriftDerivedEvent, DriftHistoricalReference,
-            Revision,
+            Revision, NewsFocus,
         )
         from apps.annual.feed import edition
         from apps.annual.updates import updates
@@ -57,7 +57,8 @@ def test_drift_upgrade_replay_and_restore(tmp_path):
         baseline = edition(), updates()
         assert baseline[0] == expected and baseline[1]
         models = (Drift, DriftCampaign, DriftDerivedEvent, DriftHistoricalReference)
-        assert set(connection.introspection.table_names()) - tables == {m._meta.db_table for m in models}
+        assert set(connection.introspection.table_names()) - tables == {m._meta.db_table for m in (*models, NewsFocus)}
+        assert NewsFocus.objects.count() == 30
         assert all(not model.objects.exists() for model in models)
         drift = Drift.objects.create(number=1, owner=owner, epoch=1, name="Example",
                                      operator_description="Fixture", root_event="Sample", premise="Test")
