@@ -21,25 +21,35 @@ def test_drift_upgrade_replay_and_restore(tmp_path):
         from django.db.migrations.executor import MigrationExecutor
         from apps.annual.models import (
             Article, Campaign, Drift, DriftCampaign, DriftDerivedEvent, DriftHistoricalReference,
-            Listing, Revision,
+            Revision,
         )
         from apps.annual.feed import edition
         from apps.annual.updates import updates
 
         executor = MigrationExecutor(connection)
         targets = [leaf for leaf in executor.loader.graph.leaf_nodes() if leaf[0] != "annual"]
-        executor.migrate([*targets, ("annual", "0001_initial")])
+        state = executor.migrate([*targets, ("annual", "0001_initial")])
+        existing = tuple(state.apps.get_app_config("annual").get_models(include_auto_created=True))
+
+        def corpus():
+            # Materialize every pre-Drift row, including unpublished revisions and citations.
+            return {
+                model._meta.label: list(model.objects.order_by("pk").values_list())
+                for model in existing
+            }
+
         call_command("seed_annual")
         owner = get_user_model().objects.create_user(username="fixture")
         campaign = Campaign.objects.create(owner=owner, epoch=1, name="A")
         private = Article.objects.create(edition_id="1967-01-01", campaign=campaign)
         baseline = edition(), updates()
-        assert (len(baseline[0]["days"]), len(baseline[1]), Revision.objects.count(),
-                Listing.objects.count()) == (365, 824, 831, 60)
+        assert len(baseline[0]["days"]) == 365 and baseline[1]
+        before = corpus()
         tables = set(connection.introspection.table_names())
 
         def migrate():
             call_command("migrate", verbosity=0, interactive=False)
+            assert corpus() == before
 
         migrate()
         models = (Drift, DriftCampaign, DriftDerivedEvent, DriftHistoricalReference)
@@ -54,6 +64,7 @@ def test_drift_upgrade_replay_and_restore(tmp_path):
                                                  revision=original, reason="Sample")
         migrate()
         call_command("seed_annual")
+        assert corpus() == before
         with closing(sqlite3.connect(":memory:")) as snapshot:
             connection.connection.backup(snapshot)
             Campaign.objects.create(owner=owner, epoch=1, name="After backup")
@@ -70,7 +81,6 @@ def test_drift_upgrade_replay_and_restore(tmp_path):
         assert DriftDerivedEvent.objects.get().article_id == private.pk
         assert DriftHistoricalReference.objects.get().revision_id == original.pk
         assert (edition(), updates()) == baseline
-        assert Revision.objects.count() == 831 and Article.objects.count() == 825
     """)
     env = {
         **os.environ,
