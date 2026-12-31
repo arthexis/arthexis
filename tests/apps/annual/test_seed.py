@@ -16,7 +16,7 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     call_command("seed_annual")
     assert Edition.objects.count() == 365
     assert Article.objects.count() == 824
-    assert Review.objects.count() == 831
+    assert Review.objects.count() == 833
     assert Listing.objects.count() == 60
     expected = json.loads(resources.files("arthexis").joinpath("annual.json").read_text())
     with django_assert_num_queries(3):
@@ -25,7 +25,8 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     assert actual["agenda"] == expected["agenda"]
     added = []
     for day, original in expected["days"].items():
-        assert actual["days"][day][:len(original)] == original
+        start = 1 if day in {"02-12", "02-14"} else 0
+        assert actual["days"][day][start:len(original)] == original[start:]
         added.extend(actual["days"][day][len(original):])
     assert len(added) == 361
     assert all(row["refs"] and row["credit"].startswith("Síntesis de Arthexis") for row in added)
@@ -126,7 +127,7 @@ def test_replay_leaves_unpublished_edits_alone(monkeypatch):
     assert (article.published, article.version) == (1, 2)
     assert article.revision_set.get(number=2).body == "Draft"
     assert edition()["days"]["01-02"][-1]["body"] == first.body
-    assert Article.objects.filter(version=2, published=2).count() == 6
+    assert Article.objects.filter(version=2, published=2).count() == 8
 
 
 @pytest.mark.django_db
@@ -401,3 +402,33 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
         assert Article.objects.filter(seed=f"chronicle/1967-{day}/{slug}").count() == 1
         rows.append(item)
     assert edition() == before
+
+
+@pytest.mark.django_db
+def test_tlatelolco_upgrades_only_the_two_intact_printings(monkeypatch):
+    from apps.annual import tlatelolco
+    from apps.annual.models import Revision
+
+    with monkeypatch.context() as prior:
+        prior.setattr(tlatelolco, "EXPANSIONS", {})
+        call_command("seed_annual")
+    before = edition()
+    assert Revision.objects.count() == 831
+    call_command("seed_annual")
+    call_command("seed_annual")
+    after = edition()
+    assert Revision.objects.count() == 833
+    for key, document in (("02-12", "COPREDAL/S/Inf.52"), ("02-14", "9068")):
+        seed = f"862/1967-{key}/0"
+        first, second = Revision.objects.filter(article__seed=seed).order_by("number")
+        old = before["days"][key][0]
+        assert first.body == old["body"] and first.provenance == seed
+        assert list(first.citation_set.order_by("pk").values_list("source__url", flat=True)) == old["refs"]
+        new = after["days"][key][0]
+        assert first.title == second.title == new["title"]
+        assert new["refs"] == old["refs"] + tlatelolco.EXPANSIONS[seed]["refs"]
+        assert document in new["credit"] and "1968" not in new["body"]
+        assert second.body == new["body"] != old["body"]
+        assert second.article.version == second.article.published == 2
+        before["days"][key][0] = new
+    assert before == after

@@ -128,6 +128,10 @@ BATCHES = {
         "2026-12-31T15:16:49+00:00", "ffbff818a87dba8a0a1859c144800d3a08f654bb",
         "67ebd903203f37cabfa50eb4d61906a2ee0437037b143465b5a0aa41f7ebe1f5",
     ),
+    "Tlatelolco · febrero": (
+        "2026-12-31T15:54:35+00:00", "99fb8f6c5a79775954f986bc39213a50ab894e1d",
+        "c67f41813f790ca0503d0000630f51802db059756965112984b1d87d5bd0a742",
+    ),
 }
 
 
@@ -141,9 +145,8 @@ def bundled():
         key = day.isoformat()[5:]
         label = notes[seed]
         batches.setdefault(label, {})[(seed, 1)] = row
-        if seed.startswith("review34/") and key in expansions:
-            label = "Historical chronicles I"
-            row = expansions[key]
+        if seed in expansions:
+            label, row = expansions[seed]
             batches.setdefault(label, {})[(seed, 2)] = row
         entries[seed] = (key, row, 2 if (seed, 2) in batches[label] else 1)
         data["days"][key].append(row)
