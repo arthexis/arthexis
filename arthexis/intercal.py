@@ -61,7 +61,7 @@ def _headers(response):
 @require_safe
 def editor(request, filename="index.html"):
     """Serve the editor only with a verified release on public hosts."""
-    if filename not in {"index.html", "editor.js", "runtime.js", "editor.css"}:
+    if filename not in {"index.html", "editor.js", "runtime.js", "editor.css", "session.js"}:
         raise Http404
     return _ui(filename)
 
@@ -102,7 +102,26 @@ async def _async_chunks(stream):
         stream.close()
 
 
-def _worker(archive):
+def _toolchain(archive):
+    source = archive.read("site/vendor/browsercc/index.js")
+    imports = b'import Clang from "./clang.js";\nimport LLD from "./lld.js";'
+    fetch = b'await (await fetch(new URL("sysroot.tar", import.meta.url).href)).arrayBuffer()'
+    driver = b"await getCompilerInvocation(fileName, source, flags)"
+    if any(source.count(token) != 1 for token in (imports, fetch, driver)):
+        raise BadZipFile("BrowserCC contract changed")
+    body = source.replace(fetch, b"assets.sysroot").replace(
+        driver, b"await invocationFor(fileName, source, flags)"
+    )
+    return _adapter(body.replace(imports, (UI / "toolchain.js").read_bytes()))
+
+
+def _adapter(body):
+    response = HttpResponse(body, content_type="text/javascript")
+    response["Cache-Control"] = "no-cache"
+    return _headers(response)
+
+
+def _worker(archive, *, session=False):
     # Keep relative module and runtime imports beside the audited worker.
     source = archive.read("site/worker.mjs")
     old = b'"-DICK_HAVE_STDINT_H=1"'
@@ -112,14 +131,35 @@ def _worker(archive):
     body = source.replace(old, b'"-DHAVE_STDARG_H=1",' + old).replace(
         mode, b'["program"]'
     )
+    if not session:
+        return _adapter(
+            b"// SPDX-License-Identifier: GPL-2.0-or-later\n"
+            b"// Intercaller c68889f4, modified by Arthexis 2026-12-27.\n"
+            b"// Use variadic array prototypes and traditional Roman I/O.\n" + body
+        )
+    # Keep the original wrapper and all immutable ZIP URLs byte-exact.
+    changes = (
+        (b'import {compile} from "./vendor/browsercc/index.js";',
+         b'import {compile, prepare} from "./vendor/browsercc/toolchain.mjs";'),
+        (b"for(const file of [", b"await Promise.all(["),
+        (b'"libick.a"]){', b'"libick.a"].map(async file => {'),
+        (b"}\n    return files;", b"}));\n    return files;"),
+        (b"let module,hit=false", b"let load_ms=0,module,hit=false"),
+        (b"runtime??=loadRuntime()", b"const loading=performance.now(); runtime??=loadRuntime()"),
+        (b"const result=await compile(", b"await Promise.all([runtime,prepare()]); "
+         b"load_ms=performance.now()-loading; const result=await compile("),
+        (b"compile:compilation,\n        run:", b"compile:compilation,load_ms,\n        run:"),
+    )
+    for token, replacement in changes:
+        if body.count(token) != 1:
+            raise BadZipFile("Worker adapter contract changed")
+        body = body.replace(token, replacement)
     notice = (
         b"// SPDX-License-Identifier: GPL-2.0-or-later\n"
-        b"// Intercaller c68889f4, modified by Arthexis 2026-12-27.\n"
-        b"// Use variadic array prototypes and traditional Roman I/O.\n"
+        b"// Intercaller c68889f4, Arthexis adapter for traditional I/O,\n"
+        b"// variadic prototypes and parallel toolchain loading.\n"
     )
-    response = HttpResponse(notice + body, content_type="text/javascript")
-    response["Cache-Control"] = "no-cache"
-    return _headers(response)
+    return _adapter(notice + body)
 
 
 @public_view
@@ -132,6 +172,10 @@ def asset(request, member):
         archive = _release()
         if member == "site/engine.mjs":
             return _worker(archive)
+        if member == "site/session.mjs":
+            return _worker(archive, session=True)
+        if member == "site/vendor/browsercc/toolchain.mjs":
+            return _toolchain(archive)
         entry = archive.getinfo(member)
     except KeyError as error:
         raise Http404 from error

@@ -21,6 +21,8 @@ def test_editor_without_release(client, monkeypatch, tmp_path):
         page = client.get("/intercal")
         assert client.get("/intercal/ui/runtime.js").status_code == 200
         assert client.head(BASE + "site/engine.mjs").status_code == 503
+    assert b"<title>Intercal-67</title>" in page.content
+    assert b"<h1>Intercal<span>-67</span></h1>" in page.content
     assert page.status_code == 200
     assert (BASE + intercal.SOURCE).encode() in page.content
     assert b"__REVISION__" not in page.content
@@ -41,6 +43,12 @@ def test_pinned_members(client, monkeypatch, tmp_path):
         archive.writestr(
             "site/worker.mjs", b'"-DICK_HAVE_STDINT_H=1" ["program","+wimpmode"]'
         )
+        archive.writestr(
+            "site/vendor/browsercc/index.js",
+            b'import Clang from "./clang.js";\nimport LLD from "./lld.js";\n'
+            b'const sysroot = await (await fetch(new URL("sysroot.tar", import.meta.url).href)).arrayBuffer();\n'
+            b'const invocation = await getCompilerInvocation(fileName, source, flags);',
+        )
         archive.writestr("site/ick.wasm", b"wasm")
         archive.writestr(intercal.SOURCE, b"source")
         archive.writestr("other", b"private")
@@ -54,6 +62,17 @@ def test_pinned_members(client, monkeypatch, tmp_path):
         worker = client.get(BASE + "site/engine.mjs")
         assert b"-DHAVE_STDARG_H=1" in worker.content
         assert b"+wimpmode" not in worker.content
+        assert b"toolchain.mjs" not in worker.content
+        assert client.get(BASE + "site/session.mjs").status_code == 503
+        session = client.get("/intercal/ui/session.js")
+        assert BASE.encode() in session.content
+        assert session["Cache-Control"] == "no-cache"
+        assert client.get("/intercal/ui/toolchain.js").status_code == 404
+        adapter = client.get(BASE + "site/vendor/browsercc/toolchain.mjs")
+        assert adapter["Cache-Control"] == "no-cache"
+        assert b"const sysroot = assets.sysroot" in adapter.content
+        assert adapter.content.count(b"await getCompilerInvocation(") == 1
+        assert adapter.content.count(b"await invocationFor(") == 1
         assert client.head(BASE + "site/ick.wasm")["Content-Type"] == "application/wasm"
         for name, data in [("site/ick.wasm", b"wasm"), (intercal.SOURCE, b"source")]:
             response = client.get(BASE + name)

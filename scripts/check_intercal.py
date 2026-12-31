@@ -24,18 +24,43 @@ def main():
                 route.abort()
 
         page.route("**/*", local)
+        workers = []
+        resources = []
+        page.on("worker", lambda worker: workers.append(worker.url))
+        page.on("request", lambda request: resources.append(request.url.split("/")[-1]))
         page.goto(origin + "/intercal")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        expect(page).to_have_title("Intercal-67")
+        expect(page.locator("h1")).to_have_text("Intercal-67")
         run = page.locator("#run")
+        metrics = page.locator("#metrics")
+
+        def execute(output, hit):
+            run.click(timeout=15000)
+            expect(page.locator("#state")).to_have_text("Completado", timeout=65000)
+            expect(page.locator("#output")).to_have_text(output)
+            expect(metrics).to_contain_text("Caché reutilizada" if hit else "Caché sin reutilizar")
+            print(metrics.inner_text())
+
         for name, output in (
             ("Hola", "Hola!"),
             ("Romanos", "XIV"),
             ("Criba", "II III V VII XI"),
         ):
             page.get_by_role("button", name=name).click()
-            run.click(timeout=15000)
-            expect(page.locator("#state")).to_have_text("Completado", timeout=65000)
-            expect(page.locator("#output")).to_have_text(output)
+            execute(output, False)
+            if name == "Hola":
+                for _ in range(3):
+                    execute(output, True)
+        page.locator("#source").fill("DO WRITE IN .1\nPLEASE READ OUT .1\nDO GIVE UP\n")
+        for number, expected, hit in (("ONE", "I", False), ("TWO", "II", True), ("ONE", "I", True)):
+            page.locator("#stdin").fill(number + "\n")
+            execute(expected, hit)
+        page.get_by_role("button", name="Hola").click()
+        execute("Hola!", False)  # Only the last source is retained.
+        assert len(workers) == 1
+        for asset in ("clang.wasm", "lld.wasm", "sysroot.tar", "libick.a"):
+            assert resources.count(asset) == 1, (asset, resources)
         page.locator("#source").fill(
             "DO (4999) NEXT\nPLEASE DO GIVE UP\nDO GIVE UP\nDO GIVE UP\n"
         )
@@ -46,12 +71,31 @@ def main():
         page.locator("#source").fill(
             "DO (1) NEXT\nPLEASE DO GIVE UP\n(1) DO FORGET #1\nDO (1) NEXT\n"
         )
-        run.click()
+        with page.expect_worker():
+            run.click()
         page.locator("#stop").click()
         expect(page.locator("#state")).to_have_text("Detenido")
+        expect(page.locator("#output")).to_be_empty()
+        assert len(workers) == 2  # The failed compilation evicted its worker.
         with page.expect_download() as event:
             page.locator("#save").click()
         assert event.value.path().read_text() == page.locator("#source").input_value()
+        page.clock.install()
+        page.get_by_role("button", name="Hola").click()
+        execute("Hola!", False)
+        assert len(workers) == 3
+        page.clock.fast_forward(121000)
+        execute("Hola!", False)
+        assert len(workers) == 4
+        page.locator("#source").fill(
+            "DO (1) NEXT\nPLEASE DO GIVE UP\n(1) DO FORGET #1\nDO (1) NEXT\n"
+        )
+        run.click()
+        page.clock.fast_forward(61000)
+        expect(page.locator("#state")).to_contain_text("Tiempo agotado")
+        page.get_by_role("button", name="Romanos").click()
+        execute("XIV", False)
+        assert len(workers) == 5
         assert not blocked, blocked
         browser.close()
 

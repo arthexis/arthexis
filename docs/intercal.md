@@ -1,9 +1,9 @@
-# INTERCAL in the browser
+# Intercal-67 in the browser
 
 The anonymous GET/HEAD route /intercal needs no compiler service. Source,
-standard input and outputs live in the tab. Each run starts a new module
-worker with no inherited program state. Stop and the 60 second watchdog
-terminate it. Source, input and individual output streams are bounded at
+standard input and outputs live in the tab. The editor keeps one private worker per tab.
+Stop, the 60 second watchdog, errors, pagehide and two idle minutes discard it.
+Every run instantiates the program with fresh WASI, input and output. Source, input and individual output streams are bounded at
 64, 16 and 64 KiB. The 256 MiB linear memory ceiling applies to the linked
 program. The browser and the LLVM compiler need additional memory. Use a
 desktop for low-memory devices. Programs using chance are not deterministic.
@@ -38,6 +38,36 @@ HAVE_STDARG_H for the variadic ick_resize and ick_aref prototypes in the
 shipped runtime. Otherwise the Wasm linker traps on array output. Neither
 the compiler nor the matching archive is rewritten. Use the original
 worker with the original manifest when following wasm/RECOVERY.md.
+
+## Editor sessions
+
+The separate session.mjs and vendor/browsercc/toolchain.mjs adapters are
+served as inspectable JS with revalidation. The verified ZIP, legacy
+engine.mjs used by Uranus and immutable member URLs remain unchanged.
+Adapters check pinned source anchors and fail closed on contract drift.
+
+Each worker fixes the release, adapter code, plain profile, target, ABI
+and flags for its lifetime. Within that namespace the stock single-slot
+cache compares the entire source string. Changing A to B evicts A. Input
+belongs to each run and the cache never retains output. A single driver
+plan is keyed by filename and flags for the fixed dummy sysroot. Both
+Clang instances use one compiled module, each with its own Emscripten
+memory and filesystem. The linker also gets a fresh instance. The worker
+holds only the current program, the tool modules, a sysroot and runtime
+files between requests. This bounds retained entries, not browser RSS.
+
+Load and coordination covers worker startup, parallel runtime and tool
+preparation, message transit and scheduling. Compilation includes ick
+startup, C generation, BrowserCC, linking and final module compilation.
+Execution includes WASI setup and module instantiation. Total ends at
+the result callback before paint. An unsupported timing is shown as a dash.
+
+Keep JS adapters revalidated and versioned ZIP assets immutable. On the
+verified pair, offline gzip level 6 reduces the combined clang.wasm,
+lld.wasm and sysroot.tar from 93,876,845 to 29,280,700 bytes. This is a
+size estimate only. Before enabling compression at the serving layer,
+verify Content-Encoding, Vary: Accept-Encoding, representation lengths,
+Wasm MIME type and decoded hashes. Do not recompress per request in Django.
 
 ## Local acceptance
 
