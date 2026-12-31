@@ -22,6 +22,7 @@ button:disabled{opacity:.56;cursor:default}
 .bar{min-height:38px;gap:8px}
 textarea,pre{font:16px/1.55 ui-monospace,monospace;tab-size:4;display:block;width:100%;color:inherit;resize:vertical;background:transparent;white-space:pre-wrap;overflow-wrap:anywhere}
 textarea{border:1px solid var(--line);padding:12px;border-radius:5px;margin:12px 0}
+#source[hidden]{display:none}
 #source{height:clamp(265px,36vh,490px)}
 .run{background:#bc3b1b;color:white;border-color:transparent}
 .console{background:#152d27;color:#fafaf6;padding:22px}
@@ -52,3 +53,19 @@ footer{border-top:1px solid var(--line);padding:18px 0}
  main,.desk,.panel,#deck{display:block;width:100%;max-height:none;overflow:visible;padding:0;border:none}
  #deck article{break-inside:avoid;print-color-adjust:exact}
 }
+.shade{opacity:.2}
+.field-editor{border:1px solid var(--line);border-radius:10px;background:#fffefa;color:var(--ink);width:min(330px,92vw);padding:20px}
+.field-editor::backdrop{background:#17272055}
+.field-editor :is(input,select){display:block;width:100%;font:16px monospace;padding:10px;margin:8px 0;color:inherit;background:white;border:1px solid #999}
+.field-editor button{margin-right:6px}
+.field-editor button:first-of-type{background:var(--ink);color:white}
+@media print{.shade,.field-editor,#editText,dialog::backdrop{display:none}}
+
+.field-editor{max-height:calc(100dvh - 24px);overflow:auto}
+.field-editor.above{margin:12px auto auto}
+.field-editor.below{margin:auto auto 12px}
+#deck .punch{touch-action:manipulation;user-select:none}
+.program{justify-content:space-between}
+.program>div{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.program button,#editText{font-size:13px;padding:7px 10px}
+#editText{margin-top:5px}
