@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-import {available, examples, execute, download} from "./runtime.js";
+import {available, execute} from "./session.js";
+import {examples, download} from "./runtime.js";
 const get = id => document.getElementById(id);
 const source = get("source"), stdin = get("stdin"), run = get("run"), stop = get("stop");
 const output = get("output"), state = get("state"), retry = get("retry");
+const metrics = get("metrics");
 let cancel, ready = false;
 function select(button) {
+  metrics.textContent = "";
   for (const item of document.querySelectorAll("nav button"))
     item.setAttribute("aria-pressed", item === button);
   if (button) source.value = examples[button.textContent];
@@ -14,18 +17,35 @@ function select(button) {
 for (const button of document.querySelectorAll("nav button"))
   button.onclick = () => select(button);
 select(document.querySelector("nav button"));
-source.oninput = () => select(null);
-stdin.oninput = () => { if (ready) { output.textContent = ""; state.textContent = "Listo"; } };
+source.oninput = () => { cancel?.(); select(null); };
+stdin.oninput = () => {
+  cancel?.();
+  metrics.textContent = "";
+  if (ready) { output.textContent = ""; state.textContent = "Listo"; }
+};
 function busy(value) {
   for (const b of document.querySelectorAll("nav button")) b.disabled = value;
   run.disabled = source.readOnly = stdin.readOnly = value;
   stop.disabled = !value;
 }
 run.onclick = () => {
+  metrics.textContent = "";
   busy(true);
   state.textContent = "Compilando y ejecutando…";
   output.textContent = "";
-  cancel = execute(source.value, stdin.value, (status, text) => {
+  cancel = execute(source.value, stdin.value, (status, text, stats) => {
+    cancel = undefined;
+    if (stats) {
+      const ms = value => Number.isFinite(value) ? value.toFixed(1) + " ms" : "—";
+      const cache = stats.hit ? "reutilizada" : "sin reutilizar";
+      metrics.textContent = [
+        "Carga y coordinación " + ms(stats.load),
+        "Compilación " + ms(stats.compile),
+        "Ejecución " + ms(stats.run),
+        "Caché " + cache,
+        "Total " + ms(stats.total)
+      ].join(" · ");
+    }
     busy(false);
     state.textContent = status;
     output.textContent = text;
