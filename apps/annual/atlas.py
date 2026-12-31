@@ -441,6 +441,63 @@ RESOURCES = (
             "https://texashistory.unt.edu/ark:/67531/metapth1048134/m2/1/high_res_d/report.pdf#page=37",
         ),),
     ),
+    Resource(
+        "el-paso", "Estados Unidos", "El Paso · Texas · frontera con Ciudad Juárez", "Mapa",
+        "El Paso, hoja topográfica", "1955",
+        "La hoja a escala 1:24 000 distingue en morado las revisiones hechas con fotografías "
+        "aéreas de 1967, sin comprobación en tierra. Sirve para orientarse en la ciudad. "
+        "La delimitación de El Chamizal se documenta por separado.",
+        "Army Map Service y USGS · Universidad de Texas en Austin · El Paso, Tex.",
+        "https://maps.lib.utexas.edu/maps/topo/texas/txu-pclmaps-topo-tx-el_paso-1967.jpg",
+        rights="Carta de dominio público según el índice de la Universidad de Texas en Austin. "
+        "El periódico universitario conserva sus propios derechos.",
+        issued="Revisión fotográfica de 1967",
+        supplements=((
+            "The Prospector · 8 de diciembre de 1967 · siete páginas conservadas, sin portada · UNT",
+            "https://texashistory.unt.edu/ark:/67531/metapth1620430/",
+        ),),
+    ),
+    Resource(
+        "chamizal", "México", "Ciudad Juárez · Chihuahua y El Paso · Texas", "Lugar",
+        "El Chamizal y la línea fronteriza", "1967",
+        "La comisión internacional registró la nueva demarcación en el Acta 228 del 19 de "
+        "octubre. La transferencia surtió efecto el 28 de octubre, fecha de la declaración "
+        "de ambos presidentes en Ciudad Juárez. El Chamizal volvió a la jurisdicción de México "
+        "a las 00:01 de ese día.",
+        "Declaración de El Chamizal y nota documental · The American Presidency Project, UCSB",
+        "https://www.presidency.ucsb.edu/documents/text-the-chamizal-declaration-recognizing-the-transfer-lands-between-the-united-states-and",
+        known="1967-10-28", issued="28 de octubre de 1967", status="Existente",
+    ),
+    Resource(
+        "southwesterner", "Estados Unidos", "El Paso · Texas y Ciudad Juárez · Chihuahua", "Plano",
+        "Guía de viaje entre El Paso y Juárez", "1967",
+        "Un anuncio con mapa presenta al viajero el entorno del Texas Western College y del "
+        "Sun Bowl. Las indicaciones comerciales son una referencia de época, sin garantía "
+        "de tarifas ni tiempos de recorrido.",
+        "The Southwesterner · 1 de abril de 1967, p. 2 · UNT, metapth1238375",
+        "https://texashistory.unt.edu/ark:/67531/metapth1238375/m1/2/",
+        issued="1 de abril de 1967", status="Publicidad de época", online=False,
+    ),
+    Resource(
+        "aula-magna", "México", "Monterrey · Nuevo León", "Lugar",
+        "Aula Magna de la Universidad de Nuevo León", "1967",
+        "El 7 de julio, Pedro Garfias escuchó desde la primera fila una selección de sus "
+        "poemas. El Departamento de Extensión Universitaria y amigos del poeta organizaron "
+        "el homenaje, que reunió lectura, canto y guitarra.",
+        "Archivo Histórico de la UANL · Memoria, abril de 2019, p. 11 · pie de fotografía",
+        "https://memoria.uanl.mx/index.php/mu/article/download/399/398/400#page=11",
+        issued="Testimonio gráfico publicado en 2019", status="Existente",
+    ),
+    Resource(
+        "longhorn-cavern", "Estados Unidos", "Longhorn Cavern · condado de Burnet · Texas", "Mapa",
+        "Longhorn Cavern Quadrangle", "1966–1967",
+        "La hoja a escala 1:24 000 permite seguir los caminos entre el parque y el lago Inks. "
+        "El levantamiento combina fotografías aéreas de 1966 y comprobaciones sobre el terreno "
+        "en 1967. La carta no indica las condiciones de visita de la caverna.",
+        "USGS · Universidad del Norte de Texas · metapth451071",
+        "https://texashistory.unt.edu/ark%3A/67531/metapth451071/m2/1/high_res_d/TX_Longhorn%20Cavern_109327_1967_24000_geo.pdf#page=1",
+        issued="Carta fechada en 1967",
+    ),
 )
 
 PEOPLE = {
@@ -453,7 +510,11 @@ PEOPLE = {
     "John Love": "https://en.wikipedia.org/wiki/John_Love_%28racing_driver%29",
     "Giovanni Battista Montini": "https://www.vatican.va/content/paul-vi/en/biografia/documents/hf_p-vi_spe_20190722_biografia.html",
 }
-SITES = {"Estadio Universitario": "universitario", "Palacio de Bellas Artes": "bellas-artes"}
+SITES = {
+    "Estadio Universitario": "universitario",
+    "Palacio de Bellas Artes": "bellas-artes",
+    "El Chamizal": "chamizal",
+}
 
 # Only reviewed issue, headline and full name combinations. No keyword scanning.
 CONTEXT = (
@@ -475,6 +536,7 @@ CONTEXT = (
     ("08-06", "Hulme gana en Alemania y Pedro Rodríguez ocupa el undécimo lugar", ["Pedro Rodríguez"]),
     ("09-26", "Setenta años de Giovanni Battista Montini", ["Giovanni Battista Montini"]),
     ("10-26", "Díaz Ordaz en la Casa Blanca", ["Gustavo Díaz Ordaz"]),
+    ("10-28", "La frontera celebra el acuerdo", ["El Chamizal"]),
     ("12-01", "Díaz Ordaz destaca la paz social al cumplir tres años de gobierno", ["Gustavo Díaz Ordaz"]),
     ("12-30", "Pésame a Canadá", ["Vincent Massey"]),
 )

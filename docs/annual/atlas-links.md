@@ -90,3 +90,17 @@ Las ocho consultas HTTPS devolvieron 200 sin redirecciones. Sólo se enlazan cua
 | San Antonio East | UNT, Date on Map 1967, Imprint Year 1969. |
 | San Luis Pass | UNT, notas de la hoja sobre fotografías y comprobación en tierra, 1942 y 1943. Edición de 1955. |
 | Galveston | UNT, informe de 1971. PDF 37, impresa 25, cuadro 1 y puente. Láminas en PDF 93 y 95, sin trasladar propuestas al año 1967. |
+
+## Lote VI
+
+Cinco fichas y un suplemento. Se preservan los 45 registros previos. El único vínculo nuevo desde el periódico se limita a la mención de El Chamizal del 28 de octubre. La conmemoración ya figuraba en esa edición.
+
+| Recurso | Cotejo y límites |
+|---|---|
+| El Paso | El [índice de UT Austin](https://maps.lib.utexas.edu/maps/topo/texas/e.html) indica 1967 y dominio público. El JPEG directo por HTTPS abrió con 3642 × 4500 píxeles. Cartela de 1955 y revisión en morado con fotografías de 1967 sin verificación en tierra. No usar para deslindar. The Prospector, UNT, 8 de diciembre de 1967, es una ficha de un ejemplar incompleto. |
+| El Chamizal | Declaración presidencial y nota de la Casa Blanca en UCSB, texto y fecha comprobados. El Acta 228 del 19 de octubre se conoce aquí por esa nota. El PDF de la comisión (Min228.pdf) devolvió 403 y la reseña de CILA, 503. Sin enlace público a estos dos recursos ni al plano anexo. El cambio de jurisdicción del 28 no acredita la apertura del canal. |
+| The Southwesterner | Referencia de archivo de la investigación previa, 1 de abril, p. 2. El GET redirigió a un desafío automático. No se cotejó directamente el anuncio en esta pasada. Sin enlace activo. |
+| Aula Magna | Memoria, abril de 2019, PDF 11. El pie documenta el homenaje a Garfias de julio de 1967. Sin dirección ni horarios añadidos. La noticia de agosto sobre el entierro trata de otro lugar. |
+| Longhorn Cavern | Cartela del PDF de UNT, fotos de 1966, campo de 1967, escala 1:24 000. Sólo enlace, sin reproducir el mapa. |
+
+Los cinco destinos activos respondieron por HTTPS con 200 y contenido concordante en la comprobación documental. La disponibilidad puede variar según la red.

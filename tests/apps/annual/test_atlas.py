@@ -18,14 +18,14 @@ def test_public_atlas(client):
     page = client.get(path)
     assert page.status_code == 200 and client.post(path).status_code == 405
     assert client.get(path + "?fecha=07-09&campaign=1&drift=1").content == page.content
-    assert len(RESOURCES) == len({entry.slug for entry in RESOURCES}) == 45
+    assert len(RESOURCES) == len({entry.slug for entry in RESOURCES}) == 50
     assert {r.slug for r in RESOURCES if not r.online} == {
         "habana", "orleans", "plan-piloto", "comandancia", "cabildo", "vizcaya", "saens",
         "fraccionamientos", "mercado-juarez",
-        "catalogo-jauregui", "estacion-golfo", "hojas-icgc",
+        "catalogo-jauregui", "estacion-golfo", "hojas-icgc", "southwesterner",
     }
-    assert len({entry.url for entry in RESOURCES}) == 45
-    assert sum(entry.online for entry in RESOURCES) == 33
+    assert len({entry.url for entry in RESOURCES}) == 50
+    assert sum(entry.online for entry in RESOURCES) == 37
     assert b"tile.loc.gov/storage-services/master/pnp/habshaer/tx/tx0200/tx0202" not in page.content
     assert b"HABS TX-3129" in page.content
     assert b"1198264" in page.content and b"G4924.H3 1963 .T8" in page.content
@@ -61,7 +61,7 @@ def test_public_atlas(client):
 def test_editorial_context_is_explicit_and_dated(monkeypatch):
     days = edition()["days"]
     links = contextual_links()
-    assert len(CONTEXT) == 20
+    assert len(CONTEXT) == 21
     assert "07-09" not in links
     for key, title, names in CONTEXT:
         story, = [r for r in days[key] if r["title"] == title]
@@ -124,7 +124,7 @@ def test_fourth_atlas_selection_keeps_dates_and_sources_separate():
 
 
 def test_fifth_atlas_selection_distinguishes_reference_and_issue_dates():
-    additions = {r.slug: r for r in RESOURCES[38:]}
+    additions = {r.slug: r for r in RESOURCES[38:45]}
     assert set(additions) == {
         "catalogo-jauregui", "estacion-golfo", "carso-cuba", "hojas-icgc",
         "san-antonio-east", "san-luis-pass", "galveston-puerto",
@@ -142,7 +142,27 @@ def test_fifth_atlas_selection_distinguishes_reference_and_issue_dates():
     assert coast.year == "1942–1943" and coast.issued == "1955"
     port = additions["galveston-puerto"]
     assert "1971" in port.issued and port.supplements[0][1].endswith("#page=37")
-    urls = [entry.url for entry in RESOURCES]
-    urls.extend(url for entry in RESOURCES for _, url in entry.supplements)
+    urls = [entry.url for entry in RESOURCES[:45]]
+    urls.extend(url for entry in RESOURCES[:45] for _, url in entry.supplements)
     assert len(set(urls)) == len(urls) == 48
-    assert len([item for item in RESOURCES if not item.online]) == 12
+    assert len([item for item in RESOURCES[:45] if not item.online]) == 12
+
+
+def test_sixth_atlas_selection_keeps_the_boundary_document_separate_from_the_map():
+    additions = {r.slug: r for r in RESOURCES[45:]}
+    assert set(additions) == {"el-paso", "chamizal", "southwesterner", "aula-magna", "longhorn-cavern"}
+    assert set(additions).intersection(SITES.values()) == {"chamizal"}
+    assert {r.slug: r.known for r in additions.values() if r.known} == {"chamizal": "1967-10-28"}
+    assert contextual_links()["10-28"]["La frontera celebra el acuerdo"] == {
+        "El Chamizal": "/1967/10/28/atlas#chamizal",
+    }
+    chart = additions["el-paso"]
+    assert chart.year == "1955" and "1967" in chart.issued
+    assert "sin portada" in chart.supplements[0][0]
+    assert not additions["southwesterner"].online
+    assert "2019" in additions["aula-magna"].issued
+    assert additions["longhorn-cavern"].year == "1966–1967"
+    urls = [r.url for r in RESOURCES]
+    urls.extend(url for r in RESOURCES for _, url in r.supplements)
+    assert len(set(urls)) == len(urls) == 54
+    assert sum(r.online + len(r.supplements) for r in RESOURCES) == 41
