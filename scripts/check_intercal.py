@@ -30,8 +30,12 @@ def main():
         page.on("request", lambda request: resources.append(request.url.split("/")[-1]))
         page.goto(origin + "/intercal")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        expect(page).to_have_title("Intercal-67")
-        expect(page.locator("h1")).to_have_text("Intercal-67")
+        expect(page).to_have_title("INTERCAL")
+        expect(page.locator("h1")).to_have_text("INTERCAL")
+        expect(page.locator("#edition")).to_have_value("1972")
+        expect(page.locator("#cards")).to_be_hidden()
+        page.locator("#edition").select_option("1967")
+        expect(page.locator(".punch")).to_have_count(1)
         run = page.locator("#run")
         metrics = page.locator("#metrics")
 
@@ -52,6 +56,12 @@ def main():
             if name == "Hola":
                 for _ in range(3):
                     execute(output, True)
+        expect(page.locator(".punch")).to_have_count(2)
+        program = page.locator("#source").input_value()
+        page.locator("#edition").select_option("1972")
+        expect(page.locator("#cards")).to_be_hidden()
+        expect(page.locator("#source")).to_have_value(program)
+        expect(page.locator("#output")).to_have_text("II III V VII XI")
         page.locator("#source").fill("DO WRITE IN .1\nPLEASE READ OUT .1\nDO GIVE UP\n")
         for number, expected, hit in (("ONE", "I", False), ("TWO", "II", True), ("ONE", "I", True)):
             page.locator("#stdin").fill(number + "\n")
@@ -97,6 +107,52 @@ def main():
         execute("XIV", False)
         assert len(workers) == 5
         assert not blocked, blocked
+        other = browser.new_page()
+        other.goto(origin + "/intercal-67")
+        picker = other.locator("#edition")
+        expect(picker).to_have_value("1972")
+        for year in ("1967", "1972"):
+            picker.select_option("2027")
+            expect(other.locator("h1")).to_have_text("Uranus")
+            expect(picker).to_have_value("2027")
+            picker.select_option(year)
+            expect(other.locator("h1")).to_have_text("INTERCAL")
+            expect(picker).to_have_value(year)
+        other.wait_for_load_state("domcontentloaded")
+        picker.select_option("1967")
+        source = other.locator("#source")
+        program = "DO GIVE UP\n" * 12 + "DO .1 <- #42\n"
+        source.fill(program)
+        expect(other.locator(".punch")).to_have_count(2)
+        first, second = other.locator(".punch").all()
+        first.focus()
+        for _ in range(61):
+            other.keyboard.press("ArrowRight")
+        other.keyboard.press("Tab")
+        expect(second).to_be_focused()
+        assert "columna 1 ·" in second.get_attribute("aria-label")
+        other.keyboard.press("Space")
+        assert source.input_value() == program
+        paper = second.locator("svg")
+        paper.scroll_into_view_if_needed()
+        box = paper.bounding_box()
+        other.mouse.click(box["x"] + box["width"] * 61.5 / 80, box["y"] + box["height"] / 24)
+        expect(second).to_be_focused()
+        assert "columna 62 ·" in second.get_attribute("aria-label")
+        assert source.input_value() == program.replace("#42", "#43")
+        other.keyboard.press("Space")
+        assert source.input_value() == program
+        other.keyboard.press("ArrowLeft")
+        other.keyboard.press("Shift+Tab")
+        expect(first).to_be_focused()
+        assert "columna 62 ·" in first.get_attribute("aria-label")
+        other.once("dialog", lambda dialog: dialog.accept())
+        picker.select_option("2027")
+        expect(other.locator("h1")).to_have_text("Uranus")
+        picker.select_option("1972")
+        expect(source).to_have_value(program)
+        assert other.url == origin + "/intercal"
+        assert other.evaluate("sessionStorage.getItem('intercal.return-source.v1')") is None
         browser.close()
 
 

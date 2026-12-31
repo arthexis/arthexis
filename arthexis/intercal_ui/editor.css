@@ -39,3 +39,16 @@ footer{border-top:1px solid var(--line);padding:18px 0}
  .panel{padding:12px}
  nav b,small{display:none}
 }
+#warning{font-size:14px;margin:6px 0}
+#deck{max-height:48vh;overflow:auto}
+#deck article{background:#f5eaca;border:1px solid #b8ab86;border-left:5px solid #b74b2d;padding:10px;margin:8px 0 14px;font:13px/1.45 monospace;break-inside:avoid}
+#deck article div{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
+#deck .punch{display:block;width:100%;padding:0;background:transparent;border:0;margin:6px 0}
+.punch svg{display:block;width:100%}
+.mark{opacity:0}
+.punch:focus .mark{opacity:.65}
+@media print{
+ body:has(#cards:not([hidden])) :is(header,.headline,main>p,nav,.console,footer,.bar,#warning,#source,.mark,#deck small,.hint){display:none}
+ main,.desk,.panel,#deck{display:block;width:100%;max-height:none;overflow:visible;padding:0;border:none}
+ #deck article{break-inside:avoid;print-color-adjust:exact}
+}

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+import {mountDeck} from "./deck.js";
 import {available, execute} from "./session.js";
 import {examples, download} from "./runtime.js";
 const get = id => document.getElementById(id);
@@ -6,11 +7,13 @@ const source = get("source"), stdin = get("stdin"), run = get("run"), stop = get
 const output = get("output"), state = get("state"), retry = get("retry");
 const metrics = get("metrics");
 let cancel, ready = false;
+const refresh = mountDeck(source);
 function select(button) {
   metrics.textContent = "";
   for (const item of document.querySelectorAll("nav button"))
     item.setAttribute("aria-pressed", item === button);
   if (button) source.value = examples[button.textContent];
+  refresh();
   output.textContent = "";
   if (ready) state.textContent = "Listo";
 }

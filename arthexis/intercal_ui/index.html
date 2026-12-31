@@ -3,21 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Intercal-67</title>
+<title>INTERCAL</title>
 <link rel="canonical" href="https://arthexis.com/intercal">
 <link rel="stylesheet" href="/intercal/ui/editor.css">
+<link rel="stylesheet" href="/intercal/ui/edition.css">
+<script type="module" src="/intercal/ui/edition.js"></script>
 <script type="module" src="/intercal/ui/editor.js"></script>
 </head>
 <body>
 <main>
 <header><a href="/">ARTHEXIS</a> / LABORATORIO <span>01 — WASM</span></header>
-<h1>Intercal<span>-67</span></h1>
+<div class="headline"><h1>INTERCAL</h1></div>
 <p>Escribe, compila y ejecuta en este navegador. Tu código se queda aquí.</p>
 <nav aria-label="Ejemplos"><b>Ejemplos</b>
 <button>Hola</button><button>Romanos</button><button>Criba</button></nav>
 <section class="desk">
 <div class="panel">
 <div class="bar"><label for="source">programa.i</label><button id="save">↓ Descargar .i</button></div>
+<div id="cards"><div class="bar">R80 · 12 × 80 <button id="printDeck">Imprimir</button></div><p id="warning" role="status"></p><div id="deck"></div></div>
 <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
 <div class="bar"><button id="run" class="run" disabled>▶ Ejecutar</button>
 <button id="stop" disabled>■ Detener</button><small>Ctrl + Enter</small></div>
