@@ -15,8 +15,8 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     call_command("seed")
     call_command("seed_annual")
     assert Edition.objects.count() == 365
-    assert Article.objects.count() == 784
-    assert Review.objects.count() == 791
+    assert Article.objects.count() == 785
+    assert Review.objects.count() == 792
     assert Listing.objects.count() == 60
     expected = json.loads(resources.files("arthexis").joinpath("annual.json").read_text())
     with django_assert_num_queries(3):
@@ -27,7 +27,7 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     for day, original in expected["days"].items():
         assert actual["days"][day][:len(original)] == original
         added.extend(actual["days"][day][len(original):])
-    assert len(added) == 321
+    assert len(added) == 322
     assert all(row["refs"] and row["credit"].startswith("Síntesis de Arthexis") for row in added)
     assert sum(row["section"] == "Semblanza reconstruida" for row in added) == 1
     assert len(actual["days"]["01-19"][-1]["refs"]) == 2
@@ -81,6 +81,11 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
     # The June 24 report remains in Televisión, but its DOF reference excludes it here.
     canal = next(r for r in days["06-24"] if r["section"] == "Televisión")
     assert "https://dof.gob.mx/index_111.php?day=24&month=06&year=1967" in canal["refs"]
+    # The 28 December announcement also cites the DOF. Keep the non-gazette deficit.
+    wage, = [r for r in days["12-28"] if r["section"] == "Economía"]
+    assert "de $24.25 a $27.50 el primero de enero de 1968" in wage["body"]
+    assert "https://dof.gob.mx/index.php?day=28&month=12&year=1967" in wage["refs"]
+    assert wage not in days["12-31"]
     assert sum(max(0, 2 - count) for count in counts) == 59
 
 
@@ -104,6 +109,7 @@ def test_replay_leaves_unpublished_edits_alone(monkeypatch):
         initial.setattr(seed_annual, "TWENTY_SECOND_BATCH", {})
         initial.setattr(seed_annual, "TWENTY_THIRD_BATCH", {})
         initial.setattr(seed_annual, "TWENTY_FOURTH_BATCH", {})
+        initial.setattr(seed_annual, "TWENTY_SIXTH_BATCH", {})
         initial.setattr(seed_annual, "TWENTY_FIFTH_BATCH", {})
         seed_annual.seed()
     assert Article.objects.count() == 497
@@ -121,7 +127,7 @@ def test_replay_leaves_unpublished_edits_alone(monkeypatch):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("previous", [509, 525, 542, 550, 557, 572, 588, 603, 618, 631, 639, 645, 651, 659, 664, 674, 686, 697, 707, 717, 727, 740, 758, 772])
+@pytest.mark.parametrize("previous", [509, 525, 542, 550, 557, 572, 588, 603, 618, 631, 639, 645, 651, 659, 664, 674, 686, 697, 707, 717, 727, 740, 758, 772, 784])
 def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
     from apps.annual.chronicles import EIGHTH_BATCH, ELEVENTH_BATCH, FIFTH_BATCH, FIRST_BATCH, FOURTH_BATCH, NINTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, TENTH_BATCH, THIRD_BATCH, TWELFTH_BATCH
     from apps.annual.management.commands import seed_annual
@@ -148,10 +154,12 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
     through_eleventh = through_tenth | ELEVENTH_BATCH
     assert through_eleventh.keys().isdisjoint(TWELFTH_BATCH)
     through_twelfth = through_eleventh | TWELFTH_BATCH
-    baselines = {509: FIRST_BATCH, 525: prior, 542: through_third, 550: through_fourth, 557: through_fifth, 572: through_sixth, 588: through_seventh, 603: through_eighth, 618: through_ninth, 631: through_tenth, 639: through_eleventh, 645: through_twelfth, 651: through_twelfth, 659: through_twelfth, 664: through_twelfth, 674: through_twelfth, 686: through_twelfth, 697: through_twelfth, 707: through_twelfth, 717: through_twelfth, 727: through_twelfth, 740: through_twelfth, 758: through_twelfth, 772: through_twelfth}
+    baselines = {509: FIRST_BATCH, 525: prior, 542: through_third, 550: through_fourth, 557: through_fifth, 572: through_sixth, 588: through_seventh, 603: through_eighth, 618: through_ninth, 631: through_tenth, 639: through_eleventh, 645: through_twelfth, 651: through_twelfth, 659: through_twelfth, 664: through_twelfth, 674: through_twelfth, 686: through_twelfth, 697: through_twelfth, 707: through_twelfth, 717: through_twelfth, 727: through_twelfth, 740: through_twelfth, 758: through_twelfth, 772: through_twelfth, 784: through_twelfth}
     with monkeypatch.context() as patch:
         patch.setattr(seed_annual, "ADDITIONS", baselines[previous])
-        patch.setattr(seed_annual, "TWENTY_FIFTH_BATCH", {})
+        patch.setattr(seed_annual, "TWENTY_SIXTH_BATCH", {})
+        if previous < 784:
+            patch.setattr(seed_annual, "TWENTY_FIFTH_BATCH", {})
         if previous < 772:
             patch.setattr(seed_annual, "TWENTY_FOURTH_BATCH", {})
         if previous < 758:
@@ -346,6 +354,7 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
         "02-07 02-22 02-25 03-24 06-10 07-21 "
         "07-26 08-31 09-14 09-17 10-25 11-08".split()
     )
+    assert Review.objects.filter(note="Historical chronicles XXVI").count() == 1
     pending = {}
     for threshold, batch in (
         (674, seed_annual.SIXTEENTH_BATCH),
@@ -357,13 +366,14 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
         (740, seed_annual.TWENTY_SECOND_BATCH),
         (758, seed_annual.TWENTY_THIRD_BATCH),
         (772, seed_annual.TWENTY_FOURTH_BATCH),
+        (784, seed_annual.TWENTY_FIFTH_BATCH),
     ):
         if previous < threshold:
             pending.update(batch)
         else:
             for (day, _), item in batch.items():
                 assert before["days"][day].count(item) == 1
-    for (day, slug), item in (pending | seed_annual.TWENTY_FIFTH_BATCH).items():
+    for (day, slug), item in (pending | seed_annual.TWENTY_SIXTH_BATCH).items():
         rows = before["days"][day]
         assert sum(r["section"] not in ("Diario Oficial", "Publicación oficial", "Semblanza reconstruida")
                    and not any("dof.gob.mx" in u for u in r["refs"]) for r in rows) == 1

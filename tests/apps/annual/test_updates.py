@@ -47,10 +47,10 @@ def test_updates_match_archive_and_all_reader_targets(client):
     for page in ("0", "-1", "33", "abc", "999999999999"):
         assert client.get(url, {"page": page}).status_code == 404
     fallback = updates()
-    assert len(fallback) == len({item.fragment for item in fallback}) == 784
+    assert len(fallback) == len({item.fragment for item in fallback}) == 785
     assert sum(item.updated == datetime.fromisoformat(BATCHES["Published in #862"][0]) for item in fallback) == 463
     assert sum(item.updated == datetime.fromisoformat(BATCHES["Approved selection of 34"][0]) for item in fallback) == 34 - 7
-    assert fallback[0].updated == datetime.fromisoformat(BATCHES["Historical chronicles XXV"][0])
+    assert fallback[0].updated == datetime.fromisoformat(BATCHES["Historical chronicles XXVI"][0])
     call_command("seed_annual")
     assert updates() == fallback
     call_command("seed_annual")
@@ -126,15 +126,15 @@ def test_missing_evidence_preserves_last_batch(client, monkeypatch):
     record = BATCHES[label]
     monkeypatch.delitem(BATCHES, label)
     missing = updates()
-    assert len(missing) == 784
-    assert missing[:-12] == baseline[12:]
-    assert [item.fragment for item in missing[-12:]] == [item.fragment for item in baseline[:12]]
+    assert len(missing) == 785
+    assert missing[:-12] == baseline[:1] + baseline[13:]
+    assert [item.fragment for item in missing[-12:]] == [item.fragment for item in baseline[1:13]]
     assert all(item.imported and item.updated is None for item in missing[-12:])
-    assert sum(map(len, edition()["days"].values())) == 784
+    assert sum(map(len, edition()["days"].values())) == 785
     call_command("seed_annual")
     call_command("seed_annual")
     assert updates() == missing
-    assert client.get(reverse("annual-updates"), {"page": 32}).content.count(b"Sin fecha acreditada") == 9
+    assert client.get(reverse("annual-updates"), {"page": 32}).content.count(b"Sin fecha acreditada") == 10
     for invalid in (("invalid", *record[1:]), (record[0], "", record[2]), (*record[:2], "wrong")):
         monkeypatch.setitem(BATCHES, label, invalid)
         assert updates() == missing
