@@ -141,9 +141,8 @@ def bundled():
         key = day.isoformat()[5:]
         label = notes[seed]
         batches.setdefault(label, {})[(seed, 1)] = row
-        if seed.startswith("review34/") and key in expansions:
-            label = "Historical chronicles I"
-            row = expansions[key]
+        if seed in expansions:
+            label, row = expansions[seed]
             batches.setdefault(label, {})[(seed, 2)] = row
         entries[seed] = (key, row, 2 if (seed, 2) in batches[label] else 1)
         data["days"][key].append(row)

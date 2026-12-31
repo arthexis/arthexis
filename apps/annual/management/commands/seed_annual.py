@@ -9,6 +9,7 @@ from django.db import transaction
 
 from apps.annual.chronicles import ADDITIONS, EIGHTH_BATCH, ELEVENTH_BATCH, FIFTH_BATCH, FOURTH_BATCH, NINTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, TENTH_BATCH, THIRD_BATCH, TWELFTH_BATCH, THIRTEENTH_BATCH, FOURTEENTH_BATCH, FIFTEENTH_BATCH, SIXTEENTH_BATCH, SEVENTEENTH_BATCH, EIGHTEENTH_BATCH, NINETEENTH_BATCH, TWENTIETH_BATCH, TWENTY_FIRST_BATCH, TWENTY_SECOND_BATCH, TWENTY_THIRD_BATCH, TWENTY_FOURTH_BATCH, TWENTY_FIFTH_BATCH, TWENTY_SIXTH_BATCH, TWENTY_SEVENTH_BATCH, TWENTY_EIGHTH_BATCH, expanded
 from apps.annual.selection import selection
+from apps.annual import tlatelolco
 
 
 def source():
@@ -46,7 +47,16 @@ def source():
                 raise ValueError(f"Duplicate chronicle: {seed_key}")
             batch_notes[seed_key] = label
             stories.append((day, seed_key, row))
-    updates = expanded()
+    updates = {f"review34/1967-{key}": ("Historical chronicles I", row)
+               for key, row in expanded().items()}
+    originals = {seed: row for _, seed, row in stories}
+    for seed, patch in tlatelolco.EXPANSIONS.items():
+        original = originals[seed]
+        if original["title"] != patch["title"]:
+            raise ValueError(f"Unexpected original for {seed}")
+        updates[seed] = (tlatelolco.LABEL, {
+            **original, **patch, "refs": original["refs"] + patch["refs"],
+        })
     notes = {key: (
         batch_notes[key] if key in batch_notes else
         "Historical chronicles XII" if key.startswith("chronicle/") and day.isoformat()[5:] in TWELFTH_BATCH else
@@ -90,7 +100,7 @@ def seed():
     categories = lookup("Category", "name", {r["section"] for _, _, r in stories})
     sources = lookup("Source", "url", {url for _, _, r in stories for url in r["refs"]}
                      | {r["u"] for _, _, r in listings}
-                     | {u for row in updates.values() for u in row["refs"]})
+                     | {u for _, row in updates.values() for u in row["refs"]})
     existing = set(table("Article").values_list("seed", flat=True))
     batch = [(day, key, row) for day, key, row in stories if key not in existing]
 
@@ -109,18 +119,18 @@ def seed():
     insert("Review", ({"revision_id": v.pk, "note": notes[key]}
                       for v, (_, key, _) in zip(revisions, batch)))
     # Append only to the unchanged, reviewed first printing. Never supersede an editor.
-    originals = selection()
-    for key, copy in updates.items():
-        day = date.fromisoformat("1967-" + key)
-        original = originals[key]
+    for day, key, original in stories:
+        if key not in updates:
+            continue
+        label, copy = updates[key]
         first = table("Revision").filter(
-            article__seed=f"review34/{day}", article__edition_id=day,
+            article__seed=key, article__edition_id=day,
             article__campaign=None, article__original=None, article__version=1,
             article__published=1, number=1, author=None, review__isnull=False,
-            title=original["title"], body=original["body"], provenance=original["credit"],
+            title=original["title"], body=original["body"], provenance=original.get("credit", key),
             place__name=original["place"], category__name=original["section"],
         ).first()
-        if not first or set(first.citation_set.values_list("source__url", flat=True)) != set(original["refs"]):
+        if not first or list(first.citation_set.order_by("pk").values_list("source__url", flat=True)) != original["refs"]:
             continue
         if not table("Article").filter(pk=first.article_id, version=1, published=1).update(
                 version=2, published=2):
@@ -130,7 +140,7 @@ def seed():
             place_id=first.place_id, category_id=first.category_id, provenance=copy["credit"])
         insert("Citation", ({"revision_id": revision.pk, "source_id": sources[url]}
                             for url in copy["refs"]))
-        table("Review").create(revision_id=revision.pk, note="Historical chronicles I · expansion")
+        table("Review").create(revision_id=revision.pk, note=f"{label} · expansion")
     known = set(table("Listing").values_list("period", "position"))
     insert("Listing", ({"period": k, "position": i, "medium": r["m"], "title": r["t"],
                             "venue": r["v"], "hour": r["h"], "place_id": places[r["p"]],
