@@ -81,8 +81,11 @@ A loopback server is required for modules. No public network is needed.
 ### Editor editions
 
 Both /intercal and /intercal-67 open INTERCAL in 1972 (classic terminal).
-Select 1967 to add the source-backed R80-F55/2 card view. Numeric positions
-are editable by pointer or arrows and Space. Edit structure in the terminal.
+Select 1967 to add the source-backed R80-F55/2 card view. Click, tap or press Space to toggle a bit. Right-click, hold on touch,
+or use Shift+F10 or the Menu key for a whole field. Only values that preserve
+the current row layout are offered. Edit the original text in 1972 for
+changes of arity, probability presence or continuation structure. A source
+that cannot be represented remains visible in full in 1967.
 Unsupported lines remain executable through the ordinary compiler with its
 original diagnostics. Printing uses the local browser. Both editions share
 the same text, input, output and compiler.
