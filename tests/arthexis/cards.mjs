@@ -68,3 +68,24 @@ assert.throws(()=>structure(base,12,"after","DO GIVE UP\nDO GIVE UP"));
 assert.throws(()=>structure(encode("DO (1) NEXT"),0,"after","(1) DO GIVE UP"));
 assert.equal(structure(encode("DO GIVE UP"),0,"after","DO GIVE UP").source,"DO GIVE UP\nDO GIVE UP");
 assert.equal(base.source,src);
+
+for (const command of ["(1) NEXT","REINSTATE (1)","COME FROM (1)","ABSTAIN FROM (1)"]) {
+  const source = "DO "+command+"\n(1) DO GIVE UP";
+  const pair = encode(source);
+  assert.throws(()=>editField(pair,1,15,0),/referenciada/);
+  assert.throws(()=>editField(pair,1,15,2),/referenciada/);
+  assert.throws(()=>editField(pair,0,40,2),/sin etiqueta/);
+  assert.throws(()=>structure(pair,1,"delete"),/referenciada/);
+  assert.equal(decode(pair),source);
+  const external = encode(source.replace("(1) DO","DO"));
+  assert.throws(()=>editField(external,1,15,1),/referencia existente/);
+  assert.throws(()=>structure(external,1,"after","(1) DO GIVE UP"),/referencia existente/);
+}
+const library = encode("DO (1000) NEXT\nDO GIVE UP");
+assert.throws(()=>editField(library,1,15,1000),/referencia existente/);
+assert.equal(editField(library,1,15,17),"DO (1000) NEXT\n(17) DO GIVE UP");
+assert.equal(edit("(1) DO GIVE UP",15,0),"DO GIVE UP");
+assert.equal(edit("DO (1) NEXT\n(1) DO GIVE UP\n(2) DO GIVE UP",40,2),
+  "DO (2) NEXT\n(1) DO GIVE UP\n(2) DO GIVE UP");
+assert.throws(()=>structure(library,0,"replace","(42) NEXT"),/sin etiqueta/);
+assert.throws(()=>structure(library,1,"before","DO REINSTATE (1000)"),/sin etiqueta/);

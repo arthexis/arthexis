@@ -248,6 +248,7 @@ export function decode(deck) {
     lines[i] = lines[i].slice(0,start)+value+lines[i].slice(start+text.length);
   const result = lines.join("\n");
   const check = encode(result);
+  if (changes.length) validateLabels(original,check);
   requireCard(check.rows.length === deck.rows.length &&
     check.rows.every((row,i)=>row.bits === deck.rows[i].bits),
     "Campo estructural. Edita el texto en la terminal");
@@ -290,10 +291,7 @@ export function editField(deck,index,column,value) {
   lines[row.lineNumber] = field.replace(value);
   const source = lines.join("\n");
   const check = encode(source);
-  if (field.column === 0 && value) {
-    requireCard(!check.rows.some((r,i)=>i!==index && r.bits.startsWith(replacement)),
-      "Etiqueta repetida");
-  }
+  validateLabels(deck,check);
   requireCard(check.rows.length === deck.rows.length && check.rows.every((r,i)=>
     r.bits === (i===index ? expected : deck.rows[i].bits)), "Cambio incompatible con la estructura");
   return source;
@@ -301,6 +299,41 @@ export function editField(deck,index,column,value) {
 
 export function blockAt(row,column) {
   return row?.blocks.find(b=>column >= b.column && column < b.column+b.width);
+}
+
+// Track literal destinations by value, independently of physical row offsets.
+// Existing unresolved targets may belong to the library. Never bind them
+// locally or introduce another unresolved reference through a card edit.
+function labelState(deck) {
+  const labels = new Set(), references = new Map();
+  for (const {head,bits} of deck.rows) {
+    if (!head) continue;
+    if (head.label) {
+      requireCard(!labels.has(head.label),
+        "Etiqueta repetida ("+head.label+"). Edita el texto en la terminal.");
+      labels.add(head.label);
+    }
+    if ([1,8,9,13].includes(parseInt(bits.slice(20,25),2))) {
+      const target = parseInt(bits.slice(25,41),2);
+      references.set(target,(references.get(target) || 0)+1);
+    }
+  }
+  return {labels,references};
+}
+
+function validateLabels(before,after) {
+  const old = labelState(before), next = labelState(after);
+  const hint = ". Para cambiar referencias, edita el texto en la terminal.";
+  for (const [target,count] of next.references) {
+    if (next.labels.has(target)) {
+      requireCard(old.labels.has(target) || !old.references.has(target),
+        "Esta etiqueta cambiaría una referencia existente ("+target+")"+hint);
+    } else {
+      requireCard(!old.labels.has(target),"Etiqueta todavía referenciada ("+target+")"+hint);
+      requireCard(count <= (old.references.get(target) || 0),
+        "Destino sin etiqueta local ("+target+")"+hint);
+    }
+  }
 }
 
 // Structural edits operate on source instructions, never physical rows.
@@ -325,22 +358,7 @@ export function structure(deck, line, action, input = "") {
   const result = encode(lines.join("\n"));
   const heads = result.rows.filter(row=>row.head);
   requireCard(heads.length,"Conserva al menos una instrucción");
-  const labels = new Set();
-  for (const {head} of heads) {
-    if (!head.label) continue;
-    requireCard(!labels.has(head.label),"Etiqueta repetida ("+head.label+")");
-    labels.add(head.label);
-  }
-  // Reject both orphaning a literal reference and capturing a library target.
-  const target = row => [1,8,9,13].includes(parseInt(row.bits.slice(20,25),2))
-    ? parseInt(row.bits.slice(25,41),2) : 0;
-  if (remove && anchor.head.label)
-    requireCard(!heads.some(row=>target(row)===anchor.head.label),"Etiqueta todavía referenciada");
-  if (insert) {
-    const added = heads.find(row=>row.lineNumber===index).head.label;
-    if (added) requireCard(!deck.rows.some(row=>row.head && target(row)===added),
-      "Esta etiqueta cambiaría una referencia existente");
-  }
+  validateLabels(deck,result);
   requireCard(decode(result) === result.source);
   const focus = heads.find(row=>row.lineNumber>=index) || heads.at(-1);
   return {source:result.source, row:result.rows.indexOf(focus), count:result.rows.length,

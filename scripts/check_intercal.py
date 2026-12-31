@@ -61,6 +61,53 @@ def check_reserved_hold(page, origin):
     expect(text).to_have_value("DO .1 <- #43")
 
 
+def check_label_guards(page, origin):
+    page.goto(origin + "/intercal")
+    text, edition = page.locator("#source"), page.locator("#edition")
+    card, warning = page.locator(".punch"), page.locator("#warning")
+    for command in ("(1) NEXT", "REINSTATE (1)", "COME FROM (1)", "ABSTAIN FROM (1)"):
+        original = f"DO {command}\n(1) DO GIVE UP"
+        edition.select_option("1972")
+        text.fill(original)
+        edition.select_option("1967")
+        card.focus()
+        page.keyboard.press("ArrowDown")
+        for _ in range(15):
+            page.keyboard.press("ArrowRight")
+        page.keyboard.press("Space")
+        expect(warning).to_contain_text("referenciada")
+        expect(text).to_have_value(original)
+        grid = card.locator("svg").bounding_box()
+        x = grid["x"] + grid["width"] * 15.5 / 80
+        y = grid["y"] + grid["height"] * 1.5 / 12
+        page.mouse.click(x, y)
+        expect(text).to_have_value(original)
+        page.mouse.click(x, y, button="right")
+        menu = page.get_by_role("dialog")
+        menu.get_by_role("spinbutton").fill("2")
+        menu.get_by_text("Aplicar").click()
+        expect(menu.get_by_role("alert")).to_contain_text("referenciada")
+        expect(text).to_have_value(original)
+        page.keyboard.press("Escape")
+        page.keyboard.press("ArrowUp")
+        for _ in range(15):
+            page.keyboard.press("ArrowLeft")
+    edition.select_option("1972")
+    original = "DO (1000) NEXT\nDO GIVE UP"
+    text.fill(original)
+    edition.select_option("1967")
+    card.focus()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Shift+F10")
+    menu.get_by_role("spinbutton").fill("1000")
+    menu.get_by_text("Aplicar").click()
+    expect(menu.get_by_role("alert")).to_contain_text("referencia existente")
+    expect(text).to_have_value(original)
+    menu.get_by_role("spinbutton").fill("17")
+    menu.get_by_text("Aplicar").click()
+    expect(text).to_have_value("DO (1000) NEXT\n(17) DO GIVE UP")
+
+
 def check_structure(page, origin):
     page.goto(origin + "/intercal")
     text = page.locator("#source")
@@ -312,6 +359,7 @@ def main():
         expect(text).to_have_value("DO NOTE THIS")
         expect(mobile.locator("#warning")).to_contain_text("Línea 1")
         check_reserved_hold(mobile, origin)
+        check_label_guards(mobile, origin)
         check_structure(mobile, origin)
         browser.close()
 
