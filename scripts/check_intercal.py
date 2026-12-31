@@ -5,6 +5,62 @@ import os
 from playwright.sync_api import expect, sync_playwright
 
 
+def check_reserved_hold(page, origin):
+    page.goto(origin + "/intercal")
+    text = page.locator("#source")
+    original = "DO .1 <- #42"
+    text.fill(original)
+    page.locator("#edition").select_option("1967")
+    card = page.locator(".punch")
+    paper = card.locator("svg")
+    paper.evaluate("svg => svg.style.width = '320px'")
+    paper.scroll_into_view_if_needed()
+    bounds = paper.bounding_box()
+    assert bounds["width"] == 320
+    x, y = bounds["x"] + 250, bounds["y"] + 4
+
+    def send(name, offset=0):
+        return card.evaluate("""(el, [name, x, y]) => el.dispatchEvent(new PointerEvent(
+            name, {pointerType:'touch', isPrimary:true, clientX:x, clientY:y,
+                   bubbles:true, cancelable:true, detail:1}))""", [name, x + offset, y])
+
+    # Press on reserved column 63, release over the low bit of #42.
+    send("pointerdown")
+    expect(page.locator("#warning")).to_contain_text("Reserva")
+    y = paper.bounding_box()["y"] + 4
+    send("pointerup", -4)
+    send("click", -4)
+    assert text.input_value() == original, text.input_value()
+    assert send("contextmenu", -4)
+    expect(page.get_by_role("dialog")).to_have_count(0)
+
+    send("pointerdown", -4)
+    assert not send("contextmenu", -4)
+    assert not send("contextmenu", -4)
+    expect(page.get_by_role("dialog")).to_have_count(1)
+    page.keyboard.press("Escape")
+    send("pointerup")
+    send("click", -4)
+    assert text.input_value() == original
+
+    touch = page.context.new_cdp_session(page)
+    def finger(kind, offset=0):
+        points = [] if kind in ("touchEnd", "touchCancel") else [{"x": x + offset, "y": y}]
+        touch.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+    finger("touchStart", -4)
+    finger("touchCancel")
+    page.wait_for_timeout(650)
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    finger("touchStart")
+    page.wait_for_timeout(650)
+    finger("touchMove", -4)
+    finger("touchEnd")
+    assert text.input_value() == original
+    page.touchscreen.tap(x - 4, y)
+    expect(text).to_have_value("DO .1 <- #43")
+
+
 def main():
     origin = "http://127.0.0.1:" + str(int(os.getenv("INTERCAL_PORT", "8000")))
     blocked = []
@@ -203,6 +259,7 @@ def main():
         expect(text).to_be_visible()
         expect(text).to_have_value("DO NOTE THIS")
         expect(mobile.locator("#warning")).to_contain_text("Línea 1")
+        check_reserved_hold(mobile, origin)
         browser.close()
 
 
