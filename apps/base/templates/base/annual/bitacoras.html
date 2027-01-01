@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% if bitacora %}{{ bitacora.name }} · {% endif %}Bitácoras · El Correo del Mundo</title>
+<title>{% if bitacora %}{{ bitacora.name }} · {% endif %}Bitácoras de Terminal · El Correo del Mundo</title>
 <style>
 {% include "base/annual/paper.css.html" %}
 h2{font:600 clamp(28px,4vw,42px)/1.2 Oswald,sans-serif;margin:24px 0 4px}
@@ -25,14 +25,14 @@ h2{font:600 clamp(28px,4vw,42px)/1.2 Oswald,sans-serif;margin:24px 0 4px}
 </style>
 </head>
 <body>
-<header><div class="strip"><a href="{% url 'annual-1967' %}">← Volver al diario</a><span>Archivo retrospectivo</span></div>
+<header><div class="strip"><a href="{% url 'annual-1967' %}">← Volver al diario</a><span>Bitácoras de Terminal · Archivo retrospectivo</span></div>
 <h1>El Correo del Mundo</h1></header>
 <main>
-<h2>{% if bitacora %}{{ bitacora.name }}{% else %}Bitácoras{% endif %}</h2>
+<h2>{% if bitacora %}{{ bitacora.name }}{% else %}Bitácoras de Terminal{% endif %}</h2>
 <p class="intro">{% if bitacora %}{{ bitacora.summary }}{% else %}Personajes que ayudan a comprender el mundo de 1967, vistos a través de su trayectoria.{% endif %}
 Las cronologías son retrospectivas: separan los hechos de 1967 de los anteriores y posteriores. Las fechas de documentos y sucesos pueden diferir de la fecha de edición del diario.</p>
 {% if bitacora %}
-<nav><a href="{% url 'annual-bitacoras' %}">← Todas las bitácoras</a></nav>
+<nav><a href="{% url 'annual-bitacoras' %}">← Bitácoras de Terminal</a></nav>
 <ol class="timeline">
 {% for entry in entries %}
 <li id="{{ entry.slug }}"{% if entry.era == "1967" %} class="in1967"{% endif %}>

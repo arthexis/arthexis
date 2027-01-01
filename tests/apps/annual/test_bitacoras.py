@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 import pytest
@@ -36,7 +37,9 @@ def test_curated_bitacoras_are_seeded_and_linked_without_altering_the_paper(clie
     assert "U Thant" in page.content.decode()
     assert "Carl Sagan" in page.content.decode()
     assert "Frank Drake" in page.content.decode()
-    assert reverse("annual-bitacora", args=("pablo-vi",)) in page.content.decode()
+    assert "<h2>Bitácoras de Terminal</h2>" in page.content.decode()
+    for person in Bitacora.objects.all():
+        assert reverse("annual-bitacora", args=(person.slug,)) in page.content.decode()
 
     log = Bitacora.objects.get(slug="pablo-vi")
     items = list(entries_for(log))
@@ -50,7 +53,14 @@ def test_curated_bitacoras_are_seeded_and_linked_without_altering_the_paper(clie
     detail = client.get(reverse("annual-bitacora", args=(log.slug,))).content.decode()
     assert linked["url"] in detail and "26/03/1967" in detail
     assert detail.index('id="nacimiento"') < detail.index('id="populorum"') < detail.index('id="canonizacion"')
-    assert "Bitácoras" in client.get("/1967").content.decode()
+    assert "Bitácoras de Terminal" in detail
+    for path in ("/1967", "/1967/03/28"):
+        paper = client.get(path).content.decode()
+        assert re.search(
+            r'<a id="atlas-link"[^>]*>Atlas del Anillo Dorado</a>\s*'
+            r'<a id="bitacoras-link" href="/1967/bitacoras">Bitácoras de Terminal</a>',
+            paper,
+        )
     links = links_for_reader()
     assert links["nota-862-1967-03-28-0"][0]["url"] == "/1967/bitacoras/pablo-vi#populorum"
     assert "bitacora-links" in client.get("/1967/03/28").content.decode()

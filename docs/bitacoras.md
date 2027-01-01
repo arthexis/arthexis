@@ -1,7 +1,7 @@
-# Bitácoras de El Correo del Mundo
+# Bitácoras de Terminal · El Correo del Mundo
 
 La cronología es retrospectiva, distinta del calendario de edición de 1967.
-Sus páginas son `/1967/bitacoras` y `/1967/bitacoras/<slug>`.
+Sus páginas son `/1967/bitacoras` y `/1967/bitacoras/<slug>`. El enlace público «Bitácoras de Terminal» aparece inmediatamente después de «Atlas del Anillo Dorado» en el pie del periódico y abre el índice de personajes publicados.
 
 ## Modelos y edición
 
