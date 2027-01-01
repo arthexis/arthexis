@@ -144,3 +144,112 @@ assert.equal(cardPosition(0),"Columna 1 · Renglón 1");
 assert.equal(cardPosition(79),"Columna 80 · Renglón 1");
 assert.equal(cardPosition(80),"Columna 1 · Renglón 2");
 assert.equal(cardPosition(959),"Columna 80 · Renglón 12");
+
+import {balancedVersion,legacyVersion,physicalColumn,logicalColumn,physicalRows,physicalRow,
+  logicalRow,fieldColumns,rawVersion,punches} from "../../arthexis/intercal_ui/cards.js";
+
+for (let r=0;r<12;r++) {
+  const mapped = Array.from({length:80},(_,c)=>physicalColumn(c,r));
+  assert.equal(new Set(mapped).size,80);
+  for (let c=0;c<80;c++) assert.equal(logicalColumn(mapped[c],r),c);
+  assert.equal(physicalRow(undefined,r),blank);
+}
+// Stable source semantics across layouts, including control rows.
+for (const source of [...Object.values(examples),four,five,
+    "DO (1) NEXT\nDO ABSTAIN FROM (1)\nDO REINSTATE (1)\nDO READ OUT #1\nDO GIVE UP\nDO COME FROM (1)\nDO .1 <- #1\nDO :1 <- #1\nDO ,1 SUB #1 <- #1\nDO ;1 SUB #1 <- #1\nDO ,1 <- #1\nDO ;1 <- #1"]) {
+  const deck = encode(source);
+  const rows = physicalRows(deck);
+  assert.equal(project(source,rows,undefined,balancedVersion).text,source);
+  rows.forEach((bits,index)=>{
+    const decoded = logicalRow(bits,index,deck.rows[index]);
+    assert.equal(decoded.bits,deck.rows[index].bits);
+    assert.equal(decoded.invalidOpcode,false);
+    if (deck.rows[index].head) {
+      for (const col of fieldColumns({column:20,width:5},index,balancedVersion)) {
+        const bad = flip(bits,col);
+        const decoded = logicalRow(bad,index,deck.rows[index]);
+        assert.equal(decoded.invalidOpcode,true);
+        const changed = rows.slice();changed[index]=bad;
+        const raw = project(source,changed,undefined,balancedVersion).raw;
+        assert.equal(raw.version,balancedVersion);
+        assert.deepEqual(raw.rows,changed);
+        assert.match(raw.reason,/Código de operación R80 inválido/);
+      }
+    }
+  });
+}
+// Deliberately invalid blank padding and a field change must preserve other raw rows.
+const distributedSource = "DO .1 <- #42\nDO GIVE UP";
+const distributed = encode(distributedSource);
+const physicalDeck = physicalRows(distributed);
+const padded = [...physicalDeck,flip(blank,8)];
+const numericColumn = 61;
+const raw3 = project(distributedSource,padded,undefined,balancedVersion).raw;
+assert.equal(raw3.version,balancedVersion);
+assert.match(raw3.reason,/fila 3 · columna 9/);
+const modified = editPunchField(distributedSource,padded,0,numericColumn,43,undefined,balancedVersion).raw;
+assert.equal(modified.rows[2],padded[2]);
+assert.equal(preview(modified.base,modified.rows,undefined,balancedVersion).terminal[0].text,"DO .1 <- #43");
+const reading3 = editReading(distributedSource,padded,0,"DO .1 <- #45",balancedVersion).raw;
+assert.equal(reading3.rows[2],padded[2]);
+const fixed = editPunchField(distributedSource,
+  [flip(physicalDeck[0],physicalColumn(20,0)),physicalDeck[1]],0,20,14,undefined,balancedVersion);
+assert.equal(fixed.text,distributedSource);
+const extended = appendReading("DO GIVE UP",physicalRows(encode("DO GIVE UP")),"DO .1 <- #1",balancedVersion);
+assert.equal(extended.text,"DO GIVE UP\nDO .1 <- #1\n");
+assert.equal(rawVersion({rows:padded}),legacyVersion);
+assert.equal(rawVersion(raw3),balancedVersion);
+assert.throws(()=>rawVersion({version:"unknown"}));
+assert.equal(punches(physicalDeck,balancedVersion).split("\n")[0],balancedVersion);
+assert.equal(punches(physicalDeck,legacyVersion).split("\n")[0],physicalDeck[0]);
+
+// Geometry measured over the three real sample programs and physical cards.
+function geometry(format) {
+  let holes=0, adjacent=0, square=0, run=0;
+  for (const source of Object.values(examples)) {
+    const rows = physicalRows(encode(source),format);
+    for (let start=0;start<rows.length;start+=12) {
+      const card=rows.slice(start,start+12), streak=Array(80).fill(0);
+      for (let r=0;r<card.length;r++) for (let c=0;c<80;c++) {
+        const yes=card[r][c]==="1";holes+=Number(yes);
+        streak[c]=yes?streak[c]+1:0;run=Math.max(run,streak[c]);
+        const up=r>0 && card[r-1][c]==="1", left=c>0 && card[r][c-1]==="1";
+        if (yes) {adjacent+=Number(up)+Number(left);square+=Number(up&&left&&card[r-1][c-1]==="1");}
+      }
+    }
+  }
+  return {holes,adjacent,square,run};
+}
+assert.deepEqual(geometry(legacyVersion),{holes:173,adjacent:126,square:12,run:12});
+assert.deepEqual(geometry(balancedVersion),{holes:143,adjacent:11,square:0,run:2});
+
+// The persistence boundary version-gates new raw records and preserves old ones.
+function memoryStorage() {
+  const values = new Map();
+  return {getItem:k=>values.get(k) ?? null,setItem:(k,v)=>values.set(k,String(v)),removeItem:k=>values.delete(k)};
+}
+globalThis.localStorage = memoryStorage();
+globalThis.sessionStorage = memoryStorage();
+globalThis.window = new EventTarget();
+globalThis.document = new EventTarget();
+const storage = await import("../../arthexis/intercal_ui/programs.js");
+const file = {id:"balanced-test",name:"Distribuida.i",text:"",raw:raw3};
+storage.verify([file]);
+assert.equal(file.raw.version,balancedVersion);
+assert.deepEqual(file.raw.rows,padded);
+storage.save("hola","",file.raw);
+let saved = JSON.parse(localStorage.getItem("intercal.programs.v1"));
+assert.equal(saved.version,2);
+assert.deepEqual(saved.files[0].raw.rows,padded);
+const oldRows = [...encode(distributedSource).rows.map(r=>r.bits),flip(blank,8)];
+const legacyRaw = project(distributedSource,oldRows).raw;
+delete legacyRaw.version;
+const oldFile = {id:"old-test",name:"Anterior.i",text:"",raw:legacyRaw};
+storage.verify([oldFile]);
+assert.equal(oldFile.raw.version,legacyVersion);
+assert.deepEqual(oldFile.raw.rows,oldRows);
+storage.save("hola","",oldFile.raw);
+saved = JSON.parse(localStorage.getItem("intercal.programs.v1"));
+assert.equal(saved.version,1);
+assert.deepEqual(saved.files[0].raw.rows,oldRows);
+assert.throws(()=>storage.verify([{...file,raw:{...file.raw,version:"R80-F55/999"}}]));

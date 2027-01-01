@@ -81,7 +81,10 @@ A loopback server is required for modules. No public network is needed.
 ### Editor editions
 
 Both /intercal and /intercal-67 open INTERCAL in 1972 (classic terminal).
-Select 1967 for R80-F55/2. Expandidas shows every sheet. Apiladas shows
+Select 1967 for the default distributed R80-F55/3 layout. The Distribución R80 selector
+also offers the classic R80-F55/2 layout as a logical reference for readable
+source. When there are raw punches or a pending draft, the format is locked
+until the source is readable again. Expandidas shows every sheet. Apiladas shows
 one sheet at a time. Tabs or Page Up and Page Down select a card without
 changing program order. A full sheet creates a blank spare, excluded from
 print and download. Print uses the complete occupied cards in order.
@@ -89,7 +92,10 @@ print and download. Print uses the complete occupied cards in order.
 Click, tap or press Space to toggle a physical bit. Right-click, hold on
 touch or use Shift+F10 for a supported field. Choosing a compatible option
 commits it immediately. Enter submits a numeric entry. Escape or clicking
-outside dismisses the menu. Estructura or Shift+Enter opens a separate
+outside dismisses the menu. In the distributed layout the selected coordinates
+are physical and the shaded cells identify the corresponding noncontiguous
+logical field. The context menu names the field's logical columns. Estructura
+or Shift+Enter opens a separate
 preview for insertion, deletion or replacement. Ctrl+Z or Command+Z on
 the deck restores the last edit.
 
@@ -110,9 +116,10 @@ file is kept with its punches, including on reload and in Uranus. Correct
 it or press Escape to discard the draft. Execution remains blocked until
 both the draft and any punch errors have been resolved.
 
-Download in this state produces a .r80 text file, 80 binary
-digits per line, 12 lines per card, LF terminated, with no hidden source.
-This is an export only. Undo or correct the holes to recover source mode.
+Download in this state produces a .r80 text file, 80 binary digits per row,
+12 rows per card, LF terminated, with no hidden source. Distributed files
+start with an explicit R80-F55/3 header; legacy R80-F55/2 exports retain their
+original unprefixed binary-only representation. This is an export only. Undo or correct the holes to recover source mode.
 An unsupported textual program remains available in 1972 and can still
 run through the compiler with its ordinary diagnostics.
 
@@ -127,3 +134,29 @@ the visible name and download name. No code goes in a URL. See
 [Uranus](uranus.md) for local storage, export and erasure.
 98472 is disabled pending a future design for agents with GitHub references
 and line-by-line explanations.
+
+### Distributed physical layout (R80-F55/3)
+
+The source-backed logical codec remains F55/2; only the physical layout changes.
+For a first instruction row, recode logical opcodes in order
+1,8,9,11,12,13,14,15,16,17,18,19 as 21,1,26,8,16,13,14,11,4,19,2,25.
+These five-bit codes have odd parity and no two valid codes differ by one bit.
+Rotate that field left by the physical row index modulo five (row 0–11).
+Continuation header opcodes and blank rows keep zero. For every logical column
+c, the physical position is (11*c + 43*r) modulo 80; the inverse is
+51*(p - 43*r) modulo 80. The row index resets on each card. There is no
+change in instruction width, source order or compiler input.
+
+Invalid opcode words never project to another instruction; the actual raw
+physical rows are retained with their version. Raw records without a version
+are F55/2. A new F55/3 raw record requires local storage and Uranus portable
+version 2, so a previous client rejects it instead of reinterpreting its holes.
+Version 1 and legacy notebook data remain readable. Text-only documents remain
+version 1; source-backed decks can be rendered in either layout. No invalid raw
+row is migrated by switching views, loading a notebook or changing edition.
+
+In the three bundled example programs (four cards), this candidate reduced
+173 holes to 143, maximum vertical run from 12 to 2 and orthogonal adjacency
+pairs from 126 to 11, with no 2×2 blocks. The deterministic Node test checks
+these exact numbers. This is a geometric result, not certification of the
+mechanical strength of punched card stock.

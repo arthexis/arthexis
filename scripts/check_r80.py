@@ -10,6 +10,7 @@ HOME = ORIGIN + "/intercal"
 
 def check(browser, width):
     context = browser.new_context(viewport={"width": width, "height": 900}, has_touch=width < 500)
+    context.add_init_script("try { sessionStorage.setItem('intercal.r80-layout.v1','R80-F55/2') } catch {}")
     context.route("**/*", lambda r: r.continue_() if r.request.url.startswith(ORIGIN + "/") else r.abort())
     context.add_init_script("Object.defineProperty(navigator,'connection',{value:{saveData:true}})")
     page = context.new_page()
@@ -170,6 +171,7 @@ def check(browser, width):
 
 def reset(browser):
     context = browser.new_context()
+    context.add_init_script("try { sessionStorage.setItem('intercal.r80-layout.v1','R80-F55/2') } catch {}")
     context.add_init_script("Object.defineProperty(navigator,'connection',{value:{saveData:true}})")
     page = context.new_page()
     page.goto(HOME)

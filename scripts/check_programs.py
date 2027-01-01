@@ -9,6 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 def check(browser):
     origin = "http://127.0.0.1:" + str(int(os.getenv("INTERCAL_PORT", "8000")))
     context = browser.new_context(viewport={"width": 390, "height": 900}, has_touch=True)
+    context.add_init_script("try { sessionStorage.setItem('intercal.r80-layout.v1','R80-F55/2') } catch {}")
     context.route("**/*", lambda r: r.continue_() if r.request.url.startswith(origin + "/") else r.abort())
     page = context.new_page()
     page.goto(origin + "/intercal")
@@ -120,6 +121,7 @@ def check(browser):
 
 def imports(browser, origin):
     page = browser.new_page()
+    page.add_init_script("try { sessionStorage.setItem('intercal.r80-layout.v1','R80-F55/2') } catch {}")
     page.goto(origin + "/uranus")
     picker = page.locator("#edition")
     programs = page.locator(".program")
