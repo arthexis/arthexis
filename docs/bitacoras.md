@@ -64,7 +64,7 @@ El resultado contiene el recibo y el nuevo digest.
 
 ## Primer catálogo
 
-La semilla inicial incluye Alfonso García Robles, Pablo VI, Alípio Cristiano de Freitas, Atenágoras I, Alva Myrdal y U Thant. Los
+La semilla inicial incluye Alfonso García Robles, Pablo VI, Alípio Cristiano de Freitas, Atenágoras I, Alva Myrdal, U Thant, Carl Sagan y Frank Drake. Los
 documentos institucionales permiten verificar cada entrada: semblanzas de
 El Colegio Nacional, Gaceta UNAM, Instituto Nobel Noruego, actas de la ONU
 y archivos ya utilizados de COPREDAL; perfil y documentos de la Santa Sede,
@@ -114,6 +114,16 @@ a la ONU, la correspondencia publicada el día 5 y la visita de 1969
 constan también en la cronología de Pablo VI. Se enlazan seis noticias
 de 1967 sobre actuaciones del secretario general o su contexto
 institucional; la prórroga de Chipre es una decisión del Consejo.
+
+Las bitácoras de Carl Sagan y Frank Drake documentan la reunión de
+Green Bank del 1–2 de noviembre de 1961 (archivo NRAO), el artículo
+conjunto con Linda Salzman Sagan del 25 de febrero de 1972, Pioneer
+10, el mensaje de Arecibo de 1974 y las dos Voyager de 1977. Los
+registros de 1967 incluyen la propuesta de formación biológica del
+programa Apolo, el artículo de Sagan sobre Venus y el trabajo de
+Simon y Drake sobre fuentes de radio. Las tres relaciones con el
+periódico corresponden a contexto científico o profesional, sin
+inventar presencia o colaboración en 1967.
 
 La fecha del fallecimiento de García Robles se toma de El Colegio Nacional
 y Gaceta UNAM (2 de septiembre de 1991); el artículo del INEHRM consultado

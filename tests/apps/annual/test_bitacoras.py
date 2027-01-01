@@ -18,11 +18,11 @@ def test_curated_bitacoras_are_seeded_and_linked_without_altering_the_paper(clie
     call_command("seed_annual")
     call_command("seed_bitacoras")
     assert edition() == old
-    assert Bitacora.objects.count() == 6
+    assert Bitacora.objects.count() == 8
     assert BitacoraEntry.objects.count() == sum(len(row[3]) for row in BITACORAS)
-    assert BitacoraArticle.objects.count() == 27
+    assert BitacoraArticle.objects.count() == 30
     assert seed_bitacoras() == []
-    assert BitacoraArticle.objects.count() == 27
+    assert BitacoraArticle.objects.count() == 30
 
     index = reverse("annual-bitacoras")
     assert index == "/1967/bitacoras"
@@ -34,6 +34,8 @@ def test_curated_bitacoras_are_seeded_and_linked_without_altering_the_paper(clie
     assert "Atenágoras I" in page.content.decode()
     assert "Alva Myrdal" in page.content.decode()
     assert "U Thant" in page.content.decode()
+    assert "Carl Sagan" in page.content.decode()
+    assert "Frank Drake" in page.content.decode()
     assert reverse("annual-bitacora", args=("pablo-vi",)) in page.content.decode()
 
     log = Bitacora.objects.get(slug="pablo-vi")
@@ -197,3 +199,26 @@ def test_u_thant_and_paul_share_documented_visits_and_1967_news(client):
     detail = client.get(reverse("annual-bitacora", args=(thant.slug,))).content.decode()
     assert "04/10/1965" in detail and "Pablo VI" in detail
     assert seed_bitacoras() == [] and thant.entries.count() == 26
+
+@pytest.mark.django_db
+@override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
+def test_sagan_and_drake_share_green_bank_and_interstellar_message_evidence(client):
+    call_command("seed_annual")
+    call_command("seed_bitacoras")
+    sagan = Bitacora.objects.get(slug="carl-sagan")
+    drake = Bitacora.objects.get(slug="frank-drake")
+    assert sagan.entries.count() == 26 and drake.entries.count() == 22
+    for slug in ("green-bank", "pioneer-articulo", "pioneer-10", "arecibo",
+                 "disco-oro", "voyager-2", "voyager-1"):
+        a, b = sagan.entries.get(slug=slug), drake.entries.get(slug=slug)
+        assert a.start == b.start and a.end == b.end and a.source == b.source
+    assert sagan.entries.get(slug="green-bank").end == date(1961, 11, 2)
+    assert drake.entries.get(slug="pioneer-articulo").start == date(1972, 2, 25)
+    assert drake.entries.get(slug="radiofuentes").start == date(1967, 9, 30)
+    assert sagan.entries.get(slug="apollo-biologia").precision == "year"
+    assert {item.slug for item in entries_for(sagan) if item.links} == {"oleary", "venus-observaciones"}
+    assert {item.slug for item in entries_for(drake) if item.links} == {"cuasar"}
+    assert all(item.context for log in (sagan, drake) for item in entries_for(log) if item.links)
+    detail = client.get(reverse("annual-bitacora", args=(sagan.slug,))).content.decode()
+    assert "25/02/1972" in detail and "Frank Drake" in detail
+    assert seed_bitacoras() == []
