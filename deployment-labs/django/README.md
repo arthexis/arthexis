@@ -9,7 +9,7 @@ trusted lifecycle binds the independently observed owner paths, revision,
 attempt, service/timer/socket quiescence and backup/plan digests.
 
 The real application graph is checked in two disposable standalone SQLite
-images: a prepared empty store and a partially migrated historical annual
+images: a prepared empty store and a partially migrated 4.0 annual
 schema with synthetic data. CI runs the exact candidate tasks in check
 mode, captures the backup using the actual native snapshot module (including
 check mode and repeat no-op), applies the native graph with independent
@@ -31,3 +31,8 @@ its normal checks. The reviewed descriptors and references do not substitute
 for actual phase admission or service fencing. A later increment must
 connect the shared controller and recovery adapter before promoting these
 tasks into the release. No duplicated deploy script or direct activation.
+
+The lab crashes an uncommitted SQLite transaction on a private copy and
+verifies rollback plus integrity of a separate restored before-image. No
+live store is overwritten. A crash during real systemd activation, dynamic
+socket quiescence and recovery after reopening writers remain unverified.

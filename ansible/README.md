@@ -4,8 +4,8 @@
 Ansible directly. It no longer uses the previous consumer-v1 lab-only
 Ansibler CLI. The root launcher supports the disposable Django lifecycle
 only; production activation is not yet implemented.
-`release.yml` declares the application, mail worker and Drive service as
-logical resources. The actual socket-activated Drive instances and writer
+`release.yml` declares the application, mail worker and publications service as
+logical resources. The actual socket-activated publications instances and writer
 roster must be bound by the controller; a template service is not one process.
 The existing product database path and active release pointer are observed by
 pre/post-cut hooks. The checked-in hooks do not claim runtime identity or
@@ -73,7 +73,7 @@ historical baseline does not grant permission to use it on another host.
 | --- | --- | --- |
 | `arthexis.service` | `current/bin/arthexis-web 8888` | Loopback Daphne ASGI server |
 | `arthexis-mail.service` | `current/bin/arthexis-mail` | Bounded Django oneshot, scheduled by `arthexis-mail.timer` |
-| `arthexis-drive@.service` | `current/bin/arthexis-drive` | Private socket-activated Django session, launched by `arthexis-drive.socket` |
+| `arthexis-publications@.service` | `current/bin/arthexis-publications` | Private socket-activated Django session, launched by `arthexis-publications.socket` |
 
 `release.yml` declares stable current/previous paths. The wrappers resolve
 their own release and use its Python environment; they do not invoke
@@ -83,15 +83,15 @@ identity, sandbox, activation conditions, socket peer checks and deadlines
 are unchanged. A release predating these entrypoints must restore its
 matching old unit assets if rolled back; no first-cut rollback parity is
 claimed yet. The generic lifecycle must still account for every live
-`arthexis-drive@…` instance and inhibit the socket as well as the mail
-timer before stopping writers. Declaring the logical Drive service does
+`arthexis-publications@…` instance and inhibit the socket as well as the mail
+timer before stopping writers. Declaring the logical publications service does
 not make its dynamic instances an ordinary single unit.
 
 The disposable Django fixture exercises a real loopback web start,
 readiness response and graceful stop, runs the actual mail worker on an
-empty private store, and verifies that Drive rejects an uninstalled
+empty private store, and verifies that publications rejects an uninstalled
 context. This is not an accreditation of the host systemd or private
-Drive relay; those remain guarded until the real lifecycle integration.
+publications relay; those remain guarded until the real lifecycle integration.
 
 ## Offline bundle and Django consumer (#983)
 
@@ -106,3 +106,26 @@ verification checks from that release.
 The bundle is an integration-test artifact, not a production release.
 
 The candidate hooks and exact installed-module test are in [deployment-labs/django](../deployment-labs/django/README.md). The native migration and snapshot contracts are pinned via effects/django_migrate.references.json and effects/sqlite_snapshot.references.json. The bundle includes collection 0.3.0; only standalone DELETE-mode SQLite fixtures are accredited. Actual production journal mode, writer quiescence and custody are separate cutover requirements. The real release remains fenced against unaccredited mutation. CI preserves the static refusal of the staged hooks and rehearses fresh/upgrade, verify, retained backup and idempotence using Arthexis's native graph. Shared lifecycle admission, actual service fencing and recovery remain necessary before the ABB installer can be replaced.
+
+## 4.0 manual review and transition
+
+Use the existing manual **python / Quality** workflow on the reviewed
+revision to build and run the offline lab. Extract its lab artifact privately
+and run `./deploy.sh lab`. The upgrade case starts from a partially applied
+4.0 graph. It cannot convert 2.x. The separate transition artifact and
+[offline procedure](../transition/v4/README.md) are for that boundary only.
+
+Do not register this bundle in ABB. Before cutover Remote must attest
+the new publications bridge and independently review the execute-only
+`approve_browser` command. The latter accepts a single browser challenge,
+never a principal or scope from the browser. Its process environment must
+come only from an authenticated trusted relay. It is absent from MCP discovery.
+The six legacy annual wire names remain stable. No other Drive calls survive.
+
+Before a first transition, independently inventory and fence the old Drive
+socket and every instance, all web and mail writers, timers and any queue
+consumers. Retain old units and release for rollback. Verify new socket and
+writer membership separately. Repo/GitHub owns repository state and workflows,
+CI Base owns checks, Remote owns dispatch and receipts and Ansibler owns
+local lifecycle validation. Only a separately authorized manual operation
+may switch pointers or reopen writers. No activation is available here.

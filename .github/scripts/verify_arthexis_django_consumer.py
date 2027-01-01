@@ -133,6 +133,41 @@ def verify_entrypoints(release: Path, lab: Path, env: dict[str, str]) -> None:
     )
 
 
+def rehearse_interruption(application, lab, source, env, db, backup, before):
+    """Crash an uncommitted writer on a disposable copy, then restore separately."""
+    interrupted = lab / "interrupted.sqlite3"
+    interrupted.write_bytes(db.read_bytes())
+    crash = subprocess.run(
+        [str(application), "-c",
+         "import os, sqlite3, sys; c=sqlite3.connect(sys.argv[1]); "
+         "c.execute('PRAGMA cache_size=1'); c.execute('BEGIN IMMEDIATE'); "
+         "c.execute('CREATE TABLE incomplete_activation (payload BLOB)'); "
+         "c.execute('INSERT INTO incomplete_activation VALUES (zeroblob(65536))'); "
+         "os._exit(73)", str(interrupted)],
+        cwd=source, env=env, timeout=30, check=False,
+    )
+    assert crash.returncode == 73
+    with closing(sqlite3.connect(interrupted)) as recovered:
+        assert not recovered.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='incomplete_activation'"
+        ).fetchone()
+        assert recovered.execute("SELECT generation FROM base_schemageneration").fetchall() == [(4,)]
+        assert not recovered.execute("PRAGMA foreign_key_check").fetchone()
+    restored = lab / "before-activation.sqlite3"
+    with restored.open("xb") as target:
+        target.write(backup.read_bytes())
+    assert restored.read_bytes() == before
+    command(
+        [str(application), "-c",
+         "import django; django.setup(); from django.db import connection; "
+         "c=connection.cursor(); c.execute('PRAGMA integrity_check'); assert c.fetchall()==[('ok',)]; "
+         "c.execute('PRAGMA foreign_key_check'); assert c.fetchone() is None"],
+        cwd=source, env={**env, "ARTHEXIS_DATABASE_PATH": str(restored)},
+    )
+    assert restored.read_bytes() == before
+    print("Interrupted SQLite transaction rolled back and separate before-image restored.")
+
+
 def exercise(
     controller: Path,
     application: Path,
@@ -256,6 +291,8 @@ def exercise(
     )
     assert backup.read_bytes() == before
     after = db.read_bytes()
+    rehearse_interruption(application, lab, source, env, db, backup, before)
+    assert db.read_bytes() == after
     retained = play(verify_snapshot, "arthexis_snapshot_verified")
     assert retained["backup_sha256"] == binding["before_image_sha256"]
     checked = play(verify, "arthexis_django_verified")

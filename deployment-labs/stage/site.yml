@@ -32,10 +32,8 @@
           - apps
           - arthexis
           - bin
-          - scripts
-          - deploy
+          - scripts/publications-provider-bridge.py
           - docs
-          - recovery
           - ansible
           - manage.py
           - requirements.txt
