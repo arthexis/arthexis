@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 import subprocess
+import sqlite3
+import shutil
 import sys
 import tempfile
 
@@ -22,7 +24,7 @@ def run():
         subprocess.run(["tar", "-xf", archive, "-C", old], check=True)
         source = lab / "source.sqlite"
         baseline = lab / "blank.sqlite"
-        output = lab / "private"
+        output = lab / "pre-4.0/verified"
 
         def manage(root, db, *args):
             subprocess.run([sys.executable, "manage.py", *args], cwd=root, check=True,
@@ -35,9 +37,39 @@ def run():
         fixture = (HERE / "fixture.py").read_text()
         manage(old, source, "shell", "-c", "legacy=True\n" + fixture)
         manage(ROOT, baseline, "migrate", "--noinput")
-        cmd = [sys.executable, HERE / "import_once.py", source, baseline, output]
-        subprocess.run(cmd, check=True)
-        assert subprocess.run(cmd, stderr=subprocess.DEVNULL).returncode != 0
+        def deploy(image, custody=lab, expected=None):
+            fingerprint = expected or hashlib.sha256(image.read_bytes()).hexdigest()
+            return subprocess.run([ROOT / "deploy.sh", "prepare-store", image, fingerprint, custody],
+                                  cwd=lab, capture_output=True, text=True, timeout=120,
+                                  env={"PATH": str(Path(sys.executable).parent) + ":/usr/bin:/bin"})
+
+        empty = lab / "bootstrap.sqlite"
+        with sqlite3.connect(empty) as db:
+            db.execute("VACUUM")
+        assert deploy(empty).stdout == "fresh\n"
+        assert deploy(baseline).stdout == "current\n"
+        assert deploy(source, expected="0"*64).returncode != 0
+        assert not output.parent.exists()
+        bad = lab / "unknown.sqlite"
+        shutil.copyfile(source, bad)
+        with sqlite3.connect(bad) as db:
+            db.execute("CREATE TABLE unexpected (id INTEGER)")
+        failed = lab / "failed"
+        failed.mkdir(mode=0o700)
+        assert deploy(bad, failed).returncode != 0
+        assert not (failed / "pre-4.0/prepared.json").exists()
+        assert deploy(source, failed).returncode != 0
+        before_source = source.read_bytes()
+        result = deploy(source)
+        assert result.returncode == 0 and result.stdout == "prepared\n", result.stderr
+        assert source.read_bytes() == before_source
+        assert deploy(source).returncode != 0
+        receipt = json.loads((output.parent / "prepared.json").read_text())
+        assert receipt["before"] == hashlib.sha256(before_source).hexdigest()
+        assert deploy(output / "candidate.sqlite").stdout == "current\n"
+        assert receipt["verified"]["candidate.sqlite"] == hashlib.sha256(
+            (output / "candidate.sqlite").read_bytes()).hexdigest()
+        print("Automatic fresh/current/legacy selection, mismatch refusal and retry fence passed.")
         assert (output / "archive.sqlite").stat().st_mode & 0o777 == 0o400
         archive_file = output / "archive.sqlite"
         manifest = output / "manifest.json"

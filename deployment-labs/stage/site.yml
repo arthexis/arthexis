@@ -35,6 +35,7 @@
           - scripts/publications-provider-bridge.py
           - docs
           - ansible
+          - deploy.sh
           - manage.py
           - requirements.txt
           - pyproject.toml

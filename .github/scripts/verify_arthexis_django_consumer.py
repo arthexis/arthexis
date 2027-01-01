@@ -223,6 +223,7 @@ def exercise(
     before = db.read_bytes()
     binding = {
         "project_root": str(source),
+        "custody": str(lab),
         "database": str(db),
         "lock": str(lock),
         "backup": str(backup),
@@ -247,6 +248,8 @@ def exercise(
                             "arthexis_django": binding,
                         },
                         "tasks": [
+                            *([{"ansible.builtin.import_tasks": str(hook.with_name("verify_backup.yml"))}]
+                              if hook.name == "prepare.yml" else []),
                             {"ansible.builtin.import_tasks": str(hook)},
                             {
                                 "ansible.builtin.copy": {
@@ -288,6 +291,13 @@ def exercise(
     assert backup.read_bytes() == before
     assert backup.stat().st_mode & 0o777 == 0o600
     assert not play(snapshot, "arthexis_snapshot")["changed"]
+    # A partially applied graph is a synthetic upgrade fixture only. Production
+    # selection requires a complete generation marker, so exercise it separately.
+    if not upgrade:
+        prepared = play(ROOT / "deployment-labs/django/prepare.yml", "arthexis_preparation",
+                        run_env=env)
+        assert prepared["stdout"] == "fresh" and not prepared["changed"]
+        assert not (lab / "pre-4.0").exists()
     migrated = play(cut, "arthexis_django_result")
     assert (
         migrated["state"] == "migrated"

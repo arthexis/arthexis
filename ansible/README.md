@@ -147,3 +147,32 @@ timers, scheduled consumers, socket instances, cgroups and external relay
 registrations. Record evidence of quiescence before the final snapshot,
 then verify the surviving services and registrations before reopening writes.
 A zero count in the #992 manifest cannot satisfy a service check.
+
+### Conditional store preparation (#983, #992)
+
+Run the native snapshot and independent verification under the installation
+writer fence **before** any Django migration plan on an unknown store.
+Use deployment-labs/django/prepare.yml with the existing snapshot bindings
+and a fixed private custody directory per installation. The application
+interpreter must be in the release venv. The controller passes the verified
+before-image and its independently observed digest, never the live database.
+The task invokes `deploy.sh prepare-store BACKUP SHA256 CUSTODY` and logs
+no database values. There is no operator-selected migration flag.
+
+* `fresh` requires a prepared empty SQLite file. Continue the normal graph.
+* `current` requires a generation 4 store with its baseline migrations.
+  Continue the normal graph without loading or requiring the kit.
+* `prepared` means the verified generation 2 backup went through P1 and
+  import. The externally packaged kit must be staged at transition/v4 in
+  the private preparation checkout only. Both files are digest pinned.
+  Verify pre-4.0/prepared.json against the retained backup and candidate.
+  Use a **copy** of verified/candidate.sqlite in the activation plan and
+  leave the original backup and evidence private and unchanged. Never
+  apply the new migration graph to the old database. Do not reseed the
+  imported copy before validating its historical publication evidence.
+
+Treat all other outcomes as failed preparation. Keep the previous database
+and release selected, preserve the reserved pre-4.0 directory and reconcile
+under the fence. A second legacy attempt in the same custody root fails even
+after interruption. A current backup skips conversion. The prepared receipt
+does not authorize activation, service changes or reopening writers.
