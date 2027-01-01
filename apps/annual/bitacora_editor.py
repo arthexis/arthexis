@@ -162,7 +162,7 @@ def edit(*, actor, binding, command_id, bitacora, entry, expected, copy, review)
 
 
 def bitacora_read(state, binding, bitacora, entry):
-    """Historical federation read; caller identity is resolved by Drive."""
+    """Historical federation read; caller identity is resolved by the publications relay."""
     return read(actor=state.owner, bitacora=bitacora, entry=entry)
 
 

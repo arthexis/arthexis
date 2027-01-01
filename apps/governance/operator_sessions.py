@@ -159,7 +159,7 @@ def approve(*, account, challenge_id):
         if pair.approved_at is None:
             pair.approved_at = timezone.now()
             pair.save(update_fields=("approved_at",))
-            _event(Authority(state.owner_id, state.epoch, operator_id=binding.user_id, channel="mcp"),
+            _event(Authority(state.owner_id, state.epoch, operator_id=binding.user_id, channel="relay"),
                    "operator.browser.approve", f"binding:{binding.pk}")
         return {"approved": True}
 

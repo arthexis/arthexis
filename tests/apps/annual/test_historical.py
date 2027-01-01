@@ -6,9 +6,7 @@ import pytest
 from apps.annual.feed import edition
 from apps.annual.updates import updates
 from tests.apps.governance.test_operator_sessions import enrolled
-from tests.apps.integrations.test_drive_fixture import call
-from tests.apps.integrations.test_drive_provider import provider
-from tests.apps.integrations.test_historical_provider import COPY, DAY, draft, lab, publish, target
+from tests.apps.annual.test_historical_provider import call, provider, COPY, DAY, draft, lab, publish, target
 
 
 @pytest.mark.django_db

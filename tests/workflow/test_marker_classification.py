@@ -78,7 +78,7 @@ def test_reconciliation_e2e_marker_is_registered_and_used() -> None:
     assert "reconciliation_e2e: slow end-to-end legacy reconciliation acceptance" in pyproject
     marked = [
         path
-        for path in (ROOT / "arthexis" / "reconciliation").glob("test_*.py")
+        for path in (ROOT / "integration").glob("test_*.py")
         if "pytest.mark.reconciliation_e2e" in path.read_text(encoding="utf-8")
     ]
     assert marked

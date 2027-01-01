@@ -1,4 +1,4 @@
-"""Historical-only operations inside Drive's owner lock and operator context."""
+"""Historical-only operations inside the owner lock and operator context."""
 from unicodedata import normalize
 from urllib.parse import urlsplit
 from uuid import UUID

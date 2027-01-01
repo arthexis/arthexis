@@ -11,17 +11,15 @@ import pytest
 from apps.annual import editor
 from apps.annual.feed import public_revisions
 from apps.annual.models import Article, Edition, EditorialReceipt, Review, Revision
-from apps.configuration.codec import ConfigurationError, canonical_json
+from apps.base.codec import ConfigurationError, canonical_json
 from apps.governance import operator_sessions
 from apps.governance.models import GovernanceEvent, OwnerState
 from apps.governance.services import GovernanceConflict, link_account
-from apps.integrations.drive_provider import declarations
-from apps.integrations.drive_socket import accept_provider
-from apps.integrations.management.commands.drive_provider import drive_catalog_json, socket_result
+from apps.annual.publications import declarations
+from apps.annual.publication_socket import accept_provider
+from apps.annual.management.commands.publication_provider import publication_catalog_json, socket_result
 from tests.apps.governance.test_operator_sessions import enrolled
-from tests.apps.integrations.test_drive_fixture import call, rpc
-from tests.apps.integrations.test_drive_provider import PRINCIPAL, provider
-from tests.apps.integrations.test_drive_socket import REV, bridge
+from tests.apps.annual.test_publication_socket import REV, bridge
 
 pytestmark = pytest.mark.django_db
 DAY = "1967-08-03"
@@ -69,7 +67,7 @@ def wire(method, params, scope=None, principal=None):
             assert json.loads(stream.readline()) == request
             response = socket_result(request, handler.handle(request))
             if response is not None:
-                encode = drive_catalog_json if request["method"] == "tools/list" else canonical_json
+                encode = publication_catalog_json if request["method"] == "tools/list" else canonical_json
                 server.sendall(encode(response).encode() + b"\n")
         task.result(timeout=5)
     return json.loads(sink.getvalue().splitlines()[-1])["result"]
@@ -130,7 +128,7 @@ def test_history_and_replay(lab):
     assert EditorialReceipt.objects.filter(binding=binding).count() == 4
     assert Revision.objects.filter(article_id=article).count() == 2
     assert GovernanceEvent.objects.filter(actor=owner, operator=binding.user, channel="mcp",
-                                          operation="mcp.drive").exists()
+                                          operation="annual.draft").exists()
     with pytest.raises(ConfigurationError):
         EditorialReceipt.objects.all().delete()
     operator_sessions.revoke(binding_id=binding.pk, expected_epoch=account.owner_epoch)
@@ -194,3 +192,24 @@ def test_bitacora_mcp_edit_is_explicit_owner_bound_and_replayable(lab, settings)
     assert rpc(writer, "annual_bitacora_edit", write)["error"]["code"] == -32602
     settings.ANNUAL_MCP_PROFILE = "campaigns"
     assert rpc(writer, "annual_bitacora_read", target)["error"]["code"] == -32602
+
+
+PRINCIPAL = "a" * 24
+
+
+def provider(principal=PRINCIPAL, scope="execute"):
+    from apps.annual.publications import PublicationProvider
+    instance = PublicationProvider(principal, scope)
+    instance.handle(dict(jsonrpc="2.0", id=1, method="initialize"))
+    return instance
+
+
+def rpc(instance, operation, args):
+    return instance.handle(dict(jsonrpc="2.0", id=2, method="tools/call",
+                                params=dict(name="arthexis_drive_" + operation, arguments=args)))
+
+
+def call(instance, operation, args):
+    response = rpc(instance, operation, args)
+    assert "result" in response
+    return response["result"]["structuredContent"]

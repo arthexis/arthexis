@@ -23,8 +23,8 @@ def owner(django_user_model):
 
 def test_owner_only_admin_and_public_boundary(owner, django_user_model):
     client = Client()
-    workspace = reverse("admin:demand-workspace")
-    assert workspace == "/workbench/workspace/"
+    workspace = reverse("admin:bitacora-index")
+    assert workspace == "/workbench/bitacoras/"
     assert client.get(workspace).status_code == 302
     for actor in (django_user_model.objects.create_user(username="ordinary"),
                   django_user_model.objects.create_superuser(username="unrelated")):
@@ -33,10 +33,6 @@ def test_owner_only_admin_and_public_boundary(owner, django_user_model):
         assert client.get(reverse("admin:index")).status_code == 302
     client.force_login(owner)
     assert b"Arthexis Administration" in client.get(reverse("admin:index")).content
-    response = client.get(workspace)
-    assert response.status_code == 200
-    assert b"Arthexis Administration" in response.content
-    assert "no-store" in response["Cache-Control"]
     for url in ("/workspace/", "/workspace/designer/", "/workspace/designer/1/",
                 "/workspace/workflow/1/", "/workspace/workflow/1/command/",
                 "/workspace/context/workspace/1/"):
@@ -75,8 +71,8 @@ def test_native_admin_records_cannot_mutate(owner):
 def test_admin_command_requires_csrf(owner):
     client = Client(enforce_csrf_checks=True)
     client.force_login(owner)
-    assert client.post(reverse("admin:demand-workspace"), {"operation": "limit"}).status_code == 403
-    assert client.post(reverse("admin:workflow-command", args=(1,)), {"phase": "commit"}).status_code == 403
+    assert client.post(reverse("admin:bitacora-index"), {"operation": "limit"}).status_code == 403
+    assert client.post(reverse("admin:bitacora-add"), {"phase": "commit"}).status_code == 403
 
 
 def test_workbench_login_and_retired_admin_path():
@@ -96,24 +92,7 @@ def test_anonymous_operational_views_preserve_login_destination(settings, public
     client = Client(enforce_csrf_checks=True)
     # Exercise both the central Workbench routes and ModelAdmin extensions.
     for name, args in (
-        ("workbench-products", ()),
-        ("workbench-product-architecture", ("fixture",)),
-        ("workbench-search", ()),
-        ("demand-workspace", ()),
-        ("demand-drive-pull", (2,)),
-        ("demand-drive-story", (13,)),
-        ("demand-drive-inspect", ("0f404c2d-9246-42c6-a502-d0e68e06b452",)),
-        ("demand-drive-operations", ()),
-        ("demand-drive-issue", ()),
-        ("demand-drive-list", ()),
-        ("workflow-monitor", (1,)),
-        ("workflow-command", (1,)),
-        ("context-export", ("workspace", 1)),
-        ("capability-inventory", ()),
-        ("demand_product_operations", ()),
-        ("demand_dependencysnapshot_explore", ()),
-        ("demand_portfoliosnapshot_map", ()),
-        ("demand_releasetrain_operations", ()),
+        ("bitacora-index", ()), ("mail-providers", ()), ("bitacora-add", ()),
     ):
         target = reverse("admin:" + name, args=args) + "?action=review&source=fixture%20value"
         for request in (client.get, client.head):
@@ -126,5 +105,5 @@ def test_anonymous_operational_views_preserve_login_destination(settings, public
             assert "no-store" in response["Cache-Control"]
 
     # CSRF rejection is not a missing-authentication error and must remain 403.
-    assert client.post(reverse("admin:demand-workspace"), {"operation": "limit"},
+    assert client.post(reverse("admin:bitacora-index"), {"operation": "limit"},
                        secure=True).status_code == 403

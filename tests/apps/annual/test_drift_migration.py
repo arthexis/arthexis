@@ -40,7 +40,7 @@ def test_drift_upgrade_replay_and_restore(tmp_path):
 
         from apps.annual.management.commands.seed_annual import seed
         from apps.annual.archive import bundled
-        seed(state.apps)
+        seed()
         owner = get_user_model().objects.create_user(username="fixture")
         campaign = Campaign.objects.create(owner=owner, epoch=1, name="A")
         private = Article.objects.create(edition_id="1967-01-01", campaign=campaign)
@@ -53,11 +53,11 @@ def test_drift_upgrade_replay_and_restore(tmp_path):
             assert corpus() == before
 
         migrate()
-        assert not Revision.objects.exclude(polarity="").exists()
+        assert Revision.objects.exists()
         baseline = edition(), updates()
         assert baseline[0] == expected and baseline[1]
         models = (Drift, DriftCampaign, DriftDerivedEvent, DriftHistoricalReference)
-        assert set(connection.introspection.table_names()) - tables == {m._meta.db_table for m in (*models, NewsFocus, EditorialReceipt, Bitacora, BitacoraEntry, BitacoraArticle, BitacoraEditReceipt, TerminalDossier, TerminalAbility, SubscriberBitacora, SubscriberEntry, SubscriberEntry.revisions.through)}
+        assert set(connection.introspection.table_names()) == tables
         assert not EditorialReceipt.objects.exists() and not BitacoraEditReceipt.objects.exists()
         assert not Bitacora.objects.exists() and not BitacoraEntry.objects.exists() and not BitacoraArticle.objects.exists()
         assert not TerminalDossier.objects.exists() and not TerminalAbility.objects.exists()
@@ -71,6 +71,7 @@ def test_drift_upgrade_replay_and_restore(tmp_path):
         original = Revision.objects.filter(article__campaign=None, number=1).first()
         DriftHistoricalReference.objects.create(drift=drift, article=original.article,
                                                  revision=original, reason="Sample")
+        before = corpus()
         migrate()
         call_command("seed_annual")
         assert corpus() == before

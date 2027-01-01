@@ -7,7 +7,7 @@ import socket
 import stat
 import sys
 
-SOCKET = Path("/run/arthexis-drive.sock")
+SOCKET = Path("/run/arthexis-publications.sock")
 LIMIT = 65536
 
 
@@ -25,7 +25,7 @@ def bridge(connection, source, sink, *, revision, principal, scope):
                 continue
             reply = replies.readline(256 * 1024 + 1)
             if not reply or len(reply) > 256 * 1024 or not reply.endswith(b"\n"):
-                raise RuntimeError("Drive provider unavailable")
+                raise RuntimeError("Publications provider unavailable")
             sink.write(reply)
             sink.flush()
 
@@ -36,7 +36,7 @@ def main():
     revision = Path(__file__).resolve().parents[2].name
     info = SOCKET.lstat()
     if not stat.S_ISSOCK(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o660:
-        raise SystemExit("Drive socket unavailable")
+        raise SystemExit("Publications socket unavailable")
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.settimeout(12)
         connection.connect(str(SOCKET))

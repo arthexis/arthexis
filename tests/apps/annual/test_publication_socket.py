@@ -10,12 +10,12 @@ from threading import Thread
 import pytest
 from django.core.exceptions import PermissionDenied
 
-from apps.integrations.drive_socket import accept_provider
+from apps.annual.publication_socket import accept_provider
 
 REV = "a" * 40
 PRINCIPAL = "b" * 24
 ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location("drive_bridge", ROOT / "scripts/drive-provider-bridge.py")
+spec = importlib.util.spec_from_file_location("drive_bridge", ROOT / "scripts/publications-provider-bridge.py")
 bridge = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bridge)
 
@@ -52,7 +52,7 @@ def test_real_socket_bridge_discovery():
     first, second = map(json.loads, sink.getvalue().splitlines())
     assert first["result"]["protocolVersion"] == "2025-03-26"
     assert not any(t["name"].startswith("arthexis_drive_issue_") for t in second["result"]["tools"])
-    assert any(t["name"] == "arthexis_financial_evidence_review" and t["annotations"]["readOnlyHint"]
+    assert any(t["name"] == "arthexis_drive_annual_index" and t["annotations"]["readOnlyHint"]
                for t in second["result"]["tools"])
 
 
@@ -70,7 +70,7 @@ def test_reject_wrong_peer_revision_or_identity(uid, hello):
             accept_provider(b,src,relay_uid=uid,revision=REV)
 
 def test_socket_preserves_explicit_tool_rejection():
-    from apps.integrations.management.commands.drive_provider import socket_result
+    from apps.annual.management.commands.publication_provider import socket_result
     error = {"jsonrpc": "2.0", "id": 3, "error": {"code": -32001, "message": "Authority unavailable."}}
     response = socket_result({"method": "tools/call"}, error)
     assert response["id"] == 3
@@ -85,8 +85,8 @@ def test_socket_preserves_explicit_tool_rejection():
 def test_production_command_serializes_full_discovery(monkeypatch):
     """Exercise the actual stdio encoder, not json.dumps in the socket fixture."""
     from types import SimpleNamespace
-    from apps.configuration.codec import ConfigurationError, canonical_json
-    from apps.integrations.management.commands.drive_provider import Command
+    from apps.base.codec import canonical_json
+    from apps.annual.management.commands.publication_provider import Command
 
     requests = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
@@ -104,11 +104,5 @@ def test_production_command_serializes_full_discovery(monkeypatch):
     tools = {t["name"]: t for t in listing["result"]["tools"]}
     assert len(tools) == len(listing["result"]["tools"])
     assert not any(name.startswith("arthexis_drive_issue_") for name in tools)
-    assert {"arthexis_drive_history", "arthexis_drive_inspect"} <= tools.keys()
-    for name, read_only in (("declare", False), ("describe", True), ("inspect", False), ("binding_preview", True)):
-        tool = tools["arthexis_drive_release_train_" + name]
-        assert tool["annotations"]["readOnlyHint"] is read_only
-        assert tool["annotations"]["openWorldHint"] is False
     assert len(stdout.getvalue().splitlines()[1].encode()) < 128 * 1024
-    with pytest.raises(ConfigurationError, match="structural limits"):
-        canonical_json(listing)
+    assert len(tools) == 6 and json.loads(canonical_json(listing)) == listing

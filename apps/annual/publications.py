@@ -1,21 +1,19 @@
 """Closed publications contract. Preserve historical wire names."""
+import re
 from dataclasses import dataclass
 from django.core.exceptions import PermissionDenied
+from django.conf import settings
 
 from apps.annual import bitacora_editor, editor, historical
 from apps.base.codec import ConfigurationError
 from apps.governance import operator_sessions
 from apps.governance.models import ExternalAccount
 from apps.governance.services import _atomic, _lock_owner, local_operation
-import re
 
 ID = {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}
 NULL_ID = {**ID, "type": ["integer", "null"]}
-STRING = {"type": "string"}
 BOOLEAN = {"type": "boolean"}
 HASH = {"type": "string", "maxLength": 64}
-SHA = {"type": "string", "maxLength": 40}
-NULL_SHA = {**SHA, "type": ["string", "null"]}
 
 
 def obj(**properties):
@@ -32,6 +30,8 @@ def nullable(schema):
 
 
 UUID_TEXT = {"type": "string", "format": "uuid", "maxLength": 36}
+
+
 def text(maximum):
     return {"type": "string", "maxLength": maximum}
 
@@ -125,6 +125,8 @@ HISTORICAL_BY_NAME = {op.name: op for op in (*HISTORICAL, *BITACORA_OPERATIONS)}
 
 
 def declarations():
+    if settings.ANNUAL_MCP_PROFILE != "historical":
+        return []
     return [{"name": op.name, "description": op.permission,
              "inputSchema": op.inputs, "outputSchema": op.outputs,
              "annotations": {"readOnlyHint": not op.write, "destructiveHint": False,
@@ -141,7 +143,7 @@ def invoke(*, principal, scope, name, arguments):
     if (type(principal) is not str or not re.fullmatch(r"[0-9a-f]{24}", principal)
             or scope not in ("read", "execute")):
         raise PermissionDenied("Verified GWay admission required.")
-    if type(name) is not str or name not in HISTORICAL_BY_NAME:
+    if settings.ANNUAL_MCP_PROFILE != "historical" or type(name) is not str or name not in HISTORICAL_BY_NAME:
         raise ConfigurationError("Unknown publication.")
     op = HISTORICAL_BY_NAME[name]
     if op.write and scope != "execute":

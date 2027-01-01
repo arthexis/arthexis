@@ -92,7 +92,7 @@ export ANSIBLE_CONFIG="$work/ansible.cfg" ANSIBLE_LOCAL_TEMP="$work/local-tmp"
 # the resulting exported bundle lacks Git metadata and the Ansibler CLI.
 bundle="$work/exported"
 mkdir -p "$bundle/bundle/controller" "$bundle/bundle/application" "$bundle/bundle/collections"
-git -C "$root" ls-files -z | tar -C "$root" --null -T - -cf - | tar -C "$bundle" -xf -
+git -C "$root" ls-files -z -- . ":!transition" | tar -C "$root" --null -T - -cf - | tar -C "$bundle" -xf -
 "$work/venv/bin/ansible-galaxy" collection build "$work/controller/extensions/gway" --output-path "$bundle/bundle/collections"
 cp "$work/controller/requirements-runtime.txt" "$bundle/bundle/controller/"
 "$python" -m pip download --disable-pip-version-check --require-hashes --only-binary=:all: \

@@ -50,8 +50,10 @@ class ArthexisAdminSite(AdminSite):
     def get_urls(self):
         from apps.annual import bitacora_views
         from arthexis.mail_views import providers
+        from apps.governance.rotation_views import rotate
 
         operations = [
+            ("governance/gway-accounts/", rotate, "gway-account-rotation"),
             ("bitacoras/", bitacora_views.index, "bitacora-index"),
             ("bitacoras/add/", bitacora_views.edit_log, "bitacora-add"),
             ("bitacoras/<slug:log_slug>/edit/", bitacora_views.edit_log, "bitacora-edit"),

@@ -44,7 +44,7 @@ def verify_entrypoints(release: Path, lab: Path, env: dict[str, str]) -> None:
     entrypoints = {
         "arthexis.service": "arthexis-web 8888",
         "arthexis-mail.service": "arthexis-mail",
-        "arthexis-drive@.service": "arthexis-drive",
+        "arthexis-publications@.service": "arthexis-publications",
     }
     declaration = yaml.safe_load((ROOT / "ansible/release.yml").read_text())
     expected = set()
@@ -117,8 +117,8 @@ def verify_entrypoints(release: Path, lab: Path, env: dict[str, str]) -> None:
     assert db.read_bytes() == before
     # The socket-activated production provider must deny clone-local execution.
     # Do not fake node authority or weaken its peer/installation checks to test it.
-    drive = subprocess.run(
-        [str(release / "bin/arthexis-drive")],
+    publications = subprocess.run(
+        [str(release / "bin/arthexis-publications")],
         cwd=lab,
         env=isolated,
         input="",
@@ -126,10 +126,10 @@ def verify_entrypoints(release: Path, lab: Path, env: dict[str, str]) -> None:
         text=True,
         timeout=15,
     )
-    assert drive.returncode != 0 and not drive.stdout
+    assert publications.returncode != 0 and not publications.stdout
     assert db.read_bytes() == before
     print(
-        "Arthexis entrypoints: web ready/stopped; mail idle; Drive rejected outside installed context."
+        "Arthexis entrypoints: web ready/stopped; mail idle; Publications rejected outside installed context."
     )
 
 
@@ -161,7 +161,7 @@ def exercise(
         "DJANGO_SETTINGS_MODULE": "arthexis.settings",
     }
     if upgrade:
-        # Set up a historical partial graph using Django only in this new
+        # Set up a partial 4.0 graph using Django only in this new
         # fixture; do not copy a user's database.
         command(
             [
@@ -170,7 +170,7 @@ def exercise(
                 "import django; django.setup(); "
                 "from django.db import connection; "
                 "from django.db.migrations.executor import MigrationExecutor; "
-                "MigrationExecutor(connection).migrate([('annual','0003_revision_polarity')])",
+                "MigrationExecutor(connection).migrate([('annual','0001_initial')])",
             ],
             cwd=source,
             env=env,
@@ -278,7 +278,7 @@ def exercise(
         else:
             assert conn.execute(
                 "SELECT generation FROM base_schemageneration"
-            ).fetchone() == (2,)
+            ).fetchone() == (4,)
     command(
         [
             str(application),

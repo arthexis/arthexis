@@ -21,7 +21,7 @@ def health(request):
 
 
 urlpatterns = [
-    re_path(r"^(?:webhooks/github/work|workbench/(?:drive|workflows|inventory|packages|infrastructure|workspace|designer|inbox|search))(/.*)?$", lambda request, *args: HttpResponseGone()),
+    re_path(r"^(?:webhooks/github/work|workbench/(?:drive|workflows|inventory|packages|infrastructure|workspace|designer|products|capabilities|inbox|search))(/.*)?$", lambda request, *args: HttpResponseGone()),
     path("particle", particle, name="particle"),
     path("uranus", intercal.uranus, name="uranus"),
     path("uranus/ui/<str:filename>", intercal.uranus),
