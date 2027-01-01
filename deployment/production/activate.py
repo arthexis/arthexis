@@ -21,6 +21,17 @@ DATA = Path("/var/lib/arthexis")
 BACKUPS = Path("/var/lib/arthexis-backups")
 SERVICE = "arthexis.service"
 DB = DATA / "db.sqlite3"
+PROC_ROOT = Path("/proc")
+CGROUP_ROOT = Path("/sys/fs/cgroup")
+
+
+class CutoverBlocked(RuntimeError):
+    """Fixed, non-secret reason for a failed cutover prerequisite."""
+
+    def __init__(self, code, *, retryable=False):
+        self.code = code
+        self.retryable = retryable
+        super().__init__("arthexis-cutover:" + code)
 
 
 def run(*args):
@@ -202,29 +213,58 @@ def require_stopped_writers(*, providers_only=False):
         "arthexis-drive.socket", "arthexis-drive@*.service",
         "arthexis-publications.socket", "arthexis-publications@*.service",
     ], text=True, timeout=10)
+    if units.strip():
+        raise CutoverBlocked("writer_units_active", retryable=True)
+
     if not providers_only:
-        # Also inspect actual processes. A stopped unit does not prove an
-        # escaped worker has released the database.
+        # A stopped unit does not prove an escaped worker has released the DB.
         import pwd
         uid = pwd.getpwnam("arthexis").pw_uid
-        for proc in Path("/proc").glob("[0-9]*"):
+        for proc in PROC_ROOT.glob("[0-9]*"):
             try:
                 if proc.stat().st_uid == uid:
-                    raise RuntimeError("service account still running")
+                    raise CutoverBlocked("service_account_process_present", retryable=True)
             except FileNotFoundError:
+                # The process exited before stat. It cannot still hold the DB.
                 continue
-        groups = Path("/sys/fs/cgroup")
-        if not (groups / "cgroup.controllers").is_file():
-            raise RuntimeError("cgroup v2 required")
-        for pattern in ("arthexis.slice/arthexis.service", "arthexis.slice/arthexis-mail.service",
-                        "**/arthexis-drive@*.service", "**/arthexis-publications@*.service"):
-            for group in groups.glob(pattern):
-                if "populated 1" in (group / "cgroup.events").read_text():
-                    raise RuntimeError("writer cgroup populated")
-    if units.strip():
-        raise RuntimeError("Arthexis writers not quiescent")
+
+    # Provider-only fencing still needs independent provider cgroup evidence.
+    if not (CGROUP_ROOT / "cgroup.controllers").is_file():
+        raise CutoverBlocked("cgroup_v2_unavailable")
+    patterns = ["**/arthexis-drive@*.service", "**/arthexis-publications@*.service"]
+    if not providers_only:
+        patterns.extend(["arthexis.slice/arthexis.service", "arthexis.slice/arthexis-mail.service"])
+    for pattern in patterns:
+        for group in CGROUP_ROOT.glob(pattern):
+            try:
+                events = dict(line.split() for line in (group / "cgroup.events").read_text().splitlines())
+            except FileNotFoundError:
+                # A dynamic unit may disappear during inspection. Re-observe
+                # the complete fence rather than treating this as proof.
+                raise CutoverBlocked("writer_observation_changed", retryable=True) from None
+            except (OSError, ValueError):
+                raise CutoverBlocked("writer_observation_unavailable") from None
+            if events.get("populated") not in ("0", "1"):
+                raise CutoverBlocked("writer_observation_unavailable")
+            if events["populated"] == "1":
+                raise CutoverBlocked("writer_cgroup_populated", retryable=True)
+
     if any(os.path.lexists(str(DB) + suffix) for suffix in ("-wal", "-shm", "-journal")):
-        raise RuntimeError("standalone store required")
+        raise CutoverBlocked("store_sidecar_present", retryable=True)
+
+
+def wait_stopped_writers(*, providers_only=False, timeout=30):
+    """Allow ordinary teardown to settle, without weakening any fence."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            require_stopped_writers(providers_only=providers_only)
+            return
+        except CutoverBlocked as error:
+            remaining = deadline - time.monotonic()
+            if not error.retryable or remaining <= 0:
+                raise
+            time.sleep(min(1, remaining))
 
 
 def run_preparation(target, image, custody, digest):
@@ -355,7 +395,7 @@ def activate(revision):
     mutated = False
     try:
         if presentation:
-            require_stopped_writers()
+            wait_stopped_writers()
         original = fingerprint(DB) if presentation and snapshot else None
         if snapshot:
             inspect_store()
@@ -413,11 +453,11 @@ PUBLIC = "arthexis-publications.socket"
 DRIVE = "arthexis-drive.socket"
 
 
-def atomic_file(path, data):
+def atomic_file(path, data, *, mode=0o644):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
         out.write(data)
         out.flush()
-        os.fchmod(out.fileno(), 0o644)
+        os.fchmod(out.fileno(), mode)
         os.fsync(out.fileno())
     os.replace(out.name, path)
     sync_dir(path.parent)
@@ -497,18 +537,22 @@ def restrict_legacy_store():
 def inspect_store():
     import pwd
     info = DB.lstat()
-    if (not DB.is_file() or DB.is_symlink() or info.st_nlink != 1
-            or info.st_uid != pwd.getpwnam("arthexis").pw_uid or info.st_mode & 0o077
-            or not 512 <= info.st_size <= 1024**3 or shutil.disk_usage(DATA).free < 8 * info.st_size):
-        raise RuntimeError("store prerequisites unavailable")
+    if not DB.is_file() or DB.is_symlink() or info.st_nlink != 1:
+        raise CutoverBlocked("store_file_identity")
+    if info.st_uid != pwd.getpwnam("arthexis").pw_uid or info.st_mode & 0o077:
+        raise CutoverBlocked("store_owner_or_mode")
+    if not 512 <= info.st_size <= 1024**3:
+        raise CutoverBlocked("store_size_unsupported")
+    if shutil.disk_usage(DATA).free < 8 * info.st_size:
+        raise CutoverBlocked("store_space_insufficient")
     if any(os.path.lexists(str(DB) + suffix) for suffix in ("-wal", "-shm", "-journal")):
-        raise RuntimeError("standalone database required")
+        raise CutoverBlocked("store_sidecar_present")
     with closing(sqlite3.connect(DB.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
         if db.execute("PRAGMA journal_mode").fetchone() != ("delete",):
-            raise RuntimeError("unexpected journal mode")
+            raise CutoverBlocked("store_journal_mode")
     with DB.open("rb") as stream:
         if stream.read(20)[18:] != b"\x01\x01":
-            raise RuntimeError("unexpected database format")
+            raise CutoverBlocked("store_header_format")
     return info.st_dev, info.st_ino
 
 
@@ -553,13 +597,7 @@ def handoff(revision):
         if old:
             if active:
                 run("systemctl", "stop", previous)
-            for _ in range(30):
-                try:
-                    require_stopped_writers(providers_only=True)
-                    break
-                except RuntimeError:
-                    time.sleep(1)
-            require_stopped_writers(providers_only=True)
+            wait_stopped_writers(providers_only=True)
             if inspect_store() != identity:
                 raise RuntimeError("store changed during drain")
         activate(revision)
@@ -595,7 +633,24 @@ def main():
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if os.path.lexists(ROOT / ".activation-pending"):
             raise RuntimeError("previous activation must be reconciled")
-        handoff(sys.argv[1])
+        try:
+            handoff(sys.argv[1])
+        except Exception as error:
+            # Bounded latest failure; read through the existing authorized
+            # operator observation route. Never persist raw error text.
+            reason = error.code if isinstance(error, CutoverBlocked) else "activation_failed"
+            try:
+                atomic_file(ROOT / ".activation-diagnostic.json",
+                            (json.dumps({"schema": 1, "revision": sys.argv[1],
+                                         "reason": reason}) + "\n").encode(), mode=0o600)
+            except OSError:
+                # Diagnostic custody failure must not change the deployment outcome.
+                print("arthexis-cutover:diagnostic_unavailable", file=sys.stderr)
+            print("arthexis-cutover:" + reason, file=sys.stderr)
+            raise
+        else:
+            (ROOT / ".activation-diagnostic.json").unlink(missing_ok=True)
+            sync_dir(ROOT)
     finally:
         os.close(fd)
 
