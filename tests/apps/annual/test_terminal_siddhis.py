@@ -171,6 +171,10 @@ def test_subscribers_page_has_disabled_signup_and_no_private_data(client, reader
     assert authenticated.url == reverse("terminal-profile")
     profile = client.get(authenticated.url).content.decode()
     assert "Cerrar sesión" in profile and "Mi bitácora" in profile
+    assert f"<h1>{readers.get_username()}</h1>" in profile
+    assert "<h2>Manejar Suscripción</h2>" not in profile and "Usuario:" not in profile
+    assert 'class="subscriber-logout" method="post"' in profile
+    assert "nav .subscriber-logout{margin-left:auto}" in profile
     assert 'name="password"' not in profile
 
 

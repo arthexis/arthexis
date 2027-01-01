@@ -1,7 +1,6 @@
 {% extends "base/annual/subscriber_base.html" %}
+{% block masthead %}{{ request.user.get_username }}{% endblock %}
 {% block content %}
-<h2>Manejar Suscripción</h2>
-<p>Usuario: <strong>{{ request.user.get_username }}</strong></p>
 <section><h3>Mi bitácora</h3><p>Tu bitácora se mostrará únicamente a otros suscriptores autenticados. Nunca aparecerá en el periódico público. Solo tú puedes editarla.</p>
 <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Guardar bitácora</button></form>
 {% if log %}<p><a href="{% url 'terminal-subscriber-bitacora' log.slug %}">Ver mi bitácora</a></p>{% endif %}</section>
