@@ -42,6 +42,9 @@ footer{border-top:1px solid var(--line);padding:18px 0}
 }
 #warning{font-size:14px;margin:6px 0}
 #deck article{background:#f5eaca;border:1px solid #b8ab86;border-left:5px solid #b74b2d;padding:10px;margin:8px 0 14px;font:13px/1.45 monospace;break-inside:avoid}
+#deck .card-heading{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0}
+.card-heading strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-position{flex:none;margin-left:auto;white-space:nowrap;font-size:clamp(10px,2.7vw,13px)}
 #deck .punch{display:block;width:100%;padding:0;background:transparent;border:0;margin:6px 0}
 .punch svg{display:block;width:100%}
 .mark{opacity:0}
@@ -92,7 +95,7 @@ html:has(#cards:not([hidden])){scrollbar-gutter:stable}
 .structure-tools select{min-width:0;max-width:100%;font:600 13px system-ui;padding:6px}
 #deck:not(.stacked) .card-tabs,.print-title{display:none}
 @media print{
- #deck article.spare,#deck article>strong:first-child{display:none}
+ #deck article.spare,#deck article .card-heading{display:none}
  #deck article .print-title{display:block}
 }
 

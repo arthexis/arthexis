@@ -41,6 +41,29 @@ def check(browser, width):
     def holes():
         return cards.evaluate_all("grids=>grids.map(svg=>svg.querySelectorAll('path')[1].getAttribute('d'))")
 
+    # Coordinates are present only for the active highlight, not in print.
+    coords = page.locator(".card-position")
+    expect(page.locator(".card-position:visible")).to_have_count(0)
+    x, y = point(0, 0, 21)
+    page.mouse.move(x, y)
+    expect(coords.nth(0)).to_have_text("Columna 22 · Renglón 1")
+    expect(coords.nth(0)).to_be_visible()
+    title = page.locator(".card-heading strong").first.bounding_box()
+    pos = coords.first.bounding_box()
+    assert pos["x"] >= title["x"] + title["width"]
+    assert abs(pos["y"] - title["y"]) <= 5
+    page.mouse.move(1, 1)
+    expect(coords.nth(0)).to_be_hidden()
+    page.locator(".punch").first.focus()
+    expect(coords.nth(0)).to_have_text("Columna 1 · Renglón 1")
+    page.keyboard.press("ArrowRight")
+    expect(coords.nth(0)).to_have_text("Columna 2 · Renglón 1")
+    page.emulate_media(media="print")
+    expect(coords.nth(0)).to_be_hidden()
+    page.emulate_media(media="screen")
+    mode.focus()
+    expect(coords.nth(0)).to_be_hidden()
+
     # The final empty row and a new sheet must support hover and the same
     # anchored menu without modifying the program.
     for sheet, row in [(0, 10), (0, 11), (1, 0)]:
@@ -49,6 +72,7 @@ def check(browser, width):
         page.mouse.move(x, y)
         shade = cards.nth(sheet).locator(".shade")
         expect(shade).to_have_attribute("d", f"M80 {row*16}h10v16h-10z")
+        expect(coords.nth(sheet)).to_have_text(f"Columna 9 · Renglón {row+1}")
         page.mouse.click(x, y, button="right")
         expect(dialog).to_be_visible()
         dialog.hover()

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {encode,decode,structure} from "../../arthexis/intercal_ui/cards.js";
+import {cardPosition} from "../../arthexis/intercal_ui/deck.js";
 import {examples} from "../../arthexis/intercal_ui/runtime.js";
 
 for (const s of [...Object.values(examples), "(1000) PLEASE DON'T %99 :2 <- .1$#3",
@@ -136,3 +137,10 @@ const draft = {index:0,text:"DO .1 <-"};
 assert.deepEqual(project(hola,physical(hola),draft).raw.draft,draft);
 assert.throws(()=>project(hola,physical(hola),{...draft,index:1}));
 assert.throws(()=>project(hola,physical(hola),{...draft,text:"x\ny"}));
+
+// Coordinates are card-relative and one-based; inactive highlights have no label.
+assert.equal(cardPosition(-1),"");
+assert.equal(cardPosition(0),"Columna 1 · Renglón 1");
+assert.equal(cardPosition(79),"Columna 80 · Renglón 1");
+assert.equal(cardPosition(80),"Columna 1 · Renglón 2");
+assert.equal(cardPosition(959),"Columna 80 · Renglón 12");

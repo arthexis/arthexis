@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import {project,blank,preview,editReading,encode,blockAt,editPunchField,appendReading,structure} from "./cards.js";
 
+export function cardPosition(index) {
+  return index<0 ? "" : "Columna "+(index%80+1)+" · Renglón "+(Math.floor(index/80)+1);
+}
+
 function renderReading(container, entries) {
   container.replaceChildren();
   for (const entry of entries) {
@@ -171,6 +175,13 @@ export function mountDeck(source) {
       const card = document.createElement("article");
       const title = document.createElement("strong");
       title.textContent = "Tarjeta "+(page+1)+" de "+count+(rows.length?"":" · En blanco");
+      const heading = document.createElement("div");
+      heading.className = "card-heading";
+      const position = document.createElement("span");
+      position.className = "card-position";
+      position.setAttribute("aria-hidden","true");
+      position.hidden = true;
+      heading.append(title,position);
       if (!rows.length) card.className = "spare";
       const printTitle = document.createElement("strong");
       printTitle.className = "print-title";
@@ -202,6 +213,8 @@ export function mountDeck(source) {
         const y = Math.floor(index/80);
         const block = index<0 ? null : blockAt(rows[y],index%80) ?? {column:index%80,width:1};
         shade.setAttribute("d", block ? "M"+block.column*10+" "+y*16+"h"+block.width*10+"v16h-"+block.width*10+"z" : "");
+        position.hidden = index<0;
+        position.textContent = cardPosition(index);
       }
       const mark = path("","#bb3918");
       mark.setAttribute("class","mark");
@@ -364,7 +377,7 @@ export function mountDeck(source) {
       locate();
       highlight(-1);
       surface.append(paper);
-      card.append(title,printTitle,surface,feedback);
+      card.append(heading,printTitle,surface,feedback);
       container.append(card);
       const tab = document.createElement("button");
       tab.textContent = page+1;
