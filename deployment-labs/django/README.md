@@ -1,7 +1,7 @@
 # Arthexis native Django consumer rehearsal (#983)
 
-These are candidate product-owned lifecycle hooks, not a standalone
-installer or a second production entrypoint. They call the installed
+These are candidate product-owned lifecycle hooks, exercised by the
+root `deploy.sh lab` standalone bundle. They are not a production entrypoint. They call the installed
 `ansibler.gway.django_migrate` module through the application's pinned
 Django interpreter. The production hook remains empty until Ansibler's
 trusted lifecycle binds the independently observed owner paths, revision,

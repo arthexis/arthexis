@@ -1,6 +1,9 @@
 # Arthexis · Ansibler consumer
 
-`deploy.sh` is byte-for-byte the generated Ansibler consumer-v1 launcher.
+`deploy.sh lab` uses the prepared offline deployment bundle and native
+Ansible directly. It no longer uses the previous consumer-v1 lab-only
+Ansibler CLI. The root launcher supports the disposable Django lifecycle
+only; production activation is not yet implemented.
 `release.yml` declares the application, mail worker and Drive service as
 logical resources. The actual socket-activated Drive instances and writer
 roster must be bound by the controller; a template service is not one process.
@@ -14,9 +17,14 @@ execution context. No secrets or inventory are committed.
 The existing required **python / Quality** job installs Ansibler 0.8.0 from
 an exact reviewed source revision and its hash-locked runtime, validates the
 release declaration, all hook files and the readiness playbook, verifies
-rejection of an invalid fixture, checks Ansible syntax and compares the root
-launcher with the engine-generated seed. No production playbook is applied by CI. The Django consumer fixture executes only candidate tasks against private disposable databases. All
-unverified observations remain visible. Run `bash .github/scripts/check_ansibler.sh`
+rejection of an invalid fixture and Ansible syntax. It exercises the root
+launcher from an exported bundle. The
+controller wheelhouse, application wheels and exact reviewed `ansibler.gway`
+collection archive are packaged together before execution. No install-time
+GitHub or Watchtower connection, preinstalled Ansible or Ansibler is needed.
+No production playbook is applied by CI. The Django consumer fixture executes
+only candidate tasks against private disposable databases. All unverified
+observations remain visible. Run `bash .github/scripts/check_ansibler.sh`
 from a trusted controller with Python 3.12.
 
 ## Replacement of the dedicated installer
@@ -28,8 +36,9 @@ provider recipe. These must ultimately be replaced by shared Ansibler
 lifecycle operations and Arthexis-owned hooks, not by a second bespoke
 installer. Existing `install.sh` and GWay Remote deployment remain active
 until [#983](https://github.com/arthexis/arthexis/issues/983) proves parity.
-Ansibler 0.8.0's root launcher supports disposable process rehearsals only;
-this real provider declaration cannot be used to apply a live deployment.
+The shared production lifecycle remains incomplete; the standalone bundle
+exercises real native Ansible/Django operations only on disposable stores.
+This real provider declaration cannot yet be used to apply a live deployment.
 Do not bypass this limitation or execute individual hooks to work around it.
 
 | Current ABB responsibility | Replacement |
@@ -55,6 +64,14 @@ migration. The controller must resolve the effective relay group and all
 other node-dependent values from authority data before applying a unit; the
 historical baseline does not grant permission to use it on another host.
 
-## Django consumer (#983)
+## Offline bundle and Django consumer (#983)
+
+The Quality job prepares `arthexis-deploy-lab.tar.gz` from the exact checked
+source, with controller and application wheelhouses and the custom Ansible
+collection. Extract it on an Ubuntu 24.04 x86-64 host with Python 3.12 and
+venv support, then run `./deploy.sh lab`. The launcher creates and disposes
+its own temporary interpreters and never accepts a production target. It
+performs the native fresh/upgrade migration and verification checks.
+The bundle is an integration-test artifact, not a production release.
 
 The candidate hooks and exact installed-module test are in [deployment-labs/django](../deployment-labs/django/README.md). The typed contract is pinned via effects/django_migrate.references.json. The real release remains fenced against unaccredited mutation. CI preserves the static refusal of the staged hooks and rehearses fresh/upgrade, verify, retained backup and idempotence using Arthexis's native graph. Shared lifecycle admission, actual service fencing and recovery remain necessary before the ABB installer can be replaced.

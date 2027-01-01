@@ -1,33 +1,38 @@
 #!/bin/sh
-# Ansibler consumer-v1. The operator supplies a trusted installation.
+# Arthexis standalone Ansible bundle: disposable Django migration lifecycle.
 set -eu
-PATH=/usr/bin:/bin
-export PATH
+umask 077
 unset CDPATH
-fail() { printf '%s\n' "$1" >&2; exit 2; }
-case ${1-} in
-    apply|plan|status|recover|rollback|remove) ;;
-    *) fail 'Unsupported deployment operation' ;;
-esac
-case $0 in
-    /*) script=$0 ;;
-    */*) script=$PWD/$0 ;;
-    *) fail 'Invoke deploy.sh by path' ;;
-esac
-[ ! -L "$script" ] || fail 'Linked launcher refused'
-root=$(cd -P "${script%/*}" && pwd -P) || fail 'Cannot locate project'
-declaration=$root/ansible/release.yml
-[ ! -L "$root/ansible" ] && [ ! -L "$declaration" ] && [ -f "$declaration" ] ||
-    fail 'Missing or linked declaration'
-case ${ANSIBLER_BIN-} in
-    /*) ;;
-    *) fail 'Set ANSIBLER_BIN to the absolute trusted Ansibler executable' ;;
-esac
-[ -f "$ANSIBLER_BIN" ] && [ -x "$ANSIBLER_BIN" ] && [ ! -L "$ANSIBLER_BIN" ] ||
-    fail 'Ansibler unavailable'
-[ "$(/usr/bin/realpath -e -- "$ANSIBLER_BIN")" = "$ANSIBLER_BIN" ] ||
-    fail 'Noncanonical Ansibler path'
-version=$(/usr/bin/env -i PATH="$PATH" "$ANSIBLER_BIN" --version) ||
-    fail 'Cannot verify Ansibler version'
-[ "$version" = 'ansibler 0.8.0' ] || fail 'Incompatible Ansibler version'
-exec /usr/bin/env -i PATH="$PATH" "$ANSIBLER_BIN" deploy --declaration "$declaration" -- "$@"
+if [ "$#" -ne 1 ] || [ "$1" != lab ]; then
+    printf '%s\n' 'Usage: ./deploy.sh lab (production lifecycle not yet accredited)' >&2
+    exit 2
+fi
+root=$(cd -P "$(dirname -- "$0")" && pwd -P)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+# The bundle is prepared by CI, not downloaded or built at deployment time.
+python3.12 -I -m venv "$work/controller"
+python3.12 -I -m venv "$work/application"
+controller="$work/controller/bin/python"
+application="$work/application/bin/python"
+PIP_CONFIG_FILE=/dev/null "$controller" -I -m pip install --disable-pip-version-check \
+    --isolated --no-index --require-hashes --only-binary=:all: \
+    --find-links "$root/bundle/controller" -r "$root/bundle/controller/requirements-runtime.txt"
+PIP_CONFIG_FILE=/dev/null "$application" -I -m pip install --disable-pip-version-check \
+    --isolated --no-index --only-binary=:all: \
+    --find-links "$root/bundle/application" -r "$root/requirements.txt"
+cd "$work"
+printf '[defaults]\n' > ansible.cfg
+export ANSIBLE_CONFIG="$work/ansible.cfg"
+export ANSIBLE_LOCAL_TEMP="$work/controller-tmp"
+export ANSIBLE_REMOTE_TEMP="$work/target-tmp"
+"$work/controller/bin/ansible-galaxy" collection install \
+    "$root/bundle/collections/ansibler-gway-0.2.0.tar.gz" \
+    --offline -p "$work/collections"
+# Run the real native Ansible/Django tasks in two fresh private stores.
+# No target path, service, remote inventory, or production database is accepted.
+"$controller" "$root/.github/scripts/verify_arthexis_django_consumer.py" \
+    --controller "$work/controller/bin/ansible-playbook" \
+    --application "$application" --collections "$work/collections"

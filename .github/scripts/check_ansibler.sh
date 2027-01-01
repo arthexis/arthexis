@@ -4,7 +4,7 @@ set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/arthexis-ansibler.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-revision=9bb5e62d9c958398693915fd1e167f6430ad9ee7
+revision=7ebe9a55624c78fb15fc008d9ed58c52f10f249f
 git init -q "$work/controller"
 git -C "$work/controller" fetch --quiet --depth=1 https://github.com/arthexis/ansibler.git "$revision"
 git -C "$work/controller" checkout --quiet --detach FETCH_HEAD
@@ -20,11 +20,9 @@ cli="$work/venv/bin/ansibler"
 # exit (including incomplete scans) fails the existing required Quality job.
 "$cli" check "$root/ansible" --json
 "$cli" check "$root/deployment-checks" --json
-# Compare the shared launcher to the actual engine-generated reference; do not
-# duplicate its behavior with product-specific shell assertions.
-mkdir "$work/generated"
-"$cli" init "$work/generated" --template consumer-v1 --provider arthexis --write
-cmp "$work/generated/deploy.sh" "$root/deploy.sh"
+# The former consumer-v1 lab launcher required an installed Ansibler CLI.
+# Exercise its replacement via the actual native-Ansible bundle below.
+sh -n "$root/deploy.sh"
 # Ensure the gate really rejects a malformed builtin instead of only starting.
 mkdir "$work/negative"
 printf '%s\n' '- hosts: localhost' '  tasks:' '    - ansible.builtin.copy:' '        src: input' '        content: conflicting' '        dest: output' > "$work/negative/bad.yml"
@@ -64,7 +62,6 @@ PY
 
 # Build the exact reviewed collection, verify its static descriptor against the
 # pinned consumer references, and exercise the actual product in private stores.
-mkdir "$work/collections"
 "$python" - "$work/controller/extensions/gway/effects/django_migrate.v1.json" "$root/ansible/effects/django_migrate.references.json" <<'PY'
 import hashlib,json,sys
 from pathlib import Path
@@ -77,12 +74,29 @@ contracts=reviewed(pin,raw)
 assert refs == {"schema":1,"references":[{"fqcn":pin.fqcn,"version":pin.version,"sha256":pin.sha256,"operation":c.operation} for c in contracts]}
 PY
 export ANSIBLE_CONFIG="$work/ansible.cfg" ANSIBLE_LOCAL_TEMP="$work/local-tmp"
-"$work/venv/bin/ansible-galaxy" collection build "$work/controller/extensions/gway" --output-path "$work"
-"$work/venv/bin/ansible-galaxy" collection install "$work/ansibler-gway-0.2.0.tar.gz" --offline -p "$work/collections"
-python3.12 -m venv "$work/application"
-"$work/application/bin/python" -m pip install --disable-pip-version-check -r "$root/requirements.txt"
-"$work/application/bin/python" -m pip check
-"$python" "$root/.github/scripts/verify_arthexis_django_consumer.py" \
-  --controller "$work/venv/bin/ansible-playbook" \
-  --application "$work/application/bin/python" \
-  --collections "$work/collections"
+# Package reviewed local inputs. Git is a CI source-selection operation only;
+# the resulting exported bundle lacks Git metadata and the Ansibler CLI.
+bundle="$work/exported"
+mkdir -p "$bundle/bundle/controller" "$bundle/bundle/application" "$bundle/bundle/collections"
+git -C "$root" ls-files -z | tar -C "$root" --null -T - -cf - | tar -C "$bundle" -xf -
+"$work/venv/bin/ansible-galaxy" collection build "$work/controller/extensions/gway" --output-path "$bundle/bundle/collections"
+cp "$work/controller/requirements-runtime.txt" "$bundle/bundle/controller/"
+"$python" -m pip download --disable-pip-version-check --require-hashes --only-binary=:all: \
+  -r "$bundle/bundle/controller/requirements-runtime.txt" -d "$bundle/bundle/controller"
+"$python" -m pip download --disable-pip-version-check --only-binary=:all: \
+  -r "$bundle/requirements.txt" -d "$bundle/bundle/application"
+# Expose only the base Python and ordinary system tools, not the CI CLI.
+mkdir "$work/tools"
+ln -s "$("$python" -c 'import pathlib,sys; print(pathlib.Path(sys.executable).resolve())')" "$work/tools/python3.12"
+export PATH="$work/tools:/usr/bin:/bin"
+if command -v ansibler || command -v ansible-playbook; then
+  echo "CI bundle fixture unexpectedly exposes installed controller tools" >&2
+  exit 1
+fi
+[[ ! -e "$bundle/.git" ]]
+# The bundle cannot accidentally apply to a real deployment target.
+if "$bundle/deploy.sh" apply; then exit 1; fi
+"$bundle/deploy.sh" lab
+if [[ -n "${ARTHEXIS_BUNDLE_OUTPUT:-}" ]]; then
+  tar -C "$bundle" -czf "$ARTHEXIS_BUNDLE_OUTPUT" .
+fi
