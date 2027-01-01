@@ -1,0 +1,23 @@
+---
+# Call only under the writer fence, after native backup and independent verify.
+- name: Require the independently observed before-image
+  ansible.builtin.assert:
+    that:
+      - arthexis_snapshot_verified.backup_sha256 == arthexis_django.before_image_sha256
+      - arthexis_django.before_image_sha256 is match('^[a-f0-9]{64}$')
+      - arthexis_django.database != arthexis_django.backup
+  no_log: true
+- name: Select fresh, ordinary or one-time preparation from the retained backup
+  ansible.builtin.command:
+    argv:
+      - "{{ arthexis_django.project_root }}/deploy.sh"
+      - prepare-store
+      - "{{ arthexis_django.backup }}"
+      - "{{ arthexis_django.before_image_sha256 }}"
+      - "{{ arthexis_django.custody }}"
+  environment:
+    PATH: "{{ ansible_python_interpreter | dirname }}:/usr/bin:/bin"
+  register: arthexis_preparation
+  changed_when: arthexis_preparation.stdout == 'prepared'
+  failed_when: arthexis_preparation.rc != 0 or arthexis_preparation.stdout not in ['fresh', 'current', 'prepared']
+  no_log: true
