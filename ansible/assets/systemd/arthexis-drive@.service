@@ -1,0 +1,32 @@
+[Unit]
+Description=Private Arthexis Drive session
+BindsTo=arthexis.service
+PartOf=arthexis.service
+After=arthexis.service
+ConditionPathExists=!/opt/arthexis/.activation-pending
+
+[Service]
+User=arthexis
+Group=arthexis
+Slice=arthexis.slice
+WorkingDirectory=/opt/arthexis/current
+EnvironmentFile=/etc/arthexis/runtime.env
+Environment=ARTHEXIS_DATA_DIR=/var/lib/arthexis
+Environment=ARTHEXIS_DATABASE_PATH=/var/lib/arthexis/db.sqlite3
+Environment=ARTHEXIS_PUBLIC_WEB=0
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/arthexis/current/.venv/bin/python manage.py drive_provider --private-socket
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=25
+TimeoutStopSec=3
+KillMode=control-group
+MemoryMax=256M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/arthexis
+RestrictAddressFamilies=AF_UNIX
+UMask=0077

@@ -1,0 +1,31 @@
+[Unit]
+Description=Arthexis isolated mail worker
+After=arthexis.service
+ConditionPathExists=!/opt/arthexis/.activation-pending
+ConditionPathExists=/opt/arthexis/current/apps/base/management/commands/mail_drain.py
+[Service]
+Type=oneshot
+User=arthexis
+Group=arthexis
+Slice=arthexis.slice
+WorkingDirectory=/opt/arthexis/current
+EnvironmentFile=/etc/arthexis/runtime.env
+EnvironmentFile=-/etc/arthexis/site.env
+EnvironmentFile=-/etc/arthexis/mail.env
+Environment=ARTHEXIS_DATA_DIR=/var/lib/arthexis
+Environment=ARTHEXIS_ALLOWED_HOSTS=arthexis.com,www.arthexis.com,127.0.0.1,localhost
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/arthexis/current/.venv/bin/python manage.py mail_drain
+TimeoutStartSec=45
+TimeoutStopSec=3
+KillMode=control-group
+CPUWeight=10
+IOWeight=10
+MemoryMax=256M
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/arthexis
+UMask=0077

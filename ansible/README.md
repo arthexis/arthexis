@@ -46,3 +46,11 @@ prove parity, including preserved database and private configuration and unchang
 unrelated services. The eventual cutover retains the existing owner-only manual
 entry point, with no push-to-main or parallel release mechanism. See
 [test audit](test-audit.md) for redundant tests and remaining evidence.
+
+The six files under `assets/systemd/` are the byte-identical product unit
+baselines extracted from the reviewed GWay Remote revision linked above.
+They are not installed by this PR. Preserve their resource limits, sandboxing,
+mail timer behavior, private socket limits and activation guards in the
+migration. The controller must resolve the effective relay group and all
+other node-dependent values from authority data before applying a unit; the
+historical baseline does not grant permission to use it on another host.

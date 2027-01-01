@@ -1,0 +1,9 @@
+[Unit]
+Description=Schedule independent Arthexis mail processing
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=arthexis-mail.service
+[Install]
+WantedBy=timers.target
