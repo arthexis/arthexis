@@ -58,3 +58,10 @@ activation removes stale diagnostic evidence. No raw command output, process
 arguments, database contents or configuration values are recorded there. The
 existing authorized read-only deployment observation must be used to retrieve
 the reason; do not work around an unavailable receipt or weaken the fence.
+
+The private preparation service uses the systemd wait/exit status contract,
+without a stdout pipe or eager collection. A zero exit is necessary but not
+sufficient: the prepared receipt, archive inventory, before-image and candidate
+integrity/generation must all verify independently before any live database
+replacement. The latest diagnostic differentiates process failure, unavailable
+process, invalid evidence, candidate validation, drift and installation failures.

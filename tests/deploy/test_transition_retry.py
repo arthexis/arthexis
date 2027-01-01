@@ -94,3 +94,31 @@ def test_unverified_rollback_refused(failed, damage):
     with pytest.raises((RuntimeError, OSError)):
         activation.transition_attempt(target, failed.old)
     assert not list(failed.backups.glob("transition-v4-retry-*"))
+
+
+def test_preparation_uses_exit_status_and_durable_evidence_not_pipe(tmp_path, monkeypatch):
+    captured = []
+
+    def complete(args, **kwargs):
+        captured.append((args, kwargs))
+        # The service's output is not an activation proof.
+        return SimpleNamespace(returncode=0, stdout=b"manager output")
+
+    monkeypatch.setattr(activation.subprocess, "run", complete)
+    activation.run_preparation(tmp_path, tmp_path / "before", tmp_path / "custody", "a" * 64)
+    args, options = captured[0]
+    assert "--wait" in args and "--service-type=exec" in args
+    assert "--pipe" not in args and "--collect" not in args
+    assert "StandardOutput=null" in args and "StandardError=null" in args
+    assert options["stdout"] == options["stderr"] == activation.subprocess.DEVNULL
+
+    monkeypatch.setattr(activation.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=7))
+    with pytest.raises(activation.CutoverBlocked, match="preparation_process_failed"):
+        activation.run_preparation(tmp_path, tmp_path / "before", tmp_path / "custody", "a" * 64)
+
+    def unavailable(*a, **k):
+        raise activation.subprocess.TimeoutExpired("fixture", 1)
+
+    monkeypatch.setattr(activation.subprocess, "run", unavailable)
+    with pytest.raises(activation.CutoverBlocked, match="preparation_process_unavailable"):
+        activation.run_preparation(tmp_path, tmp_path / "before", tmp_path / "custody", "a" * 64)

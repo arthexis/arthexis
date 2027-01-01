@@ -271,25 +271,29 @@ def wait_stopped_writers(*, providers_only=False, timeout=30):
 def run_preparation(target, image, custody, digest):
     # Root-owned parent stays inaccessible to web/mail and to the relay.
     # Expose just the input and private output in a transient mount namespace.
-    result = subprocess.run([
-        "/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
-        "--unit=arthexis-store-preparation", "--slice=arthexis.slice",
-        "-p", "User=arthexis", "-p", "Group=arthexis", "-p", "UMask=0077",
-        "-p", "BindsTo=arthexis-deployment.service", "-p", "KillMode=control-group",
-        "-p", "RuntimeMaxSec=540", "-p", "PrivateNetwork=yes", "-p", "PrivateTmp=yes",
-        "-p", "NoNewPrivileges=yes", "-p", "ProtectSystem=strict", "-p", "ProtectHome=yes",
-        "-p", "InaccessiblePaths=/etc/arthexis /var/lib/arthexis",
-        "-p", "TemporaryFileSystem=/run",
-        "-p", f"BindReadOnlyPaths={image}:/run/before.sqlite",
-        "-p", f"BindPaths={custody}:/run/custody",
-        "-p", "ReadWritePaths=/run/custody",
-        "-p", "WorkingDirectory=" + str(target),
-        "--setenv=PATH=" + str(target / ".venv/bin") + ":/usr/bin:/bin",
-        "/bin/sh", str(target / "deploy.sh"), "prepare-store",
-        "/run/before.sqlite", digest, "/run/custody",
-    ], stdin=subprocess.DEVNULL, capture_output=True, timeout=570)
-    if result.returncode or result.stdout != b"prepared\n":
-        raise RuntimeError("private Arthexis store preparation failed")
+    try:
+        result = subprocess.run([
+            "/usr/bin/systemd-run", "--quiet", "--wait", "--service-type=exec",
+            "--unit=arthexis-store-preparation", "--slice=arthexis.slice",
+            "-p", "User=arthexis", "-p", "Group=arthexis", "-p", "UMask=0077",
+            "-p", "StandardOutput=null", "-p", "StandardError=null",
+            "-p", "BindsTo=arthexis-deployment.service", "-p", "KillMode=control-group",
+            "-p", "RuntimeMaxSec=540", "-p", "PrivateNetwork=yes", "-p", "PrivateTmp=yes",
+            "-p", "NoNewPrivileges=yes", "-p", "ProtectSystem=strict", "-p", "ProtectHome=yes",
+            "-p", "InaccessiblePaths=/etc/arthexis /var/lib/arthexis",
+            "-p", "TemporaryFileSystem=/run",
+            "-p", f"BindReadOnlyPaths={image}:/run/before.sqlite",
+            "-p", f"BindPaths={custody}:/run/custody",
+            "-p", "ReadWritePaths=/run/custody",
+            "-p", "WorkingDirectory=" + str(target),
+            "--setenv=PATH=" + str(target / ".venv/bin") + ":/usr/bin:/bin",
+            "/bin/sh", str(target / "deploy.sh"), "prepare-store",
+            "/run/before.sqlite", digest, "/run/custody",
+        ], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=570)
+    except (OSError, subprocess.SubprocessError):
+        raise CutoverBlocked("preparation_process_unavailable") from None
+    if result.returncode:
+        raise CutoverBlocked("preparation_process_failed")
 
 
 def transition_attempt(target, old):
@@ -382,24 +386,30 @@ def prepare_presentation(target, snapshot, *, attempt=None):
     work = custody / "pre-4.0"
     verified = work / "verified"
     receipt = work / "prepared.json"
-    if any(p.is_symlink() or not p.is_dir() for p in (custody, work, verified)):
-        raise RuntimeError("unsafe preparation directory")
-    files = ("candidate.sqlite", "manifest.json", "archive.sqlite", "private-report.json")
-    for path in (receipt, *(verified / name for name in files)):
-        if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
-            raise RuntimeError("unsafe preparation evidence")
-    result = json.loads(receipt.read_text())
-    if (fingerprint(snapshot) != digest or result["before"] != digest
-            or result["verified"] != {name: fingerprint(verified / name) for name in files}):
-        raise RuntimeError("preparation evidence mismatch")
-    manifest = json.loads((verified / "manifest.json").read_text())
-    if (manifest["snapshot_sha256"] != result["verified"]["archive.sqlite"]
-            or manifest["integrity"] != "ok" or manifest["foreign_key_errors"] != 0):
-        raise RuntimeError("invalid archive inventory")
+    try:
+        if any(p.is_symlink() or not p.is_dir() for p in (custody, work, verified)):
+            raise RuntimeError("unsafe preparation directory")
+        files = ("candidate.sqlite", "manifest.json", "archive.sqlite", "private-report.json")
+        for path in (receipt, *(verified / name for name in files)):
+            if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
+                raise RuntimeError("unsafe preparation evidence")
+        result = json.loads(receipt.read_text())
+        if (fingerprint(snapshot) != digest or result["before"] != digest
+                or result["verified"] != {name: fingerprint(verified / name) for name in files}):
+            raise RuntimeError("preparation evidence mismatch")
+        manifest = json.loads((verified / "manifest.json").read_text())
+        if (manifest["snapshot_sha256"] != result["verified"]["archive.sqlite"]
+                or manifest["integrity"] != "ok" or manifest["foreign_key_errors"] != 0):
+            raise RuntimeError("invalid archive inventory")
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        raise CutoverBlocked("preparation_evidence_invalid") from None
     candidate = verified / "candidate.sqlite"
-    checked_db(candidate)
-    if generation(candidate) != 4:
-        raise RuntimeError("invalid prepared generation")
+    try:
+        checked_db(candidate)
+        if generation(candidate) != 4:
+            raise RuntimeError("invalid prepared generation")
+    except (OSError, sqlite3.Error, RuntimeError):
+        raise CutoverBlocked("candidate_validation_failed") from None
     require_stopped_writers()
     return candidate
 
@@ -478,10 +488,15 @@ def activate(revision, *, transition=None):
         if presentation and snapshot:
             require_stopped_writers()
             if fingerprint(DB) != original:
-                raise RuntimeError("before-image drift during preparation")
+                raise CutoverBlocked("before_image_drift")
         mutated = True
         if candidate:
-            install_candidate(candidate)
+            try:
+                install_candidate(candidate)
+            except CutoverBlocked:
+                raise
+            except (OSError, sqlite3.Error, RuntimeError):
+                raise CutoverBlocked("candidate_install_failed") from None
         else:
             migrate(target, ["migrate", "--noinput"])
             migrate(target, ["seed"])
