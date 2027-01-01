@@ -81,19 +81,37 @@ A loopback server is required for modules. No public network is needed.
 ### Editor editions
 
 Both /intercal and /intercal-67 open INTERCAL in 1972 (classic terminal).
-Select 1967 to add the source-backed R80-F55/2 card view. Click, tap or press Space to toggle a bit. Right-click, hold on touch,
-or use Shift+F10 or the Menu key for a whole field. Only values that preserve
-the current row layout are offered. Edit the original text in 1972 for
-changes of arity, probability presence or continuation structure. A source
-that cannot be represented remains visible in full in 1967.
-Unsupported lines remain executable through the ordinary compiler with its
-original diagnostics. Printing uses the local browser. Both editions share
-the same text, input, output and compiler.
+Select 1967 for R80-F55/2. Expandidas shows every sheet. Apiladas shows
+one sheet at a time. Tabs or Page Up and Page Down select a card without
+changing program order. A full sheet creates a blank spare, excluded from
+print and download. Print uses the complete occupied cards in order.
+
+Click, tap or press Space to toggle a physical bit. Right-click, hold on
+touch or use Shift+F10 for a supported field. Choosing a compatible option
+commits it immediately. Enter submits a numeric entry. Escape or clicking
+outside dismisses the menu. Estructura or Shift+Enter opens a separate
+preview for insertion, deletion or replacement. Ctrl+Z or Command+Z on
+the deck restores the last edit.
+
+A physical punch always survives even if the result cannot be translated.
+The codec checks the existing source layout and requires an exact bitwise
+round trip. New instructions cannot be inferred from padding or unfamiliar
+layouts. A failed projection suspends semantic edits and execution. Run
+reports the affected positions. The 1972 view shows the diagnostic and
+raw rows. Download in this state produces a .r80 text file, 80 binary
+digits per line, 12 lines per card, LF terminated, with no hidden source.
+This is an export only. Undo or correct the holes to recover source mode.
+An unsupported textual program remains available in 1972 and can still
+run through the compiler with its ordinary diagnostics.
 
 2027 navigates to the existing /uranus notebook. The same selector returns
-to /intercal (1972) or /intercal?edition=1967. When leaving the editor via the selector, the source is kept in tab-local
-session storage and consumed on the next editor load. It is never passed in
-the URL or imported into the notebook. Save notebook edits before leaving.
-Standard input, output and runtime state are not transferred.
+to /intercal (1972) or /intercal?edition=1967. Active years show the first
+eight characters of the C-INTERCAL component revision in the verified
+CycloneDX SBOM. The emitter, headers and runtime must agree. Without the
+artifact the selector displays years alone. No compiler changes on a view switch.
+
+The three starter files and user programs have stable IDs. A rename changes
+the visible name and download name. No code goes in a URL. See
+[Uranus](uranus.md) for local storage, export and erasure.
 98472 is disabled pending a future design for agents with GitHub references
 and line-by-line explanations.

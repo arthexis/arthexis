@@ -1,0 +1,18 @@
+.geo{margin-bottom:24px;border-bottom:4px double;padding-bottom:12px}
+.geo h2{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.spread{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(255px,1fr);gap:18px;margin:14px 0}
+.chart{position:relative;background:#eae1c9;outline:4px double #806238;outline-offset:-4px}
+.chart svg{display:block;width:100%}
+.pin[hidden]{display:none}
+.pin{position:absolute;transform:translate(-50%,-50%);width:40px;height:40px;min-height:0;border:0;padding:0;border-radius:50%;font:700 16px/40px "Archivo Narrow",sans-serif;color:#fff8e4;background:radial-gradient(#863619 47%,#fff5da 48% 52%,transparent 54%)}
+.pin:hover,.pin:focus-visible{background:#53220e}
+.geo summary{padding:8px 2px;margin:0;min-height:40px;overflow-wrap:anywhere}
+.geo details{border-top:1px solid #aa9572}
+.geo details[open] summary{color:#863619}
+.geo ul{padding:0 0 0 18px;margin:0 0 10px;font-size:17px}
+.geo li{margin:0 0 7px}
+.geo small{display:block;font-size:15px}
+.geo .legend{font:italic 15px/1.35 Georgia,serif;color:#624726}
+.geo nav{display:flex;gap:14px;flex-wrap:wrap}
+@media(max-width:780px){.spread{grid-template-columns:100%;gap:6px}}
+@media print{.spread{display:block}.geo .pin{print-color-adjust:exact}}

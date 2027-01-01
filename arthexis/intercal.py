@@ -1,6 +1,8 @@
 """Anonymous INTERCAL editor. Only the browser handles user programs."""
 
 import hashlib
+import json
+import re
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -10,8 +12,10 @@ from asgiref.sync import sync_to_async
 from django.core.handlers.asgi import ASGIRequest
 from django.conf import settings
 from django.http import FileResponse, Http404, HttpResponse, StreamingHttpResponse
+from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_safe
 
+from arthexis.intercal_delivery import NotAcceptable, representation
 from arthexis.public_web import public_view
 
 REVISION = "c68889f4d4f508620cafb597a6993f586877e202"
@@ -61,7 +65,7 @@ def _headers(response):
 @require_safe
 def editor(request, filename="index.html"):
     """Serve the editor only with a verified release on public hosts."""
-    if filename not in {"index.html", "editor.js", "runtime.js", "editor.css", "session.js", "cards.js", "deck.js", "edition.js", "edition.css"}:
+    if filename not in {"index.html", "editor.js", "runtime.js", "editor.css", "session.js", "cards.js", "programs.js", "deck.js", "edition.js", "edition.css"}:
         raise Http404
     return _ui(filename)
 
@@ -84,10 +88,27 @@ def _release():
         raise
 
 
+def _compiler_version():
+    """Use the verified pair's common emitter/runtime revision, never a guessed release."""
+    try:
+        manifest = json.loads(_release().read("site/sbom.cdx.json"))
+        parts = {item["name"]: item.get("version") for item in manifest["components"]}
+        emitter = parts["C-INTERCAL emitter"]
+        if (manifest["metadata"]["component"]["version"] == REVISION
+                and emitter == parts["C-INTERCAL libick and headers"]
+                and re.fullmatch(r"[a-f0-9]{40}", emitter)):
+            return emitter.encode("ascii")
+    except (OSError, BadZipFile, ValueError, KeyError, TypeError):
+        pass
+    return b""
+
+
 def _ui(filename):
     if settings.PUBLIC_WEB:
         _release()
     data = (UI / filename).read_bytes().replace(b"__REVISION__", REVISION.encode())
+    if filename == "edition.js":
+        data = data.replace(b"__COMPILER__", _compiler_version())
     response = HttpResponse(data, content_type=TYPES[Path(filename).suffix])
     response["Cache-Control"] = "no-cache"
     return _headers(response)
@@ -145,9 +166,16 @@ def _worker(archive, *, session=False):
         (b'"libick.a"]){', b'"libick.a"].map(async file => {'),
         (b"}\n    return files;", b"}));\n    return files;"),
         (b"let module,hit=false", b"let load_ms=0,module,hit=false"),
-        (b"runtime??=loadRuntime()", b"const loading=performance.now(); runtime??=loadRuntime()"),
-        (b"const result=await compile(", b"await Promise.all([runtime,prepare()]); "
-         b"load_ms=performance.now()-loading; const result=await compile("),
+        (b"let runtime, cached;", b"let runtime, cached;\n" + (UI / "preload.js").read_bytes()),
+        (b"self.onmessage=async ({data})=>{",
+         b'self.onmessage=async ({data})=>{ if(data?.mode==="prepare")return warm();'),
+        (b"const m=await createIck({",
+         b"const startLoad=performance.now(),emitter=await prepareCompiler();"
+         b"load_ms=performance.now()-startLoad;"
+         b"const m=await createIck({instantiateWasm(imports,ready){"
+         b"const instance=new WebAssembly.Instance(emitter,imports);"
+         b"ready(instance,emitter);return instance.exports;},"),
+        (b"runtime??=loadRuntime().catch(error=>{runtime=null;throw error;});", b""),
         (b"compile:compilation,\n        run:", b"compile:compilation,load_ms,\n        run:"),
     )
     for token, replacement in changes:
@@ -177,6 +205,11 @@ def asset(request, member):
         if member == "site/vendor/browsercc/toolchain.mjs":
             return _toolchain(archive)
         entry = archive.getinfo(member)
+        encoded, varies = representation(request, archive, entry)
+    except NotAcceptable:
+        return _headers(HttpResponse(status=406, headers={
+            "Cache-Control": "no-store", "Vary": "Accept-Encoding",
+        }))
     except KeyError as error:
         raise Http404 from error
     except (OSError, BadZipFile, ValueError):
@@ -184,7 +217,7 @@ def asset(request, member):
     if request.method == "HEAD":
         response = HttpResponse()
     else:
-        stream = archive.open(entry)
+        stream = encoded or archive.open(entry)
         if isinstance(request, ASGIRequest):
             response = StreamingHttpResponse(_async_chunks(stream))
         else:
@@ -193,6 +226,10 @@ def asset(request, member):
     response["Content-Type"] = TYPES.get(
         Path(member).suffix, "application/octet-stream"
     )
-    response["Content-Length"] = entry.file_size
+    if varies:
+        patch_vary_headers(response, ["Accept-Encoding"])
+    if encoded:
+        response["Content-Encoding"] = "gzip"
+    response["Content-Length"] = encoded.length if encoded else entry.file_size
     response["Cache-Control"] = "public, max-age=31536000, immutable"
     return _headers(response)
