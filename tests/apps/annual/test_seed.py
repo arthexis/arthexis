@@ -15,8 +15,8 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
     call_command("seed")
     call_command("seed_annual")
     assert Edition.objects.count() == 365
-    assert Article.objects.count() == 1183
-    assert Review.objects.count() == 1192
+    assert Article.objects.count() == 1247
+    assert Review.objects.count() == 1256
     assert Listing.objects.count() == 60
     expected = json.loads(resources.files("arthexis").joinpath("annual.json").read_text())
     with django_assert_num_queries(3):
@@ -28,7 +28,7 @@ def test_replay_preserves_complete_public_projection(django_assert_num_queries, 
         start = 1 if day in {"02-12", "02-14"} else 0
         assert actual["days"][day][start:len(original)] == original[start:]
         added.extend(actual["days"][day][len(original):])
-    assert len(added) == 720
+    assert len(added) == 784
     assert all(row["refs"] and row["credit"].startswith("Síntesis de Arthexis") for row in added)
     assert sum(row["section"] == "Semblanza reconstruida" for row in added) == 1
     assert len(actual["days"]["01-19"][-2]["refs"]) == 2
@@ -68,8 +68,8 @@ def test_chronicles_preserve_all_earlier_copy_and_citations():
         "01-12 02-16 02-20 06-03 06-08 07-08 07-15 07-21 "
         "08-12 08-16 09-23 10-23 11-11 11-15 11-28 12-16"
     ).split():
-        expected = {"12-16": 5, "02-16": 4, "01-12": 4, "02-20": 5, "06-08": 4, "07-15": 5,
-                    "07-21": 4, "08-12": 4, "09-23": 4, "10-23": 4, "11-28": 4}
+        expected = {"12-16": 5, "02-16": 4, "01-12": 4, "02-20": 5, "06-03": 4, "06-08": 4, "07-15": 5,
+                    "07-21": 4, "08-12": 4, "08-16": 4, "09-23": 5, "10-23": 4, "11-28": 4}
         assert len(days[key]) == expected.get(key, 3)
         original, addition = days[key][:2]
         assert original["section"] in ("Diario Oficial", "Publicación oficial")
@@ -121,6 +121,7 @@ def test_replay_leaves_unpublished_edits_alone(monkeypatch):
         initial.setattr(seed_annual, "THIRTY_THIRD_BATCH", {})
         initial.setattr(seed_annual, "THIRTY_FOURTH_BATCH", {})
         initial.setattr(seed_annual, "THIRTY_FIFTH_BATCH", {})
+        initial.setattr(seed_annual, "THIRTY_SIXTH_BATCH", {})
         initial.setattr(seed_annual, "TWENTY_FIFTH_BATCH", {})
         seed_annual.seed()
     assert Article.objects.count() == 497
@@ -133,7 +134,9 @@ def test_replay_leaves_unpublished_edits_alone(monkeypatch):
     article.refresh_from_db()
     assert (article.published, article.version) == (1, 2)
     assert article.revision_set.get(number=2).body == "Draft"
-    assert edition()["days"]["01-02"][-1]["body"] == first.body
+    stories = edition()["days"]["01-02"]
+    assert [story["body"] for story in stories if story["title"] == first.title] == [first.body]
+    assert all(story["body"] != "Draft" for story in stories)
     assert Article.objects.filter(version=2, published=2).count() == 8
 
 
@@ -175,6 +178,7 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
         patch.setattr(seed_annual, "THIRTY_THIRD_BATCH", {})
         patch.setattr(seed_annual, "THIRTY_FOURTH_BATCH", {})
         patch.setattr(seed_annual, "THIRTY_FIFTH_BATCH", {})
+        patch.setattr(seed_annual, "THIRTY_SIXTH_BATCH", {})
         patch.setattr(seed_annual, "TWENTY_EIGHTH_BATCH", {})
         if previous < 807:
             patch.setattr(seed_annual, "TWENTY_SEVENTH_BATCH", {})
@@ -420,7 +424,7 @@ def test_batch_upgrade_preserves_existing_stories(monkeypatch, previous):
         assert item["refs"] and all(url.startswith("https://") for url in item["refs"])
         assert Article.objects.filter(seed=f"chronicle/1967-{day}/{slug}").count() == 1
         rows.append(item)
-    for (day, _), item in (seed_annual.THIRTIETH_BATCH | seed_annual.THIRTY_FIRST_BATCH | seed_annual.THIRTY_SECOND_BATCH | seed_annual.THIRTY_THIRD_BATCH | seed_annual.THIRTY_FOURTH_BATCH | seed_annual.THIRTY_FIFTH_BATCH).items():
+    for (day, _), item in (seed_annual.THIRTIETH_BATCH | seed_annual.THIRTY_FIRST_BATCH | seed_annual.THIRTY_SECOND_BATCH | seed_annual.THIRTY_THIRD_BATCH | seed_annual.THIRTY_FOURTH_BATCH | seed_annual.THIRTY_FIFTH_BATCH | seed_annual.THIRTY_SIXTH_BATCH).items():
         before["days"][day].append(item)
     assert edition() == before
 
@@ -434,11 +438,11 @@ def test_tlatelolco_upgrades_only_the_two_intact_printings(monkeypatch):
         prior.setattr(tlatelolco, "EXPANSIONS", {})
         call_command("seed_annual")
     before = edition()
-    assert Revision.objects.count() == 1190
+    assert Revision.objects.count() == 1254
     call_command("seed_annual")
     call_command("seed_annual")
     after = edition()
-    assert Revision.objects.count() == 1192
+    assert Revision.objects.count() == 1256
     for key, document in (("02-12", "COPREDAL/S/Inf.52"), ("02-14", "9068")):
         seed = f"862/1967-{key}/0"
         first, second = Revision.objects.filter(article__seed=seed).order_by("number")
@@ -456,6 +460,51 @@ def test_tlatelolco_upgrades_only_the_two_intact_printings(monkeypatch):
 
 
 @pytest.mark.django_db
+def test_xxxvi_preserves_the_archive_and_caps_daily_additions(monkeypatch):
+    from collections import Counter
+
+    from apps.annual.management.commands import seed_annual
+    from apps.annual.models import Citation, Revision
+
+    def coverage(days):
+        return Counter({
+            day: sum(row["section"] not in ("Semblanza reconstruida", "Diario Oficial", "Publicación oficial")
+                     and not any("dof.gob.mx" in url for url in row["refs"]) for row in stories)
+            for day, stories in days.items()
+        })
+
+    with monkeypatch.context() as prior:
+        prior.setattr(seed_annual, "THIRTY_SIXTH_BATCH", {})
+        call_command("seed_annual")
+    snapshot = edition()
+    counts = coverage(snapshot["days"])
+    assert len(counts) == 365 and sum(max(0, 4 - n) for n in counts.values()) == 388
+    rows = {model: list(model.objects.order_by("pk").values_list())
+            for model in (Article, Revision, Review, Citation)}
+    assert len(rows[Article]) == 1183 and len(rows[Revision]) == 1192
+    batch = seed_annual.THIRTY_SIXTH_BATCH
+    assert len(batch) == 64 and len({day for day, _ in batch}) == 59
+    titles = {item["title"] for group in snapshot["days"].values() for item in group}
+    for (day, _), item in batch.items():
+        assert counts[day] < 4 and item["title"] not in titles
+        assert item["refs"] and all(url.startswith("https://") for url in item["refs"])
+        assert f"{day[3:]}/{day[:2]}/1967" in item["credit"]
+        titles.add(item["title"])
+        counts[day] += 1
+        snapshot["days"][day].append(item)
+    for _ in range(2):
+        call_command("seed_annual")
+        assert Article.objects.count() == 1247 and Revision.objects.count() == 1256
+        assert Review.objects.filter(note="Historical chronicles XXXVI").count() == 64
+        for model, saved in rows.items():
+            assert list(model.objects.order_by("pk").values_list()[:len(saved)]) == saved
+        after = edition()
+        assert after == snapshot and coverage(after["days"]) == counts
+        assert Counter(counts.values()) == {2: 60, 3: 204, 4: 101}
+        assert sum(max(0, 4 - n) for n in counts.values()) == 324
+
+
+@pytest.mark.django_db
 def test_xxxv_preserves_the_archive_and_caps_daily_additions(monkeypatch):
     from collections import Counter
 
@@ -469,6 +518,7 @@ def test_xxxv_preserves_the_archive_and_caps_daily_additions(monkeypatch):
             for day, stories in days.items()
         })
 
+    monkeypatch.setattr(seed_annual, "THIRTY_SIXTH_BATCH", {})
     with monkeypatch.context() as prior:
         prior.setattr(seed_annual, "THIRTY_FIFTH_BATCH", {})
         call_command("seed_annual")
@@ -514,6 +564,7 @@ def test_xxxiv_preserves_the_archive_and_caps_daily_additions(monkeypatch):
             for day, stories in days.items()
         })
 
+    monkeypatch.setattr(seed_annual, "THIRTY_SIXTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_FIFTH_BATCH", {})
     with monkeypatch.context() as prior:
         prior.setattr(seed_annual, "THIRTY_FOURTH_BATCH", {})
@@ -560,6 +611,7 @@ def test_xxxiii_preserves_the_archive_and_caps_daily_additions(monkeypatch):
             for day, stories in days.items()
         })
 
+    monkeypatch.setattr(seed_annual, "THIRTY_SIXTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_FIFTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_FOURTH_BATCH", {})
     with monkeypatch.context() as prior:
@@ -607,6 +659,7 @@ def test_xxxii_preserves_the_archive_and_caps_daily_additions(monkeypatch):
             for day, stories in days.items()
         })
 
+    monkeypatch.setattr(seed_annual, "THIRTY_SIXTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_FIFTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_FOURTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_THIRD_BATCH", {})
@@ -655,6 +708,7 @@ def test_xxxi_preserves_the_archive_and_caps_daily_additions(monkeypatch):
             for day, stories in days.items()
         })
 
+    monkeypatch.setattr(seed_annual, "THIRTY_SIXTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_FIFTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_FOURTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_THIRD_BATCH", {})
@@ -702,6 +756,7 @@ def test_xxx_adds_only_dated_chronicles_to_undercovered_editions(monkeypatch):
             for day, stories in data["days"].items()
         }
 
+    monkeypatch.setattr(seed_annual, "THIRTY_SIXTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_FIFTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_FOURTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_THIRD_BATCH", {})
@@ -742,6 +797,7 @@ def test_xxix_preserves_the_complete_post_tlatelolco_archive(monkeypatch):
     from apps.annual.models import Citation, Revision
 
     # Reproduce the historical upgrade before XXX.
+    monkeypatch.setattr(seed_annual, "THIRTY_SIXTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_FIFTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_FOURTH_BATCH", {})
     monkeypatch.setattr(seed_annual, "THIRTY_THIRD_BATCH", {})
