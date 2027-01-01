@@ -1,0 +1,11 @@
+---
+- name: Verify Django graph and store independently
+  ansibler.gway.django_migrate:
+    operation: verify
+    resource: application
+    project_root: "{{ arthexis_django.project_root }}"
+    settings_module: arthexis.settings
+    database: "{{ arthexis_django.database }}"
+    lock: "{{ arthexis_django.lock }}"
+  register: arthexis_django_verified
+  no_log: true

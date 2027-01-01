@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "references": [
+    {
+      "fqcn": "ansibler.gway.django_migrate",
+      "version": "0.2.0",
+      "sha256": "a1527f924bdb588cedae4785fce68335cd1e66a9a16bc17650ad6c40429a6004",
+      "operation": "plan"
+    },
+    {
+      "fqcn": "ansibler.gway.django_migrate",
+      "version": "0.2.0",
+      "sha256": "a1527f924bdb588cedae4785fce68335cd1e66a9a16bc17650ad6c40429a6004",
+      "operation": "migrate"
+    },
+    {
+      "fqcn": "ansibler.gway.django_migrate",
+      "version": "0.2.0",
+      "sha256": "a1527f924bdb588cedae4785fce68335cd1e66a9a16bc17650ad6c40429a6004",
+      "operation": "verify"
+    }
+  ]
+}
