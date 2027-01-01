@@ -26,6 +26,15 @@ of .activation-pending and its referenced evidence. Do not clear the marker or
 reuse transition-v4. Verify the pointer, process cwd, database generation,
 backup digest, enabled units and provider binding independently.
 
+For a manually requested corrected revision after a verified pre-writer
+rollback, the activation checks the root-owned failed-revision diagnostic and
+matching exact rollback receipt, verifies the original before-image against its
+backup, and requires the original legacy release to remain active. It preserves
+the first reservation and creates separate custody for one new revision using
+a **fresh**, fenced before-image. A same-revision replay, second retry, ambiguous
+receipt, missing evidence, or pending activation is refused. A completed
+rollback is not permission to re-run the previous deployment automatically.
+
 After a possible new write, keep both stores. Stop and inspect the current
 release and resolve pending operations against their original UUIDs. Recover
 forward, never overwrite the store with an earlier snapshot. If only provider

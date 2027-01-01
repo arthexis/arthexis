@@ -10,6 +10,7 @@ import re
 import shutil
 import socket
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -291,12 +292,79 @@ def run_preparation(target, image, custody, digest):
         raise RuntimeError("private Arthexis store preparation failed")
 
 
-def prepare_presentation(target, snapshot):
+def transition_attempt(target, old):
+    """Admit at most one corrected revision after a proven pre-writer rollback.
+
+    The original reservation and its before-image remain untouched. A different
+    manually requested revision takes a new before-image of the current store.
+    A missing or ambiguous receipt, second retry, or same revision fails closed.
+    """
+    original = BACKUPS / "transition-v4"
+    if not os.path.lexists(original):
+        if any(BACKUPS.glob("transition-v4-retry-*")):
+            raise RuntimeError("unreconciled transition custody")
+        return original
+    if any(BACKUPS.glob("transition-v4-retry-*")) or os.path.lexists(ROOT / ".activation-pending"):
+        raise RuntimeError("prior transition requires review")
+    import pwd
+    root_uid = os.geteuid()
+    app_uid = pwd.getpwnam("arthexis").pw_uid
+
+    def private_directory(path, uid):
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or stat.S_IMODE(info.st_mode) != 0o700:
+            raise RuntimeError("untrusted transition custody")
+
+    def private_file(path, uid, mode, limit):
+        info = path.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != uid
+                or stat.S_IMODE(info.st_mode) != mode or not 0 < info.st_size <= limit):
+            raise RuntimeError("untrusted transition evidence")
+        return path
+
+    private_directory(BACKUPS, root_uid)
+    private_directory(original, root_uid)
+    diagnostic = json.loads(private_file(ROOT / ".activation-diagnostic.json", root_uid, 0o600, 4096).read_bytes())
+    failed = diagnostic.get("revision")
+    revision = target.parent.name
+    if (set(diagnostic) != {"schema", "revision", "reason"} or diagnostic["schema"] != 1
+            or not isinstance(failed, str) or not re.fullmatch(r"[a-f0-9]{40}", failed)
+            or not re.fullmatch(r"[a-f0-9]{40}", revision) or failed == revision
+            or diagnostic["reason"] != "activation_failed"):
+        raise RuntimeError("prior transition requires review")
+    if old is None or (ROOT / "current").resolve(strict=True) != old:
+        raise RuntimeError("prior release identity changed")
+    contract = json.loads((target / "transition/v4/contract.json").read_bytes())
+    if old.parent.name != contract["revision"]:
+        raise RuntimeError("legacy source revision changed")
+    records = list(BACKUPS.glob(failed + "-*"))
+    if len(records) != 1:
+        raise RuntimeError("prior rollback evidence ambiguous")
+    record = records[0]
+    private_directory(record, root_uid)
+    if os.path.lexists(record / "activated.json"):
+        raise RuntimeError("prior release may have opened writers")
+    receipt = private_file(record / "rolled-back.json", root_uid, 0o600, 8192)
+    checkpoint, backup_record = map(json.loads, receipt.read_text().splitlines())
+    snapshot = private_file(record / "before.sqlite3", root_uid, 0o600, 1024**3)
+    if (checkpoint != {"previous": str(old), "target": str(ROOT / "releases" / failed / "source")}
+            or backup_record != {"backup": str(snapshot), "evidence": str(record)}):
+        raise RuntimeError("prior rollback receipt mismatch")
+    image = private_file(original / "before.sqlite", app_uid, 0o400, 1024**3)
+    if fingerprint(snapshot) != fingerprint(image) or generation(snapshot) != 2:
+        raise RuntimeError("prior before-image mismatch")
+    # Keep the failed attempt intact and never reuse its candidate. The normal
+    # locked activation path will take a fresh fenced snapshot and reserve this
+    # separate directory exclusively.
+    return BACKUPS / ("transition-v4-retry-" + revision)
+
+
+def prepare_presentation(target, snapshot, *, attempt=None):
     """A 4.x release with a generation 2 before-image is the sole import edge."""
     if snapshot is None or generation(snapshot) == 4:
         return None
     require_stopped_writers()
-    attempt = BACKUPS / "transition-v4"
+    attempt = attempt or BACKUPS / "transition-v4"
     attempt.mkdir(mode=0o700, exist_ok=False)
     sync_dir(BACKUPS)
     image = attempt / "before.sqlite"
@@ -352,7 +420,7 @@ def install_candidate(candidate):
     sync_dir(DATA)
 
 
-def activate(revision):
+def activate(revision, *, transition=None):
     target = ROOT / "releases" / revision / "source"
     if (target.parent / ".complete").read_text().strip() != revision:
         raise RuntimeError("incomplete release")
@@ -406,7 +474,7 @@ def activate(revision):
                                            "evidence": str(evidence)}))
             stream.flush()
             os.fsync(stream.fileno())
-        candidate = prepare_presentation(target, snapshot) if presentation else None
+        candidate = prepare_presentation(target, snapshot, attempt=transition) if presentation else None
         if presentation and snapshot:
             require_stopped_writers()
             if fingerprint(DB) != original:
@@ -570,14 +638,15 @@ def handoff(revision):
     pointer = ROOT / "current"
     old = pointer.resolve(strict=True) if pointer.is_symlink() else None
     registration(target)
+    transition = None
     if old == target:
         if json.loads(MANIFEST.read_bytes()) != discovery(target):
             raise RuntimeError("unexpected active provider")
         return ready(target)
     if old:
         restrict_legacy_store()
-        if generation(DB) == 2 and os.path.lexists(BACKUPS / "transition-v4"):
-            raise RuntimeError("prior transition requires review")
+        if generation(DB) == 2:
+            transition = transition_attempt(target, old)
         identity = inspect_store()
         previous = PUBLIC if presentation_release(old) else DRIVE
         if (MANIFEST.is_symlink() or MANIFEST.stat().st_uid or MANIFEST.stat().st_mode & 0o022
@@ -600,7 +669,7 @@ def handoff(revision):
             wait_stopped_writers(providers_only=True)
             if inspect_store() != identity:
                 raise RuntimeError("store changed during drain")
-        activate(revision)
+        activate(revision, transition=transition)
     except Exception:
         if old and not os.path.lexists(ROOT / ".activation-pending") and pointer.resolve() == old:
             ready(old)

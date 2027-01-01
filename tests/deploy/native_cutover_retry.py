@@ -1,0 +1,119 @@
+"""Disposable Ubuntu CI fixture: actual rollback then corrected revision."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("app", "product/deployment/production/activate.py")
+app = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(app)
+rev = sys.argv[1]
+target = app.ROOT / "releases" / rev / "source"
+old = (app.ROOT / "current").resolve()
+fixture = (target / "transition/v4/fixture.py").read_text()
+
+
+def manage(source, *args):
+    subprocess.run(["runuser", "-u", "arthexis", "--", "env", "ARTHEXIS_DATA_DIR=/var/lib/arthexis",
+                    str(source / ".venv/bin/python"), "manage.py", *args], check=True,
+                   cwd=source, stdout=subprocess.DEVNULL)
+
+
+def edit(source, *, conflict=False):
+    arguments = dict(command_id="10000000-0000-4000-8000-000000000002",
+                     bitacora="sample", entry="", expected="", review="Cotejo",
+                     copy=dict(title="Otro" if conflict else "Personaje",
+                               summary="Cronología", published=False))
+    calls = [dict(id=1, method="initialize", params={}),
+             dict(method="notifications/initialized"),
+             dict(id=2, method="tools/call", params=dict(
+                 name="arthexis_drive_annual_bitacora_edit", arguments=arguments))]
+    raw = "".join(json.dumps(dict(jsonrpc="2.0", **call)) + "\n" for call in calls)
+    result = subprocess.run(["runuser", "-u", "ubuntu", "--", "env", "-i", "PATH=/usr/bin:/bin",
+                             "GWAY_PROVIDER_PRINCIPAL=" + "a"*24, "GWAY_PROVIDER_SCOPE=execute",
+                             app.registration(source)["executable"]], input=raw,
+                            capture_output=True, text=True, check=True, timeout=20)
+    reply = json.loads(result.stdout.splitlines()[-1])["result"]
+    assert reply["isError"] is conflict, reply
+    if not conflict:
+        assert reply["structuredContent"]["receipt"] == 1
+        return reply["structuredContent"]
+
+
+os.umask(0o077)
+manage(old, "migrate", "--noinput")
+manage(old, "seed_annual")
+manage(old, "seed_bitacoras")
+manage(old, "shell", "-c", "legacy=True\n" + fixture.split("second = call(")[0])
+app.atomic_file(app.MANIFEST, json.dumps(app.registration(old)).encode())
+app.run("systemctl", "start", app.SERVICE)
+app.ready(old)
+app.run("systemctl", "enable", "--now", app.DRIVE)
+edit(old)  # Discard the first successful response before fencing.
+app.DB.chmod(0o644)
+point = app.point
+# Stage a distinct failed revision using the exact same trusted synthetic
+# source. A corrected revision must be admitted through the real installer.
+failed_revision = "b" * 40
+assert failed_revision != rev and failed_revision != old.parent.name
+failed_parent = target.parent.with_name(failed_revision)
+target.parent.rename(failed_parent)
+failed_target = failed_parent / "source"
+(failed_parent / ".complete").write_text(failed_revision + "\n")
+host = subprocess.check_output(["hostname", "-s"], text=True).strip()
+
+
+def fail_after_selection(selected):
+    point(selected)
+    if str(selected) == str(failed_target):
+        raise RuntimeError("injected pointer failure")
+
+
+with patch.object(app, "point", fail_after_selection), patch.object(
+        app.sys, "argv", ["activate.py", failed_revision, host]):
+    try:
+        app.main()
+    except RuntimeError as error:
+        if str(error) != "injected pointer failure":
+            raise
+    else:
+        raise AssertionError("missing interruption")
+app.ready(old)
+assert app.enabled(app.DRIVE, "is-active")
+assert json.loads(app.MANIFEST.read_bytes()) == app.registration(old)
+assert app.generation(app.DB) == 2
+original = edit(old)
+edit(old, conflict=True)
+assert not (app.ROOT / ".activation-pending").exists()
+# Keep real prior custody and rollback evidence in place. The reviewed
+# recovery path must take a new backup without modifying the retained one.
+prior_image = app.BACKUPS / "transition-v4/before.sqlite"
+before_digest = app.fingerprint(prior_image)
+assert json.loads((app.ROOT / ".activation-diagnostic.json").read_bytes())["revision"] == failed_revision
+acquired = Path("/root/acquired")
+failed_target.rename(acquired)
+(acquired / ".venv").rename("/root/previous-venv")
+(acquired / ".public-static").rename("/root/previous-static")
+host = subprocess.check_output(["hostname", "-s"], text=True).strip()
+result = subprocess.run([acquired / "deploy.sh", "install-local", rev, host],
+                        capture_output=True, text=True)
+# This fixture contains only synthetic data. Preserve the normal CI diagnostic.
+print(result.stdout, result.stderr)
+result.check_returncode()
+if (acquired / "bootstrap/prepare-production-bundle.sh").is_file():
+    assert "using bundled wheels temporarily" in result.stderr
+    assert "Ansible controller: isolated offline environment" in result.stderr
+assert app.generation(app.DB) == 4
+assert app.fingerprint(prior_image) == before_digest
+assert (app.BACKUPS / ("transition-v4-retry-" + rev) / "custody/pre-4.0/prepared.json").is_file()
+assert not app.enabled(app.DRIVE, "is-enabled")
+assert not app.enabled(app.DRIVE, "is-active")
+assert app.enabled(app.PUBLIC, "is-active")
+assert edit(target) == original
+edit(target, conflict=True)
+manage(target, "shell", "-c", "legacy=False\n" + fixture)
+app.handoff(rev)
+assert json.loads(app.MANIFEST.read_bytes()) == app.registration(target)
