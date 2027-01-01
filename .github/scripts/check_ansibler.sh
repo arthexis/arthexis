@@ -19,6 +19,12 @@ cli="$work/venv/bin/ansibler"
 # The JSON includes unresolved conditions, which must remain visible. Nonzero
 # exit (including incomplete scans) fails the existing required Quality job.
 "$cli" check "$root/ansible" --json
+"$cli" check "$root/deployment-checks" --json
+# Compare the shared launcher to the actual engine-generated reference; do not
+# duplicate its behavior with product-specific shell assertions.
+mkdir "$work/generated"
+"$cli" init "$work/generated" --template consumer-v1 --provider arthexis --write
+cmp "$work/generated/deploy.sh" "$root/deploy.sh"
 # Ensure the gate really rejects a malformed builtin instead of only starting.
 mkdir "$work/negative"
 printf '%s\n' '- hosts: localhost' '  tasks:' '    - ansible.builtin.copy:' '        src: input' '        content: conflicting' '        dest: output' > "$work/negative/bad.yml"
@@ -31,4 +37,4 @@ set -e
 # Syntax alone does not execute the playbook, connect to ABB or load inventory.
 cd "$work"
 printf '[defaults]\n' > ansible.cfg
-ANSIBLE_CONFIG="$work/ansible.cfg" ANSIBLE_LOCAL_TEMP="$work/local-tmp" "$work/venv/bin/ansible-playbook" -i localhost, --syntax-check "$root/ansible/readiness.yml"
+ANSIBLE_CONFIG="$work/ansible.cfg" ANSIBLE_LOCAL_TEMP="$work/local-tmp" "$work/venv/bin/ansible-playbook" -i localhost, --syntax-check "$root/deployment-checks/readiness.yml"

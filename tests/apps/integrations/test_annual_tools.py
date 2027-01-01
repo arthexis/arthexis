@@ -9,7 +9,7 @@ from tests.apps.workflows.test_services import setup
 pytestmark = pytest.mark.django_db
 
 
-@override_settings(ANNUAL_MCP_ENABLED=True, ANNUAL_MCP_PROFILE="campaigns", PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
+@override_settings(ANNUAL_MCP_PROFILE="campaigns", PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
 def test_owner_timeline(setup, client, admin_user):
     from django.core.management import call_command
     call_command("seed_annual")
@@ -97,12 +97,16 @@ def test_owner_timeline(setup, client, admin_user):
     assert rpc(owner, "annual_index", date)["error"]["code"] == -32001
 
 
-def test_default_provider_neither_lists_nor_dispatches_editor(setup):
+def test_default_provider_lists_only_historical_editor_and_requires_bound_operator(setup):
     from apps.integrations.drive_provider import declarations
 
     link_account(actor=setup[0], provider="gway-remote", subject=PRINCIPAL)
-    assert not any("drive_annual_" in op["name"] for op in declarations())
+    names = {op["name"].removeprefix("arthexis_drive_annual_")
+             for op in declarations() if op["name"].startswith("arthexis_drive_annual_")}
+    assert names == {"index", "read", "draft", "publish", "bitacora_read", "bitacora_edit"}
     owner = provider()
-    for name in ("campaign", "index", "read", "draft", "publish"):
-        assert rpc(owner, "annual_" + name, {})["error"]["code"] == -32602
+    # Discovery needs no feature switch, but neither a linked account without
+    # an enrolled operator nor a missing/unverified principal can act.
+    for instance in (owner, provider(None), provider("b"*24), provider(scope="read")):
+        assert rpc(instance, "annual_index", {"day": "1967-04-29"})["error"]["code"] == -32001
     assert rpc(owner, "annual_campaign", {"name": "Blocked"})["error"]["code"] == -32602

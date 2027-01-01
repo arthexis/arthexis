@@ -1,0 +1,28 @@
+---
+version: 2
+provider: arthexis
+revision: initial
+# Logical service and store identities; the trusted controller binds the
+# actual revision, service instances, paths, and effective writer roster.
+authority:
+  profile: arthexis
+  paths:
+    application: application_database
+services:
+  arthexis: {needs: []}
+  arthexis-mail: {needs: [arthexis]}
+  arthexis-drive: {needs: [arthexis]}
+timers:
+  arthexis-mail: {service: arthexis-mail}
+stores:
+  application:
+    owner: arthexis
+    writers: [arthexis, arthexis-mail, arthexis-drive]
+# No SQL migration declaration: Django's graph and its independent evidence
+# must be handled by an accredited typed extension, not fabricated SQL versions.
+migrations: {}
+entrypoints: []
+hooks:
+  pre_cut: [hooks/pre_cut/main.yml]
+  cut: [hooks/cut/main.yml]
+  post_cut: [hooks/post_cut/main.yml]

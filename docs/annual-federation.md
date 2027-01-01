@@ -1,17 +1,16 @@
-# Federación editorial de 1967 en laboratorio
+# Federación editorial de 1967
 
-La integración sigue desactivada. El único proveedor es `arthexis` en la
+El único proveedor es `arthexis` en la
 arquitectura Drive existente. La base canónica de ABB contiene las ediciones,
 las revisiones y los recibos. El gateway GWay Remote sólo enruta llamadas
 autenticadas. El operador no recibe acceso a SQL, comandos, despliegues,
 credenciales, GitHub ni otras operaciones nuevas.
 
-## Contrato bajo revisión
+## Contrato
 
-`ANNUAL_MCP_ENABLED = False` retira las herramientas del catálogo y del
-despacho. Cuando las pruebas habilitan el perfil `historical`, se
-agregan las operaciones históricas siguientes, más la edición de Bitácoras
-descrita en [su contrato](bitacoras.md). El perfil previo `campaigns` es
+El perfil `historical` registra las operaciones históricas siguientes al
+desplegar el proveedor, sin interruptor de activación adicional, incluida la
+edición de Bitácoras descrita en [su contrato](bitacoras.md). El perfil previo `campaigns` es
 excluyente. Un valor de perfil desconocido no ofrece operaciones editoriales.
 La PR [#896](https://github.com/arthexis/arthexis/pull/896) de Workbench
 sigue separada. Se reutilizan `annual.editor`, sus revisiones y su revisión
@@ -63,7 +62,7 @@ recibo se revierte también la escritura en la transacción local.
 ## Comprobación reproducible sin nodo
 
 El conjunto normal prueba admisión, esquema, socket Unix por pares, perfil
-apagado, revocación, errores, reintentos, vista pública y migración. La
+desconocido, revocación, errores, reintentos, vista pública y migración. La
 prueba adicional usa las funciones oficiales del código de GWay Remote
 [3f984fed](https://github.com/arthexis/gway-remote/tree/3f984fed0eff163cc33c8e4d33666c6e4ba54eb0)
 disponible localmente. Sin el paquete se omite sólo la prueba cruzada.
@@ -80,13 +79,13 @@ Usa una revisión sintética y un operador de prueba. No abre conexiones
 externas ni modifica el registro instalado. No prueba OAuth real, confianza
 de archivos del sistema, disponibilidad del nodo ni permisos efectivos en ABB.
 
-## Pendiente para una habilitación autorizada
+## Verificación del despliegue
 
 1. Revisar código y migración aditiva `annual.0005`, respaldo y restauración.
    Confirmar que el calendario de la base canónica cubre las 365 ediciones.
-2. Obtener orden independiente de activación y despliegue. El interruptor
-   sigue fijado en falso en la configuración del proyecto. Sólo para el
-   perfil histórico se revisaría su cambio. No se necesita un push por nota.
+2. El despliegue normal registra el perfil histórico. Verificar catálogo y
+   alcance tras desplegar; no se requiere una autorización adicional para
+   habilitarlo y no se necesita un push por nota.
 3. Comprobar en lectura, mediante el mecanismo oficial, el formato realmente
    instalado de `/etc/gway-mcp-providers/arthexis.json`. Según el
    [runbook de GWay Remote](https://github.com/arthexis/gway-remote/blob/3f984fed0eff163cc33c8e4d33666c6e4ba54eb0/docs/operations/arthexis-abb-auto.md),
@@ -95,10 +94,11 @@ de archivos del sistema, disponibilidad del nodo ni permisos efectivos en ABB.
    El formato estable de tres campos, sin `revision`, con puente fijo
    `/opt/arthexis/current/scripts/drive-provider-bridge.py`, corresponde a
    un corte separado tras verificar el lector dual. No es requisito para
-   integrar este perfil desactivado. En ambos casos, verificar la resolución
+   integrar este perfil. En ambos casos, verificar la resolución
    a la revisión activa de 40 caracteres, UID del par, socket
    `/run/arthexis-drive.sock` y base canónica `/var/lib/arthexis/db.sqlite3`.
-   Una activación pendiente debe bloquearlo.
+   Una transición de release incompleta no debe despachar hacia una revisión
+   sin verificar.
 4. Verificar admisión OAuth existente, cuenta `gway-remote` vinculada al
    propietario vigente, asociación `OperatorBinding` inscrita, activa y
    de la misma versión. La identidad se recibe del transporte. El cliente
