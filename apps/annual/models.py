@@ -149,3 +149,21 @@ class NewsFocus(ImmutableModel):
                 name="annual_focus_coordinates",
             ),
         ]
+
+
+class EditorialReceipt(ImmutableModel):
+    """One historical write in the same transaction as the signed revision."""
+
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    operation = models.CharField(max_length=7, choices=[("draft", "Draft"), ("publish", "Publish")])
+    revision = models.ForeignKey(Revision, on_delete=models.PROTECT)
+    published = models.PositiveIntegerField()
+    epoch = models.PositiveBigIntegerField()
+    binding = models.ForeignKey("governance.OperatorBinding", on_delete=models.PROTECT)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [models.UniqueConstraint(
+            fields=["revision", "operation"], name="annual_single_effect")]

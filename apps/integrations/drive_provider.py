@@ -2,7 +2,6 @@
 import re
 import json
 
-from django.conf import settings
 from django.core.exceptions import PermissionDenied
 
 from apps.configuration.codec import ConfigurationError
@@ -64,7 +63,7 @@ BROWSER_AUTHENTICATE = drive_operations.Operation(
     obj(challenge_id=drive_operations.UUID_TEXT), obj(approved=BOOLEAN),
     "operator.browser.approve", True,
 )
-LIVE_OPERATIONS = (*annual_tools.TOOLS, *drive_operations.OPERATIONS, FINANCIAL_REVIEW, FINANCIAL_VERIFY,
+LIVE_OPERATIONS = (*drive_operations.OPERATIONS, FINANCIAL_REVIEW, FINANCIAL_VERIFY,
                    *product_operations.DEPENDENCY_OPERATIONS, *WEBHOOK_OPERATIONS,
                    OBSERVATION_PLAN, OBSERVATION_REFRESH, BROWSER_AUTHENTICATE)
 LIVE_BY_NAME = {op.name: op for op in LIVE_OPERATIONS}
@@ -72,13 +71,16 @@ LIVE_BY_NAME = {op.name: op for op in LIVE_OPERATIONS}
 
 def declarations():
     """Discover static tools without accessing owner data."""
+    annual = annual_tools.active()
     return [{
         "name": op.name, "description": op.permission,
         "inputSchema": op.declaration()["input_schema"],
         "outputSchema": op.declaration()["result_schema"],
         "annotations": {"readOnlyHint": not op.write, "destructiveHint": False,
-                        "idempotentHint": op.name not in annual_tools.BY_NAME or not op.write, "openWorldHint": False},
-    } for op in LIVE_OPERATIONS if settings.ANNUAL_MCP_ENABLED or op.name not in annual_tools.BY_NAME]
+                        "idempotentHint": not (op.write and op.name in annual
+                                              and annual is annual_tools.BY_NAME),
+                        "openWorldHint": False},
+    } for op in (*annual.values(), *LIVE_OPERATIONS)]
 
 
 def invoke(*, principal, scope, name, arguments):
@@ -90,10 +92,11 @@ def invoke(*, principal, scope, name, arguments):
     if (type(principal) is not str or not re.fullmatch(r"[0-9a-f]{24}", principal)
             or scope not in ("read", "execute")):
         raise PermissionDenied("Verified GWay admission required.")
-    if (type(name) is not str or name not in LIVE_BY_NAME
-            or (name in annual_tools.BY_NAME and not settings.ANNUAL_MCP_ENABLED)):
+    annual = annual_tools.active()
+    if type(name) is not str or (name not in LIVE_BY_NAME and name not in annual):
         raise ConfigurationError("Unknown Arthexis operation.")
-    if LIVE_BY_NAME[name].write and scope != "execute":
+    op = annual.get(name) or LIVE_BY_NAME[name]
+    if op.write and scope != "execute":
         raise PermissionDenied("Execute scope required.")
     with _atomic():
         state = _lock_owner()
@@ -108,6 +111,16 @@ def invoke(*, principal, scope, name, arguments):
         binding = operator_sessions.binding_for_account(account, state)
         with operator_sessions.operator_context(binding, "mcp"):
             with local_operation(actor=state.owner, operation="mcp.drive", resource="integration"):
+                if name in annual:
+                    _validate(arguments, op.inputs)
+                    context = {"state": state}
+                    if annual is annual_tools.HISTORICAL_BY_NAME:
+                        if binding is None:
+                            raise PermissionDenied("Enrolled operator required.")
+                        context["binding"] = binding
+                    result = op.handler(**context, **arguments)
+                    _validate(result, op.outputs)
+                    return result
                 return _dispatch(state, account, name, arguments)
 
 
@@ -147,12 +160,6 @@ def _dispatch(state, account, name, arguments):
             expected_tail=arguments["expected_tail"], receipt=receipt)
         result = {"outcome": "recorded", **result}
         _validate(result, OBSERVATION_REFRESH.outputs)
-        return result
-    if name in annual_tools.BY_NAME:
-        op = annual_tools.BY_NAME[name]
-        _validate(arguments, op.inputs)
-        result = op.handler(state=state, **arguments)
-        _validate(result, op.outputs)
         return result
     if name in WEBHOOK_BY_NAME:
         op = WEBHOOK_BY_NAME[name]

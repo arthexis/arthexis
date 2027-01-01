@@ -83,6 +83,15 @@ def read(state, article, version):
             "sources": list(row.citation_set.order_by("pk").values_list("source__url", flat=True))}
 
 
+def validate_citations(urls):
+    """Validate references locally without fetching them."""
+    for url in urls:
+        try:
+            URLValidator(schemes=["https"])(url)
+        except ValidationError as exc:
+            raise ConfigurationError("Invalid citation.") from exc
+
+
 def draft(state, article, expected, day, campaign, original_revision, copy):
     day = parse(day)
     urls = copy["sources"]
@@ -90,11 +99,7 @@ def draft(state, article, expected, day, campaign, original_revision, copy):
     polarity = copy.get("polarity", "")
     require(polarity in POLARITY_CODES)
     require((campaign or urls) and len(set(urls)) == len(urls))
-    for url in urls:
-        try:
-            URLValidator(schemes=["https"])(url)
-        except ValidationError as exc:
-            raise ConfigurationError("Invalid citation.") from exc
+    validate_citations(urls)
     if original_revision:
         segments(copy["title"], headline=True)
         segments(copy["body"])

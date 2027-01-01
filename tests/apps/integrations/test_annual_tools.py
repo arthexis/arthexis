@@ -9,7 +9,7 @@ from tests.apps.workflows.test_services import setup
 pytestmark = pytest.mark.django_db
 
 
-@override_settings(ANNUAL_MCP_ENABLED=True, PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
+@override_settings(ANNUAL_MCP_ENABLED=True, ANNUAL_MCP_PROFILE="campaigns", PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
 def test_owner_timeline(setup, client, admin_user):
     from django.core.management import call_command
     call_command("seed_annual")
