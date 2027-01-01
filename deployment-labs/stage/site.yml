@@ -1,0 +1,92 @@
+---
+# Disposable source and dependency preparation; no installed host resources.
+- name: Prepare the local Arthexis release from the already available bundle
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    release_source: "{{ lab_stage_root }}/source"
+  tasks:
+    - name: Create the disposable release and empty data roots
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0700'
+      loop:
+        - "{{ release_source }}"
+        - "{{ lab_stage_root }}/empty-data"
+    - name: Package the local product source without Git or runtime state
+      ansible.builtin.command:
+        argv:
+          - tar
+          - --create
+          - --file
+          - "{{ lab_stage_root }}/source.tar"
+          - --directory
+          - "{{ bundle_root }}"
+          - --exclude=__pycache__
+          - --exclude=*.pyc
+          - --
+          - apps
+          - arthexis
+          - bin
+          - scripts
+          - deploy
+          - docs
+          - recovery
+          - ansible
+          - manage.py
+          - requirements.txt
+          - pyproject.toml
+          - VERSION
+          - README.md
+          - PLAN.md
+          - FROZEN_1X_SOURCE.md
+          - AGENTS.md
+    - name: Stage the product source into the release directory
+      ansible.builtin.unarchive:
+        src: "{{ lab_stage_root }}/source.tar"
+        dest: "{{ release_source }}"
+        remote_src: true
+    - name: Install product wheel dependencies into its release-local venv
+      ansible.builtin.pip:
+        requirements: "{{ release_source }}/requirements.txt"
+        virtualenv: "{{ release_source }}/.venv"
+        virtualenv_command: "{{ ansible_playbook_python }} -m venv"
+        extra_args: "--isolated --disable-pip-version-check --no-index --only-binary=:all: --find-links {{ (bundle_root + '/bundle/application') | quote }}"
+      environment:
+        PIP_CONFIG_FILE: /dev/null
+    - name: Verify the prepared Python dependency environment
+      ansible.builtin.command:
+        argv:
+          - "{{ release_source }}/.venv/bin/python"
+          - -m
+          - pip
+          - check
+      changed_when: false
+    - name: Prepare static assets without access to a production store
+      ansible.builtin.command:
+        argv:
+          - "{{ release_source }}/.venv/bin/python"
+          - manage.py
+          - collectstatic
+          - --noinput
+          - -v
+          - '0'
+        chdir: "{{ release_source }}"
+      environment:
+        ARTHEXIS_DATABASE_PATH: ':memory:'
+        ARTHEXIS_DATA_DIR: "{{ lab_stage_root }}/empty-data"
+        ARTHEXIS_STATIC_ROOT: "{{ release_source }}/.public-static"
+        ARTHEXIS_PUBLIC_WEB: '0'
+        ARTHEXIS_EMAIL_ENABLED: '0'
+        ARTHEXIS_RECOVERY_EMAIL_ENABLED: '0'
+        PYTHONDONTWRITEBYTECODE: '1'
+    - name: Verify the expected Django static entrypoint exists
+      ansible.builtin.stat:
+        path: "{{ release_source }}/.public-static/admin/css/base.css"
+      register: static_entry
+    - name: Require a completed static collection
+      ansible.builtin.assert:
+        that: static_entry.stat.isreg | default(false)

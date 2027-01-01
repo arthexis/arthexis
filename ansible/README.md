@@ -29,6 +29,8 @@ from a trusted controller with Python 3.12.
 
 ## Replacement of the dedicated installer
 
+See the [ABB migration map](abb-migration.md) for the exact current installer responsibilities, destination contracts and cutover evidence.
+
 The active ABB path is currently owned by GWay Remote at
 [de4850e3](https://github.com/arthexis/gway-remote/tree/de4850e37f0a647cb2a2d0eaa21bfdd278a9ef94/deploy/abb).
 It maintains `arthexis.yml`, the guarded activation script and the Drive
@@ -98,7 +100,9 @@ source, with controller and application wheelhouses and the custom Ansible
 collection. Extract it on an Ubuntu 24.04 x86-64 host with Python 3.12 and
 venv support, then run `./deploy.sh lab`. The launcher creates and disposes
 its own temporary interpreters and never accepts a production target. It
-performs the native fresh/upgrade migration and verification checks.
+first prepares a release through native Ansible staging (local source, offline
+venv, static assets), then performs the native fresh/upgrade migration and
+verification checks from that release.
 The bundle is an integration-test artifact, not a production release.
 
 The candidate hooks and exact installed-module test are in [deployment-labs/django](../deployment-labs/django/README.md). The typed contract is pinned via effects/django_migrate.references.json. The real release remains fenced against unaccredited mutation. CI preserves the static refusal of the staged hooks and rehearses fresh/upgrade, verify, retained backup and idempotence using Arthexis's native graph. Shared lifecycle admission, actual service fencing and recovery remain necessary before the ABB installer can be replaced.

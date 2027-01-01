@@ -20,6 +20,7 @@ cli="$work/venv/bin/ansibler"
 # exit (including incomplete scans) fails the existing required Quality job.
 "$cli" check "$root/ansible" --json
 "$cli" check "$root/deployment-checks" --json
+"$cli" check "$root/deployment-labs/stage" --json
 # The former consumer-v1 lab launcher required an installed Ansibler CLI.
 # Exercise its replacement via the actual native-Ansible bundle below.
 sh -n "$root/deploy.sh"
