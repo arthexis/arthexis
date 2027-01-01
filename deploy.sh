@@ -68,7 +68,7 @@ case "$application_python" in /*) ;; *) echo 'Python 3.12 application interprete
 "$application_python" -I -B -c 'import sys; assert sys.version_info[:2] == (3, 12)'
 prepare_ansible_controller "$root" "$root/bundle/controller" "$work"
 "$controller" -I -B -m ansible.cli.galaxy collection install \
-    "$root/bundle/collections/ansibler-gway-0.3.0.tar.gz" \
+    "$root/bundle/collections/ansibler-gway-0.3.1.tar.gz" \
     --offline -p "$work/collections"
 # Prepare the release with native Ansible: source, venv and static assets.
 vars=$("$controller" -I -c 'import json,sys; print(json.dumps({"bundle_root":sys.argv[1],"lab_stage_root":sys.argv[2],"application_python":sys.argv[3]}))' "$root" "$work/release" "$application_python")

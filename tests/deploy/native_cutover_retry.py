@@ -72,7 +72,27 @@ def fail_after_selection(selected):
         raise RuntimeError("injected pointer failure")
 
 
+prepare = app.run_preparation
+
+
+def challenge_reservation(target, image, custody, digest):
+    # Real systemd fixture: try to start the old web service during the
+    # conversion and attempt an independent SQLite write transaction.
+    assert (app.ROOT / ".writer-fence").is_file()
+    app.run("systemctl", "start", app.SERVICE)
+    assert not app.enabled(app.SERVICE, "is-active")
+    probe = subprocess.run(
+        ["runuser", "-u", "arthexis", "--", str(old / ".venv/bin/python"), "-c",
+         "import sqlite3,sys; c=sqlite3.connect(sys.argv[1],timeout=0); "
+         "c.execute('BEGIN IMMEDIATE'); c.rollback()", str(app.DB)],
+        capture_output=True, timeout=10,
+    )
+    assert probe.returncode != 0 and b"database is locked" in probe.stderr
+    prepare(target, image, custody, digest)
+
+
 with patch.object(app, "point", fail_after_selection), patch.object(
+        app, "run_preparation", challenge_reservation), patch.object(
         app.sys, "argv", ["activate.py", failed_revision, host]):
     try:
         app.main()
@@ -88,6 +108,16 @@ assert app.generation(app.DB) == 2
 original = edit(old)
 edit(old, conflict=True)
 assert not (app.ROOT / ".activation-pending").exists()
+assert not (app.ROOT / ".writer-fence").exists()
+# The first activation ran inside this fixture process, not a short-lived
+# installer. Verify its SQLite helper explicitly closed any live handles.
+live_identity = app.DB.stat()
+for fd in Path("/proc/self/fd").iterdir():
+    try:
+        assert not os.path.samestat(fd.stat(), live_identity)
+    except FileNotFoundError:
+        continue
+
 # Keep real prior custody and rollback evidence in place. The reviewed
 # recovery path must take a new backup without modifying the retained one.
 prior_image = app.BACKUPS / "transition-v4/before.sqlite"
@@ -107,6 +137,7 @@ if (acquired / "bootstrap/prepare-production-bundle.sh").is_file():
     assert "using bundled wheels temporarily" in result.stderr
     assert "Ansible controller: isolated offline environment" in result.stderr
 assert app.generation(app.DB) == 4
+assert not (app.ROOT / ".writer-fence").exists()
 assert app.fingerprint(prior_image) == before_digest
 assert (app.BACKUPS / ("transition-v4-retry-" + rev) / "custody/pre-4.0/prepared.json").is_file()
 assert not app.enabled(app.DRIVE, "is-enabled")

@@ -31,7 +31,8 @@ rollback, the activation checks the root-owned failed-revision diagnostic and
 matching exact rollback receipt, verifies the original before-image against its
 backup, and requires the original legacy release to remain active. It preserves
 the first reservation and creates separate custody for one new revision using
-a **fresh**, fenced before-image. A same-revision replay, second retry, ambiguous
+a **fresh**, fenced before-image. Every retained reservation must match its
+own exact pre-writer rollback evidence. A same-revision replay, ambiguous
 receipt, missing evidence, or pending activation is refused. A completed
 rollback is not permission to re-run the previous deployment automatically.
 
@@ -65,3 +66,16 @@ sufficient: the prepared receipt, archive inventory, before-image and candidate
 integrity/generation must all verify independently before any live database
 replacement. The latest diagnostic differentiates process failure, unavailable
 process, invalid evidence, candidate validation, drift and installation failures.
+
+The cutover holds the exact vendored Ansibler SQLite reservation from the
+byte-exact source snapshot through atomic candidate promotion. A separate
+durable web-start gate is sealed before stopping writers and retained during
+the reservation, so a health monitor cannot reopen the web unit during
+preparation. Ordinary SQLite writers are blocked by BEGIN EXCLUSIVE; raw
+source drift, an unexpected open handle, or an invalid candidate fails
+before replacement. A refusal before promotion must never restore an old
+backup over a changed live store. The controller verifies the promoted
+image with the web-start gate still closed, then selects the release and
+explicitly reopens the web unit. Mail and provider admission remain
+separately guarded by the pending activation. If reopening is uncertain,
+retain the pending marker and fence instead of assuming safe rollback.

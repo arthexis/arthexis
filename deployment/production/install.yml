@@ -89,6 +89,7 @@
                     if name.startswith("/opt/"):
                         assert s.st_uid == 0
             assert not os.path.lexists("/opt/arthexis/.activation-pending")
+            assert not os.path.lexists("/opt/arthexis/.writer-fence")
             p = pathlib.Path("/opt/arthexis/current")
             if os.path.lexists(p):
                 assert p.is_symlink() and p.lstat().st_uid == 0
