@@ -64,7 +64,7 @@ El resultado contiene el recibo y el nuevo digest.
 
 ## Primer catálogo
 
-La semilla inicial incluye Alfonso García Robles, Pablo VI y Alípio Cristiano de Freitas. Los
+La semilla inicial incluye Alfonso García Robles, Pablo VI, Alípio Cristiano de Freitas, Atenágoras I, Alva Myrdal y U Thant. Los
 documentos institucionales permiten verificar cada entrada: semblanzas de
 El Colegio Nacional, Gaceta UNAM, Instituto Nobel Noruego, actas de la ONU
 y archivos ya utilizados de COPREDAL; perfil y documentos de la Santa Sede,
@@ -87,6 +87,33 @@ La fecha de muerte del 13 de junio de 2017 se apoya en la ficha de RTP
 y el voto municipal de Lisboa; el aviso sindical tiene metadatos
 de fecha inconsistentes y no se utiliza para fechar el fallecimiento.
 No se reproducen fotografías, grabaciones ni texto de las fuentes.
+
+La bitácora de Atenágoras I combina fuentes oficiales del Patriarcado
+Ecuménico de Constantinopla, la Archidiócesis Ortodoxa Griega de América
+y la Santa Sede. Los encuentros del 5 y 6 de enero de 1964 se registran
+por separado, incluido el obsequio del encolpion del segundo día.
+La declaración de 1965 no equivale a restablecer la plena comunión.
+Los encuentros compartidos figuran también en la bitácora de Pablo VI.
+La noticia del 25 de julio de 1967 se vincula desde ambas cronologías;
+no se inventan vínculos para las reuniones de octubre, sin noticia
+directa en el corpus actual.
+
+La bitácora de Alva Myrdal se basa en la semblanza de Maria Sjöberg
+(SKBL), el archivo oficial de SIPRI y las actas de Naciones Unidas.
+Se registra el respaldo de la delegada sueca a las propuestas mexicanas
+del 25 de marzo de 1969 (ENDC/PV.397, p. 29, párrs. 108–109) en ambas
+cronologías. La reanudación de las sesiones de febrero y la resolución
+de diciembre de 1967 se marcan como contexto para Myrdal, sin atribuirle
+una presencia no acreditada. La presentación de Tlatelolco por García
+Robles en Ginebra el 21 de febrero cuenta con su propia acta.
+
+La bitácora de U Thant utiliza perfiles, actas y comunicados de Naciones
+Unidas, el archivo de su secretaría y discursos de la Santa Sede. La
+visita de Pablo VI del 4 de octubre de 1965 y la recepción con presentes
+a la ONU, la correspondencia publicada el día 5 y la visita de 1969
+constan también en la cronología de Pablo VI. Se enlazan seis noticias
+de 1967 sobre actuaciones del secretario general o su contexto
+institucional; la prórroga de Chipre es una decisión del Consejo.
 
 La fecha del fallecimiento de García Robles se toma de El Colegio Nacional
 y Gaceta UNAM (2 de septiembre de 1991); el artículo del INEHRM consultado
