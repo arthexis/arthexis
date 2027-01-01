@@ -44,24 +44,25 @@ def test_dated_paths(client):
 def test_updates_match_archive_and_all_reader_targets(client):
     url = reverse("annual-updates")
     assert client.post(url).status_code == 405
-    for page in ("0", "-1", "55", "abc", "999999999999"):
+    for page in ("0", "-1", "59", "abc", "999999999999"):
         assert client.get(url, {"page": page}).status_code == 404
     fallback = updates()
-    assert len(fallback) == len({item.fragment for item in fallback}) == 1337
+    assert len(fallback) == len({item.fragment for item in fallback}) == 1437
     assert sum(item.updated == datetime.fromisoformat(BATCHES["Published in #862"][0]) for item in fallback) == 461
     assert sum(item.updated == datetime.fromisoformat(BATCHES["Approved selection of 34"][0]) for item in fallback) == 34 - 7
-    assert {item.fragment for item in fallback[513:515]} == {"nota-862-1967-02-12-0", "nota-862-1967-02-14-0"}
-    assert all(item.updated == datetime.fromisoformat(BATCHES["Tlatelolco · febrero"][0]) for item in fallback[513:515])
-    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXIX"][0]) for item in fallback[493:513])
-    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXX"][0]) for item in fallback[468:493])
-    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXI"][0]) for item in fallback[438:468])
-    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXII"][0]) for item in fallback[388:438])
-    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXIII"][0]) for item in fallback[324:388])
-    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXIV"][0]) for item in fallback[234:324])
-    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXV"][0]) for item in fallback[154:234])
-    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXVI"][0]) for item in fallback[90:154])
-    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXVII"][0]) for item in fallback[:90])
-    assert fallback[515].updated == datetime.fromisoformat(BATCHES["Historical chronicles XXVIII"][0])
+    assert {item.fragment for item in fallback[613:615]} == {"nota-862-1967-02-12-0", "nota-862-1967-02-14-0"}
+    assert all(item.updated == datetime.fromisoformat(BATCHES["Tlatelolco · febrero"][0]) for item in fallback[613:615])
+    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXIX"][0]) for item in fallback[593:613])
+    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXX"][0]) for item in fallback[568:593])
+    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXI"][0]) for item in fallback[538:568])
+    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXII"][0]) for item in fallback[488:538])
+    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXIII"][0]) for item in fallback[424:488])
+    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXIV"][0]) for item in fallback[334:424])
+    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXV"][0]) for item in fallback[254:334])
+    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXVI"][0]) for item in fallback[190:254])
+    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXVII"][0]) for item in fallback[100:190])
+    assert all(item.updated == datetime.fromisoformat(BATCHES["Historical chronicles XXXVIII"][0]) for item in fallback[:100])
+    assert fallback[615].updated == datetime.fromisoformat(BATCHES["Historical chronicles XXVIII"][0])
     call_command("seed_annual")
     assert updates() == fallback
     call_command("seed_annual")
@@ -71,7 +72,7 @@ def test_updates_match_archive_and_all_reader_targets(client):
     targets = {fragment: (key, article["title"]) for key, stories in data["days"].items()
                for fragment, article in zip(anchors[key], stories, strict=True)}
     assert targets == {item.fragment: (item.day.strftime("%m-%d"), item.title) for item in fallback}
-    for page in (1, 2, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54):
+    for page in (1, 2, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58):
         response = client.get(url, {"page": page})
         assert list(response.context["page"]) == fallback[(page-1)*25:page*25]
 
@@ -131,21 +132,21 @@ def test_every_seed_revision_has_evidence():
 
 
 def test_missing_evidence_preserves_last_batch(client, monkeypatch):
-    # Simulate adding XXXVII before recording the editorial commit.
+    # Simulate adding XXXVIII before recording the editorial commit.
     baseline = updates()
-    label = "Historical chronicles XXXVII"
+    label = "Historical chronicles XXXVIII"
     record = BATCHES[label]
     monkeypatch.delitem(BATCHES, label)
     missing = updates()
-    assert len(missing) == 1337
-    assert missing[:-90] == baseline[90:]
-    assert [item.fragment for item in missing[-90:]] == [item.fragment for item in baseline[:90]]
-    assert all(item.imported and item.updated is None for item in missing[-90:])
-    assert sum(map(len, edition()["days"].values())) == 1337
+    assert len(missing) == 1437
+    assert missing[:-100] == baseline[100:]
+    assert [item.fragment for item in missing[-100:]] == [item.fragment for item in baseline[:100]]
+    assert all(item.imported and item.updated is None for item in missing[-100:])
+    assert sum(map(len, edition()["days"].values())) == 1437
     call_command("seed_annual")
     call_command("seed_annual")
     assert updates() == missing
-    for page, expected in ((49, 0), (50, 3), (51, 25), (52, 25), (53, 25), (54, 12)):
+    for page, expected in ((53, 0), (54, 13), (55, 25), (56, 25), (57, 25), (58, 12)):
         assert client.get(reverse("annual-updates"), {"page": page}).content.count(b"Sin fecha acreditada") == expected
     for invalid in (("invalid", *record[1:]), (record[0], "", record[2]), (*record[:2], "wrong")):
         monkeypatch.setitem(BATCHES, label, invalid)
