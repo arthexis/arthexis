@@ -154,7 +154,7 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 <button id="next">Siguiente →</button>
 <button id="today">Hoy</button>
 <div class="edition-links"><a id="share">Enlace de esta edición</a>
-{% if not desk %}<a id="subscribers" href="{% url 'terminal-login' %}">Nuestros suscriptores</a>{% endif %}</div>
+{% if not desk %}{% if request.user.is_authenticated and request.user.is_active %}<a id="subscribers" href="{% url 'terminal-profile' %}">Manejar Suscripción</a>{% else %}<a id="subscribers" href="{% url 'terminal-login' %}">Nuestros suscriptores</a>{% endif %}{% endif %}</div>
 </nav>
 <p id="notice" role="status"></p>
 <noscript>Activa JavaScript para consultar las ediciones de 1967.</noscript>

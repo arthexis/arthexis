@@ -49,3 +49,18 @@ No hay ruta web pública de alta. No se toca la política de acceso de Workbench
 El sistema no incluye contenido ficticio real hasta que exista un
 manifiesto privado expresamente cargado. Una instalación local de laboratorio
 debe usar un fichero sintético y evitar credenciales de producción.
+
+## Perfil y bitácoras de suscriptores
+
+El enlace del diario cambia a «Manejar Suscripción» para una cuenta activa
+autenticada. Se reutiliza la cuenta Arthexis existente; no se exige otro
+registro ni se modifican sus permisos. El perfil muestra el usuario,
+permite cerrar sesión y editar su bitácora (personaje, resumen y eventos
+con fechas, lugar, fuentes y referencias a revisiones públicas de 1967).
+La creación requiere un guardado explícito; la visita no crea datos.
+La bitácora de suscriptor es independiente del catálogo editorial, está
+visible exclusivamente a otros usuarios activos autenticados y solo su
+titular puede escribirla. No aparece en el periódico público ni en los
+feeds, seeds, editor o MCP editoriales históricos. Las referencias a
+noticias se vuelven a verificar al leer. La migración 0009 crea las tablas
+vacías, sin cuentas ni contenido.

@@ -36,6 +36,7 @@ h2{font:600 clamp(28px,4vw,42px)/1.2 Oswald,sans-serif;margin:24px 0 4px}
 <main>
 <nav class="terminal-nav" aria-label="Acceso a Terminal">{% if terminal_reader %}
 <a href="{% url 'terminal-siddhis' %}">Biblioteca de Siddhis</a>
+<a href="{% url 'terminal-profile' %}">Manejar Suscripción</a>
 <form method="post" action="{% url 'terminal-logout' %}">{% csrf_token %}<button type="submit">Cerrar sesión</button></form>
 {% else %}<a href="{% url 'terminal-login' %}?next={{ request.path|urlencode }}">Acceso a Terminal</a>{% endif %}</nav>
 <h2>{% if bitacora %}{{ bitacora.name }}{% else %}Bitácoras de Terminal{% endif %}</h2>
@@ -72,7 +73,10 @@ Las cronologías son retrospectivas: separan los hechos de 1967 de los anteriore
 <div class="index">
 {% for log in logs %}
 <article><h3><a href="{% url 'annual-bitacora' log.slug %}">{{ log.name }}</a></h3><p>{{ log.summary }}</p></article>
-{% empty %}<p>No hay bitácoras publicadas todavía.</p>{% endfor %}
+{% empty %}<p>No hay bitácoras históricas publicadas todavía.</p>{% endfor %}
+{% for log in subscriber_logs %}
+<article><small>Bitácora de suscriptor · Acceso reservado</small><h3><a href="{% url 'terminal-subscriber-bitacora' log.slug %}">{{ log.name }}</a></h3><p>{{ log.summary }}</p></article>
+{% endfor %}
 </div>
 {% endif %}
 </main>

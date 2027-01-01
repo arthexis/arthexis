@@ -1,0 +1,11 @@
+{% extends "base/annual/subscriber_base.html" %}
+{% block content %}
+<h2>Manejar Suscripción</h2>
+<p>Usuario: <strong>{{ request.user.get_username }}</strong></p>
+<section><h3>Mi bitácora</h3><p>Tu bitácora se mostrará únicamente a otros suscriptores autenticados. Nunca aparecerá en el periódico público. Solo tú puedes editarla.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Guardar bitácora</button></form>
+{% if log %}<p><a href="{% url 'terminal-subscriber-bitacora' log.slug %}">Ver mi bitácora</a></p>{% endif %}</section>
+{% if log %}<section><h3>Cronología</h3>
+{% for entry in entries %}<article class="entry"><strong>{{ entry.date_label }} · {{ entry.title }}</strong> <a href="{% url 'terminal-entry-edit' entry.pk %}">Editar</a><p>{{ entry.summary }}</p></article>{% empty %}<p>No hay eventos todavía.</p>{% endfor %}
+<p><a class="button" href="{% url 'terminal-entry-new' %}">Agregar evento</a></p></section>{% endif %}
+{% endblock %}

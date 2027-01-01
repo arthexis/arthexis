@@ -77,7 +77,7 @@ def test_login_uses_session_csrf_and_safe_next(readers, dossiers):
     assert client.post(login, data).status_code == 403
     data["csrfmiddlewaretoken"] = client.cookies["csrftoken"].value
     response = client.post(login, data)
-    assert response.status_code == 302 and response.url == reverse("annual-bitacoras")
+    assert response.status_code == 302 and response.url == reverse("terminal-profile")
     assert client.get(reverse("terminal-siddhi", args=("prapti",))).status_code == 200
     assert client.post(reverse("terminal-logout")).status_code == 403
     assert client.post(reverse("terminal-logout"), {"csrfmiddlewaretoken": client.cookies["csrftoken"].value}).status_code == 302
@@ -167,7 +167,57 @@ def test_subscribers_page_has_disabled_signup_and_no_private_data(client, reader
     assert "Secreto fixture" not in body and "Habilidad fixture" not in body
     assert 'name="username"' in body and 'name="password"' in body
     client.force_login(readers)
-    authenticated = client.get(reverse("terminal-login")).content.decode()
-    assert "Entrar a Terminal" in authenticated and "Cerrar sesión" in authenticated
-    assert 'name="password"' not in authenticated
-    assert 'type="button" disabled' in authenticated
+    authenticated = client.get(reverse("terminal-login"))
+    assert authenticated.url == reverse("terminal-profile")
+    profile = client.get(authenticated.url).content.decode()
+    assert "Cerrar sesión" in profile and "Mi bitácora" in profile
+    assert 'name="password"' not in profile
+
+
+@pytest.mark.django_db
+@override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
+def test_subscriber_existing_account_profile_and_private_timeline(client, readers):
+    from apps.annual.models import SubscriberBitacora, SubscriberEntry
+    User = get_user_model()
+    existing = User.objects.create_superuser(username="owner-fixture", password="fixture-owner-password")
+    profile = reverse("terminal-profile")
+    index = reverse("annual-bitacoras")
+    assert client.get(profile).url.startswith(reverse("terminal-login"))
+    assert client.post(reverse("terminal-login"), {"username": existing.username,
+                       "password": "fixture-owner-password"}).url == profile
+    for paper in (reverse("annual-1967"), reverse("annual-day", args=("03", "28"))):
+        response = client.get(paper)
+        assert "Manejar Suscripción" in response.content.decode() and "Nuestros suscriptores" not in response.content.decode()
+        assert "Cookie" in response.headers["Vary"] and "no-store" in response.headers["Cache-Control"]
+    assert SubscriberBitacora.objects.count() == 0
+    assert client.get(profile).status_code == 200
+    assert SubscriberBitacora.objects.count() == 0
+    assert client.post(profile, {"name": "Perfil reservado", "summary": "Resumen reservado", "owner": readers.pk}).url == profile
+    log = SubscriberBitacora.objects.get()
+    assert log.owner_id == existing.pk
+    path = reverse("terminal-subscriber-bitacora", args=(log.slug,))
+    assert "Perfil reservado" in client.get(index).content.decode()
+    new = reverse("terminal-entry-new")
+    payload = {"title": "Evento reservado", "summary": "Texto reservado", "start": "1967-01-01",
+               "end": "1967-01-01", "precision": "day", "place": "Ciudad", "source_url": "https://example.org/",
+               "evidence": "Prueba", "context": "", "revisions": ""}
+    assert client.post(new, payload).url == profile
+    entry = SubscriberEntry.objects.get()
+    edit = reverse("terminal-entry-edit", args=(entry.pk,))
+    assert "Evento reservado" in client.get(path).content.decode()
+    assert "no-store" in client.get(path).headers["Cache-Control"]
+    client.force_login(readers)
+    assert "Perfil reservado" in client.get(index).content.decode()
+    assert "Evento reservado" in client.get(path).content.decode()
+    assert client.get(edit).status_code == 404
+    assert client.post(edit, {**payload, "title": "Otro"}).status_code == 404
+    assert client.post(profile, {"name": "Mi propia bitácora", "summary": "otra", "owner": existing.pk}).url == profile
+    assert SubscriberBitacora.objects.get(owner=existing).name == "Perfil reservado"
+    assert SubscriberEntry.objects.get().title == "Evento reservado"
+    client.post(reverse("terminal-logout"))
+    assert client.get(path).status_code == 404
+    assert "Perfil reservado" not in client.get(index).content.decode()
+    assert "Manejar Suscripción" not in client.get(reverse("annual-1967")).content.decode()
+    assert "Nuestros suscriptores" in client.get(reverse("annual-1967")).content.decode()
+    assert client.get(edit).status_code == 404
+    assert client.post(new, payload).status_code == 404

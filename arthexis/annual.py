@@ -17,7 +17,7 @@ from apps.annual.almanac import almanac
 from apps.annual.atlas import RESOURCES, contextual_links
 from apps.annual.bitacoras import entries_for, links_for_reader
 from apps.annual.feed import edition
-from apps.annual.models import Bitacora
+from apps.annual.models import Bitacora, SubscriberBitacora
 from apps.annual.news_map import news_map
 from apps.annual.updates import updates
 from arthexis.public_web import public_view
@@ -34,6 +34,8 @@ def _day_path(month, day):
 
 @public_view
 @require_safe
+@never_cache
+@vary_on_cookie
 def annual(request, month=None, day=None):
     """Serve a single calendar so the browser can select the reader's local date."""
     canonical = _day_path(month, day) if month else reverse("annual-1967")
@@ -91,6 +93,8 @@ def bitacoras(request, slug=None):
     context = {"terminal_reader": reader_can_view(request.user)}
     if slug is None:
         context["logs"] = logs
+        if context["terminal_reader"]:
+            context["subscriber_logs"] = SubscriberBitacora.objects.filter(owner__is_active=True)
     else:
         current = get_object_or_404(logs, slug=slug)
         context.update(bitacora=current, entries=entries_for(current))
