@@ -17,11 +17,13 @@ Sus páginas son `/1967/bitacoras` y `/1967/bitacoras/<slug>`.
   canónico contiene los 365 días. Las variantes privadas y las
   revisiones retiradas no se proyectan.
 
-La administración de las bitácoras y sus entradas se realiza en Django
-Admin con los permisos normales del modelo. El propietario puede agregar
-fuentes sin editar o eliminar sus URL inmutables. Una entrada sin fuente
-válida o con fechas incoherentes no se guarda. La vista pública requiere
-que entrada y bitácora estén publicadas.
+El Workbench permite al propietario inspeccionar bitácoras, entradas,
+fuentes y relaciones, sin CRUD genérico ni modificaciones en línea.
+La creación inicial se realiza mediante el catálogo versionado y el
+comando `seed_bitacoras`; una interfaz editorial de escritura deberá
+usar un servicio gobernado explícito, no el administrador genérico.
+Una entrada sin fuente válida o con fechas incoherentes no se guarda.
+La vista pública requiere que entrada y bitácora estén publicadas.
 
 ## Primer catálogo
 
