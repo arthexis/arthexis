@@ -1,0 +1,9 @@
+# Independent instance identity and federation (EH-10A foundation)
+
+An initialized instance owns a stable random UUID, distinct from its owner epoch and context namespace. Initialization is explicit, owner-admitted and exact-command idempotent. An uninitialized installation can operate standalone. Owner recovery does not regenerate the instance UUID. The current source does not enable any exchange or external writes.
+
+Local peer consent is an immutable revision stream keyed by exact instance and peer UUID, expected revision, directional scope, command, owner and epoch/namespace. Revocation appends a revision with empty scopes. Proposed consent is not authentication or evidence of reciprocal trust; historical consent from an earlier authority is marked noncurrent. There is no global owner, credential issuance, automatic transitive trust, shared database or network transport. Initial scope vocabulary is product projection only.
+
+Before implementing exchange, establish independently bound fixture principals for two distinct databases and owners, verify reciprocal consent and exact current authority, and bind a bounded redacted envelope to origin and recipient, stable entity identity, revision and correlation. Preserve durable deduplication and conflict evidence, reject untrusted scopes and forged origins, and keep imports inert until separately accepted by the receiving owner. Peer context must not confer local execution or workflow authority.
+
+Recovery and cloning require explicit design with #673/#686: a deliberate restore must preserve identity without authorizing a second active authority, while a cloned test database must receive a distinct identity through a reviewed offline process. The current foundation does not implement identity transfer, clone rekey or restore admission; all exchange and external writes remain unavailable. No deployment, live migration, provider activation or credential issuance.
