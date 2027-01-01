@@ -1,0 +1,35 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{% url 'admin:bitacora-index' %}">Bitácoras</a>{% if log %} / <a href="{% url 'admin:bitacora-edit' log_slug=log.slug %}">{{ log.name }}</a>{% endif %}</p>
+{% if form %}
+<h1>{{ title }}</h1>
+<p>Guardar aplica explícitamente la visibilidad seleccionada. Los cambios publicados son visibles sin desplegar. Se conserva un recibo del antes y después; una modificación concurrente requiere volver a abrir el formulario.</p>
+{% if is_entry %}
+<details{% if revisions %} open{% endif %}>
+<summary>Consultar noticias publicadas para relacionarlas</summary>
+<form method="get">
+<label for="date-search">Fecha de 1967</label>
+<input id="date-search" name="day" type="date" min="1967-01-01" max="1967-12-31" value="{{ request.GET.day }}">
+<button type="submit">Consultar</button>
+</form>
+<ul>{% for revision in revisions %}<li><strong>{{ revision.pk }}</strong> · {{ revision.title }}</li>{% empty %}<li>Selecciona una fecha. Copia los identificadores en el campo de revisiones.</li>{% endfor %}</ul>
+</details>
+<p>Para mes o año usa el primer y último día del periodo. Para día exacto, repite la fecha.</p>
+{% endif %}
+<form method="post" style="max-width: 54rem">
+{% csrf_token %}
+{{ form.as_p }}
+<button type="submit" class="default">Confirmar cambio editorial</button>
+</form>
+{% if log and not is_entry %}
+<h2>Entradas</h2>
+<p><a href="{% url 'admin:bitacora-entry-add' log_slug=log.slug %}">Nueva entrada</a></p>
+<table><thead><tr><th>Fecha</th><th>Evento</th><th>Visibilidad</th></tr></thead>
+<tbody>{% for item in log.entries.all %}<tr><td>{{ item.date_label }}</td><td><a href="{% url 'admin:bitacora-entry-edit' log_slug=log.slug entry_slug=item.slug %}">{{ item.title }}</a></td><td>{% if item.published %}Publicado{% else %}Borrador{% endif %}</td></tr>{% empty %}<tr><td colspan="3">Sin entradas</td></tr>{% endfor %}</tbody></table>
+{% endif %}
+{% else %}
+<h1>Bitácoras</h1>
+<p><a href="{% url 'admin:bitacora-add' %}">Crear bitácora</a></p>
+<ul>{% for item in logs %}<li><a href="{% url 'admin:bitacora-edit' log_slug=item.slug %}">{{ item.name }}</a> — {% if item.published %}Publicada{% else %}Borrador{% endif %}</li>{% empty %}<li>Sin bitácoras.</li>{% endfor %}</ul>
+{% endif %}
+{% endblock %}

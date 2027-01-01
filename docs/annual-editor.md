@@ -10,7 +10,7 @@ No existe acceso para jugadores ni publicación pública de campañas.
 
 La integración está desactivada por defecto. ANNUAL_MCP_ENABLED controla tanto el catálogo como las llamadas directas. Se requiere autorización independiente para su activación.
 
-El perfil seleccionado es `historical`. Su contrato de cuatro operaciones,
+El perfil seleccionado es `historical`. Su contrato de noticias y Bitácoras,
 pruebas y requisitos de acceso están en [Federación editorial](annual-federation.md).
 No habilita campañas. El ejemplo siguiente corresponde exclusivamente
 al perfil previo `campaigns`, que también requiere autorización separada.
