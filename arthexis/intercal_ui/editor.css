@@ -96,6 +96,17 @@ html:has(#cards:not([hidden])){scrollbar-gutter:stable}
  #deck article .print-title{display:block}
 }
 
+.structure-tools label{display:flex;align-items:center;margin-left:auto;gap:4px;font:600 13px system-ui;cursor:pointer}
+.structure-tools input{margin:0;accent-color:var(--ink)}
+.reading{font:13px/1.5 monospace;color:var(--ink);overflow:visible;max-height:none;min-height:3em;margin:8px 0 0;padding-top:6px;border-top:1px solid #b8ab86}
+.reading textarea,.reading mark,.reading span{display:block;min-height:1.8em;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+.reading textarea{margin:0;font:inherit;field-sizing:content;padding:1px 2px;resize:none;border:1px solid transparent}
+.reading textarea:hover,.reading textarea:focus{background:#fffefa}
+.reading textarea[aria-invalid]{border-color:#842b12}
+#draft-error{color:#842b12}
+#draft-error button{font:inherit;padding:2px}
+:is(.reading,#rawError) mark{color:#842b12;background:#ffdfbd}
+@media print{.reading{display:none}}
 #rawError[hidden]{display:none}
 #rawError{color:var(--ink);font:14px/1.5 monospace}
 

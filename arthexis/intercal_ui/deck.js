@@ -1,5 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-import {project,blank,punches,encode,blockAt,editField,structure} from "./cards.js";
+import {project,blank,preview,editReading,encode,blockAt,editPunchField,appendReading,structure} from "./cards.js";
+
+function renderReading(container, entries) {
+  container.replaceChildren();
+  for (const entry of entries) {
+    if (!entry) continue;
+    if (container.childNodes.length) container.append("\n");
+    if (!entry.error) {
+      container.append(entry.text);
+      continue;
+    }
+    const mark = document.createElement("mark");
+    mark.textContent = entry.text;
+    mark.title = entry.error.message+" · Corrige las perforaciones en 1967";
+    container.append(mark);
+  }
+}
 
 export function mountDeck(source) {
   const get = id => document.getElementById(id);
@@ -8,11 +24,14 @@ export function mountDeck(source) {
   document.addEventListener("editionchange", refresh);
   print.onclick = () => window.print();
   const positions = new Map();
-  let front = 0, stacked = false, undo, notice;
+  const heights = new Map();
+  let front = 0, stacked = false, showPreview = false, undo, notice;
   source.addEventListener("programchange",()=>{
     positions.clear();
+    heights.clear();
     undo = null;
-    front = 0;
+    front = Math.floor((source.r80?.draft?.index ?? 0)/12);
+    if (source.r80?.draft) showPreview = true;
   });
   function restore(index) {
     const page = Math.floor(index/12);
@@ -35,8 +54,8 @@ export function mountDeck(source) {
     source.hidden = !get("cards").hidden || Boolean(raw);
     const diagnostic = get("rawError");
     diagnostic.hidden = !raw || !get("cards").hidden;
-    diagnostic.textContent = diagnostic.hidden ? "" :
-      "R80 sin traducción · vuelve a 1967 para corregir las perforaciones.\n"+raw.reason+"\n"+punches(raw.rows);
+    if (diagnostic.hidden) diagnostic.replaceChildren();
+    else renderReading(diagnostic,preview(raw.base,raw.rows,raw.draft).terminal);
     get("save").textContent = raw ? "↓ Descargar .r80" : "↓ Descargar .i";
     if (undo && source.value !== undo.after) undo = null;
     container.replaceChildren();
@@ -54,7 +73,13 @@ export function mountDeck(source) {
       const line = next[index];
       next[index] = line.slice(0,column)+(line[column]==="1"?"0":"1")+line.slice(column+1);
       while (next.length>deck.rows.length && next.at(-1)===blank) next.pop();
-      const projection = project(deck.source,next);
+      // Keep the sheet under the pointer even if the last error vanishes
+      // near the bottom of the page, where scroll would otherwise clamp.
+      if (showPreview) sheets.forEach(({card},page)=>{
+        const reading = card.querySelector(".reading");
+        if (reading?.offsetHeight) heights.set(page,reading.getBoundingClientRect().height);
+      });
+      const projection = project(deck.source,next,raw?.draft);
       undo = {before:source.value,raw,after:projection.text ?? "",index,column};
       source.r80 = projection.raw;
       source.value = undo.after;
@@ -110,7 +135,12 @@ export function mountDeck(source) {
     mode.add(new Option("Expandidas","all"));
     mode.add(new Option("Apiladas","stack"));
     mode.value = stacked ? "stack" : "all";
-    toolbar.append(mode);
+    const choice = document.createElement("label");
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.checked = showPreview;
+    choice.append(toggle,"Vista previa");
+    toolbar.append(mode,choice);
     if (count>1) toolbar.append(tabs);
     container.classList.toggle("stacked",stacked);
     mode.onchange = () => {
@@ -170,7 +200,7 @@ export function mountDeck(source) {
       shade.setAttribute("class","shade");
       function highlight(index) {
         const y = Math.floor(index/80);
-        const block = blockAt(rows[y],index%80);
+        const block = index<0 ? null : blockAt(rows[y],index%80) ?? {column:index%80,width:1};
         shade.setAttribute("d", block ? "M"+block.column*10+" "+y*16+"h"+block.width*10+"v16h-"+block.width*10+"z" : "");
       }
       const mark = path("","#bb3918");
@@ -186,12 +216,12 @@ export function mountDeck(source) {
         position += " · "+(rows[row] ? blockAt(rows[row],col)?.name || "Reserva" : "Sin instrucción");
         surface.setAttribute("aria-label",title.textContent+" · "+position);
       }
-      function commit(value) {
-        if (source.readOnly || source.value !== deck.source) throw new Error("El programa ha cambiado");
-        const result = editField(deck,page*12+Math.floor(cursor/80),cursor%80,value);
-        if (result === source.value) return;
-        undo = {before:deck.source,after:result,index:page*12+Math.floor(cursor/80),column:cursor%80};
-        source.value = result;
+      function commit(result,index,column) {
+        if (source.readOnly || source.r80!==raw || !surface.isConnected ||
+            (!raw && source.value!==deck.source)) throw new Error("El programa ha cambiado");
+        undo = {before:source.value,raw,after:result.text ?? "",index,column};
+        source.r80 = result.raw;
+        source.value = undo.after;
         source.dispatchEvent(new Event("input"));
         return () => container.querySelectorAll(".punch")[page]?.focus({preventScroll:true});
       }
@@ -215,23 +245,32 @@ export function mountDeck(source) {
           punch(page*12+Math.floor(cursor/80),col);
           return;
         }
-        if (raw) return;
-        if (!row) {
-          explain("Fila sin instrucción. Selecciona 1972 o inserta desde una instrucción existente.");
-          return;
-        }
-        const field = blockAt(row,col);
-        if (!field?.replace) {
-          explain((field?.name || "Reserva")+" · Selecciona 1972 para editar el texto.");
-          return;
-        }
-        const current = parseInt(row.bits.slice(field.column,field.column+field.width),2);
-        surface.focus({preventScroll:true});
         const index = page*12+Math.floor(cursor/80);
+        let field = blockAt(row,col), current, propose;
+        if (!deck.rows[index]) {
+          const at = deck.rows.length;
+          if (raw?.draft || (bits[at] && bits[at]!==blank)) {
+            explain("Corrige primero el borrador o la siguiente fila sin traducir.");
+            return;
+          }
+          const options = ["DO GIVE UP","DO READ OUT #1","DO .1 <- #1","DO :1 <- #1",
+            "PLEASE READ OUT #1","PLEASE DO .1 <- #1"];
+          field = {name:"Añadir instrucción",options,placeholder:"Elegir instrucción…",
+            caption:"Tarjeta "+(1+Math.floor(at/12))+" · fila "+(at%12+1)};
+          propose = n=>appendReading(deck.source,bits,options[n]);
+        } else {
+          if (!field?.replace) {
+            explain((field?.name || "Reserva")+" · Campo fijo");
+            return;
+          }
+          current = parseInt(row.bits.slice(field.column,field.column+field.width),2);
+          propose = n=>editPunchField(deck.source,bits,index,col,n,raw?.draft);
+        }
+        surface.focus({preventScroll:true});
         editing = true;
         highlight(cursor);
-        promptField(field,current,commit,shade,
-          n=>editField(deck,index,col,n),()=>change(index),undo ? revert : null,
+        promptField(field,current,n=>commit(propose(n),index,col),shade,
+          propose,!raw && deck.rows[index] ? ()=>change(index) : null,undo ? revert : null,
           ()=>{ editing = false; highlight(surface.matches(":focus") ? cursor : -1); });
         return true;
       }
@@ -335,6 +374,112 @@ export function mountDeck(source) {
       tabs.append(tab);
       sheets.push({card,tab,surface,locate,clear:()=>highlight(-1)});
     }
+    function readings() {
+      const reading = showPreview ? preview(deck.source,raw?.rows,raw?.draft) : null;
+      sheets.forEach(({card},page)=>{
+        card.querySelector(".reading")?.remove();
+        if (!reading) return;
+        const entries = reading.physical.slice(page*12,page*12+12);
+        if (!entries.some(Boolean) && !heights.has(page)) return;
+        const block = document.createElement("div");
+        block.className = "reading";
+        if (heights.has(page)) block.style.minHeight = heights.get(page)+"px";
+        entries.forEach((entry,offset)=>{
+          if (!entry) return;
+          const index = page*12+offset;
+          const draft = raw?.draft?.index===index;
+          const label = "Tarjeta "+(page+1)+" · fila "+(offset+1);
+          if (!draft && !entry.editable) {
+            const note = document.createElement(entry.error ? "mark" : "span");
+            note.textContent = entry.text;
+            if (entry.error) note.title = entry.error.message;
+            block.append(note);
+            return;
+          }
+          const field = document.createElement("textarea");
+          field.rows = 1;
+          field.spellcheck = false;
+          field.autocapitalize = "off";
+          field.dataset.index = index;
+          field.setAttribute("aria-label",label);
+          field.readOnly = Boolean(raw?.draft && !draft);
+          field.disabled = source.readOnly;
+          field.value = draft ? raw.draft.text : entry.text;
+          block.append(field);
+          function write(discard) {
+            if (source.readOnly || field.readOnly || !field.isConnected) return;
+            const {value,selectionStart,selectionEnd} = field;
+            let result;
+            try {
+              result = discard ? project(deck.source,bits) : editReading(deck.source,bits,index,value);
+            } catch (error) {
+              result = project(deck.source,bits,{index,text:value});
+            }
+            front = page;
+            undo = {before:source.value,raw,after:result.text ?? "",index,column:0};
+            source.r80 = result.raw;
+            source.value = undo.after;
+            source.dispatchEvent(new Event("input"));
+            const next = container.querySelector('[data-index="'+index+'"]');
+            next?.focus({preventScroll:true});
+            next?.setSelectionRange(selectionStart,selectionEnd);
+          }
+          field.onbeforeinput = event => {
+            if (["insertLineBreak","insertParagraph"].includes(event.inputType)) event.preventDefault();
+          };
+          field.oninput = () => {
+            if (/[\r\n\0]/.test(field.value)) {
+              field.value = draft ? raw.draft.text : entry.text;
+              field.setCustomValidity("Usa una sola línea");
+              field.reportValidity();
+              field.setCustomValidity("");
+              return;
+            }
+            write(false);
+          };
+          field.onkeydown = event => {
+            if (event.key==="Enter") event.preventDefault();
+            if (event.key==="Escape" && draft) write(true);
+            if (event.key.toLowerCase()==="z" && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault();
+              revert();
+            }
+          };
+          field.onpaste = event => {
+            if (/[\r\n\0]/.test(event.clipboardData.getData("text/plain"))) {
+              event.preventDefault();
+              field.setCustomValidity("Pega una sola instrucción sin saltos de línea");
+              field.reportValidity();
+              field.setCustomValidity("");
+            }
+          };
+          field.ondrop = event => event.preventDefault();
+          if (draft) {
+            field.setAttribute("aria-invalid","true");
+            const note = document.createElement("div");
+            note.id = "draft-error";
+            note.role = "status";
+            note.textContent = "Borrador sin perforar · ";
+            try { editReading(deck.source,bits,index,field.value); }
+            catch (error) { note.append(error.message+" "); }
+            const discard = document.createElement("button");
+            discard.type = "button";
+            discard.textContent = "Descartar borrador";
+            discard.onclick = () => write(true);
+            field.setAttribute("aria-describedby",note.id);
+            note.append(discard);
+            block.append(note);
+          }
+        });
+        card.append(block);
+      });
+    }
+    toggle.onchange = () => {
+      heights.clear();
+      showPreview = toggle.checked;
+      readings();
+    };
+    readings();
     show(front,false);
   }
   return refresh;
@@ -431,7 +576,7 @@ function promptField(field,current,commit,anchor,validate,structure,undo,release
   dialog.setAttribute("aria-label",field.name);
   const form = document.createElement("form");
   const label = document.createElement("label");
-  label.textContent = field.name+" · "+(field.column+1)+"–"+(field.column+field.width);
+  label.textContent = field.name+" · "+(field.caption ?? ((field.column+1)+"–"+(field.column+field.width)));
   const input = document.createElement(field.options ? "select" : "input");
   const kind = document.createElement("select");
   if (field.options) {
@@ -441,7 +586,12 @@ function promptField(field,current,commit,anchor,validate,structure,undo,release
       catch { continue; }
       input.add(option);
     }
-    input.value = current;
+    if (field.placeholder) {
+      const empty = new Option(field.placeholder,"");
+      empty.disabled = true;
+      input.add(empty,0);
+    }
+    input.value = current ?? "";
   } else {
     input.type = "number";
     input.required = true;
@@ -475,7 +625,7 @@ function promptField(field,current,commit,anchor,validate,structure,undo,release
     button.onclick = () => { dialog.close(); run(); };
     dialog.append(button);
   }
-  action("Estructura…",structure);
+  if (structure) action("Estructura…",structure);
   if (undo) action("Deshacer · Ctrl+Z",undo);
   if (field.options) input.onchange = () => form.requestSubmit();
   input.oninput = () => error.textContent = "";

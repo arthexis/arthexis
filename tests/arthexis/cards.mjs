@@ -89,3 +89,50 @@ assert.equal(edit("DO (1) NEXT\n(1) DO GIVE UP\n(2) DO GIVE UP",40,2),
   "DO (2) NEXT\n(1) DO GIVE UP\n(2) DO GIVE UP");
 assert.throws(()=>structure(library,0,"replace","(42) NEXT"),/sin etiqueta/);
 assert.throws(()=>structure(library,1,"before","DO REINSTATE (1000)"),/sin etiqueta/);
+
+const {blank,project,preview,editReading,appendReading,editPunchField} =
+  await import("../../arthexis/intercal_ui/cards.js");
+const physical = text => encode(text).rows.map(r=>r.bits);
+const flip = (row,col) => row.slice(0,col)+(row[col]==="0"?"1":"0")+row.slice(col+1);
+const hola = examples.Hola;
+const punched = physical(hola);
+assert.equal(punched.length,10);
+punched.push(blank,flip(blank,8),flip(blank,8));
+const mixed = preview(hola,punched);
+assert.deepEqual(mixed.terminal.slice(0,-2).map(e=>e.text),hola.trimEnd().split("\n"));
+assert.deepEqual(mixed.terminal.slice(-2).map(e=>e.text),[
+  "⟦R80 · Tarjeta 1 · fila 12 · columna 9 · Reserva⟧",
+  "⟦R80 · Tarjeta 2 · fila 1 · columna 9 · Reserva⟧"]);
+assert.equal(mixed.physical[10],undefined);
+assert.equal(project(hola,punched).text,undefined);
+const interleaved = "DO .1 <- #42\n\n(12) PLEASE DON'T .2 <- #3\nDO GIVE UP\n";
+const holes = physical(interleaved);
+holes[1] = flip(flip(holes[1],78),79);
+holes[0] = flip(holes[0],61);
+const reading = preview(interleaved,holes);
+assert.equal(reading.terminal[0].text,"DO .1 <- #43");
+assert.equal(reading.terminal[1].text,"");
+assert.equal(reading.terminal[2].error.index,1);
+assert.equal(reading.terminal[3].text,"DO GIVE UP");
+assert.equal(reading.terminal.length,5);
+const changed = editReading(interleaved,holes,0,"DO .1 <- #7").raw;
+assert.deepEqual(changed.rows.slice(1),holes.slice(1));
+assert.equal(preview(changed.base,changed.rows).terminal[0].text,"DO .1 <- #7");
+assert.equal(editPunchField(changed.base,changed.rows,0,61,9).raw.rows[1],holes[1]);
+assert.throws(()=>editReading(interleaved,holes,0,four));
+assert.throws(()=>editReading(interleaved,holes,0,"DO GIVE UP\nDO GIVE UP"));
+const pairSource = "DO (1) NEXT\n(1) DO GIVE UP";
+assert.throws(()=>editReading(pairSource,physical(pairSource),1,"DO GIVE UP"),/referenciada/);
+const split = "DO GIVE UP\n".repeat(11)+four+"\nDO GIVE UP";
+const parts = physical(split);
+assert.match(preview(split,parts).physical[12].text,/Continuación/);
+assert.throws(()=>editReading(split,parts,11,four),/otra tarjeta/);
+parts[12] = flip(parts[12],8);
+assert.equal(preview(split,parts).terminal[11].error.index,12);
+assert.equal(preview(split,parts).terminal[12].text,"DO GIVE UP");
+assert.equal(appendReading("",[],"DO GIVE UP").text,"DO GIVE UP\n");
+assert.throws(()=>appendReading("",[flip(blank,2)],"DO GIVE UP"));
+const draft = {index:0,text:"DO .1 <-"};
+assert.deepEqual(project(hola,physical(hola),draft).raw.draft,draft);
+assert.throws(()=>project(hola,physical(hola),{...draft,index:1}));
+assert.throws(()=>project(hola,physical(hola),{...draft,text:"x\ny"}));

@@ -1,6 +1,7 @@
 """Disposable Chromium context only. No live site or pre-existing user data."""
 import json
 import os
+import re
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -22,7 +23,8 @@ def check(browser):
     revs = {c["version"] for c in sbom["components"]
             if c["name"] in {"C-INTERCAL emitter", "C-INTERCAL libick and headers"}}
     assert len(revs) == 1
-    version = revs.pop()[:8]
+    emitter, = [c for c in sbom["components"] if c["name"] == "C-INTERCAL emitter"]
+    version = re.search(r"fork of ([0-9.]+)\. ", emitter["description"])[1]
     labels = [f"{year} ({version})" for year in (1967, 1972, 2027)] + ["98472"]
     expect(picker.locator("option")).to_have_text(labels)
     for i in range(3):

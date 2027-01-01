@@ -4,16 +4,16 @@ const notebook = location.pathname === "/uranus";
 const label = document.createElement("label");
 label.className = "edition-picker";
 label.textContent = "Edición ";
-const revision = "__COMPILER__";
+const version = "__COMPILER__";
 const picker = document.createElement("select");
 picker.id = "edition";
 for (const year of ["1967","1972","2027","98472"]) {
   const option = new Option(year, year);
   option.disabled = year === "98472";
   if (option.disabled) option.title = "No disponible";
-  if (!option.disabled && revision) {
-    option.text = year+" ("+revision.slice(0,8)+")";
-    option.title = "C-INTERCAL · "+revision;
+  if (!option.disabled && version) {
+    option.text = year+" ("+version+")";
+    option.title = "C-INTERCAL · "+version;
   }
   picker.add(option);
 }
