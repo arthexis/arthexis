@@ -1,0 +1,27 @@
+---
+# The shared controller must supply independently reviewed bindings and keep
+# real service/timer/socket writers fenced. This hook is not a standalone deploy.
+- name: Observe native Django migration plan
+  ansibler.gway.django_migrate:
+    operation: plan
+    resource: application
+    project_root: "{{ arthexis_django.project_root }}"
+    settings_module: arthexis.settings
+    database: "{{ arthexis_django.database }}"
+    lock: "{{ arthexis_django.lock }}"
+  register: arthexis_django_plan
+  no_log: true
+
+- name: Apply independently admitted native Django migration graph
+  ansibler.gway.django_migrate:
+    operation: migrate
+    resource: application
+    project_root: "{{ arthexis_django.project_root }}"
+    settings_module: arthexis.settings
+    database: "{{ arthexis_django.database }}"
+    lock: "{{ arthexis_django.lock }}"
+    expected_plan_sha256: "{{ arthexis_django.expected_plan_sha256 }}"
+    expected_database_sha256: "{{ arthexis_django.expected_database_sha256 }}"
+    backup: "{{ arthexis_django.backup }}"
+  register: arthexis_django_result
+  no_log: true
