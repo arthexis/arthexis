@@ -15,13 +15,17 @@ checked separately until the typed lifecycle can establish the effect and
 execution context. No secrets or inventory are committed.
 
 The existing required **python / Quality** job installs Ansibler 0.8.0 from
-an exact reviewed source revision and its hash-locked runtime, validates the
+an exact reviewed source revision (candidate a007e9e, maintained Core 2.21.7) and its hash-locked runtime, validates the
 release declaration, all hook files and the readiness playbook, verifies
 rejection of an invalid fixture and Ansible syntax. It exercises the root
 launcher from an exported bundle. The
 controller wheelhouse, application wheels and exact reviewed `ansibler.gway`
 collection archive are packaged together before execution. No install-time
 GitHub or Watchtower connection, preinstalled Ansible or Ansibler is needed.
+The committed bootstrap helper prefers an already installed controller matching
+the exact lock, otherwise warns once in the local journal and uses verified
+offline wheels. CI exercises the real launcher in both modes. The production
+transition entrypoint and data models are unchanged.
 No production playbook is applied by CI. The Django consumer fixture executes
 only candidate tasks against private disposable databases. All unverified
 observations remain visible. Run `bash .github/scripts/check_ansibler.sh`

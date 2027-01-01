@@ -17,25 +17,27 @@ trap 'rm -rf -- "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 # The bundle is prepared by CI, not downloaded or built at deployment time.
-python3.12 -I -m venv "$work/controller"
-controller="$work/controller/bin/python"
-PIP_CONFIG_FILE=/dev/null "$controller" -I -m pip install --disable-pip-version-check \
-    --isolated --no-index --require-hashes --only-binary=:all: \
-    --find-links "$root/bundle/controller" -r "$root/bundle/controller/requirements-runtime.txt"
+# Reuse an exact compatible local controller or the isolated offline fallback.
+mkdir -m 0700 "$work/home"
+export HOME="$work/home"
 cd "$work"
 printf '[defaults]\n' > ansible.cfg
 export ANSIBLE_CONFIG="$work/ansible.cfg"
 export ANSIBLE_LOCAL_TEMP="$work/controller-tmp"
 export ANSIBLE_REMOTE_TEMP="$work/target-tmp"
-"$work/controller/bin/ansible-galaxy" collection install \
+export ANSIBLE_COLLECTIONS_PATH="$work/collections"
+export ANSIBLE_COLLECTIONS_SCAN_SYS_PATH=false
+. "$root/bootstrap/controller.sh"
+prepare_ansible_controller "$root" "$root/bundle/controller" "$work"
+"$controller" -I -B -m ansible.cli.galaxy collection install \
     "$root/bundle/collections/ansibler-gway-0.3.0.tar.gz" \
     --offline -p "$work/collections"
 # Prepare the release with native Ansible: source, venv and static assets.
 vars=$("$controller" -I -c 'import json,sys; print(json.dumps({"bundle_root":sys.argv[1],"lab_stage_root":sys.argv[2]}))' "$root" "$work/release")
-"$work/controller/bin/ansible-playbook" -i localhost, "$root/deployment-labs/stage/site.yml" -e "$vars"
+"$controller" -I -B -m ansible.cli.playbook -i localhost, "$root/deployment-labs/stage/site.yml" -e "$vars"
 application="$work/release/source/.venv/bin/python"
 # Run the staged release with real native Ansible/Django tasks in two fresh private stores.
 # No target path, service, remote inventory, or production database is accepted.
-"$controller" "$root/.github/scripts/verify_arthexis_django_consumer.py" \
-    --controller "$work/controller/bin/ansible-playbook" \
+"$controller" -I -B "$root/.github/scripts/verify_arthexis_django_consumer.py" \
+    --controller "$controller" \
     --application "$application" --collections "$work/collections" --source "$work/release/source"
