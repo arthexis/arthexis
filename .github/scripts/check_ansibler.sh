@@ -4,7 +4,7 @@ set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/arthexis-ansibler.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-revision=7ebe9a55624c78fb15fc008d9ed58c52f10f249f
+revision=3e3a0402fb7264b3dceb58a6aa9efbdf05d560bc
 git init -q "$work/controller"
 git -C "$work/controller" fetch --quiet --depth=1 https://github.com/arthexis/ansibler.git "$revision"
 git -C "$work/controller" checkout --quiet --detach FETCH_HEAD
@@ -39,11 +39,17 @@ printf '[defaults]\n' > ansible.cfg
 ANSIBLE_CONFIG="$work/ansible.cfg" ANSIBLE_LOCAL_TEMP="$work/local-tmp" "$work/venv/bin/ansible-playbook" -i localhost, --syntax-check "$root/deployment-checks/readiness.yml"
 
 # This candidate hook is deliberately not an admitted production hook.
-# Verify the static analyzer refuses its three typed/dynamic effects until
+# Verify the static analyzer refuses its five typed/dynamic effects until
 # the shared owner-binding controller admits them; do not waive real errors.
 cp -r "$root/ansible" "$work/candidate"
 cp "$root/deployment-labs/django/cut.yml" "$work/candidate/hooks/cut/tasks/main.yml"
+cp "$root/deployment-labs/django/backup.yml" "$work/candidate/hooks/cut/tasks/sqlite_backup.yml"
+cp "$root/deployment-labs/django/verify_backup.yml" "$work/candidate/hooks/post_cut/tasks/sqlite_verify.yml"
 cp "$root/deployment-labs/django/verify.yml" "$work/candidate/hooks/post_cut/tasks/django_verify.yml"
+# Add candidate backup between the plan and the store write, preserving
+# source locations in the separate hook and testing the exact refusal.
+sed -i '/^- name: Apply independently admitted/i - name: Retain snapshot\n  ansible.builtin.import_tasks: sqlite_backup.yml\n' "$work/candidate/hooks/cut/tasks/main.yml"
+printf '\n- name: Verify retained backup\n  ansible.builtin.import_tasks: sqlite_verify.yml\n' >> "$work/candidate/hooks/post_cut/tasks/main.yml"
 printf '\n- name: Verify migrated store\n  ansible.builtin.import_tasks: django_verify.yml\n' >> "$work/candidate/hooks/post_cut/tasks/main.yml"
 set +e
 "$cli" check "$work/candidate" --json > "$work/candidate.json"
@@ -56,14 +62,17 @@ data=json.load(open(sys.argv[1]))
 errors=[(d["rule"], d["span"]["path"], d["span"]["line"]) for d in data["diagnostics"] if d["level"]=="error"]
 assert sorted(errors) == sorted([
     ("PHASE002", "hooks/cut/tasks/main.yml", 5),
-    ("PHASE002", "hooks/cut/tasks/main.yml", 16),
+    ("PHASE002", "hooks/cut/tasks/main.yml", 19),
+    ("PHASE002", "hooks/cut/tasks/sqlite_backup.yml", 4),
+    ("PHASE002", "hooks/post_cut/tasks/sqlite_verify.yml", 3),
     ("PHASE002", "hooks/post_cut/tasks/django_verify.yml", 3),
 ]), errors
 PY
 
 # Build the exact reviewed collection, verify its static descriptor against the
 # pinned consumer references, and exercise the actual product in private stores.
-"$python" - "$work/controller/extensions/gway/effects/django_migrate.v1.json" "$root/ansible/effects/django_migrate.references.json" <<'PY'
+for module in django_migrate sqlite_snapshot; do
+"$python" - "$work/controller/extensions/gway/effects/$module.v1.json" "$root/ansible/effects/$module.references.json" <<'PY'
 import hashlib,json,sys
 from pathlib import Path
 raw=Path(sys.argv[1]).read_bytes()
@@ -74,6 +83,7 @@ pin=Pin(doc["fqcn"], doc["version"], hashlib.sha256(raw).hexdigest())
 contracts=reviewed(pin,raw)
 assert refs == {"schema":1,"references":[{"fqcn":pin.fqcn,"version":pin.version,"sha256":pin.sha256,"operation":c.operation} for c in contracts]}
 PY
+done
 export ANSIBLE_CONFIG="$work/ansible.cfg" ANSIBLE_LOCAL_TEMP="$work/local-tmp"
 # Package reviewed local inputs. Git is a CI source-selection operation only;
 # the resulting exported bundle lacks Git metadata and the Ansibler CLI.

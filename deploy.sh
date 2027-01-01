@@ -24,7 +24,7 @@ export ANSIBLE_CONFIG="$work/ansible.cfg"
 export ANSIBLE_LOCAL_TEMP="$work/controller-tmp"
 export ANSIBLE_REMOTE_TEMP="$work/target-tmp"
 "$work/controller/bin/ansible-galaxy" collection install \
-    "$root/bundle/collections/ansibler-gway-0.2.0.tar.gz" \
+    "$root/bundle/collections/ansibler-gway-0.3.0.tar.gz" \
     --offline -p "$work/collections"
 # Prepare the release with native Ansible: source, venv and static assets.
 vars=$("$controller" -I -c 'import json,sys; print(json.dumps({"bundle_root":sys.argv[1],"lab_stage_root":sys.argv[2]}))' "$root" "$work/release")

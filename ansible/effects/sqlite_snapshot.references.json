@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "references": [
+    {
+      "fqcn": "ansibler.gway.sqlite_snapshot",
+      "version": "0.3.0",
+      "sha256": "1cee2f53d4854e0c8b6d22bc98c8ad993604063fe929f771169f741695e59150",
+      "operation": "plan"
+    },
+    {
+      "fqcn": "ansibler.gway.sqlite_snapshot",
+      "version": "0.3.0",
+      "sha256": "1cee2f53d4854e0c8b6d22bc98c8ad993604063fe929f771169f741695e59150",
+      "operation": "backup"
+    },
+    {
+      "fqcn": "ansibler.gway.sqlite_snapshot",
+      "version": "0.3.0",
+      "sha256": "1cee2f53d4854e0c8b6d22bc98c8ad993604063fe929f771169f741695e59150",
+      "operation": "verify"
+    }
+  ]
+}

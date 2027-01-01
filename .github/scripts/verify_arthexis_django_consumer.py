@@ -4,7 +4,6 @@ import argparse
 import http.client
 import json
 import os
-import shutil
 import socket
 import sqlite3
 import subprocess
@@ -181,8 +180,6 @@ def exercise(
             )
             conn.commit()
     before = db.read_bytes()
-    shutil.copy2(db, backup)
-    backup.chmod(0o600)
     binding = {
         "project_root": str(source),
         "database": str(db),
@@ -190,6 +187,7 @@ def exercise(
         "backup": str(backup),
         "expected_plan_sha256": "",
         "expected_database_sha256": "",
+        "before_image_sha256": "",
     }
     output = lab / "result.json"
 
@@ -233,11 +231,22 @@ def exercise(
     verify = ROOT / "deployment-labs/django/verify.yml"
     planned = play(cut, "arthexis_django_plan", check=True)
     assert planned["state"] == "pending" and planned["pending"] > 0
-    assert db.read_bytes() == before and backup.read_bytes() == before
+    assert db.read_bytes() == before and not backup.exists()
     binding.update(
         expected_plan_sha256=planned["plan_sha256"],
         expected_database_sha256=planned["database_sha256"],
+        before_image_sha256=planned["database_sha256"],
     )
+    snapshot = ROOT / "deployment-labs/django/backup.yml"
+    verify_snapshot = ROOT / "deployment-labs/django/verify_backup.yml"
+    predicted = play(snapshot, "arthexis_snapshot", check=True)
+    assert predicted["changed"] and not backup.exists()
+    captured = play(snapshot, "arthexis_snapshot")
+    assert captured["changed"] and captured["state"] == "backup_verified"
+    assert captured["backup_sha256"] == binding["before_image_sha256"]
+    assert backup.read_bytes() == before
+    assert backup.stat().st_mode & 0o777 == 0o600
+    assert not play(snapshot, "arthexis_snapshot")["changed"]
     migrated = play(cut, "arthexis_django_result")
     assert (
         migrated["state"] == "migrated"
@@ -246,6 +255,8 @@ def exercise(
     )
     assert backup.read_bytes() == before
     after = db.read_bytes()
+    retained = play(verify_snapshot, "arthexis_snapshot_verified")
+    assert retained["backup_sha256"] == binding["before_image_sha256"]
     checked = play(verify, "arthexis_django_verified")
     assert checked["state"] == "ready" and checked["pending"] == 0
     binding.update(

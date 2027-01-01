@@ -1,0 +1,11 @@
+---
+- name: Verify retained before-image independently of the migrated store
+  ansibler.gway.sqlite_snapshot:
+    operation: verify
+    resource: application
+    database: "{{ arthexis_django.database }}"
+    backup: "{{ arthexis_django.backup }}"
+    lock: "{{ arthexis_django.lock }}"
+    expected_database_sha256: "{{ arthexis_django.before_image_sha256 }}"
+  register: arthexis_snapshot_verified
+  no_log: true
