@@ -34,3 +34,40 @@ and recovery independently before atomic release/store activation. Failures
 before opening writers require reverting both pointers under the fence.
 After opening, fence again and retain newer writes for forward recovery.
 Never restore over newer content. Ordinary releases never run the kit.
+
+## P1 on the local ABB backup (#992)
+
+The approved transition runs the inventory automatically after restore
+verification, before copying retained rows. Use a fresh private attempt
+directory outside the release, static roots and web service's readable
+paths, for example under /var/lib/arthexis/archive/pre-4.0/ with an
+independent custodian. No fixed host path or production target is built in.
+Never download the database to inspect it. Keep an independently protected
+recovery copy under the approved retention and erasure policy.
+
+For a separate review of an already verified, closed, standalone backup,
+use a new directory. This mode performs no import and creates no candidate.
+
+    python import_once.py --inventory private-attempt/archive.sqlite private-review
+
+Use only a standalone snapshot without WAL, SHM or journal sidecars. If
+sidecars exist, obtain a consistent backup again. Never delete sidecars.
+The input opens read-only. The tool verifies the pinned schema, migration
+ledger, integrity and foreign keys. The private manifest.json records the
+snapshot digest, counts per application and framework table (including
+junctions), bounded counts by state, unprocessed hints and unresolved
+handoffs. Unknown statuses are grouped as `other`. Review these and any
+pending or uncertain work before activation. Historical checkpoint and
+effect counts are not evidence of live tasks. Neither mode polls services.
+
+In the completed import directory verify `sha256sum -c SHA256SUMS` and
+compare the archive digest with independently retained evidence. The sums
+include the archive, manifest, private report and unactivated candidate.
+Keep the manifest and all files local and private. Report only the reviewed
+aggregate outcome. An interrupted attempt or a manifest alone never approves
+activation. A subsequent import always inventories its own restored backup.
+
+#983 owns independent checks of running instances, writers, queues, sockets,
+timers, scheduled consumers, external registrations and recovery. Confirm
+those gates before taking the final snapshot and again before reopening
+writes. Ordinary installs and future releases do not execute the kit.

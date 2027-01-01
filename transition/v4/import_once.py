@@ -70,10 +70,79 @@ def copy_rows(old, new, tables):
     return report
 
 
-def main(snapshot, baseline, destination):
+# Never return database-supplied labels. Free-form or newer states become "other".
+MAIL = "pending attempting sent accepted expired obsolete uncertain failed"
+STATES = {
+    "events_eventenvelope": ("delivery_status", "pending dispatching published failed"),
+    "workflows_workflowinstance": ("status", "active cancelling cancelled complete failed"),
+    "workflows_execution": ("state", "queued claimed dispatching accepted running uncertain succeeded failed cancelled"),
+    "demand_issuedrivesourcerequest": ("status", "pending open closed missing"),
+    "demand_drivecheckpoint": ("state", "blocked awaiting_continuation completed"),
+    "demand_releasetraineffect": ("phase", "merge dispatch deployment"),
+    "demand_githubwebhooklifecycle": ("state", "pending configured failed uncertain"),
+    "base_administratorsetup": ("state", MAIL),
+    "base_mailmessage": ("state", MAIL),
+    "base_maildelivery": ("state", MAIL),
+    "base_recoverymailrequest": ("state", MAIL),
+}
+
+
+def checksum(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def inventory(archive, spec, destination):
+    """Inspect a closed standalone backup. Return no row contents or identifiers."""
+    require(archive.is_file() and not archive.is_symlink())
+    require(not any(os.path.lexists(str(archive) + suffix)
+                    for suffix in ("-wal", "-shm", "-journal")))
+    fingerprint = checksum(archive)
+    with reader(archive) as db:
+        db.execute("PRAGMA query_only=ON")
+        db.execute("BEGIN")
+        verify(db, spec["source"])
+        # Table names are admitted only after checking the exact schema digest.
+        names = db.execute("SELECT name FROM sqlite_master WHERE type='table' "
+                           "AND name NOT GLOB 'sqlite_*' ORDER BY name")
+        rows = {name: db.execute(f'SELECT count(*) FROM "{name}"').fetchone()[0]
+                for name, in names}
+        states = {}
+        for table, (column, labels) in STATES.items():
+            allowed = labels.split()
+            placeholders = ",".join("?" for _ in allowed)
+            query = (f'SELECT CASE WHEN "{column}" IN ({placeholders}) THEN "{column}" '
+                     f'ELSE \'other\' END, count(*) FROM "{table}" GROUP BY 1')
+            counts = dict(db.execute(query, allowed))
+            require(sum(counts.values()) == rows[table])
+            states[table] = {column: counts}
+        outstanding = {
+            "unprocessed_refresh_hints": db.execute(
+                "SELECT count(*) FROM demand_githubrefreshhint WHERE processed_at IS NULL"
+            ).fetchone()[0],
+            "unresolved_drive_attempts": db.execute(
+                "SELECT count(*) FROM demand_driveattempt a "
+                "WHERE NOT EXISTS (SELECT 1 FROM demand_drivecheckpoint c WHERE c.attempt_id=a.id) "
+                "AND NOT EXISTS (SELECT 1 FROM demand_driveabandonment b WHERE b.attempt_id=a.id)"
+            ).fetchone()[0],
+        }
+    require(checksum(archive) == fingerprint)
+    manifest = dict(format=1, legacy_revision=spec["revision"], schema_sha256=spec["source"],
+                    snapshot_sha256=fingerprint, integrity="ok", foreign_key_errors=0,
+                    rows=rows, states=states, outstanding=outstanding)
+    path = destination / "manifest.json"
+    with path.open("x") as stream:
+        json.dump(manifest, stream, indent=2, sort_keys=True)
+    return fingerprint
+
+
+def main(snapshot, baseline, destination, *, inventory_only=False):
     os.umask(0o077)
     spec = json.loads(Path(__file__).with_name("contract.json").read_text())
     destination.mkdir(mode=0o700, exist_ok=False)
+    if inventory_only:
+        inventory(snapshot, spec, destination)
+        return
     archive = destination / "archive.sqlite"
     with TemporaryDirectory(dir=destination) as staging:
         restored = Path(staging) / "restore.sqlite"
@@ -88,6 +157,7 @@ def main(snapshot, baseline, destination):
                 verify(rehearsal, spec["source"])
                 require(digest(old.iterdump()) == digest(rehearsal.iterdump()))
         archive.chmod(0o400)
+        fingerprint = inventory(archive, spec, destination)
         with reader(baseline) as empty, closing(sqlite3.connect(candidate)) as new:
             verify(empty, spec["target"])
             require(empty.execute("SELECT generation FROM base_schemageneration").fetchall() == [(4,)])
@@ -98,15 +168,24 @@ def main(snapshot, baseline, destination):
             with reader(restored) as history:
                 report = copy_rows(history, new, spec["tables"])
             verify(new, spec["target"])
-        for path in (archive, candidate):
-            with path.open("rb") as stream:
-                report[path.name] = file_digest(stream, "sha256").hexdigest()
-        (destination / "private-report.json").write_text(json.dumps(report, indent=2))
+        require(checksum(archive) == fingerprint)
+        report[archive.name] = fingerprint
+        report[candidate.name] = checksum(candidate)
+        private = destination / "private-report.json"
+        private.write_text(json.dumps(report, indent=2))
+        with (destination / "SHA256SUMS").open("x") as sums:
+            for path in (archive, destination / "manifest.json", private, candidate):
+                sums.write(f"{checksum(path)}  {path.name}\n")
         os.link(candidate, destination / "candidate.sqlite")
 
 
 if __name__ == "__main__":
     try:
-        main(*map(Path, sys.argv[1:]))
+        if len(sys.argv) == 4 and sys.argv[1] == "--inventory":
+            main(Path(sys.argv[2]), None, Path(sys.argv[3]), inventory_only=True)
+        elif len(sys.argv) == 4 and not sys.argv[1].startswith("-"):
+            main(*map(Path, sys.argv[1:]))
+        else:
+            sys.exit("Expected [--inventory BACKUP | SNAPSHOT BASELINE] NEW_PRIVATE_DIRECTORY")
     except Exception:
         sys.exit("Import refused. Keep writers fenced and review private staging.")

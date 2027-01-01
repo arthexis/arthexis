@@ -8,6 +8,11 @@ from apps.governance.services import bootstrap_owner, link_account
 principal = "a" * 24
 if legacy:
     from apps.integrations.drive_provider import invoke
+    from apps.events.models import EventEnvelope
+
+    for status in ("pending", "pending", "private-sentinel"):
+        EventEnvelope.objects.create(event_type="private-event", producer="fixture",
+                                     payload={"text": "private-body"}, delivery_status=status)
 
     owner = User.objects.create_superuser(username="editor")
     state = bootstrap_owner(actor=owner)
