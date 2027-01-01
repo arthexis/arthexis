@@ -1,7 +1,0 @@
-{% extends "admin/base_site.html" %}
-{% block content %}
-<h2>{{ pull.repository }} #{{ pull.number }}</h2>
-<p>{{ pull.check_status }} · Observed {{ pull.observed_at }}</p>
-<p>Use GitHub to review checks and manage this pull request.</p>
-<p><a href="{{ pull.url }}">Open PR on GitHub</a> · <a href="{% url 'admin:index' %}">Workbench</a></p>
-{% endblock %}

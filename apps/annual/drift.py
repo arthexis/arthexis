@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Q
 
-from apps.configuration.models import ImmutableModel
+from apps.base.immutable import ImmutableModel
 
 
 class _NarratorRecord(ImmutableModel):

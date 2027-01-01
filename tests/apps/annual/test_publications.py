@@ -15,7 +15,7 @@ def test_publication_wire(django_user_model):
     owner = django_user_model.objects.create_superuser(username="author")
     state = bootstrap_owner(actor=owner)
     account = link_account(actor=owner, provider="gway-remote", subject=principal)
-    binding = operator_sessions.enroll(account_id=account.pk, expected_epoch=state.epoch,
+    operator_sessions.enroll(account_id=account.pk, expected_epoch=state.epoch,
                                        expected_version=account.version)
     provider = PublicationProvider(principal, "execute")
 

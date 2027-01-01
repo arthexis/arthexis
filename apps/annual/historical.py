@@ -1,11 +1,11 @@
-"""Historical-only operations inside Drive's owner lock and operator context."""
+"""Historical-only operations inside the owner lock and operator context."""
 from unicodedata import normalize
 from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.db.models import F, Q
 
-from apps.configuration.codec import ConfigurationError, digest
+from apps.base.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict
 
 from . import editor

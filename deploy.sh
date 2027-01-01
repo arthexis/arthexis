@@ -3,6 +3,10 @@
 set -eu
 umask 077
 unset CDPATH
+if [ "$#" -eq 4 ] && [ "$1" = prepare-store ]; then
+    root=$(cd -P "$(dirname -- "$0")" && pwd -P)
+    exec python3.12 -I -B "$root/ansible/transition/prepare.py" "$2" "$3" "$4"
+fi
 if [ "$#" -ne 1 ] || [ "$1" != lab ]; then
     printf '%s\n' 'Usage: ./deploy.sh lab (production lifecycle not yet accredited)' >&2
     exit 2

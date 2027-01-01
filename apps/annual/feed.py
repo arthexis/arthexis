@@ -1,7 +1,7 @@
 """Project only the reviewed version of each public article."""
 from django.db.models import F, Prefetch
 
-from apps.configuration.codec import ConfigurationError
+from apps.base.codec import ConfigurationError
 
 from .archive import bundled
 from .chronicles import expanded

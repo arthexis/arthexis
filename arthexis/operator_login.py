@@ -19,7 +19,7 @@ PAIR_KEY = "operator_pair_key"
 PAIR_NONCE = "operator_pair_nonce"
 SESSION_KEY = "operator_session_key"
 # Permit only reviewed inspection surfaces, including explicit logout.
-BROWSER_ROUTES = frozenset({"admin:workbench-products", "admin:demand-drive-inspect"})
+BROWSER_ROUTES = frozenset({"admin:index"})
 
 
 @public_view
@@ -55,7 +55,7 @@ def pair(request):
                 request.session[SESSION_KEY] = str(pairing.key)
                 request.session[PAIR_NONCE] = nonce
                 request.session.set_expiry(int(operators.SESSION_TTL.total_seconds()))
-                return redirect("admin:workbench-products")
+                return redirect("admin:index")
             else:
                 raise PermissionDenied
         except PermissionDenied:

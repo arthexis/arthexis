@@ -1,0 +1,320 @@
+{
+  "revision": "c4331a80ca0bbc2229beb9a54f763d542f311873",
+  "source": "a431d53f91f6455bffc10e5c2703219eb4db014d19ab0f9ae6961b2b157396a3",
+  "tables": {
+    "annual_article": [
+      "id",
+      "seed",
+      "version",
+      "published",
+      "campaign_id",
+      "edition_id",
+      "original_id"
+    ],
+    "annual_bitacora": [
+      "id",
+      "slug",
+      "name",
+      "summary",
+      "published"
+    ],
+    "annual_bitacoraarticle": [
+      "id",
+      "entry_id",
+      "revision_id"
+    ],
+    "annual_bitacoraeditreceipt": [
+      "id",
+      "command_id",
+      "request_digest",
+      "bitacora_slug",
+      "entry_slug",
+      "epoch",
+      "review",
+      "before",
+      "after",
+      "result_digest",
+      "created",
+      "actor_id",
+      "binding_id"
+    ],
+    "annual_bitacoraentry": [
+      "id",
+      "slug",
+      "start",
+      "end",
+      "precision",
+      "title",
+      "summary",
+      "place",
+      "evidence",
+      "published",
+      "context",
+      "bitacora_id",
+      "source_id"
+    ],
+    "annual_campaign": [
+      "id",
+      "epoch",
+      "name",
+      "owner_id"
+    ],
+    "annual_category": [
+      "id",
+      "name"
+    ],
+    "annual_citation": [
+      "id",
+      "revision_id",
+      "source_id"
+    ],
+    "annual_drift": [
+      "id",
+      "number",
+      "epoch",
+      "name",
+      "operator_description",
+      "root_event",
+      "root_date",
+      "precision",
+      "premise",
+      "consequences",
+      "owner_id"
+    ],
+    "annual_driftcampaign": [
+      "id",
+      "campaign_id",
+      "drift_id"
+    ],
+    "annual_driftderivedevent": [
+      "id",
+      "role",
+      "article_id",
+      "drift_id"
+    ],
+    "annual_drifthistoricalreference": [
+      "id",
+      "reason",
+      "article_id",
+      "drift_id",
+      "revision_id"
+    ],
+    "annual_edition": [
+      "day"
+    ],
+    "annual_editorialreceipt": [
+      "id",
+      "command_id",
+      "request_digest",
+      "operation",
+      "published",
+      "epoch",
+      "created",
+      "binding_id",
+      "revision_id"
+    ],
+    "annual_listing": [
+      "id",
+      "period",
+      "position",
+      "medium",
+      "title",
+      "venue",
+      "hour",
+      "place_id",
+      "source_id"
+    ],
+    "annual_newsfocus": [
+      "id",
+      "canonical",
+      "precision",
+      "latitude",
+      "longitude",
+      "provenance",
+      "revision_id"
+    ],
+    "annual_place": [
+      "id",
+      "name"
+    ],
+    "annual_review": [
+      "id",
+      "note",
+      "created",
+      "reviewer_id",
+      "revision_id"
+    ],
+    "annual_revision": [
+      "id",
+      "number",
+      "title",
+      "body",
+      "polarity",
+      "provenance",
+      "created",
+      "article_id",
+      "author_id",
+      "category_id",
+      "place_id"
+    ],
+    "annual_source": [
+      "id",
+      "url"
+    ],
+    "annual_subscriberbitacora": [
+      "id",
+      "slug",
+      "name",
+      "summary",
+      "owner_id"
+    ],
+    "annual_subscriberentry": [
+      "id",
+      "start",
+      "end",
+      "precision",
+      "title",
+      "summary",
+      "place",
+      "source_url",
+      "evidence",
+      "context",
+      "bitacora_id"
+    ],
+    "annual_subscriberentry_revisions": [
+      "id",
+      "subscriberentry_id",
+      "revision_id"
+    ],
+    "annual_terminalability": [
+      "id",
+      "name",
+      "description",
+      "siddhi",
+      "level",
+      "dossier_id"
+    ],
+    "annual_terminaldossier": [
+      "id",
+      "restriction",
+      "published",
+      "bitacora_id"
+    ],
+    "auth_group": [
+      "id",
+      "name"
+    ],
+    "auth_group_permissions": [
+      "id",
+      "group_id",
+      "permission_id"
+    ],
+    "auth_user": [
+      "id",
+      "password",
+      "last_login",
+      "is_superuser",
+      "username",
+      "last_name",
+      "email",
+      "is_staff",
+      "is_active",
+      "date_joined",
+      "first_name"
+    ],
+    "auth_user_groups": [
+      "id",
+      "user_id",
+      "group_id"
+    ],
+    "auth_user_user_permissions": [
+      "id",
+      "user_id",
+      "permission_id"
+    ],
+    "base_administratorsetup": [
+      "id",
+      "email",
+      "state",
+      "updated_at",
+      "user_id"
+    ],
+    "base_maildelivery": [
+      "id",
+      "request_id",
+      "purpose",
+      "state",
+      "updated_at",
+      "message_id",
+      "provider_id"
+    ],
+    "base_mailmessage": [
+      "id",
+      "request_id",
+      "recipient",
+      "subject",
+      "body",
+      "expires_at",
+      "state",
+      "created_at",
+      "provider_id"
+    ],
+    "base_mailprovider": [
+      "id",
+      "name",
+      "kind",
+      "sender",
+      "profile",
+      "enabled",
+      "priority"
+    ],
+    "base_recoverymailrequest": [
+      "id",
+      "email",
+      "state",
+      "expires_at",
+      "created_at",
+      "provider_id",
+      "user_id"
+    ],
+    "governance_externalaccount": [
+      "id",
+      "owner_epoch",
+      "provider",
+      "subject",
+      "credential_ref",
+      "revoked_at",
+      "version"
+    ],
+    "governance_governanceevent": [
+      "id",
+      "channel",
+      "owner_epoch",
+      "delegation_id",
+      "origin",
+      "local_uid",
+      "operation",
+      "resource",
+      "task",
+      "created_at",
+      "actor_id",
+      "operator_id"
+    ],
+    "governance_operatorbinding": [
+      "id",
+      "owner_epoch",
+      "account_version",
+      "created_at",
+      "revoked_at",
+      "account_id",
+      "user_id"
+    ],
+    "governance_ownerstate": [
+      "id",
+      "epoch",
+      "context_namespace",
+      "owner_id"
+    ]
+  },
+  "target": "7dc760c686b90884eede409b3aea24609e190debd0c9d7f7eff1513de4408f1e"
+}

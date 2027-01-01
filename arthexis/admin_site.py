@@ -1,4 +1,4 @@
-"""Unified owner control plane; never a substitute for domain admission."""
+"""Editorial administration."""
 
 from functools import wraps
 
@@ -15,7 +15,7 @@ from apps.governance.services import authorize
 class ArthexisAdminSite(AdminSite):
     site_header = "Arthexis Administration"
     site_title = "Arthexis"
-    index_title = "Control plane"
+    index_title = "Publications"
     index_template = "admin/arthexis_index.html"
     login_template = "admin/workbench_login.html"
 
@@ -48,71 +48,21 @@ class ArthexisAdminSite(AdminSite):
         return wrapped
 
     def get_urls(self):
-        from arthexis.admin_capabilities import inventory
-        from arthexis.mail_views import providers
-        from apps.demand.views import dashboard
-        from apps.demand import drive_views, pull_drive_views
-        from apps.integrations.views import context_export
-        from apps.workflows import designer_views, monitor_views
-
-        from arthexis.workbench_inbox import view as workbench_inbox
-
-        from arthexis.workbench_packages import catalog_view, detail_view
-
-        from arthexis.workbench_workflows import view as workflow_index
-
-        from arthexis.workbench_infrastructure import view as infrastructure_view, detail_view as deployment_detail_view
-
-        from arthexis.workbench_search import view as search_view
-
-        from arthexis.workbench_inventory import view as inventory_view
-
-        from apps.demand.repository_activity import view as product_catalog
-        from apps.demand.product_architecture import view as product_architecture
-
-        from arthexis.workbench_retirement import view as retirement_view
-        from apps.governance.rotation_views import rotate
         from apps.annual import bitacora_views
+        from arthexis.mail_views import providers
+        from apps.governance.rotation_views import rotate
 
         operations = [
+            ("governance/gway-accounts/", rotate, "gway-account-rotation"),
             ("bitacoras/", bitacora_views.index, "bitacora-index"),
             ("bitacoras/add/", bitacora_views.edit_log, "bitacora-add"),
             ("bitacoras/<slug:log_slug>/edit/", bitacora_views.edit_log, "bitacora-edit"),
             ("bitacoras/<slug:log_slug>/entries/add/", bitacora_views.edit_entry, "bitacora-entry-add"),
             ("bitacoras/<slug:log_slug>/entries/<slug:entry_slug>/edit/", bitacora_views.edit_entry, "bitacora-entry-edit"),
-            ("products/", product_catalog, "workbench-products"),
-            ("products/repositories/<int:repository_id>/retirement/", retirement_view, "workbench-retirement"),
-            ("products/<slug:key>/architecture/", product_architecture, "workbench-product-architecture"),
-            ("inventory/", inventory_view, "workbench-inventory"),
-            ("governance/gway-accounts/", rotate, "gway-account-rotation"),
-            ("search/", search_view, "workbench-search"),
-            ("infrastructure/", infrastructure_view, "workbench-infrastructure"),
-            ("infrastructure/plans/<int:plan_id>/", deployment_detail_view, "workbench-deployment-detail"),
-            ("workflows/", workflow_index, "workbench-workflows"),
-            ("packages/", catalog_view, "workbench-packages"),
-            ("packages/<int:package_id>/", detail_view, "workbench-package-detail"),
-            ("inbox/", workbench_inbox, "workbench-inbox"),
-            ("capabilities/", inventory, "capability-inventory"),
             ("mail/", providers, "mail-providers"),
-            ("workspace/", dashboard, "demand-workspace"),
-            ("workspace/story/<int:item_id>/drive/", drive_views.story, "demand-drive-story"),
-            ("workspace/drive/<uuid:drive_id>/", drive_views.inspect, "demand-drive-inspect"),
-            ("workspace/drive/operations/", drive_views.operations, "demand-drive-operations"),
-            ("workspace/issue/", drive_views.issue_review, "demand-drive-issue"),
-            ("workspace/pull/<int:pull_id>/", pull_drive_views.review, "demand-drive-pull"),
-            ("workspace/drives/", drive_views.ongoing, "demand-drive-list"),
-            ("workspace/designer/", designer_views.index, "workflow-designer-index"),
-            ("workspace/designer/<int:definition_id>/", designer_views.edit, "workflow-designer"),
-            ("workspace/workflow/<int:instance_id>/", monitor_views.workflow_monitor, "workflow-monitor"),
-            ("workspace/workflow/<int:instance_id>/command/", monitor_views.workflow_command, "workflow-command"),
-            ("workspace/workflow/<int:instance_id>/observation/", monitor_views.external_observation, "workflow-observation"),
-            ("workspace/workflow/<int:instance_id>/recovery/", monitor_views.failure_recovery, "workflow-recovery"),
-            ("workspace/context/<str:kind>/<int:resource_id>/", context_export, "context-export"),
         ]
         return [path(route, self.operational_view(view), name=name)
                 for route, view, name in operations] + super().get_urls()
-
-
 def render_operation(request, template, context, *, status=200):
     """Render all specialized owner views in the same Admin shell."""
     from django.contrib import admin

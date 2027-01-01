@@ -1,53 +1,6 @@
-{% extends "admin/base_site.html" %}
-{% load workbench %}
-{% block breadcrumbs %}{% endblock %}
-{% block extrastyle %}{{ block.super }}
-<style>
-.wb-overview { max-width: 90rem; }
-.wb-overview .wb-muted { color: var(--body-quiet-color); }
-.wb-overview .wb-scroll { overflow-x: auto; }
-.wb-overview table { width: 100%; }
-.wb-overview .wb-section { margin: 1.5rem 0; }
-.wb-overview summary { cursor: pointer; padding: .75rem 0; font-weight: 600; }
-.wb-overview .wb-links { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
-</style>
-{% endblock %}
+{% extends "admin/index.html" %}
 {% block content %}
-{% workbench_overview as snapshot %}
-<div class="wb-overview">
-  <h2>Repository coordination</h2>
-  {% include 'demand/work_queue.html' %}
-  {% if snapshot %}
-  <details class="wb-section">
-    <summary>Repository evidence inventory</summary>
-    <p class="wb-muted">First five catalog entries by ID. Status refers to the local observation, not live CI or node health.</p>
-    <div class="wb-scroll"><table>
-      <thead><tr><th scope="col">Repository</th><th scope="col">Recorded status</th><th scope="col">Freshness</th></tr></thead>
-      <tbody>{% for repo in snapshot.repositories %}
-        <tr><td><a href="{% url 'admin:demand-workspace' %}?repository_id={{ repo.id }}">{{ repo.name }}</a></td><td>{{ repo.status }}</td><td>{% if repo.stale %}Stale or unavailable{% else %}Within freshness window{% endif %}</td></tr>
-      {% empty %}<tr><td colspan="3">No repository evidence recorded.</td></tr>{% endfor %}</tbody>
-    </table></div>
-  </details>
-  {% else %}
-  <p role="status">Workspace projection unavailable. Use the existing workbench views to review local evidence.</p>
-  {% endif %}
-  <section class="wb-section">
-    <h2>Project resources</h2>
-    <div class="wb-links">
-      <a href="{% url 'admin:workbench-packages' %}">Development packages</a>
-      <a href="{% url 'admin:demand_releasetrain_changelist' %}">Release trains</a>
-      <a href="{% url 'admin:workbench-products' %}">Products</a>
-      <a href="{% url 'admin:demand_strategicitem_operations' %}">Strategic portfolio</a>
-      <a href="{% url 'admin:demand_dependencysnapshot_operations' %}">Dependencies</a>
-      <a href="{% url 'admin:workbench-workflows' %}">Workflow monitor</a>
-      <a href="{% url 'admin:capability-inventory' %}">Capability inventory</a>
-      <a href="{% url 'admin:mail-providers' %}">Mail providers</a>
-      <a href="{% url 'admin:bitacora-index' %}">Bitácoras de 1967</a>
-    </div>
-  </section>
-  <details class="wb-section">
-    <summary>Native model evidence</summary>
-    {% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}
-  </details>
-</div>
+<p><a href="{% url 'admin:bitacora-index' %}">Bitácoras</a> ·
+<a href="{% url 'admin:mail-providers' %}">Mail</a></p>
+{{ block.super }}
 {% endblock %}

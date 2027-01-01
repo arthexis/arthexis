@@ -4,7 +4,7 @@ import sys
 
 from django.core.management.base import BaseCommand
 
-from apps.configuration.codec import ConfigurationError, canonical_json, loads
+from apps.base.codec import ConfigurationError, canonical_json, loads
 from apps.annual.publications import PublicationProvider
 
 

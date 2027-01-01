@@ -21,10 +21,7 @@ USERNAME = "INTERCAL"
 PAIR_TTL = timedelta(minutes=2)
 SESSION_TTL = timedelta(minutes=30)
 # Deliberately reviewed browser pilot; MCP keeps its existing operation registry.
-BROWSER_OPERATIONS = frozenset({
-    "admin.access", "repository.activity.list",
-    "drive.inspect", "drive.history", "drive.context",
-})
+BROWSER_OPERATIONS = frozenset({"admin.access"})
 attribution = ContextVar("operator_attribution", default=None)
 
 
@@ -162,7 +159,7 @@ def approve(*, account, challenge_id):
         if pair.approved_at is None:
             pair.approved_at = timezone.now()
             pair.save(update_fields=("approved_at",))
-            _event(Authority(state.owner_id, state.epoch, operator_id=binding.user_id, channel="mcp"),
+            _event(Authority(state.owner_id, state.epoch, operator_id=binding.user_id, channel="relay"),
                    "operator.browser.approve", f"binding:{binding.pk}")
         return {"approved": True}
 

@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
-from apps.configuration.codec import ConfigurationError
+from apps.base.codec import ConfigurationError
 from apps.governance.services import GovernanceConflict, authorize
 from arthexis.admin_site import render_operation
 

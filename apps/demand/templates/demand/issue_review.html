@@ -1,7 +1,0 @@
-{% extends "admin/base_site.html" %}
-{% block content %}
-<p>New Drives from GitHub issues have been retired. Track work in the owning repository.</p>
-{% if github_url %}<p><a href="{{ github_url }}">Open issue on GitHub</a></p>{% endif %}
-{% if existing_drive_id %}<p><a href="{% url 'admin:demand-drive-inspect' existing_drive_id %}">Inspect historical Drive</a></p>{% endif %}
-<p><a href="{% url 'admin:demand-drive-list' %}">Ongoing Drives</a> · <a href="{% url 'admin:index' %}">Workbench</a></p>
-{% endblock %}

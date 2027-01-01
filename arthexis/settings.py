@@ -13,9 +13,6 @@ SECRET_KEY = os.environ.get(
 DEBUG = os.environ.get("ARTHEXIS_DEBUG", "0") == "1"
 PUBLIC_WEB = os.environ.get("ARTHEXIS_PUBLIC_WEB", "0") == "1"
 ANNUAL_MCP_PROFILE = "historical"
-GITHUB_WEBHOOK_SECRET = os.environ.get("ARTHEXIS_GITHUB_WEBHOOK_SECRET", "")
-GITHUB_WEBHOOK_KEY_DIR = os.environ.get("ARTHEXIS_GITHUB_WEBHOOK_KEY_DIR", "")
-GITHUB_WEBHOOK_LEGACY_SCOPE = os.environ.get("ARTHEXIS_GITHUB_WEBHOOK_LEGACY_SCOPE", "")
 if PUBLIC_WEB:
     if DEBUG or SECRET_KEY == "development-only-change-before-deploy":
         raise RuntimeError("Public web requires production settings")
@@ -72,20 +69,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "apps.base",
     "apps.annual",
-    "apps.cards",
-    "apps.celery",
-    "apps.configuration",
-    "apps.demand",
-    "apps.deployments",
-    "apps.energy",
-    "apps.events",
     "apps.governance",
-    "apps.integrations",
-    "apps.recovery",
-    "apps.nodes",
-    "apps.ocpp",
-    "apps.sigils",
-    "apps.workflows",
 ]
 
 MIDDLEWARE = [
@@ -108,7 +92,7 @@ ROOT_URLCONF = "arthexis.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [BASE_DIR / "apps/base/templates/workbench_overrides"],
+        "DIRS": [],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -139,33 +123,6 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = Path(os.environ.get("ARTHEXIS_STATIC_ROOT", BASE_DIR.parent / "static"))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-
-CHANNEL_REDIS_URL = os.environ.get("ARTHEXIS_CHANNEL_REDIS_URL", "")
-EVENT_DISPATCH_BATCH_SIZE = int(
-    os.environ.get("ARTHEXIS_EVENT_DISPATCH_BATCH_SIZE", "100")
-)
-CHANNEL_LAYERS = {
-    "default": (
-        {
-            "BACKEND": "channels_redis.core.RedisChannelLayer",
-            "CONFIG": {"hosts": [CHANNEL_REDIS_URL]},
-        }
-        if CHANNEL_REDIS_URL
-        else {"BACKEND": "channels.layers.InMemoryChannelLayer"}
-    ),
-}
-
-CELERY_BROKER_URL = os.environ.get("ARTHEXIS_CELERY_BROKER_URL", "memory://")
-CELERY_RESULT_BACKEND = os.environ.get(
-    "ARTHEXIS_CELERY_RESULT_BACKEND", "cache+memory://"
-)
-CELERY_BEAT_SCHEDULE = {
-    "events-dispatch-pending": {
-        "task": "events.dispatch_pending",
-        "schedule": 30,
-    },
-
-}
 
 GWAY_MAIL = {
     "origin": os.environ.get("ARTHEXIS_GWAY_MAIL_ORIGIN", ""),
