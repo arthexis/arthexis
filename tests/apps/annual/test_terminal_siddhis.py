@@ -173,6 +173,10 @@ def test_subscribers_page_has_disabled_signup_and_no_private_data(client, reader
     assert "Cerrar sesión" in profile and "Mi bitácora" in profile
     assert f"<h1>{readers.get_username()}</h1>" in profile
     assert "<h2>Manejar Suscripción</h2>" not in profile and "Usuario:" not in profile
+    assert 'href="/1967/terminal/perfil">Manejar Suscripción</a>' not in profile
+    archive = client.get(reverse("annual-bitacoras")).content.decode()
+    assert 'href="/1967/terminal/perfil">Manejar Suscripción</a>' not in archive
+    assert 'id="subscribers" href="/1967/terminal/perfil">Manejar Suscripción</a>' in client.get(reverse("annual-1967")).content.decode()
     assert 'class="subscriber-logout" method="post"' in profile
     assert "nav .subscriber-logout{margin-left:auto}" in profile
     assert 'name="password"' not in profile
