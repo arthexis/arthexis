@@ -28,3 +28,20 @@ forward, never overwrite the store with an earlier snapshot. If only provider
 publication failed, verify the active revision and socket before using the
 owner's provider reconciliation workflow. A repeated normal deployment must
 observe the initial receipt without replaying the import.
+
+### Failed cutover evidence
+
+After stopping the expected writers, wait briefly for ordinary process and cgroup
+teardown. Do not treat a disappearing cgroup as proof of quiescence: re-observe
+the complete fence. Both provider-only and full fences independently inspect
+the provider cgroups; the full fence additionally requires the service account
+and web/mail cgroups to be empty. A sidecar, unqualified store, persistent
+writer or unavailable observation still prevents the backup and transition.
+
+On an activation failure the root-owned local
+`/opt/arthexis/.activation-diagnostic.json` records only the attempted revision
+and a fixed reason code (mode 0600); it is not a retry authorization. Successful
+activation removes stale diagnostic evidence. No raw command output, process
+arguments, database contents or configuration values are recorded there. The
+existing authorized read-only deployment observation must be used to retrieve
+the reason; do not work around an unavailable receipt or weaken the fence.
