@@ -7,7 +7,9 @@ COUNT = {**ID, "minimum": 0, "maximum": 2147483646}
 KIND = choice(("historical", "fiction", "alternative"))
 INFO = obj(kind=KIND, article=ID, version=ID, published=COUNT, campaign=NULL_ID, original_revision=NULL_ID)
 COPY = obj(title=text(180), body=text(6000), place=text(160), category=text(100),
-           provenance=text(400), sources=array(text(1000), 16))
+           provenance=text(400), sources=array(text(1000), 16),
+           polarity=choice(editor.POLARITY_CODES))
+COPY["required"].remove("polarity")
 
 
 def tool(fn, inputs, outputs, write=False):

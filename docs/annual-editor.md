@@ -80,3 +80,18 @@ Para comprobar los ejemplos en un entorno local con Django, Playwright y
 Chromium, ejecutar `python scripts/check_annual_ribbons.py`. Definir
 `RIBBON_PREVIEW_DIR` para guardar las capturas y las dos pruebas PDF
 fuera del repositorio. No se requieren cuentas, servidor ni datos de partida.
+
+### Optional editorial polarity
+
+The existing owner editor accepts `copy.polarity` in `annual_draft`.
+Use the public Particle convention, Daga ♠ (`daga`), Copa ♥ (`copa`),
+Hilo ♣ (`hilo`) or Velo ♦ (`velo`). Omission preserves the previous
+revision of the same article. A new article starts unmarked. Send
+`""` to clear the mark. Check `annual_read` before publishing.
+The field follows the same review and audience rules as the article body.
+
+For new seed material, omit the key or provide one of the four codes at
+article level. Keep existing imports immutable. A mark on historical copy
+is public metadata. Never derive it from private campaigns or drafts.
+Hover over a marked story, tab to it or tap the text to see its named
+symbol at the end. Printed editions omit the interaction.

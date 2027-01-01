@@ -28,6 +28,7 @@ article:target,:focus-visible{outline:3px solid #843219;outline-offset:4px}
 article a{font-size:17px}
 summary{cursor:pointer;margin-top:8px}
 footer{border-top:4px double;margin-top:25px;padding:12px 0}
+{% include "base/annual/news-map.css.html" %}
 </style>
 </head>
 <body>
@@ -36,6 +37,7 @@ footer{border-top:4px double;margin-top:25px;padding:12px 0}
 <h1>Atlas del Anillo Dorado</h1>
 <p>Planos, caminos y edificios de México, Cuba y el sur de los Estados Unidos.</p>
 </header>
+{% include "base/annual/news-map.html" %}
 <div role="search" hidden id="filters">
 <label>Buscar en el atlas<input type="search" id="query" placeholder="Ciudad, lugar, región o palabra" autocomplete="off"></label>
 <label>Recurso<select id="kind"><option value="">Todos</option>{% for kind in kinds %}<option>{{ kind }}</option>{% endfor %}</select></label>
@@ -74,6 +76,8 @@ const normalized = s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 const entries = [...document.querySelectorAll('article')].map(card=>({
   card, text:normalized(card.closest('section').querySelector('h2').textContent+' '+card.textContent)
 }));
+{% include "base/annual/document-links.html" %}
+document.querySelectorAll('article a[href]').forEach(documentLink);
 function filter() {
   const terms = normalized(byId('query').value.trim()).split(/\s+/);
   const kind = byId('kind').value;

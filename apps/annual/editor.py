@@ -16,6 +16,7 @@ from .models import (
     Edition,
     Place,
     Review,
+    POLARITY_CODES,
     Revision,
     Source,
 )
@@ -78,13 +79,16 @@ def read(state, article, version):
     return {"kind": row.article.kind, "revision": row.pk, "title": row.title, "body": row.body,
             "place": row.place.name, "category": row.category.name,
             "provenance": row.provenance, "review": row.review.note if hasattr(row, "review") else "",
+            "polarity": row.polarity,
             "sources": list(row.citation_set.order_by("pk").values_list("source__url", flat=True))}
 
 
 def draft(state, article, expected, day, campaign, original_revision, copy):
     day = parse(day)
     urls = copy["sources"]
-    require(all(v.strip() for k, v in copy.items() if k != "sources"))
+    require(all(v.strip() for k, v in copy.items() if k not in ("sources", "polarity")))
+    polarity = copy.get("polarity", "")
+    require(polarity in POLARITY_CODES)
     require((campaign or urls) and len(set(urls)) == len(urls))
     for url in urls:
         try:
@@ -96,6 +100,8 @@ def draft(state, article, expected, day, campaign, original_revision, copy):
         segments(copy["body"])
     if article:
         row = locate(state, article, expected)
+        if "polarity" not in copy:
+            polarity = Revision.objects.get(article=row, number=expected).polarity
         require((row.edition_id, row.campaign_id, row.original_id) ==
                 (day, campaign, original_revision))
     else:
@@ -115,7 +121,7 @@ def draft(state, article, expected, day, campaign, original_revision, copy):
     row.version += 1
     revision = Revision.objects.create(
         article=row, number=row.version, author=state.owner, title=copy["title"],
-        body=copy["body"], provenance=copy["provenance"],
+        body=copy["body"], polarity=polarity, provenance=copy["provenance"],
         place=Place.objects.get_or_create(name=copy["place"])[0],
         category=Category.objects.get_or_create(name=copy["category"])[0])
     for url in urls:
