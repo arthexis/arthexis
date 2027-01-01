@@ -15,6 +15,7 @@ from playwright.sync_api import sync_playwright
 def check(page, suffix, previous):
     page.evaluate("document.fonts.ready")
     target = "https://arthexis.com/1967/" + suffix
+    assert page.locator("#desk .prices p a").count() == 4
     assert page.locator("#share").get_attribute("href") == target
     assert page.locator("#qr-link").get_attribute("href") == target
     assert page.locator("#back article").count() == previous
@@ -24,6 +25,41 @@ def check(page, suffix, previous):
     codes = zxingcpp.read_barcodes(image)
     assert [code.text for code in codes] == [target]
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def check_desk(page):
+    counts = page.evaluate("""()=>{
+      const root=document.querySelector('#desk'), counts={};
+      for (const [key,row] of Object.entries(deskData.calendar)) {
+        renderDesk(key);
+        const n=root.childElementCount;
+        counts[n]=(counts[n]||0)+1;
+        const side=root.querySelector('.daily-side');
+        const feasts=[...root.querySelectorAll('h2')].filter(h=>h.textContent==='Santoral');
+        if (feasts.length!==Number(!!row.feast) || root.querySelectorAll('.advert').length!==Number(!!row.ad)
+          || (row.feast && (side.firstElementChild!==feasts[0].parentNode ||
+            !side.firstElementChild.textContent.includes(row.feast.summary)))
+          || (row.ad && side.lastElementChild!==root.querySelector('.advert'))
+          || root.querySelectorAll('.prices p').length!==4) throw Error(key);
+      }
+      const key=Object.keys(deskData.calendar).find(k=>deskData.calendar[k].feast);
+      const row=deskData.calendar[key], ad=row.ad;
+      delete row.ad;
+      renderDesk(key);
+      if (root.querySelector('.advert') || !root.querySelector('.daily-side h3')) throw Error(key);
+      row.ad=ad;
+      renderDesk(key);
+      return counts;
+    }""")
+    assert counts == {"6": 365}
+    for media in ("screen", "print"):
+        page.emulate_media(media=media)
+        feast = page.locator(".daily-side h3").first.bounding_box()
+        ad = page.locator(".daily-side .advert").bounding_box()
+        assert feast["y"] + feast["height"] < ad["y"] and abs(feast["x"] - ad["x"]) < 2
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.emulate_media(media="screen")
+    page.evaluate("renderDesk('12-29')")
 
 
 def main():
@@ -64,6 +100,7 @@ def main():
             page.route("https://**/*", local)
             page.goto("https://arthexis.com/1967/12/29?drift=0&token=example#private")
             check(page, "12/29?drift=0", 2)
+            check_desk(page)
             page.locator("#next").click()
             check(page, "12/30?drift=0", 2)
             page.go_back()
