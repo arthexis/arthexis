@@ -99,16 +99,17 @@ def ready(expected):
 def checked_db(path):
     if path.is_symlink() or not path.is_file():
         raise RuntimeError("unsafe SQLite file")
-    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
             raise RuntimeError("SQLite integrity check failed")
 
 
 def backup(source, destination):
     checked_db(source)
-    with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True) as old:
-        with sqlite3.connect(destination) as new:
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as old:
+        with closing(sqlite3.connect(destination)) as new:
             old.backup(new)
+            new.commit()
     os.chmod(destination, 0o600)
     checked_db(destination)
     with destination.open("rb") as stream:

@@ -111,6 +111,30 @@ def test_multiple_verified_rollbacks_allow_only_new_revision(failed):
         activation.transition_attempt(third, failed.old)
 
 
+def test_integrity_and_backup_close_all_sqlite_handles(tmp_path):
+    from contextlib import closing
+
+    store = tmp_path / "store.sqlite"
+    with closing(sqlite3.connect(store)) as db:
+        db.execute("CREATE TABLE fixture(id INTEGER)")
+        db.commit()
+    def handles(path):
+        identity = path.stat()
+        count = 0
+        for fd in Path("/proc/self/fd").iterdir():
+            try:
+                count += os.path.samestat(fd.stat(), identity)
+            except FileNotFoundError:
+                continue
+        return count
+    assert handles(store) == 0
+    activation.checked_db(store)
+    assert handles(store) == 0
+    backup = tmp_path / "snapshot.sqlite"
+    activation.backup(store, backup)
+    assert handles(store) == handles(backup) == 0
+
+
 def test_writer_gate_preserves_exact_attempt(tmp_path, monkeypatch):
     monkeypatch.setattr(activation, "ROOT", tmp_path)
     revision = "a" * 40

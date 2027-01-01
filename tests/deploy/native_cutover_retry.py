@@ -109,6 +109,15 @@ original = edit(old)
 edit(old, conflict=True)
 assert not (app.ROOT / ".activation-pending").exists()
 assert not (app.ROOT / ".writer-fence").exists()
+# The first activation ran inside this fixture process, not a short-lived
+# installer. Verify its SQLite helper explicitly closed any live handles.
+live_identity = app.DB.stat()
+for fd in Path("/proc/self/fd").iterdir():
+    try:
+        assert not os.path.samestat(fd.stat(), live_identity)
+    except FileNotFoundError:
+        continue
+
 # Keep real prior custody and rollback evidence in place. The reviewed
 # recovery path must take a new backup without modifying the retained one.
 prior_image = app.BACKUPS / "transition-v4/before.sqlite"
