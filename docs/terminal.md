@@ -4,9 +4,13 @@ Las páginas históricas de `/1967` y `/1967/bitacoras` continúan públicas.
 Las capacidades ficticias se guardan aparte de hechos, fuentes y noticias.
 La migración 0008 crea tablas vacías, sin divulgar datos narrativos.
 
-- `/1967/terminal/acceso`: inicio de sesión de lector con la autenticación
+- El enlace «Nuestros suscriptores» se sitúa inmediatamente a la derecha de
+  «Enlace de esta edición» en el periódico público.
+- `/1967/terminal/acceso`: pantalla de suscriptores con inicio de sesión de lector con la autenticación
   de Django y el mismo presupuesto de intentos que Workbench. No hay registro
-  público ni se crean cuentas o permisos administrativos.
+  público: el botón «Solicitar una nueva suscripción*» está deshabilitado,
+  con una nota narrativa sobre la activación de la Partícula Alexia.
+  No se crean cuentas ni permisos administrativos mediante la web.
 - `/1967/terminal/siddhis/<clasificacion>`: biblioteca de habilidades
   observadas, por nivel 1–5, con referencias a los personajes y su veredicto.
   Solo cuentas activas autenticadas pueden acceder. No se muestran ni

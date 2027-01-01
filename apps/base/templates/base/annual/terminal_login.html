@@ -1,15 +1,51 @@
 <!doctype html>
 <html lang="es">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>Acceso a Terminal · El Correo del Mundo</title>
+<meta name="robots" content="noindex,nofollow"><title>Nuestros suscriptores · El Correo del Mundo</title>
 <style>
 {% include "base/annual/paper.css.html" %}
-main{max-width:520px;margin:32px auto}h2{font:600 30px Oswald,sans-serif}
-form{padding:20px;border:3px double}input{width:100%;font:inherit;padding:8px;margin:5px 0 12px}
-button{font:600 18px Oswald,sans-serif;padding:8px 20px;background:#743122;color:#fff;border:0}
+main{margin:30px 0 0}h2{font:600 clamp(28px,4vw,42px)/1.15 Oswald,sans-serif;margin:0 0 14px}
+h3{font:600 25px/1.2 Oswald,sans-serif;margin:0 0 12px}
+.kicker{font:600 16px "Archivo Narrow",sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#743122;margin-bottom:7px}
+.subscriber-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,45px);align-items:start}
+.login-panel{border:3px double;padding:20px;min-width:0}
+.benefits{border-left:1px solid #b7ac90;padding-left:clamp(14px,3vw,30px);min-width:0}
+form{margin:0}label{display:block}input:not([type=hidden]){display:block;width:100%;font:inherit;padding:8px;margin:4px 0 14px;border:1px solid;background:#fbf8ef;color:inherit}
+button,.button{font:600 18px Oswald,sans-serif;padding:9px 20px;background:#743122;color:#fff;border:1px solid #743122;text-decoration:none;display:inline-block;text-align:center;min-height:44px}
+button:disabled{background:#e5dcc6;color:#595244;border-color:#a2977e;cursor:not-allowed}
+.signup{border-top:1px solid #b7ac90;margin-top:22px;padding-top:16px}
+.benefits ul{list-style:none;padding:0;margin:18px 0}
+.benefits li{border-top:1px solid #b7ac90;padding:12px 0}
+.benefits strong{font:600 21px Oswald,sans-serif;display:block}
+.benefits p,.login-panel p{font-size:17px;margin:8px 0}
 .errorlist{font-size:16px;color:#743122}
+footer{border-top:4px double;margin-top:36px;padding-top:12px;color:#514631}
+@media(max-width:720px){.subscriber-grid{grid-template-columns:1fr}.benefits{border-left:0;border-top:3px double;padding:18px 0 0}}
 </style></head>
-<body><header><div class="strip"><a href="{% url 'annual-bitacoras' %}">← Bitácoras de Terminal</a><span>Acceso reservado</span></div><h1>El Correo del Mundo</h1></header>
-<main><h2>Acceso a Terminal</h2><p>Las crónicas históricas pueden leerse sin cuenta. Inicia sesión para consultar los expedientes de ficción.</p>
-<form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button type="submit">Entrar</button></form>
-</main></body></html>
+<body><header><div class="strip"><a href="{% url 'annual-1967' %}">← Volver al diario</a><span>Correspondencia reservada</span></div><h1>El Correo del Mundo</h1></header>
+<main><p class="kicker">Círculo de lectores</p><h2>Nuestros suscriptores</h2>
+<div class="subscriber-grid">
+<section class="login-panel" aria-labelledby="login-heading">
+<h3 id="login-heading">Acceso de suscriptores</h3>
+{% if request.user.is_authenticated and request.user.is_active %}
+<p>Su suscripción está reconocida en esta sesión.</p>
+<p><a class="button" href="{% url 'annual-bitacoras' %}">Entrar a Terminal</a></p>
+<form method="post" action="{% url 'terminal-logout' %}">{% csrf_token %}<button type="submit">Cerrar sesión</button></form>
+{% else %}
+<form method="post">{% csrf_token %}{{ form.non_field_errors }}
+<label for="{{ form.username.id_for_label }}">Usuario</label>{{ form.username }}{{ form.username.errors }}
+<label for="{{ form.password.id_for_label }}">Contraseña</label>{{ form.password }}{{ form.password.errors }}
+<input type="hidden" name="next" value="{{ next }}"><button type="submit">Iniciar sesión</button></form>
+{% endif %}
+<div class="signup"><button type="button" disabled aria-describedby="subscription-note">Solicitar una nueva suscripción*</button></div>
+</section>
+<section class="benefits" aria-labelledby="benefits-heading"><h3 id="benefits-heading">Más allá de las páginas impresas</h3>
+<p>El lector que sabe mirar encontrará en El Correo del Mundo algo más que las noticias de cada día.</p>
+<ul>
+<li><strong>Bitácoras de Terminal</strong><p>La trayectoria de los personajes con acceso a sus expedientes reservados.</p></li>
+<li><strong>Biblioteca de Siddhis</strong><p>Consulta de las manifestaciones observadas y sus clasificaciones.</p></li>
+<li><strong>Veredictos de la Institución</strong><p>Las restricciones comunes que dan sentido a cada expediente.</p></li>
+</ul></section>
+</div></main>
+<footer><p id="subscription-note">* Para solicitar una suscripción, primero deberá haber activado su Partícula Alexia.</p>
+<a href="{% url 'annual-1967' %}">El Correo del Mundo · 1967</a></footer></body></html>

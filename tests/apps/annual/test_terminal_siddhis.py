@@ -149,3 +149,25 @@ def test_local_terminal_reader_provisioning_never_elevates_or_replaces(monkeypat
     with pytest.raises(CommandError, match="ya existe"):
         call_command("create_terminal_reader", "Fiction-Reader")
     assert User.objects.filter(username__iexact="fiction-reader").count() == 1
+
+@pytest.mark.django_db
+@override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
+def test_subscribers_page_has_disabled_signup_and_no_private_data(client, readers, dossiers):
+    for url in (reverse("annual-1967"), reverse("annual-day", args=("03", "28"))):
+        paper = client.get(url).content.decode()
+        assert '<a id="share">Enlace de esta edición</a>' in paper
+        assert '<a id="subscribers" href="/1967/terminal/acceso">Nuestros suscriptores</a>' in paper
+        assert paper.index('id="share"') < paper.index('id="subscribers"')
+    page = client.get(reverse("terminal-login"))
+    body = page.content.decode()
+    assert page.status_code == 200
+    assert "<h2>Nuestros suscriptores</h2>" in body and "Biblioteca de Siddhis" in body
+    assert 'type="button" disabled aria-describedby="subscription-note">Solicitar una nueva suscripción*</button>' in body
+    assert "activado su Partícula Alexia" in body
+    assert "Secreto fixture" not in body and "Habilidad fixture" not in body
+    assert 'name="username"' in body and 'name="password"' in body
+    client.force_login(readers)
+    authenticated = client.get(reverse("terminal-login")).content.decode()
+    assert "Entrar a Terminal" in authenticated and "Cerrar sesión" in authenticated
+    assert 'name="password"' not in authenticated
+    assert 'type="button" disabled' in authenticated

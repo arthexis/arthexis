@@ -12,6 +12,8 @@ button,select{font:inherit;color:inherit;background:transparent;border:1px solid
 button:hover:enabled,select:hover{color:#fff;background:#783019}
 button:disabled{opacity:.45;cursor:default}
 nav a{margin:0 8px}
+.edition-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 14px}
+.edition-links a{margin:0}
 #notice,small{color:#823319}
 main{display:grid;grid-template-columns:2fr 1fr;gap:28px;margin-top:24px}
 aside{border-left:1px solid;padding-left:24px}
@@ -76,13 +78,14 @@ h1{font-size:6.55vw}
 #date{font-size:clamp(16px,4.8vw,22px)}
 #lead article:first-child h2{font-size:clamp(32px,9.7vw,45px)}
 header+nav{display:grid;grid-template-columns:1fr 54px 1fr 1fr;gap:4px;font-size:15px}
-header+nav a{grid-column:2/-1;text-align:center}
+header+nav .edition-links{grid-column:2/-1;text-align:center}
+header+nav .edition-links a{flex:1 1 auto}
 header+nav select{min-width:0;width:100%}
 aside{display:flex;flex-direction:column}
 #calendar{order:2;margin:16px 0 0;border-top:4px double;padding-top:12px}
 .grid a{min-height:44px;padding:9px 0}
 }
-@media(max-width:430px){header+nav{grid-template-columns:1fr 1fr}header+nav a{grid-column:auto}#prev{grid-row:2}#next{grid-row:2}}
+@media(max-width:430px){header+nav{grid-template-columns:1fr 1fr}header+nav .edition-links{grid-column:1/-1}#prev{grid-row:2}#next{grid-row:2}}
 #timeline {max-width:100%}
 article small + small {display:block;font-family:Georgia,serif;font-size:14px;text-transform:none;letter-spacing:0;color:inherit}
 article p,article small,nav strong{overflow-wrap:anywhere}
@@ -150,7 +153,8 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 <select id="month" aria-label="Mes"></select>
 <button id="next">Siguiente →</button>
 <button id="today">Hoy</button>
-<a id="share">Enlace de esta edición</a>
+<div class="edition-links"><a id="share">Enlace de esta edición</a>
+{% if not desk %}<a id="subscribers" href="{% url 'terminal-login' %}">Nuestros suscriptores</a>{% endif %}</div>
 </nav>
 <p id="notice" role="status"></p>
 <noscript>Activa JavaScript para consultar las ediciones de 1967.</noscript>
