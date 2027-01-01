@@ -19,6 +19,8 @@
           - ansible_facts['hostname'] == deployment_host
           - ansible_facts['user_id'] == 'root'
           - arthexis_revision is match('^[a-f0-9]{40}$')
+          - ansibler_controller_source in ['installed', 'bundled']
+          - ansibler_controller_core is match('^[0-9]+[.][0-9]+([.][0-9]+)?$')
           - ansible_facts['architecture'] == 'x86_64'
           - ansible_facts['distribution'] == 'Ubuntu'
           - ansible_facts['distribution_version'] is version('24.04', '>=')
@@ -210,6 +212,6 @@
         - arthexis-mail.timer
     - name: Execute guarded SQLite backup, migration and activation
       ansible.builtin.command:
-        argv: [/usr/bin/python3, "{{ playbook_dir }}/activate.py", "{{ arthexis_revision }}", "{{ deployment_host }}"]
+        argv: [/usr/bin/python3, "{{ playbook_dir }}/activate.py", "{{ arthexis_revision }}", "{{ deployment_host }}", "{{ ansibler_controller_source }}", "{{ ansibler_controller_core }}"]
       register: activation
       changed_when: "'activated' in activation.stdout"

@@ -104,3 +104,16 @@ legacy conversion with retained rollback evidence, then a normal 4.x revision
 using the installed Ubuntu Ansible controller and shared lifecycle. The
 fixture verifies custody, persisted publication receipt, provider service,
 generation, pointer, and no remaining activation fence or candidate work.
+
+The follow-up typed candidate entrypoint uses the exact pinned
+`django_migrate.py` and `sqlite_snapshot.py` module cores under the
+application interpreter. Plan, apply and verify each operate on the
+candidate in separate local processes; seed remains a product hook. Only
+a pending migration requires an additional private candidate backup.
+The root-owned live-store reservation never leaves the activation process.
+The before-image/plan/applied/verified data is independently checked and
+the typed receipts are retained in the existing private activation evidence
+directory. The final verified candidate digest is checked at promotion.
+The selected controller source and actual core version are included in
+the existing durable activation record; successful runs do not add journal
+warnings.

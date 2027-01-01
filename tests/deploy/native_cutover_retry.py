@@ -200,3 +200,13 @@ app.checked_db(ordinary_backup)
 assert app.generation(ordinary_backup) == 4
 assert str(ordinary_backup) in ordinary_evidence[0].read_text()
 assert not list(app.DATA.glob(".ordinary-candidate-*"))
+
+record = json.loads(ordinary_evidence[0].read_text().splitlines()[0])
+assert record["controller"]["source"] == "installed"
+assert record["controller"]["core"] == subprocess.check_output(
+    ["/usr/bin/python3", "-I", "-B", "-c", "import ansible; print(ansible.__version__)"],
+    text=True,
+).strip()
+for name in ("migration-plan.json", "migration-applied.json", "migration-verified.json"):
+    assert (ordinary_evidence[0].parent / name).is_file()
+assert json.loads((ordinary_evidence[0].parent / "migration-verified.json").read_text())["pending"] == 0

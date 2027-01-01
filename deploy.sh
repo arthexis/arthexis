@@ -33,7 +33,8 @@ if [ "$#" -eq 3 ] && [ "$1" = install-local ]; then
     prepare_ansible_controller "$root" "$root/bundle/controller" "$work"
     umask 022
     "$controller" -I -B -m ansible.cli.playbook -i localhost, -c local "$root/deployment/production/install.yml" \
-        -e "arthexis_revision=$2" -e "deployment_host=$3"
+        -e "arthexis_revision=$2" -e "deployment_host=$3" \
+        -e "ansibler_controller_source=$controller_source" -e "ansibler_controller_core=$controller_version"
     exit 0
 fi
 if [ "$#" -eq 4 ] && [ "$1" = prepare-store ]; then
