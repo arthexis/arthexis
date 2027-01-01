@@ -10,6 +10,13 @@ No existe acceso para jugadores ni publicación pública de campañas.
 
 La integración está desactivada por defecto. ANNUAL_MCP_ENABLED controla tanto el catálogo como las llamadas directas. Se requiere autorización independiente para su activación.
 
+El perfil seleccionado es `historical`. Su contrato de cuatro operaciones,
+pruebas y requisitos de acceso están en [Federación editorial](annual-federation.md).
+No habilita campañas. El ejemplo siguiente corresponde exclusivamente
+al perfil previo `campaigns`, que también requiere autorización separada.
+
+### Perfil de campañas
+
 Usar el proveedor Drive autenticado con la asociación vigente del propietario.
 El prefijo de las cinco herramientas es arthexis_drive_annual_. El transporte
 aporta la identidad. Las escrituras requieren execute y una revisión explícita.
