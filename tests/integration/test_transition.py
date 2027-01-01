@@ -22,3 +22,8 @@ def test_legacy_refused(tmp_path):
                                 capture_output=True)
         assert result.returncode and b"Refusing migration" in result.stderr
         assert db.read_bytes() == before
+
+
+@pytest.mark.reconciliation_e2e
+def test_legacy_transition():
+    subprocess.run([sys.executable, "transition/v4/rehearse.py"], check=True, timeout=240)
