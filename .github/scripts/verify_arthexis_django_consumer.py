@@ -37,7 +37,7 @@ def initialize(db: Path):
     db.chmod(0o600)
 
 
-def verify_entrypoints(application: Path, lab: Path, env: dict[str, str]) -> None:
+def verify_entrypoints(release: Path, lab: Path, env: dict[str, str]) -> None:
     """Run committed service commands against the private migrated fixture."""
     import yaml
 
@@ -59,15 +59,11 @@ def verify_entrypoints(application: Path, lab: Path, env: dict[str, str]) -> Non
         assert os.access(ROOT / "bin" / name, os.X_OK)
     assert set(declaration["entrypoints"]) == expected
 
-    # The product launchers resolve their own release, not the build checkout,
-    # Git metadata, a global interpreter, or a caller-supplied command.
-    release = lab / "service-release"
-    release.mkdir()
-    for name in ("apps", "arthexis", "bin"):
-        shutil.copytree(ROOT / name, release / name)
-    for name in ("manage.py", "VERSION"):
-        shutil.copy2(ROOT / name, release / name)
-    (release / ".venv").symlink_to(application.parent.parent, target_is_directory=True)
+    # The staged release contains the product entrypoints, static assets and
+    # its own native Ansible-created virtual environment, not a second copy.
+    assert (release / ".venv/bin/python").is_file()
+    assert (release / ".public-static/admin/css/base.css").is_file()
+    assert not (release / ".git").exists()
     isolated = dict(
         env, ARTHEXIS_ALLOWED_HOSTS="127.0.0.1", ARTHEXIS_MAIL_PROVIDER_MODE="gway"
     )
@@ -138,7 +134,12 @@ def verify_entrypoints(application: Path, lab: Path, env: dict[str, str]) -> Non
 
 
 def exercise(
-    controller: Path, application: Path, collections: Path, lab: Path, upgrade: bool
+    controller: Path,
+    application: Path,
+    collections: Path,
+    lab: Path,
+    upgrade: bool,
+    source: Path,
 ):
     lab.mkdir(mode=0o700)
     db = lab / "db.sqlite3"
@@ -171,7 +172,7 @@ def exercise(
                 "from django.db.migrations.executor import MigrationExecutor; "
                 "MigrationExecutor(connection).migrate([('annual','0003_revision_polarity')])",
             ],
-            cwd=ROOT,
+            cwd=source,
             env=env,
         )
         with closing(sqlite3.connect(db)) as conn:
@@ -183,7 +184,7 @@ def exercise(
     shutil.copy2(db, backup)
     backup.chmod(0o600)
     binding = {
-        "project_root": str(ROOT),
+        "project_root": str(source),
         "database": str(db),
         "lock": str(lock),
         "backup": str(backup),
@@ -278,7 +279,7 @@ def exercise(
             "c=connection.cursor(); c.execute('PRAGMA quick_check'); assert c.fetchall()==[('ok',)]; "
             "c.execute('PRAGMA foreign_key_check'); assert c.fetchone() is None; connection.close()",
         ],
-        cwd=ROOT,
+        cwd=source,
         env=env,
     )
     assert db.read_bytes() == after
@@ -286,7 +287,7 @@ def exercise(
         f"Arthexis Django {'upgrade' if upgrade else 'fresh'}: {planned['pending']} native migrations; verify, backup, no-op passed."
     )
     if not upgrade:
-        verify_entrypoints(application, lab, env)
+        verify_entrypoints(source, lab, env)
 
 
 def main():
@@ -294,6 +295,7 @@ def main():
     ap.add_argument("--controller", type=Path, required=True)
     ap.add_argument("--application", type=Path, required=True)
     ap.add_argument("--collections", type=Path, required=True)
+    ap.add_argument("--source", type=Path, required=True)
     args = ap.parse_args()
     if os.geteuid() == 0:
         raise SystemExit("fixture must run unprivileged")
@@ -306,6 +308,7 @@ def main():
                 args.collections,
                 work / mode,
                 mode == "upgrade",
+                args.source,
             )
 
 
