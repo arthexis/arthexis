@@ -21,10 +21,13 @@ function add(parent, tag, text='') {
   parent.append(node);
   return node;
 }
+{% include "base/annual/document-links.html" %}
+document.querySelectorAll('footer a[href]').forEach(documentLink);
 function link(parent, text, href) {
   const node = add(parent,'a',text);
   node.href = href;
   node.rel = 'noreferrer';
+  documentLink(node);
 }
 {% if not desk %}
 {% include "base/annual/edition-qr.html" %}
@@ -117,6 +120,7 @@ function narrative(article, item, key) {
     a.className = 'context';
     a.href = url;
     a.rel = 'noreferrer';
+    documentLink(a);
     cursor = end;
   }
   line.append(text.slice(cursor));
