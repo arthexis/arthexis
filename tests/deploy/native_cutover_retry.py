@@ -155,8 +155,8 @@ result = subprocess.run([acquired / "deploy.sh", "install-local", rev, host],
 print(result.stdout, result.stderr)
 result.check_returncode()
 if (acquired / "bootstrap/prepare-production-bundle.sh").is_file():
-    assert "using bundled wheels temporarily" in result.stderr
-    assert "Ansible controller: isolated offline environment" in result.stderr
+    assert "using bundled wheels temporarily" not in result.stderr
+    assert "Ansible controller: compatible installed environment" in result.stderr
 assert app.generation(app.DB) == 4
 assert not (app.ROOT / ".writer-fence").exists()
 assert app.fingerprint(prior_image) == before_digest
@@ -169,3 +169,34 @@ edit(target, conflict=True)
 manage(target, "shell", "-c", "legacy=False\n" + fixture)
 app.handoff(rev)
 assert json.loads(app.MANIFEST.read_bytes()) == app.registration(target)
+
+# Exercise a normal 4.x upgrade through the same local deploy command,
+# without touching the retained legacy custody. The installed stock Ubuntu
+# controller and new shared lifecycle must both be used on the next release.
+ordinary = "c" * 40
+assert ordinary not in (rev, failed_revision, old.parent.name)
+(acquired / "bundle/revision").write_text(ordinary + "\n")
+previous_custody = app.fingerprint(prior_image)
+result = subprocess.run([acquired / "deploy.sh", "install-local", ordinary, host],
+                        capture_output=True, text=True, timeout=600)
+print(result.stdout, result.stderr)
+result.check_returncode()
+assert "Ansible controller: compatible installed environment" in result.stderr
+ordinary_target = app.ROOT / "releases" / ordinary / "source"
+app.ready(ordinary_target)
+assert (app.ROOT / "current").resolve() == ordinary_target
+assert not (app.ROOT / ".activation-pending").exists()
+assert not (app.ROOT / ".writer-fence").exists()
+assert app.generation(app.DB) == 4
+assert app.enabled(app.PUBLIC, "is-active")
+assert json.loads(app.MANIFEST.read_bytes()) == app.registration(ordinary_target)
+assert edit(ordinary_target) == original
+edit(ordinary_target, conflict=True)
+assert app.fingerprint(prior_image) == previous_custody
+ordinary_evidence = list(app.BACKUPS.glob(ordinary + "-*/activated.json"))
+assert len(ordinary_evidence) == 1
+ordinary_backup = ordinary_evidence[0].parent / "before.sqlite3"
+app.checked_db(ordinary_backup)
+assert app.generation(ordinary_backup) == 4
+assert str(ordinary_backup) in ordinary_evidence[0].read_text()
+assert not list(app.DATA.glob(".ordinary-candidate-*"))

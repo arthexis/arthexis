@@ -11,17 +11,18 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Run under the candidate interpreter in isolated mode. Check only the core's
-# active dependency closure, not unrelated linter/build dependencies; every
-# active requirement must match the lock and its dependency constraint.
+# The parser/linter and bundled fallback remain exactly pinned. An already
+# installed Ansible runtime is separately qualified by its native version and
+# executable imports; distribution-maintained dependency versions need not
+# match the development wheel lock.
 SUPPORTED_PYTHON = ((3, 12), (3, 13))
+MINIMUM_RUNTIME_CORE = "2.16"
 CHECK = (
     f"SUPPORTED_PYTHON = {SUPPORTED_PYTHON!r}\n"
+    f"MINIMUM_RUNTIME_CORE = {MINIMUM_RUNTIME_CORE!r}\n"
     + r"""
 import importlib.metadata as metadata
-import re
 import sys
-from pathlib import Path
 if sys.version_info[:2] not in SUPPORTED_PYTHON:
     raise SystemExit(11)
 try:
@@ -29,46 +30,17 @@ try:
 except metadata.PackageNotFoundError:
     raise SystemExit(10) from None
 try:
-    from packaging.requirements import Requirement
-    from packaging.utils import canonicalize_name
     from packaging.version import Version
-except ImportError:
+    version = Version(core)
+except (ImportError, ValueError):
     raise SystemExit(13) from None
-pins = {}
-for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
-    if not line.strip() or line.lstrip().startswith("#"):
-        continue
-    match = re.fullmatch(r"([A-Za-z0-9_.-]+)==([^\s]+)(?: --hash=sha256:[a-f0-9]{64})+", line)
-    if match is None:
-        raise SystemExit(1)
-    key = canonicalize_name(match[1])
-    if key in pins:
-        raise SystemExit(1)
-    pins[key] = Version(match[2])
-if "ansible-core" not in pins:
-    raise SystemExit(14)
-if Version(core) != pins["ansible-core"]:
+if version < Version(MINIMUM_RUNTIME_CORE) or version.is_prerelease or version.is_devrelease:
     raise SystemExit(12)
-pending = [Requirement("ansible-core")]
-seen = set()
-while pending:
-    req = pending.pop()
-    if req.marker is not None and not req.marker.evaluate({"extra": ""}):
-        continue
-    if req.extras or req.url:
-        raise SystemExit(1)
-    key = canonicalize_name(req.name)
-    try:
-        version = Version(metadata.version(req.name))
-    except metadata.PackageNotFoundError:
-        raise SystemExit(13) from None
-    if key not in pins or version != pins[key] or not req.specifier.contains(version, prereleases=True):
-        raise SystemExit(13)
-    if key not in seen:
-        seen.add(key)
-        pending.extend(Requirement(value) for value in metadata.requires(req.name) or ())
-import ansible.cli.playbook
-import ansible.cli.galaxy
+try:
+    import ansible.cli.playbook
+    import ansible.cli.galaxy
+except (ImportError, OSError):
+    raise SystemExit(13) from None
 """
 )
 
@@ -118,8 +90,11 @@ def expected_profile(lock: Path) -> str:
         matches = []
     versions = "/".join(f"{major}.{minor}" for major, minor in SUPPORTED_PYTHON)
     if len(matches) == 1:
-        return f"Python {versions}, ansible-core {matches[0]} and locked active dependencies"
-    return f"Python {versions} and the bundle's exact controller lock"
+        return (
+            f"Python {versions}, ansible-core >= {MINIMUM_RUNTIME_CORE}; "
+            f"offline fallback pins ansible-core {matches[0]}"
+        )
+    return f"Python {versions}, ansible-core >= {MINIMUM_RUNTIME_CORE}; offline fallback uses the bundle lock"
 
 
 def probe(lock: Path) -> tuple[Path | None, tuple[int, ...]]:

@@ -2,7 +2,6 @@
 """Transaction boundary for explicit Arthexis deployment, never eligibility staging."""
 from contextlib import closing
 import hashlib
-import importlib.util
 import fcntl
 import json
 import os
@@ -27,18 +26,10 @@ PROC_ROOT = Path("/proc")
 CGROUP_ROOT = Path("/sys/fs/cgroup")
 
 
-def load_reservation():
-    # Product bundles vendor the exact reviewed Ansibler stdlib helper.
-    source = Path(__file__).resolve().with_name("sqlite_reservation.py")
-    spec = importlib.util.spec_from_file_location("arthexis_sqlite_reservation", source)
-    if spec is None or spec.loader is None:
-        raise RuntimeError("missing SQLite reservation helper")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-reservation_api = load_reservation()
+# The admitted source bundle vendors the exact reviewed Ansibler helpers.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from bootstrap import activation as lifecycle_api, sqlite_reservation as reservation_api
+from bootstrap import writer_observation as observation_api
 
 
 class CutoverBlocked(RuntimeError):
@@ -117,24 +108,26 @@ def backup(source, destination):
     sync_dir(destination.parent)
 
 
-def run_as_arthexis(source, command):
+def run_as_arthexis(source, command, *, data_dir=DATA):
     run("/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
         "--unit=arthexis-schema-maintenance", "--slice=arthexis.slice",
         "-p", "User=arthexis", "-p", "Group=arthexis",
         "-p", "RuntimeMaxSec=540", "-p", "TimeoutStopSec=15",
         "-p", "KillMode=control-group", "-p", "BindsTo=arthexis-deployment.service",
+        "-p", "UMask=0077",
         "-p", "EnvironmentFile=/etc/arthexis/runtime.env",
         "-p", "EnvironmentFile=-/etc/arthexis/site.env",
         "-p", "EnvironmentFile=-/etc/arthexis/mail.env",
         "-p", "WorkingDirectory=" + str(source),
-        "--setenv=ARTHEXIS_DATA_DIR=/var/lib/arthexis",
+        "--setenv=ARTHEXIS_DATA_DIR=" + str(data_dir),
+        "--setenv=ARTHEXIS_DATABASE_PATH=" + str(data_dir / "db.sqlite3"),
         "--setenv=ARTHEXIS_ALLOWED_HOSTS=arthexis.com,www.arthexis.com,127.0.0.1,localhost",
         "--setenv=PYTHONDONTWRITEBYTECODE=1",
         str(source / ".venv/bin/python"), *command)
 
 
-def migrate(source, command):
-    run_as_arthexis(source, [str(source / "manage.py"), *command])
+def migrate(source, command, *, data_dir=DATA):
+    run_as_arthexis(source, [str(source / "manage.py"), *command], data_dir=data_dir)
 
 
 def restore(snapshot, failed):
@@ -524,6 +517,141 @@ def release_writer_gate(revision):
     sync_dir(ROOT)
 
 
+def activate_current(revision, target, old):
+    """Ordinary 4.x activation through the pinned Ansibler lifecycle."""
+    import pwd
+
+    uid = pwd.getpwnam("arthexis").pw_uid
+    evidence = Path(tempfile.mkdtemp(prefix=revision + "-", dir=BACKUPS))
+    snapshot = evidence / "before.sqlite3" if old else None
+    attempt = lifecycle_api.Activation(ROOT, evidence, revision, target)
+    writer = observation_api.WriterObservation(
+        units=(SERVICE, "arthexis-mail.timer", "arthexis-mail.service",
+               "arthexis-store-preparation.service", "arthexis-schema-maintenance.service",
+               DRIVE, "arthexis-drive@*.service", PUBLIC, "arthexis-publications@*.service"),
+        cgroups=("**/arthexis-drive@*.service", "**/arthexis-publications@*.service",
+                 "arthexis.slice/arthexis.service", "arthexis.slice/arthexis-mail.service",
+                 "arthexis.slice/arthexis-store-preparation.service",
+                 "arthexis.slice/arthexis-schema-maintenance.service"),
+        database=DB, uid=uid, processes=PROC_ROOT, cgroup_root=CGROUP_ROOT,
+    )
+    reservation = None
+    work = None
+    candidate = None
+    promoted = False
+
+    def close_reservation():
+        nonlocal reservation
+        if reservation is not None:
+            reservation.__exit__(None, None, None)
+            reservation = None
+
+    def stop():
+        # Also reached on an exception between preparation and promotion.
+        # Never retain an exclusive database lock when restarting the old web.
+        close_reservation()
+        run("systemctl", "daemon-reload")
+        run("systemctl", "stop", "arthexis-mail.timer", "arthexis-mail.service")
+        run("systemctl", "stop", SERVICE)
+
+    def observe():
+        try:
+            writer.wait()
+        except observation_api.WriterObservationError as error:
+            raise CutoverBlocked(str(error), retryable=error.retryable) from None
+
+    def verify_store(path):
+        checked_db(path)
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                raise CutoverBlocked("candidate_validation_failed")
+        if generation(path) != 4:
+            raise CutoverBlocked("candidate_validation_failed")
+
+    def prepare(transaction):
+        nonlocal reservation, work, candidate
+        try:
+            if snapshot:
+                inspect_store()
+                reservation = reservation_api.SQLiteReservation(DB, uid)
+                reservation.__enter__()
+                reservation.snapshot(snapshot)
+                checked_db(snapshot)
+            transaction.record_backup(snapshot)
+            work = Path(tempfile.mkdtemp(prefix=".ordinary-candidate-", dir=DATA))
+            shutil.chown(work, user="arthexis", group="arthexis")
+            candidate = work / DB.name
+            if snapshot:
+                shutil.copyfile(snapshot, candidate)
+                candidate.chmod(0o600)
+                shutil.chown(candidate, user="arthexis", group="arthexis")
+            # Native Django graph and seed execute as the service account
+            # against the isolated candidate, never the reserved live store.
+            migrate(target, ["migrate", "--noinput", "--plan"], data_dir=work)
+            migrate(target, ["migrate", "--noinput"], data_dir=work)
+            migrate(target, ["seed"], data_dir=work)
+            migrate(target, ["migrate", "--check"], data_dir=work)
+            observe()
+            reservation_api.standalone(candidate, uid)
+            verify_store(candidate)
+        except BaseException:
+            close_reservation()
+            raise
+
+    def promote():
+        nonlocal promoted
+        try:
+            if reservation is not None:
+                try:
+                    install_candidate(candidate, reservation)
+                finally:
+                    promoted = reservation.replaced
+            else:
+                if os.path.lexists(DB):
+                    raise CutoverBlocked("store_identity")
+                # Fresh install, not an overwrite of an unrecognized store.
+                os.link(candidate, DB, follow_symlinks=False)
+                promoted = True
+                candidate.unlink()
+                sync_dir(DATA)
+        finally:
+            close_reservation()
+
+    def verify():
+        verify_store(DB)
+
+    def start_and_verify():
+        run("systemctl", "start", SERVICE)
+        ready(target)
+        run("systemctl", "enable", SERVICE)
+
+    def restore_previous():
+        if promoted:
+            restore(snapshot, evidence)
+
+    def restart_previous():
+        if old:
+            run("systemctl", "start", SERVICE)
+            ready(old)
+        else:
+            run("systemctl", "disable", SERVICE)
+
+    try:
+        lifecycle_api.activate(
+            attempt, stop=stop, observe_stopped=observe, prepare=prepare,
+            promote=promote, verify_candidate=verify,
+            start_and_verify=start_and_verify, restore_before_reopen=restore_previous,
+            restart_previous=restart_previous,
+        )
+    finally:
+        close_reservation()
+    # Candidate work is no longer needed after confirmed activation. Failed
+    # and interrupted attempts preserve their private working files.
+    if work is not None:
+        shutil.rmtree(work)
+    print("activated")
+
+
 def activate(revision, *, transition=None):
     target = ROOT / "releases" / revision / "source"
     if (target.parent / ".complete").read_text().strip() != revision:
@@ -550,6 +678,13 @@ def activate(revision, *, transition=None):
         raise RuntimeError("Arthexis loopback port already occupied")
     if old and not DB.is_file():
         raise RuntimeError("missing existing database")
+    # The reviewed one-time legacy conversion remains unchanged; ordinary
+    # generation-4 upgrades use the shared local activation boundary.
+    if presentation and (old is None or generation(DB) == 4):
+        if transition is not None:
+            raise CutoverBlocked("before_image_drift")
+        activate_current(revision, target, old)
+        return
     # A root-only durable pending marker prevents blind retry after interruption.
     journal = ROOT / ".activation-pending"
     fd = os.open(journal, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)

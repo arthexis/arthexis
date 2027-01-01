@@ -79,3 +79,28 @@ image with the web-start gate still closed, then selects the release and
 explicitly reopens the web unit. Mail and provider admission remain
 separately guarded by the pending activation. If reopening is uncertain,
 retain the pending marker and fence instead of assuming safe rollback.
+
+### Normal 4.x activation through Ansibler
+
+The production bundle now vendors the pinned Ansibler controller probe,
+activation journal/gate/pointer orchestration, writer observation and SQLite
+reservation under `bootstrap/`. An installed compatible Ubuntu controller
+is preferred; the bundled wheels remain an offline fallback. The product
+venv remains independent.
+
+A generation-4 upgrade uses the shared lifecycle. The native Django migration
+plan, migration, seed and pending-migration check run against a private
+candidate under the existing service account; the live standalone store stays
+continuously reserved from the verified before-image through promotion.
+The product verifies integrity, foreign keys, generation and the exact
+release web listener before enabling it. Provider publication and timer state
+remain the existing product hooks. The one-time generation-2 conversion
+retains its separate reviewed custody edge; subsequent upgrades never
+repeat it. Failures before reopening may restore only a changed store, while
+failures after reopening retain custody and stop/fence without restoring.
+
+The existing native CI fixture now executes the actual local installer twice:
+legacy conversion with retained rollback evidence, then a normal 4.x revision
+using the installed Ubuntu Ansible controller and shared lifecycle. The
+fixture verifies custody, persisted publication receipt, provider service,
+generation, pointer, and no remaining activation fence or candidate work.

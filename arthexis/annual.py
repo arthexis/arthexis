@@ -19,6 +19,7 @@ from apps.annual.bitacoras import entries_for, links_for_reader
 from apps.annual.feed import edition
 from apps.annual.models import Bitacora, SubscriberBitacora
 from apps.annual.news_map import news_map
+from apps.annual.reading import reading_links
 from apps.annual.updates import updates
 from arthexis.public_web import public_view
 from arthexis.terminal import reader_can_view, visible_dossiers
@@ -48,10 +49,12 @@ def annual(request, month=None, day=None):
             del query["fecha"]
             return HttpResponsePermanentRedirect(canonical + ("?" + query.urlencode() if query else ""))
     anchors = {}
+    paper = edition(anchors=anchors)
     return render(request, "base/annual/index.html", {
         "canonical": canonical, "anchors": anchors,
         "cover_price": getattr(settings, "ANNUAL_COVER_PRICE", None),
-        "edition": edition(anchors=anchors), "almanac": almanac(), "context_links": contextual_links(),
+        "edition": paper, "almanac": almanac(),
+        "context_links": reading_links(paper["days"], anchors, contextual_links()),
         "bitacora_links": links_for_reader(),
     })
 

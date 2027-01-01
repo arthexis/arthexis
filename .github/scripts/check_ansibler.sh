@@ -12,7 +12,9 @@ git -C "$work/controller" checkout --quiet --detach FETCH_HEAD
 [[ "$(git -C "$work/controller" rev-parse HEAD)" == "$revision" ]]
 cmp "$root/bootstrap/controller.sh" "$work/controller/bootstrap/controller.sh"
 cmp "$root/bootstrap/controller_probe.py" "$work/controller/bootstrap/controller_probe.py"
-cmp "$root/deployment/production/sqlite_reservation.py" "$work/controller/bootstrap/sqlite_reservation.py"
+for helper in activation writer_observation sqlite_reservation; do
+    cmp "$root/bootstrap/$helper.py" "$work/controller/bootstrap/$helper.py"
+done
 python3.12 -m venv "$work/venv"
 python="$work/venv/bin/python"
 "$python" -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r "$work/controller/requirements-runtime.txt"

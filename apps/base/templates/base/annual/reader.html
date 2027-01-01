@@ -73,8 +73,10 @@ function calendar(key) {
   }
   if (grid.querySelector('[data-listing]')) add(nav,'p','●  Agenda del día');
 }
-function attribution(article, item, prefix='') {
-  add(article,'small',prefix+item.section+' · '+item.place);
+function attribution(article, item, prefix='', placeUrl) {
+  const label = add(article,'small',prefix+item.section+' · ');
+  if (placeUrl) contextLink(label,item.place,placeUrl);
+  else label.append(item.place);
   if (item.kind==='alternative') add(article,'small','Ficción · versión alternativa');
   else if (item.kind==='fiction') add(article,'small','Ficción · relato independiente');
   {% if campaign %}else add(article,'small','Historia documentada');{% endif %}
@@ -100,39 +102,39 @@ function copyField(parent, tag, field) {
   return block;
 }
 const contexts = JSON.parse(byId('context-links')?.textContent || '{}');
-function narrative(article, item, key) {
+function contextLink(parent, text, url) {
+  const a = add(parent,'a',text);
+  a.className = 'context';
+  a.href = url;
+  a.rel = 'noreferrer';
+  documentLink(a);
+  // Keep download hints in the accessible label without changing the prose.
+  a.textContent = text;
+}
+function narrative(article, item, entries) {
   const text = item.body;
-  const entries = contexts[key]?.[item.title];
   if (!entries || item.kind || typeof text!=='string') return copyField(article,'p',text);
   const line = add(article,'p');
-  const matches = [];
-  for (const [name,url] of Object.entries(entries)) {
-    const start = text.indexOf(name);
-    if (start<0) continue;
-    const end = start+name.length;
-    if (/[\p{L}\p{N}]/u.test((text[start-1] || '')+(text[end] || ''))) continue;
-    matches.push({name,url,start,end});
-  }
+  // Python offsets count Unicode code points, not UTF-16 units.
+  const points = Array.from(text);
   let cursor = 0;
-  for (const {name,url,start,end} of matches.sort((a,b)=>a.start-b.start)) {
-    if (start<cursor) continue;
-    line.append(text.slice(cursor,start));
-    const a = add(line,'a',name);
-    a.className = 'context';
-    a.href = url;
-    a.rel = 'noreferrer';
-    documentLink(a);
+  for (const [start,name,url] of entries) {
+    const end = start + Array.from(name).length;
+    if (start<cursor || points.slice(start,end).join('')!==name) continue;
+    line.append(points.slice(cursor,start).join(''));
+    contextLink(line,name,url);
     cursor = end;
   }
-  line.append(text.slice(cursor));
+  line.append(points.slice(cursor).join(''));
 }
 function story(parent, item, prefix='', key) {
   const article = add(parent,'article');
   const id = anchors[key]?.[days[key].indexOf(item)];
   if (id) article.id = id;
-  attribution(article,item,prefix);
+  const reading = id && !item.kind ? contexts[id] : undefined;
+  attribution(article,item,prefix,reading?.place);
   copyField(article,'h2',item.title);
-  narrative(article,item,key);
+  narrative(article,item,reading?.text);
   const biographies = id && !item.kind ? (bitacoras[id] || []).filter(row=>row.title===item.title) : [];
   if (biographies.length) {
     const context = add(article,'small');
@@ -176,6 +178,7 @@ function story(parent, item, prefix='', key) {
     const host = new URL(url).hostname;
     link(add(refs,'div'),host==='dai.mun.ca'?'The Western Star · 27 dic., p. 10':host.includes('wikipedia')?'Wikipedia · cronología diaria':host,url);
   }
+  for (const [label,url] of reading?.sources || []) link(add(refs,'div'),label,url);
   if (city) link(refs,'Mapa actual de la ciudad · OpenStreetMap','https://www.openstreetmap.org/#map=11/'+city.join('/'));
 }
 function culture(key) {
