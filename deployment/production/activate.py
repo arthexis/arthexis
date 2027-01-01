@@ -478,7 +478,7 @@ def prepare_presentation(target, snapshot, *, attempt=None):
     return candidate
 
 
-def install_candidate(candidate, reservation):
+def install_candidate(candidate, reservation, *, expected_digest=None):
     """Stage privately; the held SQLite reservation owns final promotion."""
     with tempfile.NamedTemporaryFile(dir=DATA, delete=False) as stage:
         with candidate.open("rb") as source:
@@ -487,7 +487,7 @@ def install_candidate(candidate, reservation):
         os.fsync(stage.fileno())
     staged = Path(stage.name)
     checksum = fingerprint(candidate)
-    if fingerprint(staged) != checksum:
+    if (expected_digest is not None and checksum != expected_digest) or fingerprint(staged) != checksum:
         raise RuntimeError("candidate copy mismatch")
     shutil.chown(staged, user="arthexis", group="arthexis")
     wait_stopped_writers()
@@ -517,14 +517,54 @@ def release_writer_gate(revision):
     sync_dir(ROOT)
 
 
-def activate_current(revision, target, old):
+def candidate_migration(source, operation, work, *, fresh=False):
+    command = [
+        str(source / "bootstrap/candidate_migration.py"), operation,
+        "--resource", "arthexis_store", "--project", str(source),
+        "--settings", "arthexis.settings", "--database", str(work / DB.name),
+    ]
+    if fresh:
+        command.append("--fresh")
+    run_as_arthexis(source, command, data_dir=work)
+
+
+def retain_candidate_receipts(work, evidence, candidate, uid, snapshot):
+    documents = {}
+    for name in ("migration-plan.json", "migration-applied.json", "migration-verified.json"):
+        path = work / name
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != uid
+                    or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1
+                    or not os.path.samestat(info, path.lstat())):
+                raise CutoverBlocked("candidate_validation_failed")
+            data = stream.read()
+        documents[name] = json.loads(data)
+        lifecycle_api.exclusive_record(evidence / name, data)
+    plan = documents["migration-plan.json"]
+    applied = documents["migration-applied.json"]
+    verified = documents["migration-verified.json"]
+    if (type(plan["pending"]) is not int or plan["pending"] < 0
+            or plan["state"] not in ("pending", "ready")
+            or applied["state"] not in ("migrated", "ready") or verified["state"] != "ready"
+            or any(re.fullmatch(r"[a-f0-9]{64}", report[key]) is None
+                   for report in (plan, applied, verified) for key in ("plan_sha256", "database_sha256"))
+            or (snapshot is not None and plan["database_sha256"] != fingerprint(snapshot))
+            or applied["pending"] != 0 or verified["pending"] != 0
+            or applied["plan_sha256"] != verified["plan_sha256"]
+            or verified["database_sha256"] != fingerprint(candidate)):
+        raise CutoverBlocked("candidate_validation_failed")
+    return verified["database_sha256"]
+
+
+def activate_current(revision, target, old, *, controller=None):
     """Ordinary 4.x activation through the pinned Ansibler lifecycle."""
     import pwd
 
     uid = pwd.getpwnam("arthexis").pw_uid
     evidence = Path(tempfile.mkdtemp(prefix=revision + "-", dir=BACKUPS))
     snapshot = evidence / "before.sqlite3" if old else None
-    attempt = lifecycle_api.Activation(ROOT, evidence, revision, target)
+    attempt = lifecycle_api.Activation(ROOT, evidence, revision, target, controller=controller)
     writer = observation_api.WriterObservation(
         units=(SERVICE, "arthexis-mail.timer", "arthexis-mail.service",
                "arthexis-store-preparation.service", "arthexis-schema-maintenance.service",
@@ -538,6 +578,7 @@ def activate_current(revision, target, old):
     reservation = None
     work = None
     candidate = None
+    candidate_digest = None
     promoted = False
 
     def close_reservation():
@@ -569,7 +610,7 @@ def activate_current(revision, target, old):
             raise CutoverBlocked("candidate_validation_failed")
 
     def prepare(transaction):
-        nonlocal reservation, work, candidate
+        nonlocal reservation, work, candidate, candidate_digest
         try:
             if snapshot:
                 inspect_store()
@@ -587,13 +628,14 @@ def activate_current(revision, target, old):
                 shutil.chown(candidate, user="arthexis", group="arthexis")
             # Native Django graph and seed execute as the service account
             # against the isolated candidate, never the reserved live store.
-            migrate(target, ["migrate", "--noinput", "--plan"], data_dir=work)
-            migrate(target, ["migrate", "--noinput"], data_dir=work)
+            candidate_migration(target, "plan", work, fresh=snapshot is None)
+            candidate_migration(target, "apply", work)
             migrate(target, ["seed"], data_dir=work)
-            migrate(target, ["migrate", "--check"], data_dir=work)
+            candidate_migration(target, "verify", work)
             observe()
             reservation_api.standalone(candidate, uid)
             verify_store(candidate)
+            candidate_digest = retain_candidate_receipts(work, evidence, candidate, uid, snapshot)
         except BaseException:
             close_reservation()
             raise
@@ -603,11 +645,11 @@ def activate_current(revision, target, old):
         try:
             if reservation is not None:
                 try:
-                    install_candidate(candidate, reservation)
+                    install_candidate(candidate, reservation, expected_digest=candidate_digest)
                 finally:
                     promoted = reservation.replaced
             else:
-                if os.path.lexists(DB):
+                if os.path.lexists(DB) or fingerprint(candidate) != candidate_digest:
                     raise CutoverBlocked("store_identity")
                 # Fresh install, not an overwrite of an unrecognized store.
                 os.link(candidate, DB, follow_symlinks=False)
@@ -619,6 +661,8 @@ def activate_current(revision, target, old):
 
     def verify():
         verify_store(DB)
+        if fingerprint(DB) != candidate_digest:
+            raise CutoverBlocked("candidate_install_failed")
 
     def start_and_verify():
         run("systemctl", "start", SERVICE)
@@ -652,7 +696,7 @@ def activate_current(revision, target, old):
     print("activated")
 
 
-def activate(revision, *, transition=None):
+def activate(revision, *, transition=None, controller=None):
     target = ROOT / "releases" / revision / "source"
     if (target.parent / ".complete").read_text().strip() != revision:
         raise RuntimeError("incomplete release")
@@ -683,7 +727,7 @@ def activate(revision, *, transition=None):
     if presentation and (old is None or generation(DB) == 4):
         if transition is not None:
             raise CutoverBlocked("before_image_drift")
-        activate_current(revision, target, old)
+        activate_current(revision, target, old, controller=controller)
         return
     # A root-only durable pending marker prevents blind retry after interruption.
     journal = ROOT / ".activation-pending"
@@ -907,7 +951,7 @@ def enabled(unit, verb):
     return result.returncode == 0
 
 
-def handoff(revision):
+def handoff(revision, *, controller=None):
     target = ROOT / "releases" / revision / "source"
     if not presentation_release(target):
         raise RuntimeError("expected 4.x release")
@@ -945,7 +989,7 @@ def handoff(revision):
             wait_stopped_writers(providers_only=True)
             if inspect_store() != identity:
                 raise RuntimeError("store changed during drain")
-        activate(revision, transition=transition)
+        activate(revision, transition=transition, controller=controller)
     except Exception:
         if old and not os.path.lexists(ROOT / ".activation-pending") and pointer.resolve() == old:
             ready(old)
@@ -969,7 +1013,7 @@ def handoff(revision):
 
 
 def main():
-    if (len(sys.argv) != 3 or os.geteuid() != 0 or socket.gethostname().split(".")[0] != sys.argv[2]
+    if (len(sys.argv) not in (3, 5) or os.geteuid() != 0 or socket.gethostname().split(".")[0] != sys.argv[2]
             or not re.fullmatch(r"[a-f0-9]{40}", sys.argv[1])):
         raise SystemExit("exact ABB root and revision required")
     os.umask(0o077)
@@ -979,7 +1023,10 @@ def main():
         if os.path.lexists(ROOT / ".activation-pending") or os.path.lexists(ROOT / ".writer-fence"):
             raise RuntimeError("previous activation must be reconciled")
         try:
-            handoff(sys.argv[1])
+            if len(sys.argv) == 5:
+                handoff(sys.argv[1], controller=(sys.argv[3], sys.argv[4]))
+            else:
+                handoff(sys.argv[1])
         except Exception as error:
             # Bounded latest failure; read through the existing authorized
             # operator observation route. Never persist raw error text.

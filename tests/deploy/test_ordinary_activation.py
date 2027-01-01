@@ -1,5 +1,6 @@
 """The ordinary 4.x adapter uses a private candidate and shared lifecycle."""
 import importlib.util
+import json
 import os
 import sqlite3
 from contextlib import closing
@@ -52,29 +53,41 @@ def ordinary(tmp_path, monkeypatch):
 
     # The source lock is held in this process; the fixture must never open a
     # second live descriptor, even in its assertion.
-    def migrate_candidate(source, command, *, data_dir):
+    def run_candidate(source, operation, data_dir, *, fresh=False):
         assert source == target and data_dir != data
         assert (root / ".writer-fence").exists()
-        commands.append(command)
-        with closing(sqlite3.connect(data_dir / db.name)) as conn:
-            if command == ["migrate", "--noinput"]:
+        commands.append(operation)
+        candidate = data_dir / db.name
+        if operation == "apply":
+            with closing(sqlite3.connect(candidate)) as conn:
                 conn.execute("UPDATE example SET value=4")
                 conn.commit()
+        name = {"plan": "migration-plan.json", "apply": "migration-applied.json", "verify": "migration-verified.json"}[operation]
+        receipt = data_dir / name
+        receipt.write_text(json.dumps({"state": "ready", "pending": 0, "plan_sha256": "a" * 64,
+                                       "database_sha256": app.fingerprint(candidate)}))
+        receipt.chmod(0o600)
 
-    monkeypatch.setattr(app, "migrate", migrate_candidate)
+    def seed(source, command, *, data_dir):
+        assert command == ["seed"]
+        commands.append("seed")
+
+    monkeypatch.setattr(app, "candidate_migration", run_candidate)
+    monkeypatch.setattr(app, "migrate", seed)
     return root, data, backups, revision, old, target, db, original, commands
 
 
 def test_ordinary_activation_runs_native_graph_in_private_candidate(ordinary):
     root, data, backups, revision, old, target, db, original, commands = ordinary
-    app.activate_current(revision, target, str(old))
-    assert commands == [["migrate", "--noinput", "--plan"], ["migrate", "--noinput"],
-                        ["seed"], ["migrate", "--check"]]
+    app.activate_current(revision, target, str(old), controller=("installed", "2.16.3"))
+    assert commands == ["plan", "apply", "seed", "verify"]
     assert (root / "current").resolve() == target
     with closing(sqlite3.connect(db)) as conn:
         assert conn.execute("SELECT value FROM example").fetchone() == (4,)
     receipt, = backups.glob(revision + "-*/activated.json")
     assert (receipt.parent / "before.sqlite3").read_bytes() == original
+    assert json.loads(receipt.read_text().splitlines()[0])["controller"] == {"source": "installed", "core": "2.16.3"}
+    assert json.loads((receipt.parent / "migration-verified.json").read_text())["pending"] == 0
     assert not list(data.glob(".ordinary-candidate-*"))
 
 
@@ -108,3 +121,22 @@ def test_ordinary_health_failure_does_not_restore_after_writer_reopen(ordinary, 
     assert (root / ".writer-fence").exists()
     assert (root / ".activation-pending").exists()
     assert len(list(backups.glob(revision + "-*/before.sqlite3"))) == 1
+
+
+def test_ordinary_rejects_candidate_drift_after_verified_receipt(ordinary, monkeypatch):
+    root, data, backups, revision, old, target, db, original, commands = ordinary
+    retain = app.retain_candidate_receipts
+
+    def drift(work, evidence, candidate, uid, snapshot):
+        digest = retain(work, evidence, candidate, uid, snapshot)
+        with closing(sqlite3.connect(candidate)) as conn:
+            conn.execute("UPDATE example SET value=9")
+            conn.commit()
+        return digest
+
+    monkeypatch.setattr(app, "retain_candidate_receipts", drift)
+    with pytest.raises(RuntimeError, match="candidate copy mismatch"):
+        app.activate_current(revision, target, str(old))
+    assert db.read_bytes() == original
+    assert (root / "current").resolve() == old
+    assert len(list(backups.glob(revision + "-*/rolled-back.json"))) == 1

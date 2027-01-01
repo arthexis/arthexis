@@ -16,6 +16,7 @@ prepare_ansible_controller() {
         *) printf '%s\n' 'No Python interpreter available to select the Ansible controller.' >&2; return 1 ;;
     esac
     if controller=$("$detector" -I -B "$bundle_root/bootstrap/controller_probe.py" "$lock"); then
+        controller_source=installed
         printf '%s\n' 'Ansible controller: compatible installed environment' >&2
     else
         detail=${controller:-'controller probe failed. Consult the bundle controller lock.'}
@@ -24,6 +25,7 @@ prepare_ansible_controller() {
             printf '%s\n' 'Provide a supported interpreter with venv via ANSIBLER_CONTROLLER_PYTHON; no host packages were changed.' >&2
             return 1
         fi
+        controller_source=bundled
         printf '%s\n' 'Ansible controller: isolated offline environment' >&2
         warning="No compatible local Ansible controller; using bundled wheels temporarily. $detail Install a compatible local Ansible to avoid repeated controller setup."
         printf 'WARNING: %s\n' "$warning" >&2
@@ -36,4 +38,5 @@ prepare_ansible_controller() {
             --isolated --no-index --only-binary=:all: --require-hashes \
             --find-links "$wheelhouse" -r "$lock"
     fi
+    controller_version=$("$controller" -I -B -c 'import ansible; print(ansible.__version__)')
 }

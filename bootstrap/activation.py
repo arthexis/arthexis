@@ -67,7 +67,15 @@ def checked_record(path: Path) -> bytes:
 class Activation:
     """One activation attempt, with no automatic replay of an interrupted attempt."""
 
-    def __init__(self, root: Path, evidence: Path, revision: str, target: Path):
+    def __init__(
+        self,
+        root: Path,
+        evidence: Path,
+        revision: str,
+        target: Path,
+        *,
+        controller: tuple[str, str] | None = None,
+    ):
         private_directory(root)
         private_directory(evidence)
         require(stat.S_IMODE(evidence.stat().st_mode) == 0o700, "activation_evidence")
@@ -80,6 +88,13 @@ class Activation:
             "activation_target",
         )
         private_directory(target)
+        if controller is not None:
+            require(
+                controller[0] in ("installed", "bundled")
+                and re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?", controller[1]) is not None,
+                "activation_controller",
+            )
+        self.controller = controller
         self.root = root
         self.evidence = evidence
         self.revision = revision
@@ -107,9 +122,10 @@ class Activation:
             require(previous.is_relative_to(self.root / "releases"), "activation_pointer")
             private_directory(previous)
             self.previous = str(previous)
-        self.record = json.dumps(
-            {"previous": self.previous, "target": str(self.target)}
-        ).encode()
+        data: dict[str, object] = {"previous": self.previous, "target": str(self.target)}
+        if self.controller is not None:
+            data["controller"] = {"source": self.controller[0], "core": self.controller[1]}
+        self.record = json.dumps(data).encode()
         exclusive_record(self.pending, self.record)
         exclusive_record(self.gate, (self.revision + "\n").encode())
         self.started = True

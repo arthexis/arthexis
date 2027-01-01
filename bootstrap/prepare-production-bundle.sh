@@ -19,8 +19,11 @@ git -C "$source" checkout --quiet --detach FETCH_HEAD
 [[ "$(git -C "$source" rev-parse HEAD)" == "$revision" ]]
 cmp "$root/bootstrap/controller.sh" "$source/bootstrap/controller.sh"
 cmp "$root/bootstrap/controller_probe.py" "$source/bootstrap/controller_probe.py"
-for helper in activation writer_observation sqlite_reservation; do
+for helper in activation writer_observation sqlite_reservation candidate_migration; do
     cmp "$root/bootstrap/$helper.py" "$source/bootstrap/$helper.py"
+done
+for module in django_migrate sqlite_snapshot; do
+    cmp "$root/bootstrap/$module.py" "$source/extensions/gway/plugins/modules/$module.py"
 done
 "$python" -I -B "$source/bootstrap/sync_pins.py" --check
 mkdir "$root/bundle/controller"
