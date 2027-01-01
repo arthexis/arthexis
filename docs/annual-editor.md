@@ -8,12 +8,12 @@ No existe acceso para jugadores ni publicación pública de campañas.
 
 ## Edición por MCP
 
-La integración está desactivada por defecto. ANNUAL_MCP_ENABLED controla tanto el catálogo como las llamadas directas. Se requiere autorización independiente para su activación.
+Las herramientas editoriales se registran con el proveedor Drive existente al desplegar Arthexis. No requieren un interruptor ni una autorización de activación adicional. Cada llamada sigue usando la identidad autenticada, su alcance y la asociación vigente del operador.
 
 El perfil seleccionado es `historical`. Su contrato de noticias y Bitácoras,
 pruebas y requisitos de acceso están en [Federación editorial](annual-federation.md).
 No habilita campañas. El ejemplo siguiente corresponde exclusivamente
-al perfil previo `campaigns`, que también requiere autorización separada.
+al perfil previo `campaigns`, que es excluyente del perfil histórico.
 
 ### Perfil de campañas
 
