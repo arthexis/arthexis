@@ -1,0 +1,29 @@
+name: Native application cutover
+on:
+  pull_request:
+    paths:
+      - 'deployment/production/**'
+      - 'deploy.sh'
+      - '.github/workflows/native-cutover.yml'
+permissions:
+  contents: read
+jobs:
+  systemd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: arthexis/gway-remote
+          ref: 94aabcebc4a4b4c0717f8fb19863a7ab8bd66343
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: product
+          fetch-depth: 0
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y ansible-core python3-venv
+      - name: Exercise rollback and offline activation with legacy read bits
+        run: |
+          sed -i '/^point = app.point/i app.DB.chmod(0o644)' tests/fixtures/abb-cutover/exercise.py
+          sudo bash tests/fixtures/abb-cutover/rehearse.sh

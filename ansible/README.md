@@ -15,7 +15,7 @@ checked separately until the typed lifecycle can establish the effect and
 execution context. No secrets or inventory are committed.
 
 The existing required **python / Quality** job installs Ansibler 0.8.0 from
-an exact reviewed source revision (candidate a007e9e, maintained Core 2.21.7) and its hash-locked runtime, validates the
+the exact reviewed source revision in `.ansibler-revision` and its hash-locked runtime, validates the
 release declaration, all hook files and the readiness playbook, verifies
 rejection of an invalid fixture and Ansible syntax. It exercises the root
 launcher from an exported bundle. The

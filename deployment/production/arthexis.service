@@ -1,0 +1,26 @@
+[Unit]
+Description=Arthexis developer hub
+After=network.target
+[Service]
+User=arthexis
+Group=arthexis
+Slice=arthexis.slice
+WorkingDirectory=/opt/arthexis/current
+EnvironmentFile=/etc/arthexis/runtime.env
+EnvironmentFile=-/etc/arthexis/site.env
+EnvironmentFile=-/etc/arthexis/mail.env
+Environment=ARTHEXIS_DATA_DIR=/var/lib/arthexis
+Environment=ARTHEXIS_ALLOWED_HOSTS=arthexis.com,www.arthexis.com,127.0.0.1,localhost
+Environment=ARTHEXIS_DEBUG=0
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/arthexis/current/.venv/bin/daphne -b 127.0.0.1 -p 8888 arthexis.asgi:application
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/arthexis
+UMask=0077
+[Install]
+WantedBy=multi-user.target
