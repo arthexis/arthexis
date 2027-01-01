@@ -21,6 +21,12 @@ h2{font:600 clamp(28px,4vw,42px)/1.2 Oswald,sans-serif;margin:24px 0 4px}
 .timeline a{overflow-wrap:anywhere}
 .related{margin-top:10px;padding:8px 12px;background:#ebe2ca}
 .related a{display:block}
+.terminal-nav{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:16px 0}
+.terminal-nav form{margin:0}.terminal-nav button{font:inherit;color:#843219;background:none;border:0;text-decoration:underline;cursor:pointer}
+.dossier{margin:24px 0;padding:16px;border:3px double #743122;background:#ebe2ca}
+.dossier h3{margin:0 0 8px;font:600 27px/1.2 Oswald,sans-serif}
+.dossier h4{font:600 21px/1.2 Oswald,sans-serif;margin-bottom:4px}
+.dossier p{margin:4px 0 12px;font-size:17px}
 @media(max-width:580px){.timeline li{grid-template-columns:1fr;gap:6px}.strip{letter-spacing:0}.timeline .in1967{padding-left:7px}}
 </style>
 </head>
@@ -28,11 +34,27 @@ h2{font:600 clamp(28px,4vw,42px)/1.2 Oswald,sans-serif;margin:24px 0 4px}
 <header><div class="strip"><a href="{% url 'annual-1967' %}">← Volver al diario</a><span>Bitácoras de Terminal · Archivo retrospectivo</span></div>
 <h1>El Correo del Mundo</h1></header>
 <main>
+<nav class="terminal-nav" aria-label="Acceso a Terminal">{% if terminal_reader %}
+<a href="{% url 'terminal-siddhis' %}">Biblioteca de Siddhis</a>
+<a href="{% url 'terminal-profile' %}">Manejar Suscripción</a>
+<form method="post" action="{% url 'terminal-logout' %}">{% csrf_token %}<button type="submit">Cerrar sesión</button></form>
+{% else %}<a href="{% url 'terminal-login' %}?next={{ request.path|urlencode }}">Acceso a Terminal</a>{% endif %}</nav>
 <h2>{% if bitacora %}{{ bitacora.name }}{% else %}Bitácoras de Terminal{% endif %}</h2>
 <p class="intro">{% if bitacora %}{{ bitacora.summary }}{% else %}Personajes que ayudan a comprender el mundo de 1967, vistos a través de su trayectoria.{% endif %}
 Las cronologías son retrospectivas: separan los hechos de 1967 de los anteriores y posteriores. Las fechas de documentos y sucesos pueden diferir de la fecha de edición del diario.</p>
 {% if bitacora %}
 <nav><a href="{% url 'annual-bitacoras' %}">← Bitácoras de Terminal</a></nav>
+{% if dossier %}
+<section class="dossier" aria-labelledby="terminal-heading">
+<small>Expediente de ficción · Acceso autenticado</small>
+<h3 id="terminal-heading">Habilidades documentadas</h3>
+{% for ability in dossier.abilities.all %}
+<article><h4>{{ ability.name }} (<a href="{% url 'terminal-siddhi' ability.siddhi %}#nivel-{{ ability.level }}">{{ ability.get_siddhi_display }} {{ ability.level }}</a>)</h4>
+<p>{{ ability.description }}</p></article>
+{% endfor %}
+<h4>Veredicto de la Institución · Restricción común</h4><p>{{ dossier.restriction }}</p>
+</section>
+{% endif %}
 <ol class="timeline">
 {% for entry in entries %}
 <li id="{{ entry.slug }}"{% if entry.era == "1967" %} class="in1967"{% endif %}>
@@ -51,7 +73,10 @@ Las cronologías son retrospectivas: separan los hechos de 1967 de los anteriore
 <div class="index">
 {% for log in logs %}
 <article><h3><a href="{% url 'annual-bitacora' log.slug %}">{{ log.name }}</a></h3><p>{{ log.summary }}</p></article>
-{% empty %}<p>No hay bitácoras publicadas todavía.</p>{% endfor %}
+{% empty %}<p>No hay bitácoras históricas publicadas todavía.</p>{% endfor %}
+{% for log in subscriber_logs %}
+<article><small>Bitácora de suscriptor · Acceso reservado</small><h3><a href="{% url 'terminal-subscriber-bitacora' log.slug %}">{{ log.name }}</a></h3><p>{{ log.summary }}</p></article>
+{% endfor %}
 </div>
 {% endif %}
 </main>

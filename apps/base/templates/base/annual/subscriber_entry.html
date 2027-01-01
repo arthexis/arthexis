@@ -1,0 +1,4 @@
+{% extends "base/annual/subscriber_base.html" %}
+{% block title %}Evento de bitácora{% endblock %}
+{% block content %}<h2>{% if entry %}Editar evento{% else %}Agregar evento{% endif %}</h2>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Guardar evento</button> <a href="{% url 'terminal-profile' %}">Cancelar</a></form>{% endblock %}

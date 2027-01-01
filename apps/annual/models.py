@@ -1,5 +1,6 @@
 """The public record and private variants have distinct, fixed identities."""
 from datetime import date
+from uuid import uuid4
 
 from django.conf import settings
 from django.db import models
@@ -340,3 +341,124 @@ class BitacoraEditReceipt(ImmutableModel):
         default_permissions = ()
         indexes = [models.Index(fields=("bitacora_slug", "entry_slug", "-id"),
                                 name="annual_bitacora_edit_target")]
+
+
+class TerminalDossier(models.Model):
+    """Fictional, authenticated-only assessment, not historical evidence."""
+
+    bitacora = models.OneToOneField(Bitacora, on_delete=models.PROTECT, related_name="terminal_dossier")
+    restriction = models.CharField(max_length=2000)
+    published = models.BooleanField(default=False, help_text="Visible only to authenticated active readers.")
+
+    class Meta:
+        default_permissions = ()
+        verbose_name = "Expediente de Terminal"
+        verbose_name_plural = "Expedientes de Terminal"
+
+    def __str__(self):
+        return str(self.bitacora)
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class TerminalAbility(models.Model):
+    """One observed ability, classified by the Institution after observation."""
+
+    CLASSIFICATIONS = (
+        ("anima", "Aṇimā"), ("mahima", "Mahimā"), ("garima", "Garimā"),
+        ("laghima", "Laghimā"), ("prapti", "Prāpti"), ("prakamya", "Prākāmya"),
+        ("ishitva", "Īśitva"), ("vashitva", "Vaśitva"),
+    )
+    dossier = models.ForeignKey(TerminalDossier, on_delete=models.PROTECT, related_name="abilities")
+    name = models.CharField(max_length=180)
+    description = models.CharField(max_length=2000)
+    siddhi = models.CharField(max_length=12, choices=CLASSIFICATIONS)
+    level = models.PositiveSmallIntegerField(choices=[(n, str(n)) for n in range(1, 6)])
+
+    class Meta:
+        default_permissions = ()
+        ordering = ("siddhi", "level", "name")
+        verbose_name = "Habilidad observada"
+        verbose_name_plural = "Habilidades observadas"
+        constraints = [
+            models.UniqueConstraint(fields=("dossier", "siddhi", "level"), name="annual_terminal_ability_level"),
+            models.UniqueConstraint(fields=("dossier", "name"), name="annual_terminal_ability_name"),
+            models.CheckConstraint(condition=Q(level__gte=1, level__lte=5), name="annual_terminal_level_bounds"),
+            models.CheckConstraint(condition=Q(siddhi__in=("anima", "mahima", "garima", "laghima", "prapti",
+                                                           "prakamya", "ishitva", "vashitva")),
+                                   name="annual_terminal_siddhi_class"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class SubscriberBitacora(models.Model):
+    """Reader-authored material is separate from the editorial historical record."""
+
+
+    owner = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    slug = models.UUIDField(default=uuid4, unique=True, editable=False)
+    name = models.CharField(max_length=180)
+    summary = models.TextField(max_length=6000)
+
+    class Meta:
+        ordering = ("name", "slug")
+        default_permissions = ()
+
+
+class SubscriberEntry(models.Model):
+    bitacora = models.ForeignKey(SubscriberBitacora, on_delete=models.CASCADE, related_name="entries")
+    start = models.DateField()
+    end = models.DateField()
+    precision = models.CharField(max_length=5, choices=BitacoraEntry.PRECISIONS)
+    title = models.CharField(max_length=180)
+    summary = models.TextField(max_length=6000)
+    place = models.CharField(max_length=160, blank=True)
+    source_url = models.URLField(max_length=1000, blank=True)
+    evidence = models.CharField(max_length=400, blank=True)
+    context = models.BooleanField(default=False)
+    revisions = models.ManyToManyField(Revision, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ("start", "end", "pk")
+        default_permissions = ()
+        constraints = [models.CheckConstraint(
+            condition=Q(precision__in=("day", "month", "year", "range")) & Q(end__gte=models.F("start")) &
+                (Q(precision="day", end=models.F("start")) | (~Q(precision="day") & Q(end__gt=models.F("start")))),
+            name="annual_subscriber_interval")]
+
+    DAY, MONTH, YEAR, RANGE = BitacoraEntry.DAY, BitacoraEntry.MONTH, BitacoraEntry.YEAR, BitacoraEntry.RANGE
+    date_label = BitacoraEntry.date_label
+    machine_date = BitacoraEntry.machine_date
+    era = BitacoraEntry.era
+
+    def clean(self):
+        from calendar import monthrange
+        from urllib.parse import urlsplit
+        from django.core.exceptions import ValidationError
+
+        if self.start and self.end:
+            if self.end < self.start or (self.precision == self.DAY and self.end != self.start):
+                raise ValidationError({"end": "Comprueba los límites del intervalo."})
+            if self.precision == self.MONTH and (self.start.day != 1 or self.end != date(
+                    self.start.year, self.start.month, monthrange(self.start.year, self.start.month)[1])):
+                raise ValidationError({"end": "Usa los límites completos del mes."})
+            if self.precision == self.YEAR and (self.start != date(self.start.year, 1, 1)
+                                                or self.end != date(self.start.year, 12, 31)):
+                raise ValidationError({"end": "Usa los límites completos del año."})
+            if self.precision == self.RANGE and self.start >= self.end:
+                raise ValidationError({"end": "Un intervalo requiere dos días distintos."})
+        if self.source_url:
+            try:
+                url = urlsplit(self.source_url)
+                if url.scheme != "https" or not url.hostname or url.username is not None or url.password is not None:
+                    raise ValueError
+            except ValueError:
+                raise ValidationError({"source_url": "La referencia debe ser HTTPS sin credenciales."})
