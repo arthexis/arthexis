@@ -40,6 +40,11 @@ def initialize(db: Path):
 def verify_entrypoints(release: Path, lab: Path, env: dict[str, str]) -> None:
     """Run committed service commands against the private migrated fixture."""
     import yaml
+    assert not (release / "transition").exists()
+    assert not (release / "bin/arthexis-drive").exists()
+    assert {p.name for p in (release / "apps").iterdir() if p.is_dir() and not p.name.startswith("_")} == {
+        "annual", "base", "governance"
+    }
 
     entrypoints = {
         "arthexis.service": "arthexis-web 8888",

@@ -39,7 +39,7 @@ py-modules = ["manage"]
 "apps.base" = ["templates/**/*.html", "templates/**/*.txt"]
 
 [tool.setuptools.packages.find]
-include = ["apps*", "arthexis*", "scripts*"]
+include = ["apps*", "arthexis*"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "arthexis.settings"
