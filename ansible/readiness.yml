@@ -1,0 +1,27 @@
+---
+# Product-owned readiness contract. Host admission and service changes remain
+# the responsibility of the deployment controller.
+- name: Verify Arthexis application readiness
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Read local application health
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ arthexis_health_port }}/health/"
+        headers:
+          Host: "{{ arthexis_health_host }}"
+        method: GET
+        status_code: [200]
+        return_content: true
+        follow_redirects: none
+        use_proxy: false
+        timeout: 2
+      register: arthexis_health
+      retries: 10
+      delay: 1
+      until: >-
+        arthexis_health.status == 200 and
+        arthexis_health.json | default({}) == {'status': 'ok'}
+      changed_when: false
