@@ -146,7 +146,12 @@ def check_raw(page, origin):
         assert bits[row][col] == "1" or (row, col) in ((2, 16), (1, 14))
         picker.select_option("1972")
         expect(text).to_be_hidden()
-        expect(page.locator("#rawError")).to_contain_text(bits[row])
+        reading = page.locator("#rawError")
+        expect(reading.locator("mark")).to_have_count(1)
+        expect(reading.locator("mark")).to_contain_text(f"fila {row+1} · columna")
+        assert bits[row] not in reading.inner_text()
+        assert reading.inner_text().endswith("DO GIVE UP\n")
+        assert ("DO NOT" in reading.inner_text()) == (row != 0)
         picker.select_option("1967")
         assert paper.locator("path").nth(1).get_attribute("d") == raw
         if col == 79:
@@ -472,6 +477,7 @@ def main():
         execute("XIV", False)
         assert len(workers) == 5
         assert not blocked, blocked
+        page.close()
         other = browser.new_page()
         other.goto(origin + "/intercal-67")
         picker = other.locator("#edition")
@@ -538,7 +544,9 @@ def main():
         expect(source).to_have_value(program)
         assert other.url == origin + "/intercal"
         assert other.evaluate("sessionStorage.getItem('intercal.return-source.v1')") is None
+        other.close()
         mobile = browser.new_page(has_touch=True, viewport={"width": 390, "height": 900})
+        mobile.add_init_script("Object.defineProperty(navigator,'connection',{value:{saveData:true}})")
         mobile.goto(origin + "/intercal")
         original = "DO :1 <- '.1$#2'~'.3$#4'\nPLEASE READ OUT :1\nDO GIVE UP\n"
         text = mobile.locator("#source")
@@ -570,6 +578,7 @@ def main():
         check_reserved_hold(mobile, origin)
         check_label_guards(mobile, origin)
         desktop = browser.new_page(viewport={"width": 1366, "height": 900})
+        desktop.add_init_script("Object.defineProperty(navigator,'connection',{value:{saveData:true}})")
         check_raw(desktop, origin)
         check_float(desktop, origin)
         check_float(mobile, origin)

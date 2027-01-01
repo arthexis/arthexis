@@ -288,7 +288,7 @@ function documentData() {
       const file = find(cell.file);
       item.id = file.id;
       item.name = file.name;
-      if (file.raw) item.r80 = {base:file.raw.base,rows:file.raw.rows};
+      if (file.raw) item.r80 = {base:file.raw.base,rows:file.raw.rows,draft:file.raw.draft};
       item.execution_count = running === cell ? null : cell.count;
       item.outputs = cell.output.textContent ? [{
         output_type: "stream", name: cell.status.textContent.includes("Error") ? "stderr" : "stdout",
@@ -357,7 +357,9 @@ function validate(book) {
       const {base,rows} = item.r80;
       if (typeof base!=="string" || bytes(base)>65536 || base.includes("\0") ||
           !Array.isArray(rows) || !rows.length || !rows.every(r=>typeof r==="string" && /^[01]{80}$/.test(r))) throw Error();
-      file.raw = {base,rows};
+      const draft = item.r80.draft;
+      if (draft!==undefined && (typeof draft?.text!=="string" || bytes(draft.text)>65536)) throw Error();
+      file.raw = {base,rows,draft};
     }
     return {file,input};
   });

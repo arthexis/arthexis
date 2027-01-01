@@ -40,7 +40,10 @@ function checkReset() {
   if (!resetting) {
     resetting = true;
     clearTab(live);
-    location.replace(location.pathname);
+    // The selector can change without changing the URL. Restore this tab's
+    // actual edition, even if another tab initiated the reset.
+    const cards = document.getElementById("edition")?.value==="1967";
+    location.replace(location.pathname+(cards ? "?edition=1967" : ""));
   }
   return true;
 }
@@ -76,7 +79,7 @@ export function verify(list) {
     if (file.raw) {
       const {base,rows} = file.raw;
       if (typeof base!=="string" || !Array.isArray(rows) || !rows.length || file.text) throw Error();
-      file.raw = project(base,rows).raw;
+      file.raw = project(base,rows,file.raw.draft).raw;
       if (!file.raw) throw Error();
     }
     names.add(folded(file.name));

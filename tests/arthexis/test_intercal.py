@@ -53,7 +53,7 @@ def test_pinned_members(client, monkeypatch, tmp_path):
         )
         archive.writestr("site/sbom.cdx.json", json.dumps({
             "metadata": {"component": {"version": intercal.REVISION}},
-            "components": [{"name": name, "version": "abcde123" * 5} for name in (
+            "components": [{"name": name, "version": "abcde123" * 5, "description": "Arthexis fork of 1.23."} for name in (
                 "C-INTERCAL emitter", "C-INTERCAL libick and headers")],
         }))
         archive.writestr("site/ick.wasm", b"wasm")
@@ -66,7 +66,8 @@ def test_pinned_members(client, monkeypatch, tmp_path):
     try:
         for url in ("/intercal", "/uranus", "/intercal/ui/runtime.js", "/uranus/ui/uranus.js"):
             assert client.get(url).status_code == 200
-        assert b"abcde123" * 5 in client.get("/intercal/ui/edition.js").content
+        selector = client.get("/intercal/ui/edition.js").content
+        assert b'const version = "1.23"' in selector and b"abcde123" not in selector
         assert client.get("/intercal/ui/programs.js").status_code == 200
         worker = client.get(BASE + "site/engine.mjs")
         assert b"-DHAVE_STDARG_H=1" in worker.content
@@ -91,3 +92,25 @@ def test_pinned_members(client, monkeypatch, tmp_path):
         assert client.post(BASE + "site/worker.mjs").status_code == 405
     finally:
         intercal._archive.cache_clear()
+
+def test_compiler_version_requires_an_attested_pair(monkeypatch):
+    emitter = {"name": "C-INTERCAL emitter", "version": "a"*40}
+    runtime = {"name": "C-INTERCAL libick and headers", "version": "a"*40}
+    pair = {"metadata": {"component": {"version": intercal.REVISION}}, "components": [emitter, runtime]}
+
+    class Release:
+        def read(self, path):
+            assert path == "site/sbom.cdx.json"
+            return json.dumps(pair)
+
+    monkeypatch.setattr(intercal, "_release", Release)
+    assert intercal._compiler_version() == b""
+    emitter["description"] = "Version 3.1 of another tool. Arthexis fork of 2.01.3. Wasm."
+    assert intercal._compiler_version() == b"2.01.3"
+    runtime["version"] = "b"*40
+    assert intercal._compiler_version() == b""
+    emitter["version"] = runtime["version"]
+    emitter["description"] = "Arthexis fork of 4.05."
+    assert intercal._compiler_version() == b"4.05"
+    pair["metadata"]["component"]["version"] = "c"*40
+    assert intercal._compiler_version() == b""
