@@ -56,13 +56,40 @@ unrelated services. The eventual cutover retains the existing owner-only manual
 entry point, with no push-to-main or parallel release mechanism. See
 [test audit](test-audit.md) for redundant tests and remaining evidence.
 
-The six files under `assets/systemd/` are the byte-identical product unit
-baselines extracted from the reviewed GWay Remote revision linked above.
-They are not installed by this PR. Preserve their resource limits, sandboxing,
+The six files under `assets/systemd/` retain the product unit baselines
+from the reviewed GWay Remote revision linked above, with the three
+`ExecStart` directives now bound to the product entrypoints. They are not
+installed by this PR. Preserve their resource limits, sandboxing,
 mail timer behavior, private socket limits and activation guards in the
 migration. The controller must resolve the effective relay group and all
 other node-dependent values from authority data before applying a unit; the
 historical baseline does not grant permission to use it on another host.
+
+## Stable service entrypoints
+
+| Unit | Executable in the active release | Runtime behavior |
+| --- | --- | --- |
+| `arthexis.service` | `current/bin/arthexis-web 8888` | Loopback Daphne ASGI server |
+| `arthexis-mail.service` | `current/bin/arthexis-mail` | Bounded Django oneshot, scheduled by `arthexis-mail.timer` |
+| `arthexis-drive@.service` | `current/bin/arthexis-drive` | Private socket-activated Django session, launched by `arthexis-drive.socket` |
+
+`release.yml` declares stable current/previous paths. The wrappers resolve
+their own release and use its Python environment; they do not invoke
+Ansibler, Git or the network to find their installation. Each `exec`
+preserves process identity, exit status and standard streams. The unit
+identity, sandbox, activation conditions, socket peer checks and deadlines
+are unchanged. A release predating these entrypoints must restore its
+matching old unit assets if rolled back; no first-cut rollback parity is
+claimed yet. The generic lifecycle must still account for every live
+`arthexis-drive@…` instance and inhibit the socket as well as the mail
+timer before stopping writers. Declaring the logical Drive service does
+not make its dynamic instances an ordinary single unit.
+
+The disposable Django fixture exercises a real loopback web start,
+readiness response and graceful stop, runs the actual mail worker on an
+empty private store, and verifies that Drive rejects an uninstalled
+context. This is not an accreditation of the host systemd or private
+Drive relay; those remain guarded until the real lifecycle integration.
 
 ## Offline bundle and Django consumer (#983)
 

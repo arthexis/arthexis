@@ -15,7 +15,7 @@ Environment=ARTHEXIS_DATA_DIR=/var/lib/arthexis
 Environment=ARTHEXIS_DATABASE_PATH=/var/lib/arthexis/db.sqlite3
 Environment=ARTHEXIS_PUBLIC_WEB=0
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/opt/arthexis/current/.venv/bin/python manage.py drive_provider --private-socket
+ExecStart=/opt/arthexis/current/bin/arthexis-drive
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal

@@ -21,7 +21,15 @@ stores:
 # No SQL migration declaration: Django's graph and its independent evidence
 # must be handled by an accredited typed extension, not fabricated SQL versions.
 migrations: {}
-entrypoints: []
+# The release publication owns stable current/previous links. Actual units
+# call these committed product launchers, never a SHA-specific executable.
+entrypoints:
+  - current/bin/arthexis-web
+  - current/bin/arthexis-mail
+  - current/bin/arthexis-drive
+  - previous/bin/arthexis-web
+  - previous/bin/arthexis-mail
+  - previous/bin/arthexis-drive
 hooks:
   pre_cut: [hooks/pre_cut/main.yml]
   cut: [hooks/cut/main.yml]

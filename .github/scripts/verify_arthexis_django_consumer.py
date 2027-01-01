@@ -1,12 +1,15 @@
 """Synthetic local store, real Arthexis Django app and checked-in consumer hooks."""
 
 import argparse
+import http.client
 import json
 import os
 import shutil
+import socket
 import sqlite3
 import subprocess
 import tempfile
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -32,6 +35,106 @@ def initialize(db: Path):
         conn.execute("DROP TABLE fixture_bootstrap")
         conn.commit()
     db.chmod(0o600)
+
+
+def verify_entrypoints(application: Path, lab: Path, env: dict[str, str]) -> None:
+    """Run committed service commands against the private migrated fixture."""
+    import yaml
+
+    entrypoints = {
+        "arthexis.service": "arthexis-web 8888",
+        "arthexis-mail.service": "arthexis-mail",
+        "arthexis-drive@.service": "arthexis-drive",
+    }
+    declaration = yaml.safe_load((ROOT / "ansible/release.yml").read_text())
+    expected = set()
+    for unit, command_line in entrypoints.items():
+        unit_text = (ROOT / "ansible/assets/systemd" / unit).read_text()
+        assert (
+            f"ExecStart=/opt/arthexis/current/bin/{command_line}"
+            in unit_text.splitlines()
+        )
+        name = command_line.split()[0]
+        expected.update(f"{link}/bin/{name}" for link in ("current", "previous"))
+        assert os.access(ROOT / "bin" / name, os.X_OK)
+    assert set(declaration["entrypoints"]) == expected
+
+    # The product launchers resolve their own release, not the build checkout,
+    # Git metadata, a global interpreter, or a caller-supplied command.
+    release = lab / "service-release"
+    release.mkdir()
+    for name in ("apps", "arthexis", "bin"):
+        shutil.copytree(ROOT / name, release / name)
+    for name in ("manage.py", "VERSION"):
+        shutil.copy2(ROOT / name, release / name)
+    (release / ".venv").symlink_to(application.parent.parent, target_is_directory=True)
+    isolated = dict(
+        env, ARTHEXIS_ALLOWED_HOSTS="127.0.0.1", ARTHEXIS_MAIL_PROVIDER_MODE="gway"
+    )
+    db = Path(env["ARTHEXIS_DATABASE_PATH"])
+    before = db.read_bytes()
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    # A loopback-only real Daphne process; no host systemd or public listener.
+    with (lab / "web.log").open("wb") as log:
+        web = subprocess.Popen(
+            [str(release / "bin/arthexis-web"), str(port)],
+            cwd=lab,
+            env=isolated,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+        )
+        try:
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                assert web.poll() is None, "web entrypoint exited before readiness"
+                try:
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
+                    try:
+                        conn.request("GET", "/health/")
+                        response = conn.getresponse()
+                        if response.status == 200 and json.loads(response.read()) == {
+                            "status": "ok"
+                        }:
+                            break
+                    finally:
+                        conn.close()
+                except (OSError, http.client.HTTPException, ValueError):
+                    pass
+                time.sleep(0.2)
+            else:
+                raise AssertionError("web entrypoint readiness timeout")
+        finally:
+            if web.poll() is None:
+                web.terminate()
+            try:
+                web.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                web.kill()
+                web.wait(timeout=5)
+                raise AssertionError("web entrypoint failed graceful stop") from None
+    # The actual mail worker drains an empty synthetic store. No relay, mail
+    # credentials or pending intentions exist in this fixture.
+    command([str(release / "bin/arthexis-mail")], cwd=lab, env=isolated)
+    assert db.read_bytes() == before
+    # The socket-activated production provider must deny clone-local execution.
+    # Do not fake node authority or weaken its peer/installation checks to test it.
+    drive = subprocess.run(
+        [str(release / "bin/arthexis-drive")],
+        cwd=lab,
+        env=isolated,
+        input="",
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert drive.returncode != 0 and not drive.stdout
+    assert db.read_bytes() == before
+    print(
+        "Arthexis entrypoints: web ready/stopped; mail idle; Drive rejected outside installed context."
+    )
 
 
 def exercise(
@@ -182,6 +285,8 @@ def exercise(
     print(
         f"Arthexis Django {'upgrade' if upgrade else 'fresh'}: {planned['pending']} native migrations; verify, backup, no-op passed."
     )
+    if not upgrade:
+        verify_entrypoints(application, lab, env)
 
 
 def main():
