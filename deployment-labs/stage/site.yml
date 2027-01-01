@@ -6,6 +6,7 @@
   gather_facts: false
   become: false
   vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
     release_source: "{{ lab_stage_root }}/source"
   tasks:
     - name: Create the disposable release and empty data roots
