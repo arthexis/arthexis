@@ -4,7 +4,7 @@ from django.contrib import admin
 
 from arthexis.admin_evidence import EvidenceAdmin
 
-from .models import Bitacora, BitacoraArticle, BitacoraEntry, Source
+from .models import Bitacora, BitacoraArticle, BitacoraEditReceipt, BitacoraEntry, Source
 
 
 @admin.register(Bitacora)
@@ -30,3 +30,8 @@ class BitacoraArticleAdmin(EvidenceAdmin):
 class BitacoraSourceAdmin(EvidenceAdmin):
     search_fields = ("url",)
     list_display = ("url",)
+
+
+@admin.register(BitacoraEditReceipt)
+class BitacoraEditReceiptAdmin(EvidenceAdmin):
+    list_display = ("bitacora_slug", "entry_slug", "actor", "created")

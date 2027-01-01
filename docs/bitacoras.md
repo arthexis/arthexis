@@ -17,13 +17,50 @@ Sus páginas son `/1967/bitacoras` y `/1967/bitacoras/<slug>`.
   canónico contiene los 365 días. Las variantes privadas y las
   revisiones retiradas no se proyectan.
 
-El Workbench permite al propietario inspeccionar bitácoras, entradas,
-fuentes y relaciones, sin CRUD genérico ni modificaciones en línea.
-La creación inicial se realiza mediante el catálogo versionado y el
-comando `seed_bitacoras`; una interfaz editorial de escritura deberá
-usar un servicio gobernado explícito, no el administrador genérico.
-Una entrada sin fuente válida o con fechas incoherentes no se guarda.
+El Workbench mantiene sus modelos de evidencia de solo lectura. El
+propietario autenticado puede usar **Bitácoras de 1967** en el índice de
+administración, o `/workbench/bitacoras/`, para crear y modificar
+cronologías y entradas, consultar revisiones históricas por fecha y
+relacionarlas por identificador. La sesión de piloto de navegador no
+se amplía. El servicio requiere una nota de revisión y una decisión
+explícita de visibilidad; una entrada no publicada es un borrador.
+Editar una entrada ya publicada cambia su contenido público cuando se
+confirma el formulario (no existe una publicación programada).
+No se elimina una entrada: puede retirarse de la vista pública.
+El identificador no cambia una vez creado.
+
+El servicio compartido valida límites, fechas, fuente HTTPS sin
+credenciales y hasta 16 revisiones históricas actualmente publicadas.
+No descarga fuentes. La persona que confirma es responsable de cotejarlas.
+El formulario incluye CSRF, UUID y un digest de lectura. Una edición
+concurrente requiere volver a abrirlo. La migración 0007 agrega recibos
+inmutables con antes/después, revisión, identidad y época; una escritura
+y su recibo se confirman juntos. Un reintento exacto devuelve el recibo
+original; una reutilización del UUID con otro contenido se rechaza.
 La vista pública requiere que entrada y bitácora estén publicadas.
+
+### MCP federado
+
+El perfil histórico de Arthexis incorpora dos herramientas, con el mismo
+vínculo de operador y alcance de GWay que las noticias:
+`arthexis__arthexis_drive_annual_bitacora_read` (read) y
+`arthexis__arthexis_drive_annual_bitacora_edit` (execute).
+Destino: ABB, `node=ocpp-abb-1`, cuando se autorice su activación.
+El interruptor existente `ANNUAL_MCP_ENABLED` permanece falso.
+
+Lectura: `{"bitacora":"pablo-vi","entry":"populorum"}` retorna
+`copy`, `expected` y el objetivo. Una entrada vacía representa
+la cabecera de la cronología; si no existe el objetivo, se devuelve
+`copy:null, expected:""`. Para crear o editar, envía esos campos de
+objetivo, el digest exacto (vacío para alta), un UUID nuevo, la copia
+completa y una nota `review`. La cabecera requiere `title, summary,
+published`; el evento agrega `start, end, precision, place, source,
+evidence, context, revisions` (IDs de revisiones).
+`published` es obligatorio: no se publica implícitamente. Relee el
+objetivo antes de editar; una relación obsoleta debe volver a revisarse
+o retirarse. No se modifican noticias, fuentes existentes ni campañas.
+El resultado contiene el recibo y el nuevo digest.
+
 
 ## Primer catálogo
 
@@ -46,9 +83,8 @@ La migración 0006 crea solo tablas y restricciones. El comando `seed`
 llama a `seed_annual` y luego a `seed_bitacoras` en el sitio público;
 la segunda semilla añade bitácoras, fuentes y relaciones exactas por identidad
 de semilla, número de revisión y título. Es idempotente y nunca reescribe
-correcciones manuales. Una relación no comprobada se omite y se contabiliza.
+correcciones manuales. Las entradas con recibos editoriales se omiten por completo para no reintroducir enlaces retirados. Una relación no comprobada se omite y se contabiliza.
 La semilla de noticias permanece independiente y no modifica las bitácoras. La semilla biográfica no modifica las noticias ni la API editorial. No despliega la
 aplicación ni habilita el MCP.
 
-Pruebas: `pytest tests/apps/annual/test_bitacoras.py` y
-`pytest tests/apps/annual/test_seed.py`.
+Pruebas: `pytest tests/apps/annual/test_bitacoras.py tests/apps/annual/test_bitacora_editor.py tests/apps/integrations/test_historical_provider.py tests/arthexis/test_admin_site.py`.

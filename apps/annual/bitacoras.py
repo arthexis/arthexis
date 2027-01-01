@@ -7,7 +7,7 @@ from django.db.models import Prefetch
 from django.urls import reverse
 
 from .feed import anchor, public_revisions
-from .models import Bitacora, BitacoraArticle, BitacoraEntry, Revision, Source
+from .models import Bitacora, BitacoraArticle, BitacoraEditReceipt, BitacoraEntry, Revision, Source
 from .tlatelolco import SPEECH_12, TREATY
 
 COLNAL = "https://colnal.mx/integrantes/alfonso-garcia-robles/"
@@ -191,6 +191,8 @@ def seed_bitacoras():
     for slug, name, summary, facts in BITACORAS:
         log, _ = Bitacora.objects.get_or_create(slug=slug, defaults=dict(name=name, summary=summary, published=True))
         for key, content, url, links in facts:
+            if BitacoraEditReceipt.objects.filter(bitacora_slug=slug, entry_slug=key).exists():
+                continue
             source, _ = Source.objects.get_or_create(url=url)
             entry, _ = BitacoraEntry.objects.get_or_create(bitacora=log, slug=key,
                                                            defaults={**content, "source": source})

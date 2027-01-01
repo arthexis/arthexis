@@ -1,9 +1,9 @@
 """Closed schemas for the authenticated, owner-bound Drive provider."""
 from django.conf import settings
 
-from apps.annual import editor, historical
+from apps.annual import bitacora_editor, editor, historical
 from apps.demand.drive_operations import Operation, UUID_TEXT, choice, text
-from apps.demand.product_results import HASH, ID, NULL_ID, array, obj
+from apps.demand.product_results import BOOLEAN, HASH, ID, NULL_ID, array, nullable, obj
 
 COUNT = {**ID, "minimum": 0, "maximum": 2147483646}
 KIND = choice(("historical", "fiction", "alternative"))
@@ -36,6 +36,14 @@ RECEIPT = obj(command_id=UUID_TEXT, request_digest=HASH, receipt=ID,
               article=ID, version=ID, revision=ID, published=COUNT)
 HISTORICAL_COPY = obj(**{**COPY["properties"], "sources": {**COPY["properties"]["sources"], "minItems": 1}})
 HISTORICAL_COPY["required"].remove("polarity")
+BITACORA_COPY = obj(title=text(180), summary=text(6000), published=BOOLEAN,
+    start=text(10), end=text(10), precision=choice(("day", "month", "year", "range")),
+    place=text(160), source=text(1000), evidence=text(400), context=BOOLEAN,
+    revisions=array(ID, 16))
+BITACORA_COPY["required"] = ["title", "summary", "published"]
+BITACORA_TARGET = dict(bitacora=text(80), entry=text(100))
+BITACORA_READ = obj(**BITACORA_TARGET, copy=nullable(BITACORA_COPY), expected=HASH)
+BITACORA_RECEIPT = obj(**BITACORA_TARGET, command_id=UUID_TEXT, receipt=ID, expected=HASH, published=BOOLEAN)
 HISTORICAL = (
     tool(historical.index, obj(day=text(10)), obj(articles=array(INFO, 1000))),
     tool(historical.read, obj(day=text(10), article=ID, version=ID),
@@ -47,7 +55,12 @@ HISTORICAL = (
                                  review_digest=HASH, review=text(400),
                                  destination=choice(("historical",))), RECEIPT, True),
 )
-HISTORICAL_BY_NAME = {op.name: op for op in HISTORICAL}
+BITACORA_OPERATIONS = (
+    tool(bitacora_editor.bitacora_read, obj(**BITACORA_TARGET), BITACORA_READ),
+    tool(bitacora_editor.bitacora_edit, obj(**BITACORA_TARGET, command_id=UUID_TEXT,
+         expected=HASH, copy=BITACORA_COPY, review=text(400)), BITACORA_RECEIPT, True),
+)
+HISTORICAL_BY_NAME = {op.name: op for op in (*HISTORICAL, *BITACORA_OPERATIONS)}
 
 
 def active():

@@ -9,8 +9,9 @@ credenciales, GitHub ni otras operaciones nuevas.
 ## Contrato bajo revisión
 
 `ANNUAL_MCP_ENABLED = False` retira las herramientas del catálogo y del
-despacho. Cuando las pruebas habilitan el perfil `historical`, sólo se
-agregan las cuatro operaciones siguientes. El perfil previo `campaigns` es
+despacho. Cuando las pruebas habilitan el perfil `historical`, se
+agregan las operaciones históricas siguientes, más la edición de Bitácoras
+descrita en [su contrato](bitacoras.md). El perfil previo `campaigns` es
 excluyente. Un valor de perfil desconocido no ofrece operaciones editoriales.
 La PR [#896](https://github.com/arthexis/arthexis/pull/896) de Workbench
 sigue separada. Se reutilizan `annual.editor`, sus revisiones y su revisión
@@ -27,6 +28,8 @@ generan en `apps/integrations/annual_tools.py`.
 | index | read | `day` ISO de 1967. Identificadores históricos, última versión y versión publicada de la edición. |
 | read | read | `day`, `article`, `version`. Devuelve la revisión, procedencia, citas, nota y `review_digest`. |
 | draft | execute | `command_id`, `day`, `article`, `expected`, `copy`. Crear con artículo nulo y versión 0 o corregir el mismo artículo con su versión actual. |
+| bitacora_read | read | Identidad de bitácora/entrada; copia y digest de edición. |
+| bitacora_edit | execute | UUID, identidad, copia, digest esperado y nota de revisión; recibo inmutable. |
 | publish | execute | Otro `command_id`, `day`, `article`, `expected`, `review_digest`, `destination=historical` y nota `review` obligatoria. Publica una revisión. |
 
 El borrador exige título, cuerpo, lugar, categoría, procedencia y de 1 a 16

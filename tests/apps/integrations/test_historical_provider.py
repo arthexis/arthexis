@@ -79,7 +79,8 @@ def wire(method, params, scope=None, principal=None):
 def test_static_discovery_and_socket_calls(lab, settings):
     tools = wire("tools/list", {})["tools"]
     assert len(tools) <= 64
-    expected = {"index": True, "read": True, "draft": False, "publish": False}
+    expected = {"index": True, "read": True, "draft": False, "publish": False,
+                "bitacora_read": True, "bitacora_edit": False}
     annual = {t["name"].removeprefix(PREFIX): t for t in tools if t["name"].startswith(PREFIX)}
     assert {k: t["annotations"]["readOnlyHint"] for k, t in annual.items()} == expected
     for tool in annual.values():
@@ -170,3 +171,28 @@ def test_failed_receipt_rolls_back_effect(lab, monkeypatch):
     monkeypatch.setattr(EditorialReceipt.objects, "create", fail)
     assert rpc(provider(), "annual_draft", draft())["error"]["code"] == -32002
     assert Article.objects.count() == before
+
+
+def test_bitacora_mcp_edit_is_explicit_owner_bound_and_replayable(lab, settings):
+    from apps.annual.models import Bitacora, BitacoraEditReceipt
+
+    target = {"bitacora": "laboratorio", "entry": ""}
+    write = {**target, "command_id": str(uuid4()), "expected": "",
+             "copy": {"title": "Cronología sintética", "summary": "Prueba.", "published": False},
+             "review": "Cotejo del propietario."}
+    writer = provider()
+    reader = provider(scope="read")
+    assert call(reader, "annual_bitacora_read", target)["copy"] is None
+    assert rpc(reader, "annual_bitacora_edit", write)["error"]["code"] == -32001
+    assert rpc(writer, "annual_bitacora_edit", {**write, "principal": PRINCIPAL})["error"]["code"] == -32602
+    assert not Bitacora.objects.exists()
+    result = call(writer, "annual_bitacora_edit", write)
+    assert result == call(writer, "annual_bitacora_edit", write)
+    assert call(reader, "annual_bitacora_read", target)["expected"] == result["expected"]
+    assert BitacoraEditReceipt.objects.get().binding_id == lab[2].pk
+    assert rpc(writer, "annual_bitacora_edit", {**write, "command_id": str(uuid4())})["error"]["code"] == -32002
+    settings.ANNUAL_MCP_ENABLED = False
+    assert rpc(writer, "annual_bitacora_edit", write)["error"]["code"] == -32602
+    settings.ANNUAL_MCP_ENABLED = True
+    settings.ANNUAL_MCP_PROFILE = "campaigns"
+    assert rpc(writer, "annual_bitacora_read", target)["error"]["code"] == -32602

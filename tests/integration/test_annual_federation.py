@@ -3,6 +3,7 @@
 No subprocess, deployment, installed registry, host account or network is used.
 """
 from dataclasses import replace
+from uuid import uuid4
 
 import pytest
 
@@ -41,7 +42,7 @@ def test_remote_catalog_and_owner_bound_round_trip(lab):
     catalog, routes = canonical_catalog([], declarations, routes)
     prefix = "arthexis__" + PREFIX
     names = {item["name"] for item in catalog if item["name"].startswith(prefix)}
-    assert names == {prefix + op for op in ("index", "read", "draft", "publish")}
+    assert names == {prefix + op for op in ("index", "read", "draft", "publish", "bitacora_read", "bitacora_edit")}
     for name in names:
         assert routes[name][:4] == (node, "arthexis", name.split("__")[1],
                                     "read" if name.endswith(("index", "read")) else "execute")
@@ -73,3 +74,14 @@ def test_remote_catalog_and_owner_bound_round_trip(lab):
     approved = route("publish", sign, "execute")
     assert approved == route("publish", sign, "execute")
     assert route("index", {"day": DAY})["articles"][-1]["published"] == 1
+
+    chronology = {"bitacora": "laboratorio", "entry": ""}
+    change = {**chronology, "command_id": str(uuid4()), "expected": "",
+              "copy": {"title": "Laboratorio", "summary": "Cronología sintética.", "published": False},
+              "review": "Cotejo sintético."}
+    assert route("bitacora_read", chronology)["copy"] is None
+    with pytest.raises(PermissionError):
+        route("bitacora_edit", change)
+    changed = route("bitacora_edit", change, "execute")
+    assert changed == route("bitacora_edit", change, "execute")
+    assert route("bitacora_read", chronology)["expected"] == changed["expected"]

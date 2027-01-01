@@ -318,3 +318,25 @@ class BitacoraArticle(models.Model):
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
+
+
+class BitacoraEditReceipt(ImmutableModel):
+    """Immutable, local evidence of an explicit editorial decision."""
+
+    command_id = models.UUIDField(unique=True)
+    request_digest = models.CharField(max_length=64)
+    bitacora_slug = models.SlugField(max_length=80)
+    entry_slug = models.SlugField(max_length=100, blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    epoch = models.PositiveBigIntegerField()
+    binding = models.ForeignKey("governance.OperatorBinding", null=True, on_delete=models.PROTECT)
+    review = models.CharField(max_length=400)
+    before = models.JSONField(null=True)
+    after = models.JSONField()
+    result_digest = models.CharField(max_length=64)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+        indexes = [models.Index(fields=("bitacora_slug", "entry_slug", "-id"),
+                                name="annual_bitacora_edit_target")]

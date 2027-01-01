@@ -72,8 +72,14 @@ class ArthexisAdminSite(AdminSite):
 
         from arthexis.workbench_retirement import view as retirement_view
         from apps.governance.rotation_views import rotate
+        from apps.annual import bitacora_views
 
         operations = [
+            ("bitacoras/", bitacora_views.index, "bitacora-index"),
+            ("bitacoras/add/", bitacora_views.edit_log, "bitacora-add"),
+            ("bitacoras/<slug:log_slug>/edit/", bitacora_views.edit_log, "bitacora-edit"),
+            ("bitacoras/<slug:log_slug>/entries/add/", bitacora_views.edit_entry, "bitacora-entry-add"),
+            ("bitacoras/<slug:log_slug>/entries/<slug:entry_slug>/edit/", bitacora_views.edit_entry, "bitacora-entry-edit"),
             ("products/", product_catalog, "workbench-products"),
             ("products/repositories/<int:repository_id>/retirement/", retirement_view, "workbench-retirement"),
             ("products/<slug:key>/architecture/", product_architecture, "workbench-product-architecture"),
