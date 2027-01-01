@@ -31,4 +31,4 @@ set -e
 # Syntax alone does not execute the playbook, connect to ABB or load inventory.
 cd "$work"
 printf '[defaults]\n' > ansible.cfg
-ANSIBLE_CONFIG="$work/ansible.cfg" "$work/venv/bin/ansible-playbook" -i localhost, --syntax-check "$root/ansible/readiness.yml"
+ANSIBLE_CONFIG="$work/ansible.cfg" ANSIBLE_LOCAL_TEMP="$work/local-tmp" "$work/venv/bin/ansible-playbook" -i localhost, --syntax-check "$root/ansible/readiness.yml"
