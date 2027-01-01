@@ -1,0 +1,23 @@
+[Unit]
+Description=Private Arthexis Drive typed relay
+# This socket follows the web service, not the early boot sockets.target.
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+BindsTo=arthexis.service
+PartOf=arthexis.service
+After=arthexis.service
+ConditionPathExists=!/opt/arthexis/.activation-pending
+ConditionPathExists=/opt/arthexis/current/scripts/drive-provider-bridge.py
+
+[Socket]
+ListenStream=/run/arthexis-drive.sock
+Accept=yes
+SocketUser=root
+SocketGroup=ubuntu
+SocketMode=0660
+RemoveOnStop=yes
+MaxConnections=4
+
+[Install]
+WantedBy=multi-user.target

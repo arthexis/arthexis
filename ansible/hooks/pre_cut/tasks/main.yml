@@ -1,0 +1,7 @@
+---
+- name: Observe existing canonical application store
+  ansible.builtin.stat:
+    path: /var/lib/arthexis/db.sqlite3
+    follow: false
+    get_checksum: false
+    get_mime: false

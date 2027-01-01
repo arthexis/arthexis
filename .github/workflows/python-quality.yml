@@ -91,6 +91,11 @@ jobs:
             exit 1
           fi
           grep -Fx '.github/workflows/ci.yml: push can trigger on main' result
+      - name: Check Ansible contracts with Ansibler
+        if: env.VERSION_PR != 'true'
+        shell: bash
+        run: bash .github/scripts/check_ansibler.sh
+
       - name: Install actionlint
         if: env.VERSION_PR != 'true'
         shell: bash

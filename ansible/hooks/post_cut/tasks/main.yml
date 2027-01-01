@@ -1,0 +1,7 @@
+---
+- name: Observe existing active application release pointer
+  ansible.builtin.stat:
+    path: /opt/arthexis/current
+    follow: false
+    get_checksum: false
+    get_mime: false

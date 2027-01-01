@@ -1,0 +1,3 @@
+---
+- name: Import local phase tasks
+  ansible.builtin.import_tasks: tasks/main.yml

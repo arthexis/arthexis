@@ -1,0 +1,4 @@
+---
+# No mutation is admitted until the typed Django adapter, fencing and
+# recovery are accredited. Never treat this hook as an installation.
+[]

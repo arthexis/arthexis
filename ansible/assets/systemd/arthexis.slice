@@ -1,0 +1,8 @@
+[Unit]
+Description=Arthexis developer hub resource boundary
+[Slice]
+MemoryAccounting=yes
+MemoryHigh=1200M
+MemoryMax=1600M
+CPUWeight=25
+IOWeight=25
