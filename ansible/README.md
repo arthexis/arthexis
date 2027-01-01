@@ -180,3 +180,5 @@ and release selected, preserve the reserved pre-4.0 directory and reconcile
 under the fence. A second legacy attempt in the same custody root fails even
 after interruption. A current backup skips conversion. The prepared receipt
 does not authorize activation, service changes or reopening writers.
+
+The reviewed Ansibler checkout is selected by `.ansibler-revision`. The lab application wheelhouse is built for Python 3.12; the application venv uses that interpreter independently of the controller (which may use Python 3.13).

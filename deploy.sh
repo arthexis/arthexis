@@ -28,14 +28,20 @@ export ANSIBLE_REMOTE_TEMP="$work/target-tmp"
 export ANSIBLE_COLLECTIONS_PATH="$work/collections"
 export ANSIBLE_COLLECTIONS_SCAN_SYS_PATH=false
 . "$root/bootstrap/controller.sh"
+# The product wheel bundle has a distinct ABI; never derive its interpreter
+# from the controller (which may use a supported but different Python minor).
+application_python=${ARTHEXIS_APPLICATION_PYTHON:-$(command -v python3.12 || :)}
+case "$application_python" in /*) ;; *) echo 'Python 3.12 application interpreter required' >&2; exit 2 ;; esac
+"$application_python" -I -B -c 'import sys; assert sys.version_info[:2] == (3, 12)'
 prepare_ansible_controller "$root" "$root/bundle/controller" "$work"
 "$controller" -I -B -m ansible.cli.galaxy collection install \
     "$root/bundle/collections/ansibler-gway-0.3.0.tar.gz" \
     --offline -p "$work/collections"
 # Prepare the release with native Ansible: source, venv and static assets.
-vars=$("$controller" -I -c 'import json,sys; print(json.dumps({"bundle_root":sys.argv[1],"lab_stage_root":sys.argv[2]}))' "$root" "$work/release")
+vars=$("$controller" -I -c 'import json,sys; print(json.dumps({"bundle_root":sys.argv[1],"lab_stage_root":sys.argv[2],"application_python":sys.argv[3]}))' "$root" "$work/release" "$application_python")
 "$controller" -I -B -m ansible.cli.playbook -i localhost, "$root/deployment-labs/stage/site.yml" -e "$vars"
 application="$work/release/source/.venv/bin/python"
+"$application" -I -B -c 'import sys; assert sys.version_info[:2] == (3, 12); print("Application Python: 3.12")'
 # Run the staged release with real native Ansible/Django tasks in two fresh private stores.
 # No target path, service, remote inventory, or production database is accepted.
 "$controller" -I -B "$root/.github/scripts/verify_arthexis_django_consumer.py" \

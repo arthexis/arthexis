@@ -14,12 +14,15 @@ from pathlib import Path
 # Run under the candidate interpreter in isolated mode. Check only the core's
 # active dependency closure, not unrelated linter/build dependencies; every
 # active requirement must match the lock and its dependency constraint.
-CHECK = r"""
+SUPPORTED_PYTHON = ((3, 12), (3, 13))
+CHECK = (
+    f"SUPPORTED_PYTHON = {SUPPORTED_PYTHON!r}\n"
+    + r"""
 import importlib.metadata as metadata
 import re
 import sys
 from pathlib import Path
-if sys.version_info[:2] != (3, 12):
+if sys.version_info[:2] not in SUPPORTED_PYTHON:
     raise SystemExit(11)
 try:
     core = metadata.version("ansible-core")
@@ -35,7 +38,7 @@ pins = {}
 for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
     if not line.strip() or line.lstrip().startswith("#"):
         continue
-    match = re.fullmatch(r"([A-Za-z0-9_.-]+)==([^\s]+) --hash=sha256:[a-f0-9]{64}", line)
+    match = re.fullmatch(r"([A-Za-z0-9_.-]+)==([^\s]+)(?: --hash=sha256:[a-f0-9]{64})+", line)
     if match is None:
         raise SystemExit(1)
     key = canonicalize_name(match[1])
@@ -67,6 +70,7 @@ while pending:
 import ansible.cli.playbook
 import ansible.cli.galaxy
 """
+)
 
 
 def candidates() -> list[Path]:
@@ -86,6 +90,9 @@ def candidates() -> list[Path]:
                 result.append(Path(match[1]))
         except (OSError, UnicodeError):
             pass
+    for name in ("python3", *(f"python{major}.{minor}" for major, minor in SUPPORTED_PYTHON)):
+        if found := shutil.which(name):
+            result.append(Path(found))
     return list(dict.fromkeys(result))
 
 
@@ -103,15 +110,16 @@ DIAGNOSTICS = {
 def expected_profile(lock: Path) -> str:
     try:
         matches = re.findall(
-            r"^ansible-core==([0-9]+\.[0-9]+\.[0-9]+) --hash=sha256:[a-f0-9]{64}$",
+            r"^ansible-core==([0-9]+\.[0-9]+\.[0-9]+)(?: --hash=sha256:[a-f0-9]{64})+$",
             lock.read_text(encoding="utf-8"),
             re.MULTILINE,
         )
     except (OSError, UnicodeError):
         matches = []
+    versions = "/".join(f"{major}.{minor}" for major, minor in SUPPORTED_PYTHON)
     if len(matches) == 1:
-        return f"Python 3.12, ansible-core {matches[0]} and locked active dependencies"
-    return "Python 3.12 and the bundle's exact controller lock"
+        return f"Python {versions}, ansible-core {matches[0]} and locked active dependencies"
+    return f"Python {versions} and the bundle's exact controller lock"
 
 
 def probe(lock: Path) -> tuple[Path | None, tuple[int, ...]]:
@@ -137,7 +145,55 @@ def probe(lock: Path) -> tuple[Path | None, tuple[int, ...]]:
     return None, tuple(sorted(reasons or {10}))
 
 
+def bootstrap(wheelhouse: Path) -> Path | None:
+    """Find a supported interpreter for an isolated offline wheel install."""
+    # The wheelhouse is profile-specific. Derive its CPython ABI coverage from
+    # filenames, not a second version pin. pip still verifies every wheel/hash.
+    exact: dict[str, set[tuple[int, int]]] = {}
+    for path in wheelhouse.glob("*.whl"):
+        parts = path.name[:-4].split("-")
+        if len(parts) < 5:
+            continue
+        tags = parts[-3].split(".")
+        versions = {
+            (int(tag[2]), int(tag[3:]))
+            for tag in tags
+            if re.fullmatch(r"cp[0-9]{2,3}", tag) and parts[-2] == tag
+        }
+        if versions:
+            exact.setdefault(parts[0], set()).update(versions)
+    supported = tuple(
+        version
+        for version in SUPPORTED_PYTHON
+        if all(version in group for group in exact.values())
+    )
+    check = f"import sys; assert sys.version_info[:2] in {supported!r}; import venv, ensurepip"
+    for candidate in candidates():
+        if not candidate.is_absolute() or not candidate.is_file():
+            continue
+        try:
+            result = subprocess.run(
+                [str(candidate), "-I", "-B", "-c", check],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+                check=False,
+            )
+            if result.returncode == 0:
+                return candidate
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return None
+
+
 def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == "--bootstrap":
+        selected = bootstrap(Path(sys.argv[2]))
+        if selected is None:
+            return 1
+        print(selected)
+        return 0
     if len(sys.argv) != 2:
         return 2
     lock = Path(sys.argv[1]).absolute()

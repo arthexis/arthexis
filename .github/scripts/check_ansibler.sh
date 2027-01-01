@@ -4,7 +4,8 @@ set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/arthexis-ansibler.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-revision=a007e9e77606c93a2cde8971df4b53dc13efe0e4
+revision=$(cat "$root/.ansibler-revision")
+[[ "$revision" =~ ^[0-9a-f]{40}$ ]]
 git init -q "$work/controller"
 git -C "$work/controller" fetch --quiet --depth=1 https://github.com/arthexis/ansibler.git "$revision"
 git -C "$work/controller" checkout --quiet --detach FETCH_HEAD
@@ -116,7 +117,13 @@ fi
 if "$bundle/deploy.sh" apply; then exit 1; fi
 "$bundle/deploy.sh" lab 2>&1 | tee "$work/fallback.log"
 grep -F 'using bundled wheels temporarily' "$work/fallback.log"
-ANSIBLER_CONTROLLER_PYTHON="$python" "$bundle/deploy.sh" lab 2>&1 | tee "$work/reuse.log"
+# Exercise a different supported controller minor from the application ABI.
+# The runtime remains 3.12 even when the controller is 3.13.
+reuse_python="${ANSIBLER_REUSE_PYTHON:-$python}"
+"$reuse_python" -m venv "$work/reuse-controller"
+reuse_python="$work/reuse-controller/bin/python"
+"$reuse_python" -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r "$work/controller/requirements-runtime.txt"
+ANSIBLER_CONTROLLER_PYTHON="$reuse_python" ARTHEXIS_APPLICATION_PYTHON="$work/tools/python3.12" "$bundle/deploy.sh" lab 2>&1 | tee "$work/reuse.log"
 grep -F 'Ansible controller: compatible installed environment' "$work/reuse.log"
 ! grep -F 'using bundled wheels temporarily' "$work/reuse.log"
 if [[ -n "${ARTHEXIS_BUNDLE_OUTPUT:-}" ]]; then

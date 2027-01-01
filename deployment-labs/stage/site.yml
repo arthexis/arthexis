@@ -53,7 +53,7 @@
       ansible.builtin.pip:
         requirements: "{{ release_source }}/requirements.txt"
         virtualenv: "{{ release_source }}/.venv"
-        virtualenv_command: "{{ ansible_playbook_python }} -m venv"
+        virtualenv_command: "{{ application_python | quote }} -m venv"
         extra_args: "--isolated --disable-pip-version-check --no-index --only-binary=:all: --find-links {{ (bundle_root + '/bundle/application') | quote }}"
       environment:
         PIP_CONFIG_FILE: /dev/null
