@@ -17,11 +17,15 @@ pre-image/plan pins, verifies the retained before-image independently,
 verifies with Django's backend (including connection-registered SQLite
 functions), repeats the operation as a no-op, and checks retained backup,
 integrity and the synthetic data. There is no network service, ABB
-inventory, actual credential, application seed command or production data.
+inventory, actual credential or production data. The fixed product seed runs only with a disposable
+public-web environment, no configured admin or email transport, and the same
+verified before-image. Repeat seed must preserve a synthetic editorial change
+and leave database bytes unchanged. The seed hook remains unadmitted by the
+static policy until its effects are bound to the actual controller.
 The fixture's empty SQLite preparation is not a production store creator.
 
 CI also overlays these hooks into a temporary copy of the actual release
-tree and **must refuse** phase approval at exactly the five unresolved
+tree and **must refuse** phase approval at exactly the six unresolved
 module effects. The real checked-in production tree must continue passing
 its normal checks. The reviewed descriptors and references do not substitute
 for actual phase admission or service fencing. A later increment must

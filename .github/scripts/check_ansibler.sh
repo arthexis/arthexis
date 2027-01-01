@@ -39,10 +39,12 @@ printf '[defaults]\n' > ansible.cfg
 ANSIBLE_CONFIG="$work/ansible.cfg" ANSIBLE_LOCAL_TEMP="$work/local-tmp" "$work/venv/bin/ansible-playbook" -i localhost, --syntax-check "$root/deployment-checks/readiness.yml"
 
 # This candidate hook is deliberately not an admitted production hook.
-# Verify the static analyzer refuses its five typed/dynamic effects until
+# Verify the static analyzer refuses its six typed/dynamic effects until
 # the shared owner-binding controller admits them; do not waive real errors.
 cp -r "$root/ansible" "$work/candidate"
 cp "$root/deployment-labs/django/cut.yml" "$work/candidate/hooks/cut/tasks/main.yml"
+cp "$root/deployment-labs/django/seed.yml" "$work/candidate/hooks/cut/tasks/product_seed.yml"
+printf '\n- name: Seed product content\n  ansible.builtin.import_tasks: product_seed.yml\n' >> "$work/candidate/hooks/cut/tasks/main.yml"
 cp "$root/deployment-labs/django/backup.yml" "$work/candidate/hooks/cut/tasks/sqlite_backup.yml"
 cp "$root/deployment-labs/django/verify_backup.yml" "$work/candidate/hooks/post_cut/tasks/sqlite_verify.yml"
 cp "$root/deployment-labs/django/verify.yml" "$work/candidate/hooks/post_cut/tasks/django_verify.yml"
@@ -64,6 +66,7 @@ assert sorted(errors) == sorted([
     ("PHASE002", "hooks/cut/tasks/main.yml", 5),
     ("PHASE002", "hooks/cut/tasks/main.yml", 19),
     ("PHASE002", "hooks/cut/tasks/sqlite_backup.yml", 4),
+    ("PHASE002", "hooks/cut/tasks/product_seed.yml", 5),
     ("PHASE002", "hooks/post_cut/tasks/sqlite_verify.yml", 3),
     ("PHASE002", "hooks/post_cut/tasks/django_verify.yml", 3),
 ]), errors
