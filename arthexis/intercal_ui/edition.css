@@ -4,3 +4,7 @@
 .edition-picker select:focus-visible{outline:3px solid #3388ee;outline-offset:2px}
 @media(max-width:520px){.headline h1{font-size:clamp(26px,9vw,40px)}}
 @media print{.edition-picker{display:none}}
+@media(max-width:520px){
+  .headline .edition-picker{font-size:0}
+  .edition-picker select{font-size:12px;padding-inline:3px}
+}
