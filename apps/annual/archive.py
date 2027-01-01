@@ -136,6 +136,46 @@ BATCHES = {
         "2026-12-31T20:45:43+00:00", "14864628594d10a39f0d8223f1328f48fb23220a",
         "8d9fb76659f6c6552044c4280aa562f810f902e2f52c10224448281045a6b0c6",
     ),
+    "Historical chronicles XXX": (
+        "2026-12-31T21:51:37+00:00", "605d732503496b3ab65648157ffcb31bbdcb9341",
+        "1f39450158d2639459aa2153c3f322ca42c3207e9c21bce27905327e29252c16",
+    ),
+    "Historical chronicles XXXI": (
+        "2026-12-31T22:04:59+00:00", "21753bc08b108780489fbff357fe16e9259f6e76",
+        "c9fa8ace549450554b914edb58039310214e210e8b606843b65a832550215fb1",
+    ),
+    "Historical chronicles XXXII": (
+        "2026-12-31T22:17:21+00:00", "d720af4acdec20db43e698e31224779db3c8656f",
+        "6835a27b9b2883504005019691595dd8ea9fbe29326783d02f05c1bc833f059d",
+    ),
+    "Historical chronicles XXXIII": (
+        "2026-12-31T22:38:56+00:00", "cee69f306f1b985d0a5b0ca7803e1128f4735fc0",
+        "4daa4a76845efcdf276c153e290b20cebe440f25f6b18b267c32ee9dfa9ddae1",
+    ),
+    "Historical chronicles XXXIV": (
+        "2026-12-31T23:05:32+00:00", "9157ee6fcd10848a0c1234aa08752f0dba213098",
+        "6f747ba8f75e99c01d1f2d58147d27dea088435a3f9752117e4c74fd6de039b2",
+    ),
+    "Historical chronicles XXXV": (
+        "2026-12-31T23:30:25+00:00", "a075e3341864adb5768d96d28d73c40bf445a109",
+        "e18724def8fc00b63b5ca23a51ff3b04eac2c53204ae24ec8426b523c9f4ba15",
+    ),
+    "Historical chronicles XXXVI": (
+        "2026-12-31T23:36:09+00:00", "6890ab4cfc26b346897788660ab69d2fd6bdcf3f",
+        "7153455de738ca0e9575cda978c9beb13fd3d423688f05a5261b4294e56ef39c",
+    ),
+    "Historical chronicles XXXVII": (
+        "2026-12-31T23:57:49+00:00", "c54492f5843eefd9b951eb52a772d956c8d92292",
+        "b8f703ea6bee4722b938bd6d816fee55a1b818d3ca2c6f58a3a3f477b75ad1f8",
+    ),
+    "Historical chronicles XXXVIII": (
+        "2027-01-01T00:16:50+00:00", "b41fd619eb55d50e45315428c88be491d22d2c3c",
+        "c47f80c323a59cfcb269b85fdab033d31d3524d97e34be9b688392a1967873e2",
+    ),
+    "Historical chronicles XXXIX": (
+        "2027-01-01T00:32:08+00:00", "b7039489dea781ec789f6d27b404de4359bcd9a8",
+        "1e0c44cb5d542f3be3415e6b8f03493416e8b6e795c6c21afe45f522d13628c0",
+    ),
 }
 
 
