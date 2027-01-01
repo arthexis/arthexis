@@ -26,6 +26,15 @@ of .activation-pending and its referenced evidence. Do not clear the marker or
 reuse transition-v4. Verify the pointer, process cwd, database generation,
 backup digest, enabled units and provider binding independently.
 
+For a manually requested corrected revision after a verified pre-writer
+rollback, the activation checks the root-owned failed-revision diagnostic and
+matching exact rollback receipt, verifies the original before-image against its
+backup, and requires the original legacy release to remain active. It preserves
+the first reservation and creates separate custody for one new revision using
+a **fresh**, fenced before-image. A same-revision replay, second retry, ambiguous
+receipt, missing evidence, or pending activation is refused. A completed
+rollback is not permission to re-run the previous deployment automatically.
+
 After a possible new write, keep both stores. Stop and inspect the current
 release and resolve pending operations against their original UUIDs. Recover
 forward, never overwrite the store with an earlier snapshot. If only provider
@@ -49,3 +58,10 @@ activation removes stale diagnostic evidence. No raw command output, process
 arguments, database contents or configuration values are recorded there. The
 existing authorized read-only deployment observation must be used to retrieve
 the reason; do not work around an unavailable receipt or weaken the fence.
+
+The private preparation service uses the systemd wait/exit status contract,
+without a stdout pipe or eager collection. A zero exit is necessary but not
+sufficient: the prepared receipt, archive inventory, before-image and candidate
+integrity/generation must all verify independently before any live database
+replacement. The latest diagnostic differentiates process failure, unavailable
+process, invalid evidence, candidate validation, drift and installation failures.

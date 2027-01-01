@@ -27,5 +27,5 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y ansible-core python3-venv
       - name: Exercise rollback and offline activation with legacy read bits
         run: |
-          sed -i '/^point = app.point/i app.DB.chmod(0o644)' tests/fixtures/abb-cutover/exercise.py
+          cp product/tests/deploy/native_cutover_retry.py tests/fixtures/abb-cutover/exercise.py
           sudo bash tests/fixtures/abb-cutover/rehearse.sh
