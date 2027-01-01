@@ -182,7 +182,8 @@ document.getElementById('timeline').onchange = event => location.assign(event.ta
 <div class="press">
 <div class="press-line"><span>Editorial Arthexis · Horas locales.</span>
 <div class="links"><a id="atlas-link" href="{% url 'annual-atlas' %}">Atlas del Anillo Dorado</a>
-<a href="{% url 'annual-updates' %}">Últimas Actualizaciones</a></div></div>
+<a href="{% url 'annual-updates' %}">Últimas Actualizaciones</a>
+<a href="{% url 'annual-bitacoras' %}">Bitácoras</a></div></div>
 <details><summary>Fuentes y mapas</summary>{% if context_links %}<p>Las referencias biográficas modernas pueden incluir hechos posteriores a esta edición.</p>{% endif %}Las fechas corresponden a los hechos o documentos. No acreditan que la prensa los publicara ese día. El Diario Oficial se consigna por fecha de publicación. Textos de redacción y fichas del almanaque de 1967, segunda edición. Cada referencia enlaza al documento o a la cronología utilizada. Los titulares y resúmenes son adaptaciones en español. Las cronologías son obra de los colaboradores de Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Referencias urbanas de <a href="https://data.iana.org/time-zones/tzdb/zone.tab">IANA</a>. Mapas actuales © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>. Los enlaces sitúan ciudades, sin reconstruir fronteras ni calles de 1967.
 {% if almanac %}
 <p>Constelaciones · Cálculo aproximado para Monterrey (25°40′ N, 100°18′ O).
@@ -209,6 +210,7 @@ Alfa Slab One en la cabecera, Oswald en los titulares, Source Serif 4 en las cr�
 {{ edition|json_script:"edition" }}
 {% if anchors %}{{ anchors|json_script:"story-anchors" }}{% endif %}
 {% if context_links %}{{ context_links|json_script:"context-links" }}{% endif %}
+{% if bitacora_links %}{{ bitacora_links|json_script:"bitacora-links" }}{% endif %}
 <script>
 {% include "base/annual/reader.html" %}
 </script>
