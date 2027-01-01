@@ -3,12 +3,24 @@
 set -eu
 umask 077
 unset CDPATH
+if [ "$#" -eq 3 ] && [ "$1" = install-local ]; then
+    [ "$(id -u)" = 0 ] && [ "$(hostname -s)" = "$3" ] || exit 2
+    case "$3" in ""|*[!a-zA-Z0-9-]*) exit 2 ;; esac
+    case "$2" in *[!a-f0-9]*) exit 2 ;; esac
+    [ "${#2}" = 40 ] || exit 2
+    root=$(cd -P "$(dirname -- "$0")" && pwd -P)
+    [ "$(cat "$root/bundle/revision")" = "$2" ] || exit 2
+    cd /
+    umask 022
+    exec /usr/bin/ansible-playbook -i localhost, -c local "$root/deployment/production/install.yml" \
+        -e "arthexis_revision=$2" -e "deployment_host=$3"
+fi
 if [ "$#" -eq 4 ] && [ "$1" = prepare-store ]; then
     root=$(cd -P "$(dirname -- "$0")" && pwd -P)
     exec python3.12 -I -B "$root/ansible/transition/prepare.py" "$2" "$3" "$4"
 fi
 if [ "$#" -ne 1 ] || [ "$1" != lab ]; then
-    printf '%s\n' 'Usage: ./deploy.sh lab (production lifecycle not yet accredited)' >&2
+    printf '%s\n' 'Usage: ./deploy.sh lab | install-local REVISION HOST' >&2
     exit 2
 fi
 root=$(cd -P "$(dirname -- "$0")" && pwd -P)

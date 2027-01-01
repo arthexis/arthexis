@@ -1,0 +1,574 @@
+#!/usr/bin/python3
+"""Transaction boundary for explicit Arthexis deployment, never eligibility staging."""
+from contextlib import closing
+import hashlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.request import Request, urlopen
+
+ROOT = Path("/opt/arthexis")
+DATA = Path("/var/lib/arthexis")
+BACKUPS = Path("/var/lib/arthexis-backups")
+SERVICE = "arthexis.service"
+DB = DATA / "db.sqlite3"
+
+
+def run(*args):
+    subprocess.run(args, check=True, timeout=600)
+
+
+def sync_dir(path):
+    fd = os.open(path, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def point(target):
+    pointer = ROOT / "current"
+    if target is None:
+        pointer.unlink(missing_ok=True)
+    else:
+        pending = ROOT / ".current-next"
+        if os.path.lexists(pending):
+            raise RuntimeError("unreconciled release pointer")
+        pending.symlink_to(target)
+        os.replace(pending, pointer)
+    sync_dir(ROOT)
+
+
+def ready(expected):
+    for _ in range(20):
+        try:
+            subprocess.run(["systemctl", "is-active", "--quiet", SERVICE], check=True, timeout=5)
+            pid = int(subprocess.check_output(["systemctl", "show", SERVICE, "-p", "MainPID", "--value"], text=True, timeout=5))
+            if pid <= 0 or Path("/proc", str(pid), "cwd").resolve(strict=True) != Path(expected).resolve(strict=True):
+                raise RuntimeError("wrong active Arthexis release")
+            listeners = subprocess.check_output(["ss", "-H", "-lntp", "( sport = :8888 )"], text=True, timeout=5).splitlines()
+            if (len(listeners) != 1 or "127.0.0.1:8888" not in listeners[0].split()
+                    or not re.search(r"pid=" + str(pid) + r",", listeners[0])):
+                raise RuntimeError("loopback listener does not belong to active Arthexis process")
+            request = Request("http://127.0.0.1:8888/health/", headers={"Host": "arthexis.com"})
+            with urlopen(request, timeout=2) as response:
+                if response.status == 200 and json.load(response) == {"status": "ok"}:
+                    return
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            pass
+        time.sleep(1)
+    raise RuntimeError("Arthexis loopback health not verified")
+
+
+def checked_db(path):
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError("unsafe SQLite file")
+    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+        if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+            raise RuntimeError("SQLite integrity check failed")
+
+
+def backup(source, destination):
+    checked_db(source)
+    with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True) as old:
+        with sqlite3.connect(destination) as new:
+            old.backup(new)
+    os.chmod(destination, 0o600)
+    checked_db(destination)
+    with destination.open("rb") as stream:
+        os.fsync(stream.fileno())
+    sync_dir(destination.parent)
+
+
+def run_as_arthexis(source, command):
+    run("/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
+        "--unit=arthexis-schema-maintenance", "--slice=arthexis.slice",
+        "-p", "User=arthexis", "-p", "Group=arthexis",
+        "-p", "RuntimeMaxSec=540", "-p", "TimeoutStopSec=15",
+        "-p", "KillMode=control-group", "-p", "BindsTo=arthexis-deployment.service",
+        "-p", "EnvironmentFile=/etc/arthexis/runtime.env",
+        "-p", "EnvironmentFile=-/etc/arthexis/site.env",
+        "-p", "EnvironmentFile=-/etc/arthexis/mail.env",
+        "-p", "WorkingDirectory=" + str(source),
+        "--setenv=ARTHEXIS_DATA_DIR=/var/lib/arthexis",
+        "--setenv=ARTHEXIS_ALLOWED_HOSTS=arthexis.com,www.arthexis.com,127.0.0.1,localhost",
+        "--setenv=PYTHONDONTWRITEBYTECODE=1",
+        str(source / ".venv/bin/python"), *command)
+
+
+def migrate(source, command):
+    run_as_arthexis(source, [str(source / "manage.py"), *command])
+
+
+def restore(snapshot, failed):
+    # Called only after confirmed service stop. Preserve unsuccessful DB
+    # and sidecars as evidence rather than silently deleting them.
+    for path in (DB, Path(str(DB) + "-wal"), Path(str(DB) + "-shm"), Path(str(DB) + "-journal")):
+        if os.path.lexists(path):
+            if path.is_symlink() or not path.is_file():
+                raise RuntimeError("unsafe database recovery file")
+            shutil.move(path, failed / path.name)
+    if snapshot:
+        checked_db(snapshot)
+        shutil.copyfile(snapshot, DB)
+        shutil.chown(DB, user="arthexis", group="arthexis")
+        os.chmod(DB, 0o600)
+        checked_db(DB)
+    sync_dir(DATA)
+
+
+def schedule_mail(target):
+    """Start a timer only; do not contact the mail relay or wait for mail."""
+    if not (Path(target) / "apps/base/management/commands/mail_drain.py").is_file():
+        return
+    try:
+        run("systemctl", "enable", "arthexis-mail.timer")
+        run("systemctl", "start", "--no-block", "arthexis-mail.timer")
+    except (subprocess.SubprocessError, OSError):
+        print("Mail timer unavailable; application activation unaffected.")
+
+
+def collect_assets(source, output):
+    shutil.chown(output, user="arthexis", group="arthexis")
+    run("/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
+        "-p", "User=arthexis", "-p", "PrivateNetwork=yes", "-p", "PrivateTmp=yes",
+        "-p", "ProtectSystem=strict", "-p", "ProtectHome=yes", "-p", "NoNewPrivileges=yes",
+        "-p", "InaccessiblePaths=/var/lib/arthexis /etc/arthexis",
+        "-p", "ReadWritePaths=" + str(output), "-p", "WorkingDirectory=" + str(source),
+        "-p", "RuntimeMaxSec=120", "--setenv=ARTHEXIS_DATABASE_PATH=:memory:",
+        "--setenv=ARTHEXIS_STATIC_ROOT=" + str(output), "--setenv=PYTHONDONTWRITEBYTECODE=1",
+        str(source / ".venv/bin/python"), "manage.py", "collectstatic", "--noinput", "-v", "0")
+
+
+def prepare_assets(source):
+    """Publish only a complete static tree, before moving the existing release pointer."""
+    public = source / ".public-static"
+    if os.path.lexists(public):
+        if (public.is_symlink() or not (public / "admin/css/base.css").is_file()
+                or (source.parent / ".static-ready").read_text().strip() != source.parent.name):
+            raise RuntimeError("unmanaged static tree")
+        return
+    with tempfile.TemporaryDirectory(dir=source.parent) as directory:
+        stage = Path(directory)
+        collect_assets(source, stage)
+        for path in [stage, *stage.rglob("*")]:
+            if path.is_symlink() or not (path.is_dir() or (
+                    path.is_file() and path.stat().st_nlink == 1)):
+                raise RuntimeError("invalid static artifact")
+        if not (stage / "admin/css/base.css").is_file():
+            raise RuntimeError("incomplete static tree")
+        for path in [stage, *stage.rglob("*")]:
+            os.chown(path, os.geteuid(), os.getegid(), follow_symlinks=False)
+            path.chmod(0o755 if path.is_dir() else 0o644)
+        (source.parent / ".static-ready").write_text(source.parent.name + "\n")
+        stage.rename(public)
+
+
+def presentation_release(target):
+    version = target / "VERSION"
+    if not version.exists():
+        return False
+    return version.read_text().strip().startswith("4.")
+
+
+def generation(path):
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        rows = db.execute("SELECT generation FROM base_schemageneration").fetchall()
+    if rows not in ([(2,)], [(4,)]):
+        raise RuntimeError("unrecognized store generation")
+    return rows[0][0]
+
+
+def fingerprint(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def require_stopped_writers(*, providers_only=False):
+    managed = [] if providers_only else [SERVICE, "arthexis-mail.timer", "arthexis-mail.service"]
+    # Independent observations are still required by the native lifecycle.
+    units = subprocess.check_output([
+        "systemctl", "list-units", "--no-legend", "--plain", "--no-pager",
+        "--state=active,activating,deactivating,reloading", *managed,
+        "arthexis-drive.socket", "arthexis-drive@*.service",
+        "arthexis-publications.socket", "arthexis-publications@*.service",
+    ], text=True, timeout=10)
+    if not providers_only:
+        # Also inspect actual processes. A stopped unit does not prove an
+        # escaped worker has released the database.
+        import pwd
+        uid = pwd.getpwnam("arthexis").pw_uid
+        for proc in Path("/proc").glob("[0-9]*"):
+            try:
+                if proc.stat().st_uid == uid:
+                    raise RuntimeError("service account still running")
+            except FileNotFoundError:
+                continue
+        groups = Path("/sys/fs/cgroup")
+        if not (groups / "cgroup.controllers").is_file():
+            raise RuntimeError("cgroup v2 required")
+        for pattern in ("arthexis.slice/arthexis.service", "arthexis.slice/arthexis-mail.service",
+                        "**/arthexis-drive@*.service", "**/arthexis-publications@*.service"):
+            for group in groups.glob(pattern):
+                if "populated 1" in (group / "cgroup.events").read_text():
+                    raise RuntimeError("writer cgroup populated")
+    if units.strip():
+        raise RuntimeError("Arthexis writers not quiescent")
+    if any(os.path.lexists(str(DB) + suffix) for suffix in ("-wal", "-shm", "-journal")):
+        raise RuntimeError("standalone store required")
+
+
+def run_preparation(target, image, custody, digest):
+    # Root-owned parent stays inaccessible to web/mail and to the relay.
+    # Expose just the input and private output in a transient mount namespace.
+    result = subprocess.run([
+        "/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
+        "--unit=arthexis-store-preparation", "--slice=arthexis.slice",
+        "-p", "User=arthexis", "-p", "Group=arthexis", "-p", "UMask=0077",
+        "-p", "BindsTo=arthexis-deployment.service", "-p", "KillMode=control-group",
+        "-p", "RuntimeMaxSec=540", "-p", "PrivateNetwork=yes", "-p", "PrivateTmp=yes",
+        "-p", "NoNewPrivileges=yes", "-p", "ProtectSystem=strict", "-p", "ProtectHome=yes",
+        "-p", "InaccessiblePaths=/etc/arthexis /var/lib/arthexis",
+        "-p", "TemporaryFileSystem=/run",
+        "-p", f"BindReadOnlyPaths={image}:/run/before.sqlite",
+        "-p", f"BindPaths={custody}:/run/custody",
+        "-p", "ReadWritePaths=/run/custody",
+        "-p", "WorkingDirectory=" + str(target),
+        "--setenv=PATH=" + str(target / ".venv/bin") + ":/usr/bin:/bin",
+        "/bin/sh", str(target / "deploy.sh"), "prepare-store",
+        "/run/before.sqlite", digest, "/run/custody",
+    ], stdin=subprocess.DEVNULL, capture_output=True, timeout=570)
+    if result.returncode or result.stdout != b"prepared\n":
+        raise RuntimeError("private Arthexis store preparation failed")
+
+
+def prepare_presentation(target, snapshot):
+    """A 4.x release with a generation 2 before-image is the sole import edge."""
+    if snapshot is None or generation(snapshot) == 4:
+        return None
+    require_stopped_writers()
+    attempt = BACKUPS / "transition-v4"
+    attempt.mkdir(mode=0o700, exist_ok=False)
+    sync_dir(BACKUPS)
+    image = attempt / "before.sqlite"
+    custody = attempt / "custody"
+    custody.mkdir(mode=0o700)
+    shutil.copyfile(snapshot, image)
+    image.chmod(0o400)
+    digest = fingerprint(snapshot)
+    if fingerprint(image) != digest:
+        raise RuntimeError("before-image mismatch")
+    for item in (image, custody):
+        shutil.chown(item, user="arthexis", group="arthexis")
+    sync_dir(attempt)
+    run_preparation(target, image, custody, digest)
+    work = custody / "pre-4.0"
+    verified = work / "verified"
+    receipt = work / "prepared.json"
+    if any(p.is_symlink() or not p.is_dir() for p in (custody, work, verified)):
+        raise RuntimeError("unsafe preparation directory")
+    files = ("candidate.sqlite", "manifest.json", "archive.sqlite", "private-report.json")
+    for path in (receipt, *(verified / name for name in files)):
+        if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
+            raise RuntimeError("unsafe preparation evidence")
+    result = json.loads(receipt.read_text())
+    if (fingerprint(snapshot) != digest or result["before"] != digest
+            or result["verified"] != {name: fingerprint(verified / name) for name in files}):
+        raise RuntimeError("preparation evidence mismatch")
+    manifest = json.loads((verified / "manifest.json").read_text())
+    if (manifest["snapshot_sha256"] != result["verified"]["archive.sqlite"]
+            or manifest["integrity"] != "ok" or manifest["foreign_key_errors"] != 0):
+        raise RuntimeError("invalid archive inventory")
+    candidate = verified / "candidate.sqlite"
+    checked_db(candidate)
+    if generation(candidate) != 4:
+        raise RuntimeError("invalid prepared generation")
+    require_stopped_writers()
+    return candidate
+
+
+def install_candidate(candidate):
+    """Replace only while fenced. The immutable before-image remains in custody."""
+    with tempfile.NamedTemporaryFile(dir=DATA, delete=False) as stage:
+        with candidate.open("rb") as source:
+            shutil.copyfileobj(source, stage)
+        stage.flush()
+        os.fsync(stage.fileno())
+    staged = Path(stage.name)
+    if fingerprint(staged) != fingerprint(candidate):
+        raise RuntimeError("candidate copy mismatch")
+    shutil.chown(staged, user="arthexis", group="arthexis")
+    require_stopped_writers()
+    os.replace(staged, DB)
+    sync_dir(DATA)
+
+
+def activate(revision):
+    target = ROOT / "releases" / revision / "source"
+    if (target.parent / ".complete").read_text().strip() != revision:
+        raise RuntimeError("incomplete release")
+    pointer = ROOT / "current"
+    old = os.readlink(pointer) if pointer.is_symlink() else None
+    presentation = presentation_release(target)
+    if presentation and old != str(target):
+        # Refuse an unfenced provider before touching assets, journal or services.
+        require_stopped_writers(providers_only=True)
+    if (ROOT / ".managed-ingress").is_file():
+        prepare_assets(target)
+    if old == str(target):
+        run("systemctl", "daemon-reload")
+        run("systemctl", "start", SERVICE)
+        ready(target)
+        run("systemctl", "enable", SERVICE)
+        schedule_mail(target)
+        print("verified")
+        return
+    if old is None and DB.exists():
+        raise RuntimeError("unmanaged database")
+    if old is None and subprocess.check_output(["ss", "-H", "-lnt", "( sport = :8888 )"], text=True, timeout=5).strip():
+        raise RuntimeError("Arthexis loopback port already occupied")
+    if old and not DB.is_file():
+        raise RuntimeError("missing existing database")
+    # A root-only durable pending marker prevents blind retry after interruption.
+    journal = ROOT / ".activation-pending"
+    fd = os.open(journal, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as stream:
+        json.dump({"previous": old, "target": str(target)}, stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+    sync_dir(ROOT)
+    run("systemctl", "daemon-reload")
+    run("systemctl", "stop", "arthexis-mail.timer", "arthexis-mail.service")
+    run("systemctl", "stop", SERVICE)
+    evidence = Path(tempfile.mkdtemp(prefix=revision + "-", dir=BACKUPS))
+    snapshot = evidence / "before.sqlite3" if old else None
+    starting = False
+    mutated = False
+    try:
+        if presentation:
+            require_stopped_writers()
+        original = fingerprint(DB) if presentation and snapshot else None
+        if snapshot:
+            inspect_store()
+            backup(DB, snapshot)
+        # Record durable recovery evidence before first schema change.
+        with journal.open("a") as stream:
+            stream.write("\n" + json.dumps({"backup": str(snapshot) if snapshot else None,
+                                           "evidence": str(evidence)}))
+            stream.flush()
+            os.fsync(stream.fileno())
+        candidate = prepare_presentation(target, snapshot) if presentation else None
+        if presentation and snapshot:
+            require_stopped_writers()
+            if fingerprint(DB) != original:
+                raise RuntimeError("before-image drift during preparation")
+        mutated = True
+        if candidate:
+            install_candidate(candidate)
+        else:
+            migrate(target, ["migrate", "--noinput"])
+            migrate(target, ["seed"])
+        checked_db(DB)
+        point(str(target))
+        starting = True
+        run("systemctl", "start", SERVICE)
+        ready(target)
+        run("systemctl", "enable", SERVICE)
+    except Exception:
+        # If stop or rollback fails, retain the pending marker for explicit
+        # reconciliation; do not claim success or attempt automatic replay.
+        run("systemctl", "stop", SERVICE)
+        if presentation and starting:
+            raise RuntimeError("possible new writes; retain both images for recovery")
+        if mutated:
+            if presentation:
+                require_stopped_writers()
+            restore(snapshot, evidence)
+        point(old)
+        if old:
+            run("systemctl", "start", SERVICE)
+            ready(old)
+        else:
+            run("systemctl", "disable", SERVICE)
+        journal.rename(evidence / "rolled-back.json")
+        sync_dir(ROOT)
+        raise
+    journal.rename(evidence / "activated.json")
+    sync_dir(ROOT)
+    sync_dir(evidence)
+    print("activated")
+
+
+MANIFEST = Path("/etc/gway-mcp-providers/arthexis.json")
+PUBLIC = "arthexis-publications.socket"
+DRIVE = "arthexis-drive.socket"
+
+
+def atomic_file(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        out.write(data)
+        out.flush()
+        os.fchmod(out.fileno(), 0o644)
+        os.fsync(out.fileno())
+    os.replace(out.name, path)
+    sync_dir(path.parent)
+
+
+def registration(source):
+    name = "publications" if presentation_release(source) else "drive"
+    bridge = source / f"scripts/{name}-provider-bridge.py"
+    if (bridge.is_symlink() or not bridge.is_file() or bridge.stat().st_uid
+            or bridge.stat().st_mode & 0o022 or not os.access(bridge, os.X_OK)):
+        raise RuntimeError("invalid provider executable")
+    return dict(source_id="arthexis", revision=source.parent.name,
+                executable=str(bridge), argv=[str(bridge)])
+
+
+def discovery(source):
+    binding = registration(source)
+    requests = [
+        dict(id=1, method="initialize", params=dict(protocolVersion="2025-03-26",
+             capabilities={}, clientInfo=dict(name="activation", version="1"))),
+        dict(method="notifications/initialized"), dict(id=2, method="tools/list")]
+    raw = "".join(json.dumps(dict(jsonrpc="2.0", **r)) + "\n" for r in requests)
+    result = subprocess.run(["/usr/sbin/runuser", "-u", "ubuntu", "--", "/usr/bin/env",
+                             "-i", "PATH=/usr/bin:/bin", binding["executable"]],
+                            input=raw, capture_output=True, text=True, timeout=20, check=True)
+    first, second = map(json.loads, result.stdout.splitlines())
+    tools = second["result"]["tools"]
+    names = {"arthexis_drive_annual_" + suffix for suffix in
+             ("index", "read", "draft", "publish", "bitacora_read", "bitacora_edit")}
+    if (first["id"] != 1 or first["result"]["protocolVersion"] != "2025-03-26"
+            or second["id"] != 2 or len(tools) != len(names)
+            or {t["name"] for t in tools if t["inputSchema"]["type"] == "object"} != names):
+        raise RuntimeError("unexpected publication catalog")
+    return binding
+
+
+def publish(source):
+    if (ROOT / "current").resolve(strict=True) != source or not presentation_release(source):
+        raise RuntimeError("unselected release")
+    ready(source)
+    run("systemctl", "is-active", "--quiet", PUBLIC)
+    binding = discovery(source)
+    atomic_file(MANIFEST, (json.dumps(binding) + "\n").encode())
+    if json.loads(MANIFEST.read_bytes()) != binding:
+        raise RuntimeError("provider readback failed")
+
+
+def inspect_store():
+    import pwd
+    info = DB.lstat()
+    if (not DB.is_file() or DB.is_symlink() or info.st_nlink != 1
+            or info.st_uid != pwd.getpwnam("arthexis").pw_uid or info.st_mode & 0o077
+            or not 512 <= info.st_size <= 1024**3 or shutil.disk_usage(DATA).free < 8 * info.st_size):
+        raise RuntimeError("store prerequisites unavailable")
+    if any(os.path.lexists(str(DB) + suffix) for suffix in ("-wal", "-shm", "-journal")):
+        raise RuntimeError("standalone database required")
+    with closing(sqlite3.connect(DB.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+        if db.execute("PRAGMA journal_mode").fetchone() != ("delete",):
+            raise RuntimeError("unexpected journal mode")
+    with DB.open("rb") as stream:
+        if stream.read(20)[18:] != b"\x01\x01":
+            raise RuntimeError("unexpected database format")
+    return info.st_dev, info.st_ino
+
+
+def enabled(unit, verb):
+    result = subprocess.run(["systemctl", verb, unit], capture_output=True, text=True, timeout=10)
+    if result.stdout.strip() not in ("enabled", "disabled", "active", "inactive"):
+        raise RuntimeError("ambiguous service state")
+    return result.returncode == 0
+
+
+def handoff(revision):
+    target = ROOT / "releases" / revision / "source"
+    if not presentation_release(target):
+        raise RuntimeError("expected 4.x release")
+    pointer = ROOT / "current"
+    old = pointer.resolve(strict=True) if pointer.is_symlink() else None
+    registration(target)
+    if old == target:
+        if json.loads(MANIFEST.read_bytes()) != discovery(target):
+            raise RuntimeError("unexpected active provider")
+        return ready(target)
+    if old:
+        if generation(DB) == 2 and os.path.lexists(BACKUPS / "transition-v4"):
+            raise RuntimeError("prior transition requires review")
+        identity = inspect_store()
+        previous = PUBLIC if presentation_release(old) else DRIVE
+        if (MANIFEST.is_symlink() or MANIFEST.stat().st_uid or MANIFEST.stat().st_mode & 0o022
+                or json.loads(MANIFEST.read_bytes()) != registration(old)):
+            raise RuntimeError("prior provider mismatch")
+        ready(old)
+        active = enabled(previous, "is-active")
+        timer = enabled("arthexis-mail.timer", "is-active")
+        timer_enabled = enabled("arthexis-mail.timer", "is-enabled")
+    for name in (PUBLIC, "arthexis-publications@.service"):
+        unit = target / "ansible/assets/systemd" / name
+        if unit.is_symlink() or not unit.is_file() or unit.stat().st_uid or unit.stat().st_mode & 0o022:
+            raise RuntimeError("untrusted unit")
+        atomic_file(Path("/etc/systemd/system") / name, unit.read_bytes())
+    run("systemctl", "daemon-reload")
+    try:
+        if old:
+            if active:
+                run("systemctl", "stop", previous)
+            for _ in range(30):
+                try:
+                    require_stopped_writers(providers_only=True)
+                    break
+                except RuntimeError:
+                    time.sleep(1)
+            require_stopped_writers(providers_only=True)
+            if inspect_store() != identity:
+                raise RuntimeError("store changed during drain")
+        activate(revision)
+    except Exception:
+        if old and not os.path.lexists(ROOT / ".activation-pending") and pointer.resolve() == old:
+            ready(old)
+            if active:
+                run("systemctl", "start", previous)
+            run("systemctl", "enable" if timer_enabled else "disable", "arthexis-mail.timer")
+            run("systemctl", "start" if timer else "stop", "arthexis-mail.timer")
+            if json.loads(MANIFEST.read_bytes()) != registration(old):
+                raise RuntimeError("rollback provider mismatch")
+        raise
+    # Once the web service has started, never restore over possible new writes.
+    run("systemctl", "enable", "--now", PUBLIC)
+    publish(target)
+    if old and previous == DRIVE:
+        run("systemctl", "disable", DRIVE)
+    if not old:
+        schedule_mail(target)
+    if old:
+        run("systemctl", "enable" if timer_enabled else "disable", "arthexis-mail.timer")
+        run("systemctl", "start" if timer else "stop", "arthexis-mail.timer")
+
+
+def main():
+    if (len(sys.argv) != 3 or os.geteuid() != 0 or socket.gethostname().split(".")[0] != sys.argv[2]
+            or not re.fullmatch(r"[a-f0-9]{40}", sys.argv[1])):
+        raise SystemExit("exact ABB root and revision required")
+    os.umask(0o077)
+    fd = os.open(ROOT / ".activation.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.path.lexists(ROOT / ".activation-pending"):
+            raise RuntimeError("previous activation must be reconciled")
+        handoff(sys.argv[1])
+    finally:
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    main()

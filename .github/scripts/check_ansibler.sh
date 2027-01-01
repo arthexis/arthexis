@@ -40,6 +40,8 @@ cd "$work"
 printf '[defaults]\n' > ansible.cfg
 ANSIBLE_CONFIG="$work/ansible.cfg" ANSIBLE_LOCAL_TEMP="$work/local-tmp" "$work/venv/bin/ansible-playbook" -i localhost, --syntax-check "$root/deployment-checks/readiness.yml"
 
+ANSIBLE_CONFIG="$work/ansible.cfg" ANSIBLE_LOCAL_TEMP="$work/local-tmp" "$work/venv/bin/ansible-playbook" -i localhost, --syntax-check "$root/deployment/production/install.yml"
+
 # This candidate hook is deliberately not an admitted production hook.
 # Verify the static analyzer refuses its six typed/dynamic effects until
 # the shared owner-binding controller admits them; do not waive real errors.

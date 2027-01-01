@@ -1,0 +1,213 @@
+---
+# Explicit application deployment only. Eligibility staging never runs this.
+- name: Deploy Arthexis loopback developer hub on ABB
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: true
+  vars:
+    acquired: "{{ playbook_dir }}/../.."
+    release: "/opt/arthexis/releases/{{ arthexis_revision }}"
+    source: "{{ release }}/source"
+    runtime_env: /etc/arthexis/runtime.env
+    data: /var/lib/arthexis
+  tasks:
+    - name: Require the exact production host and source pin
+      ansible.builtin.assert:
+        that:
+          - ansible_hostname == deployment_host
+          - ansible_user_id == 'root'
+          - arthexis_revision is match('^[a-f0-9]{40}$')
+          - ansible_architecture == 'x86_64'
+          - ansible_distribution == 'Ubuntu'
+          - ansible_distribution_version is version('24.04', '>=')
+    - name: Verify separately provisioned private runtime secret without exposing it
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import pathlib, re, stat
+            p = pathlib.Path("/etc/arthexis/runtime.env")
+            s = p.lstat()
+            assert stat.S_ISREG(s.st_mode) and s.st_uid == 0 and stat.S_IMODE(s.st_mode) == 0o600
+            assert not p.parent.is_symlink() and p.parent.stat().st_uid == 0 and not p.parent.stat().st_mode & 0o022
+            assert re.fullmatch(r"ARTHEXIS_SECRET_KEY=[A-Za-z0-9_-]{50,256}\n?", p.read_text())
+      changed_when: false
+      no_log: true
+    - name: Validate persistent owner-controlled web and mail configuration
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import os, pathlib, re, stat
+            keys = {
+                "site.env": {"ARTHEXIS_DEFAULT_ADMIN_EMAIL", "ARTHEXIS_PUBLIC_WEB", "ARTHEXIS_RECOVERY_ORIGIN",
+                             "ARTHEXIS_GITHUB_WEBHOOK_SECRET", "ARTHEXIS_GITHUB_WEBHOOK_KEY_DIR",
+                             "ARTHEXIS_GITHUB_WEBHOOK_LEGACY_SCOPE"},
+                "mail.env": {"ARTHEXIS_EMAIL_ENABLED", "ARTHEXIS_RECOVERY_EMAIL_ENABLED",
+                             "ARTHEXIS_EMAIL_HOST", "ARTHEXIS_EMAIL_PORT", "ARTHEXIS_EMAIL_USER",
+                             "ARTHEXIS_EMAIL_PASSWORD", "ARTHEXIS_EMAIL_FROM", "ARTHEXIS_EMAIL_SECURITY",
+                             "ARTHEXIS_MAIL_PROVIDER_MODE", "ARTHEXIS_GWAY_MAIL_ORIGIN",
+                             "ARTHEXIS_GWAY_MAIL_CA", "ARTHEXIS_GWAY_MAIL_CERT", "ARTHEXIS_GWAY_MAIL_KEY"},
+            }
+            for name, allowed in keys.items():
+                p = pathlib.Path("/etc/arthexis") / name
+                if not os.path.lexists(p):
+                    continue
+                s = p.lstat()
+                assert stat.S_ISREG(s.st_mode) and s.st_uid == 0 and stat.S_IMODE(s.st_mode) == 0o600
+                seen = set()
+                for line in p.read_text().splitlines():
+                    if not line.strip() or line.lstrip().startswith("#"):
+                        continue
+                    key, sep, value = line.partition("=")
+                    assert sep and key in allowed and key not in seen and "\\x00" not in value
+                    if key == "ARTHEXIS_GITHUB_WEBHOOK_KEY_DIR":
+                        assert value == "/var/lib/arthexis/webhook-keys"
+                    if key == "ARTHEXIS_GITHUB_WEBHOOK_LEGACY_SCOPE":
+                        assert re.fullmatch(r"[1-9][0-9]*:[1-9][0-9]*:arthexis/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", value)
+                    if key == "ARTHEXIS_GITHUB_WEBHOOK_SECRET":
+                        assert len(value.encode("utf-8")) >= 32
+                    seen.add(key)
+      no_log: true
+      changed_when: false
+    - name: Refuse unmanaged or unsafe Arthexis state
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import os, pathlib, re, stat
+            for name in ("/opt/arthexis", "/opt/arthexis/releases", "/var/lib/arthexis"):
+                p = pathlib.Path(name)
+                if os.path.lexists(p):
+                    s = p.lstat()
+                    assert stat.S_ISDIR(s.st_mode) and not s.st_mode & 0o022
+                    if name.startswith("/opt/"):
+                        assert s.st_uid == 0
+            assert not os.path.lexists("/opt/arthexis/.activation-pending")
+            p = pathlib.Path("/opt/arthexis/current")
+            if os.path.lexists(p):
+                assert p.is_symlink() and p.lstat().st_uid == 0
+                assert re.fullmatch(r"/opt/arthexis/releases/[a-f0-9]{40}/source", os.readlink(p))
+                assert p.resolve().is_dir()
+                assert (p.resolve().parent / ".complete").read_text().strip() == p.resolve().parent.name
+            elif pathlib.Path("/var/lib/arthexis/db.sqlite3").exists():
+                raise RuntimeError("unmanaged database: separate recovery authorization required")
+      changed_when: false
+    - name: Create isolated private service group
+      ansible.builtin.group:
+        name: arthexis
+        system: true
+    - name: Create isolated non-login service identity
+      ansible.builtin.user:
+        name: arthexis
+        group: arthexis
+        system: true
+        create_home: false
+        shell: /usr/sbin/nologin
+        groups: ''
+        append: false
+    - name: Create independent application roots
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner }}"
+        group: "{{ item.group }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: /opt/arthexis, owner: root, group: root, mode: '0755'}
+        - {path: /opt/arthexis/releases, owner: root, group: root, mode: '0755'}
+        - {path: /var/lib/arthexis, owner: arthexis, group: arthexis, mode: '0700'}
+        - {path: /var/lib/arthexis-backups, owner: root, group: root, mode: '0700'}
+    - name: Install aggregate resource slice (no OCPP units are changed)
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/arthexis.slice
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Arthexis developer hub resource boundary
+          [Slice]
+          MemoryAccounting=yes
+          MemoryHigh=1200M
+          MemoryMax=1600M
+          CPUWeight=25
+          IOWeight=25
+    - name: Reload only systemd configuration
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Check immutable release completion
+      ansible.builtin.stat:
+        path: "{{ release }}/.complete"
+      register: marker
+    - name: Prepare verified release
+      when: not marker.stat.exists
+      block:
+        - name: Refuse an interrupted release instead of overwriting it
+          ansible.builtin.stat:
+            path: "{{ release }}"
+          register: existing
+        - ansible.builtin.assert:
+            that: not existing.stat.exists
+        - ansible.builtin.file:
+            path: "{{ release }}"
+            state: directory
+            owner: root
+            group: root
+            mode: '0755'
+        - name: Stage the locally admitted source without downloading dependencies
+          ansible.builtin.command:
+            argv: [/usr/bin/cp, -a, "{{ acquired }}/.", "{{ source }}"]
+        - ansible.builtin.file:
+            path: "{{ source }}"
+            mode: '0755'
+        - ansible.builtin.command:
+            argv: [/usr/bin/python3, -m, venv, "{{ source }}/.venv"]
+        - ansible.builtin.command:
+            argv:
+              - "{{ source }}/.venv/bin/python"
+              - -m
+              - pip
+              - install
+              - --isolated
+              - --no-index
+              - --require-hashes
+              - '--only-binary=:all:'
+              - "--find-links={{ acquired }}/bundle/application"
+              - -r
+              - "{{ playbook_dir }}/application.lock"
+        - ansible.builtin.command:
+            argv: ["{{ source }}/.venv/bin/python", -m, pip, check]
+        - ansible.builtin.copy:
+            dest: "{{ release }}/.complete"
+            content: "{{ arthexis_revision }}\n"
+            owner: root
+            group: root
+            mode: '0644'
+    - name: Verify release marker
+      ansible.builtin.command:
+        argv: [/usr/bin/cat, "{{ release }}/.complete"]
+      register: release_sha
+      changed_when: false
+      failed_when: release_sha.stdout != arthexis_revision
+    # Direct commands work both on 4.0 and on rollback to a pre-wrapper release.
+    - name: Install compatible web and mail units
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - arthexis.service
+        - arthexis-mail.service
+        - arthexis-mail.timer
+    - name: Execute guarded SQLite backup, migration and activation
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, "{{ playbook_dir }}/activate.py", "{{ arthexis_revision }}", "{{ deployment_host }}"]
+      register: activation
+      changed_when: "'activated' in activation.stdout"
