@@ -222,7 +222,10 @@ def fingerprint(path):
 
 
 def require_stopped_writers(*, providers_only=False):
-    managed = [] if providers_only else [SERVICE, "arthexis-mail.timer", "arthexis-mail.service"]
+    managed = [] if providers_only else [
+        SERVICE, "arthexis-mail.timer", "arthexis-mail.service",
+        "arthexis-store-preparation.service", "arthexis-schema-maintenance.service",
+    ]
     # Independent observations are still required by the native lifecycle.
     units = subprocess.check_output([
         "systemctl", "list-units", "--no-legend", "--plain", "--no-pager",
@@ -250,7 +253,11 @@ def require_stopped_writers(*, providers_only=False):
         raise CutoverBlocked("cgroup_v2_unavailable")
     patterns = ["**/arthexis-drive@*.service", "**/arthexis-publications@*.service"]
     if not providers_only:
-        patterns.extend(["arthexis.slice/arthexis.service", "arthexis.slice/arthexis-mail.service"])
+        patterns.extend([
+            "arthexis.slice/arthexis.service", "arthexis.slice/arthexis-mail.service",
+            "arthexis.slice/arthexis-store-preparation.service",
+            "arthexis.slice/arthexis-schema-maintenance.service",
+        ])
     for pattern in patterns:
         for group in CGROUP_ROOT.glob(pattern):
             try:
@@ -353,7 +360,8 @@ def transition_attempt(target, old):
             or not isinstance(failed, str) or not re.fullmatch(r"[a-f0-9]{40}", failed)
             or not re.fullmatch(r"[a-f0-9]{40}", revision) or failed == revision
             or diagnostic["reason"] not in ("activation_failed", "before_image_drift",
-                                            "writer_reservation_unavailable", "foreign_store_handle")):
+                                            "writer_reservation_unavailable", "foreign_store_handle",
+                                            "service_account_process_present")):
         raise RuntimeError("prior transition requires review")
     if old is None or (ROOT / "current").resolve(strict=True) != old:
         raise RuntimeError("prior release identity changed")
@@ -425,7 +433,7 @@ def prepare_presentation(target, snapshot, *, attempt=None):
     """A 4.x release with a generation 2 before-image is the sole import edge."""
     if snapshot is None or generation(snapshot) == 4:
         return None
-    require_stopped_writers()
+    wait_stopped_writers()
     attempt = attempt or BACKUPS / "transition-v4"
     attempt.mkdir(mode=0o700, exist_ok=False)
     sync_dir(BACKUPS)
@@ -470,7 +478,10 @@ def prepare_presentation(target, snapshot, *, attempt=None):
             raise RuntimeError("invalid prepared generation")
     except (OSError, sqlite3.Error, RuntimeError):
         raise CutoverBlocked("candidate_validation_failed") from None
-    require_stopped_writers()
+    # systemd-run --wait proves the command completed, not that its cgroup
+    # and every service-account process have disappeared. The exclusive
+    # reservation and durable start gate remain held while teardown settles.
+    wait_stopped_writers()
     return candidate
 
 
@@ -486,7 +497,9 @@ def install_candidate(candidate, reservation):
     if fingerprint(staged) != checksum:
         raise RuntimeError("candidate copy mismatch")
     shutil.chown(staged, user="arthexis", group="arthexis")
-    require_stopped_writers()
+    wait_stopped_writers()
+    # The reservation independently rechecks exact store identity and open
+    # handles immediately before replacement, without releasing the lock.
     reservation.promote(staged, checksum)
     return checksum
 

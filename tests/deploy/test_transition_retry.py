@@ -70,7 +70,8 @@ def test_distinct_revision_preserves_before_image(failed):
     assert failed.image.read_bytes() == before
 
 
-def test_multiple_verified_rollbacks_allow_only_new_revision(failed):
+@pytest.mark.parametrize("reason", ["before_image_drift", "service_account_process_present"])
+def test_multiple_verified_rollbacks_allow_only_new_revision(failed, reason):
     # Fold in a second verified attempt with distinct durable custody.
     retry = activation.transition_attempt(failed.target, failed.old)
     retry.mkdir(mode=0o700)
@@ -91,7 +92,7 @@ def test_multiple_verified_rollbacks_allow_only_new_revision(failed):
     }))
     second_receipt.chmod(0o600)
     failed.diagnostic.write_text(json.dumps({"schema": 1, "revision": second_revision,
-                                             "reason": "before_image_drift"}))
+                                             "reason": reason}))
     third = failed.target.parent.with_name("d" * 40) / "source"
     third.mkdir(parents=True)
     (third / "transition/v4").mkdir(parents=True)

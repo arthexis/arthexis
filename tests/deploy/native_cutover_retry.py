@@ -73,6 +73,7 @@ def fail_after_selection(selected):
 
 
 prepare = app.run_preparation
+residuals = []
 
 
 def challenge_reservation(target, image, custody, digest):
@@ -89,6 +90,22 @@ def challenge_reservation(target, image, custody, digest):
     )
     assert probe.returncode != 0 and b"database is locked" in probe.stderr
     prepare(target, image, custody, digest)
+    # Reproduce the production teardown window without touching the live DB:
+    # the manager completed preparation, but a service-account process is
+    # still briefly observable. The cutover must wait, not ignore it.
+    residual = subprocess.Popen(
+        ["runuser", "-u", "arthexis", "--", "/bin/sh", "-c",
+         "printf 'ready\\n'; exec sleep 3"],
+        stdout=subprocess.PIPE, text=True,
+    )
+    residuals.append(residual)
+    assert residual.stdout.readline() == "ready\n"
+    try:
+        app.require_stopped_writers()
+    except app.CutoverBlocked as error:
+        assert error.code == "service_account_process_present"
+    else:
+        raise AssertionError("residual process not observed")
 
 
 with patch.object(app, "point", fail_after_selection), patch.object(
@@ -101,6 +118,10 @@ with patch.object(app, "point", fail_after_selection), patch.object(
             raise
     else:
         raise AssertionError("missing interruption")
+for residual in residuals:
+    assert residual.wait(timeout=10) == 0
+    residual.stdout.close()
+assert len(residuals) == 1
 app.ready(old)
 assert app.enabled(app.DRIVE, "is-active")
 assert json.loads(app.MANIFEST.read_bytes()) == app.registration(old)

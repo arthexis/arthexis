@@ -108,3 +108,87 @@ def test_diagnostic_is_private_and_contains_only_fixed_reason(tmp_path, monkeypa
         assert not path.exists()
     finally:
         os.umask(original)
+
+
+@pytest.mark.parametrize("persistent", [False, True])
+def test_preparation_exit_does_not_prove_service_account_drained(fence, tmp_path, monkeypatch, persistent):
+    """A completed preparation may be observed before its final process disappears."""
+    from contextlib import closing
+    import shutil
+    import sqlite3
+    import pwd
+
+    proc, _ = fence
+    snapshot = tmp_path / "snapshot.sqlite"
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    monkeypatch.setattr(activation, "BACKUPS", backups)
+    monkeypatch.setattr(pwd, "getpwnam", lambda _: SimpleNamespace(pw_uid=os.getuid()))
+    monkeypatch.setattr(shutil, "chown", lambda *args, **kwargs: None)
+    with closing(sqlite3.connect(snapshot)) as db:
+        db.execute("CREATE TABLE base_schemageneration(generation INTEGER)")
+        db.execute("INSERT INTO base_schemageneration VALUES(2)")
+        db.commit()
+    original = snapshot.read_bytes()
+
+    def finish_preparation(target, image, custody, digest):
+        work = custody / "pre-4.0"
+        verified = work / "verified"
+        verified.mkdir(parents=True)
+        candidate = verified / "candidate.sqlite"
+        with closing(sqlite3.connect(candidate)) as db:
+            db.execute("CREATE TABLE base_schemageneration(generation INTEGER)")
+            db.execute("INSERT INTO base_schemageneration VALUES(4)")
+            db.commit()
+        shutil.copyfile(image, verified / "archive.sqlite")
+        (verified / "manifest.json").write_text(json.dumps({
+            "snapshot_sha256": activation.fingerprint(verified / "archive.sqlite"),
+            "integrity": "ok", "foreign_key_errors": 0,
+        }))
+        (verified / "private-report.json").write_text("{}")
+        (work / "prepared.json").write_text(json.dumps({
+            "before": digest,
+            "verified": {p.name: activation.fingerprint(p) for p in verified.iterdir()},
+        }))
+        # The manager returned success, but the service-account process still exists.
+        (proc / "123").mkdir()
+
+    elapsed = [0.0]
+
+    def sleep(seconds):
+        elapsed[0] += seconds
+        if not persistent:
+            (proc / "123").rmdir()
+
+    monkeypatch.setattr(activation, "run_preparation", finish_preparation)
+    monkeypatch.setattr(activation.time, "monotonic", lambda: elapsed[0])
+    monkeypatch.setattr(activation.time, "sleep", sleep)
+    if persistent:
+        with pytest.raises(activation.CutoverBlocked, match="service_account_process_present"):
+            activation.prepare_presentation(tmp_path, snapshot)
+        assert elapsed[0] == 30
+        assert (proc / "123").exists()
+    else:
+        candidate = activation.prepare_presentation(tmp_path, snapshot)
+        assert activation.generation(candidate) == 4
+        assert elapsed[0] == 1
+        assert not (proc / "123").exists()
+    assert snapshot.read_bytes() == original
+
+
+@pytest.mark.parametrize("unit", ["arthexis-store-preparation.service", "arthexis-schema-maintenance.service"])
+def test_maintenance_cgroups_are_part_of_full_writer_fence(fence, monkeypatch, unit):
+    import pwd
+    _, cgroups = fence
+    monkeypatch.setattr(pwd, "getpwnam", lambda _: SimpleNamespace(pw_uid=os.getuid()))
+    calls = []
+    monkeypatch.setattr(activation.subprocess, "check_output", lambda cmd, **kwargs: calls.append(cmd) or "")
+    group = cgroups / "arthexis.slice" / unit
+    group.mkdir(parents=True)
+    events = group / "cgroup.events"
+    events.write_text("populated 1\nfrozen 0\n")
+    with pytest.raises(activation.CutoverBlocked, match="writer_cgroup_populated"):
+        activation.require_stopped_writers()
+    assert unit in calls[0]
+    events.write_text("populated 0\nfrozen 0\n")
+    activation.require_stopped_writers()
