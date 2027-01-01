@@ -1,0 +1,67 @@
+// Verified destinations only. See docs/annual/document-links.md for source evidence.
+const documentLink = (() => {
+  const memoria = 'https://memoria.uanl.mx/index.php/mu/article/download/';
+  const viewers = new Set([
+    'https://www.analesiie.unam.mx/index.php/analesiie/article/download/2480/2434/2856',
+    'https://humanitas.uanl.mx/index.php/ah/es/article/download/1777/1663/2878',
+    'https://reforma.uanl.mx/index.php/revista/article/download/241/229/407',
+    ...['130/129/129','145/145/144','170/170/169','302/302/304','399/398/400'].map(id=>memoria+id),
+  ]);
+  const legajos = 'https://bagn.archivos.gob.mx/index.php/legajos/article/';
+  const records = new Map([
+    [legajos+'download/1855/1850', legajos+'view/1855'],
+    [legajos+'download/1855/1850/', legajos+'view/1855'],
+    ['https://cd.dgb.uanl.mx/bitstream/handle/201504211/7227/19412.pdf?isAllowed=y&sequence=1',
+     'https://cd.dgb.uanl.mx/handle/201504211/7227'],
+    ['https://our.oakland.edu/server/api/core/bitstreams/29425d8e-7eb4-49de-b27f-71493fd58208/content',
+     'https://our.oakland.edu/items/c03f0530-1024-4a2e-86c5-10a8e9dd4162'],
+  ]);
+  // Printed page numbers in section two differ from the PDF offsets.
+  const sidof = 'https://sidof.segob.gob.mx/notas/getNewsletter/';
+  const scans = new Map([
+    [sidof+'30-12-1965/Matutina/200016#page=155',
+     'https://dof.gob.mx/nota_to_imagen_fs.php?cod_diario=200016&pagina=123&seccion=2'],
+    [sidof+'28-12-1967/Matutina/206107#page=33',
+     'https://dof.gob.mx/nota_to_imagen_fs.php?codnota=4787511&fecha=28/12/1967&cod_diario=206107'],
+  ]);
+  const attachments = new Set([
+    sidof+'30-12-1965/Matutina/200016',
+    sidof+'28-12-1967/Matutina/206107',
+    'https://ageconsearch.umn.edu/record/278344/files/ers-report-479.pdf',
+    'https://rilzea.cialc.unam.mx/jspui/bitstream/CIALC-UNAM/R_CA152/3/cuadernos_americanos_1967_num_3_completo.pdf',
+    'https://www.vw.com.mx/idhub/content/dam/onehub_pkw/importers/mx/legal/informacion-corporativa/descargables/Historia%20del%20VW%20Sedan%202018.pdf',
+  ]);
+
+  return a => {
+    if (a.protocol !== 'https:' || a.origin === location.origin) return;
+    const key = a.href.split('#')[0];
+    const file = key === memoria+'170/170' ? memoria+'170/170/169' : key;
+    const page = /^#page=([1-9]\d*)$/.exec(a.hash)?.[1];
+    const hint = page ? ' · p. '+page : '';
+    let label = 'Documento';
+    if (scans.has(a.href)) {
+      a.href = scans.get(a.href);
+      label = 'Facsímil del Diario Oficial';
+    } else if (viewers.has(file) && (!a.hash || page)) {
+      // The publisher's own PDF.js frame, with a fixed same-origin file.
+      a.href = a.origin+'/plugins/generic/pdfJsViewer/pdf.js/web/viewer.html?file='
+        +encodeURIComponent(file)+a.hash;
+      label = 'Visor PDF'+hint;
+    } else if (records.has(key) && (!a.hash || page)) {
+      a.href = records.get(key);
+      a.append(' · ficha'+hint);
+      label = 'Ficha oficial con descarga de PDF';
+    } else if (attachments.has(key)) {
+      a.append(' · descargar PDF'+hint);
+      label = 'El sitio de origen descarga el PDF';
+    } else if (/\.(pdf|docx?|xlsx?|pptx?|rtf|epub|txt)$/i.test(a.pathname)
+               || /\/article\/download\/\d+\/\d+|\/server\/api\/core\/bitstreams\/[^/]+\/content$/.test(a.pathname)
+               || key.startsWith('https://dof.gob.mx/nota_to_pdf.php?')) {
+      if (new URL(a.href).searchParams.get('attachment') === 'true') a.append(' · posible descarga');
+    } else return;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.title = label+' · nueva pestaña';
+    a.setAttribute('aria-label',a.textContent+' · '+a.title);
+  };
+})();
