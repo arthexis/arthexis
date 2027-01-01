@@ -54,6 +54,13 @@ def test_curated_bitacoras_are_seeded_and_linked_without_altering_the_paper(clie
     assert linked["url"] in detail and "26/03/1967" in detail
     assert detail.index('id="nacimiento"') < detail.index('id="populorum"') < detail.index('id="canonizacion"')
     assert "Bitácoras de Terminal" in detail
+    assert log.summary in detail
+    assert "Las cronologías son retrospectivas" not in detail
+    assert "Las fechas de documentos y sucesos" not in detail
+    assert 'class="era"' not in detail
+    assert "Antes de 1967" not in detail and "Después de 1967" not in detail
+    assert 'id="populorum" class="in1967"' in detail
+    assert "Fuente documental" in detail and "Concesio, Italia" in detail
     for path in ("/1967", "/1967/03/28"):
         paper = client.get(path).content.decode()
         assert re.search(
