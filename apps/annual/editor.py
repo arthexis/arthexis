@@ -5,7 +5,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import URLValidator
 from django.db.models import Q
 
-from apps.configuration.codec import ConfigurationError
+from apps.base.codec import ConfigurationError
 from apps.governance.services import GovernanceConflict
 
 from .models import (

@@ -1,11 +1,10 @@
 """Root URL configuration."""
 
 from django.contrib import admin
-from django.http import JsonResponse
+from django.http import HttpResponseGone, JsonResponse
 from django.urls import path, re_path
 
 from apps.annual.selector_view import selector
-from apps.demand.github_webhook import receive
 from arthexis import intercal, operator_login, password_recovery
 from arthexis.annual import annual, annual_font, annual_font_licenses, atlas, bitacoras, desk, latest
 from arthexis.markdown_site import markdown_document
@@ -22,6 +21,7 @@ def health(request):
 
 
 urlpatterns = [
+    re_path(r"^(?:webhooks/github/work|workbench/(?:drive|workflows|inventory|packages|infrastructure|workspace|designer|inbox|recovery|search))(/.*)?$", lambda request, *args: HttpResponseGone()),
     path("particle", particle, name="particle"),
     path("uranus", intercal.uranus, name="uranus"),
     path("uranus/ui/<str:filename>", intercal.uranus),
@@ -50,7 +50,6 @@ urlpatterns = [
     path("1967/fonts/<slug:font>.woff2", annual_font, name="annual-font"),
     path("1967/fonts/OFL.txt", annual_font_licenses, name="annual-font-licenses"),
     path("", home, name="markdown-home"),
-    path("webhooks/github/work/", receive, name="github-work-webhook"),
     path("health/", health, name="health"),
     path("_public-web-ready/", readiness, name="public-web-ready"),
     *password_recovery.urlpatterns,

@@ -4,7 +4,6 @@ import os
 import re
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
@@ -13,11 +12,8 @@ from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import F
 from django.utils import timezone
 
-from .models import Delegation, ExternalAccount, GovernanceEvent, OwnerState
+from .models import ExternalAccount, GovernanceEvent, OwnerState
 
-# Closed registry; extend deliberately as domain adapters become available.
-DELEGABLE = frozenset({"configuration.record.read", "configuration.record.update"})
-RESOURCE = re.compile(r"record:[1-9][0-9]{0,18}")
 IDENTIFIER = re.compile(r"[a-z][a-z0-9_-]{0,79}")
 SUBJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,159}")
 
@@ -124,97 +120,11 @@ def recover_owner_locally(*, owner_id, expected_epoch):
         state.owner = candidate
         state.epoch += 1
         state.save(update_fields=("owner", "epoch"))
-        # Invalidate unpublished approvals from the previous owner epoch.
-        from apps.configuration.models import Definition
-
-        Definition.objects.filter(reviewed_by__isnull=False).update(
-            reviewed_by=None, reviewed_digest="", version=F("version") + 1,
-        )
-        # Initialized self-hosted instances require a new explicit dispatch
-        # admission after independent owner recovery; restored clones stay fenced.
-        from apps.recovery.models import RecoveryState
-
-        RecoveryState.objects.filter(pk=1).exclude(mode="restored").update(
-            mode="paused", version=F("version") + 1,
-        )
         _event(
             Authority(candidate.pk, state.epoch),
             "owner.local_recovery", f"previous-owner:{previous}", local=True,
         )
         return state
-
-
-def _capabilities(capabilities):
-    if type(capabilities) is not list or not 1 <= len(capabilities) <= 128:
-        raise ValueError("Provide bounded exact operation/resource pairs.")
-    normalized = []
-    seen = set()
-    for item in capabilities:
-        if type(item) is not dict or item.keys() != {"operation", "resource"}:
-            raise ValueError("Invalid delegation capability.")
-        op, resource = item["operation"], item["resource"]
-        if (
-            type(op) is not str or op not in DELEGABLE
-            or type(resource) is not str or RESOURCE.fullmatch(resource) is None
-            or (op, resource) in seen
-        ):
-            raise ValueError("Unsupported or duplicate delegation capability.")
-        seen.add((op, resource))
-        normalized.append({"operation": op, "resource": resource})
-    return sorted(normalized, key=lambda item: (item["operation"], item["resource"]))
-
-
-def grant_task(*, actor, recipient_id, task, capabilities, expires_at):
-    """Issue exact, non-transitive task authority to an existing local identity."""
-    if type(task) is not str or IDENTIFIER.fullmatch(task) is None:
-        raise ValueError("Invalid task identifier.")
-    normalized = _capabilities(capabilities)
-    now = timezone.now()
-    if (
-        not isinstance(expires_at, datetime) or timezone.is_naive(expires_at)
-        or not now < expires_at <= now + timedelta(days=30)
-    ):
-        raise ValueError("Delegation must expire within thirty days.")
-    with _atomic():
-        state = _lock_owner()
-        current = _owner(state, actor)
-        from apps.configuration.models import Record
-
-        record_ids = {int(item["resource"].split(":")[1]) for item in normalized}
-        if max(record_ids) > 2**63 - 1 or Record.objects.filter(pk__in=record_ids).count() != len(record_ids):
-            raise ValueError("Delegated resource does not exist.")
-        recipient = get_user_model().objects.filter(
-            pk=recipient_id, is_active=True, is_superuser=False, is_staff=False
-        ).first()
-        if recipient is None:
-            _deny()
-        grant = Delegation.objects.create(
-            owner_epoch=state.epoch, recipient=recipient, task=task,
-            capabilities=normalized, expires_at=expires_at,
-        )
-        _event(Authority(current.pk, state.epoch, grant.pk, task),
-               "delegation.grant", f"delegation:{grant.pk}")
-        return grant
-
-
-def revoke_task(*, actor, delegation_id, expected_version):
-    """Revoke a grant, serialized with local admitted operations."""
-    if type(expected_version) is not int or expected_version < 1:
-        raise GovernanceConflict("Expected current grant version.")
-    with _atomic():
-        state = _lock_owner()
-        current = _owner(state, actor)
-        grant = Delegation.objects.filter(
-            pk=delegation_id, owner_epoch=state.epoch, revoked_at__isnull=True
-        ).first()
-        if grant is None or grant.version != expected_version:
-            raise GovernanceConflict("Grant changed or unavailable.")
-        grant.revoked_at = timezone.now()
-        grant.version += 1
-        grant.save(update_fields=("revoked_at", "version"))
-        _event(Authority(current.pk, state.epoch, grant.pk, grant.task),
-               "delegation.revoke", f"delegation:{grant.pk}")
-        return grant
 
 
 def _authorize(state, actor, operation, resource, delegation_id, task):
@@ -234,24 +144,7 @@ def _authorize(state, actor, operation, resource, delegation_id, task):
             return attributed
         _owner(state, current)
         return Authority(current.pk, state.epoch)
-    if (
-        current.is_superuser or current.is_staff or delegation_id is None
-        or type(task) is not str or operation not in DELEGABLE
-    ):
-        _deny()
-    grant = Delegation.objects.filter(
-        pk=delegation_id, owner_epoch=state.epoch, recipient_id=current.pk,
-        task=task, revoked_at__isnull=True, expires_at__gt=timezone.now(),
-    ).first()
-    if grant is None:
-        _deny()
-    try:
-        capabilities = _capabilities(grant.capabilities)
-    except ValueError:
-        _deny()
-    if {"operation": operation, "resource": resource} not in capabilities:
-        _deny()
-    return Authority(current.pk, state.epoch, grant.pk, grant.task)
+    _deny()
 
 
 def authorize(*, actor, operation, resource, delegation_id=None, task=None):

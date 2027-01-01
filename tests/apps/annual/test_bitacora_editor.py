@@ -8,7 +8,7 @@ from django.urls import reverse
 
 from apps.annual import bitacora_editor as editor
 from apps.annual.models import Bitacora, BitacoraEditReceipt, BitacoraEntry, Revision, Source
-from apps.configuration.codec import ConfigurationError
+from apps.base.codec import ConfigurationError
 from apps.governance.services import GovernanceConflict, bootstrap_owner
 
 pytestmark = pytest.mark.django_db

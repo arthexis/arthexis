@@ -1,7 +1,7 @@
 import pytest
 
 from apps.annual.ribbons import segments
-from apps.configuration.codec import ConfigurationError
+from apps.base.codec import ConfigurationError
 
 
 def test_spaces_escapes_and_no_original():

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from django.core.exceptions import PermissionDenied
 
 from apps.annual import bitacora_editor, editor, historical
-from apps.configuration.codec import ConfigurationError
+from apps.base.codec import ConfigurationError
 from apps.governance import operator_sessions
 from apps.governance.models import ExternalAccount
 from apps.governance.services import _atomic, _lock_owner, local_operation
@@ -175,7 +175,7 @@ class PublicationProvider:
         self.initialized = False
 
     def handle(self, request):
-        from apps.configuration.codec import canonical_json
+        from apps.base.codec import canonical_json
         from apps.governance.services import GovernanceConflict
 
         request_id = None

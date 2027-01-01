@@ -21,10 +21,7 @@ USERNAME = "INTERCAL"
 PAIR_TTL = timedelta(minutes=2)
 SESSION_TTL = timedelta(minutes=30)
 # Deliberately reviewed browser pilot; MCP keeps its existing operation registry.
-BROWSER_OPERATIONS = frozenset({
-    "admin.access", "repository.activity.list",
-    "drive.inspect", "drive.history", "drive.context",
-})
+BROWSER_OPERATIONS = frozenset({"admin.access"})
 attribution = ContextVar("operator_attribution", default=None)
 
 

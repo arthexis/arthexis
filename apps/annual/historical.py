@@ -5,7 +5,7 @@ from uuid import UUID
 
 from django.db.models import F, Q
 
-from apps.configuration.codec import ConfigurationError, digest
+from apps.base.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict
 
 from . import editor

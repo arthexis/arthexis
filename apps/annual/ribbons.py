@@ -1,5 +1,5 @@
 """Read alternate copy once on the server. Never serialize the left operand."""
-from apps.configuration.codec import ConfigurationError
+from apps.base.codec import ConfigurationError
 
 from .advances import BODY, TITLE
 

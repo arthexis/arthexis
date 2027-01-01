@@ -4,17 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arthexis"
-version = "2.0.15"
-description = "Owner-governed software and commercial operations"
+version = "4.0.0"
+description = "Presentation and publications"
 readme = "docs/constellation.md"
 requires-python = ">=3.12"
 dependencies = [
     "Django==5.2.12",
     "Markdown==3.10.3",
     "PyYAML==6.0.2",
-    "celery==5.5.3",
-    "channels==4.3.2",
-    "channels_redis==4.3.0",
     "daphne==4.2.3",
 ]
 
@@ -27,39 +24,11 @@ dev = [
 
 [project.scripts]
 arthexis = "manage:main"
-reconcile = "scripts.reconcile:main"
 ready = "arthexis.ready:main"
 serve = "arthexis.server:cli_main"
 
 [project.urls]
 Repository = "https://github.com/arthexis/arthexis"
-
-[tool.gway.variables]
-cache_dir = "/var/lib/gway/cache"
-
-[tool.gway.scopes.arthexis-read]
-operations = [
-    "survey",
-    "energy.customeraccount.all",
-    "energy.customeraccount.filter",
-    "energy.energytariff.all",
-    "energy.energytariff.filter",
-    "energy.ledgerentry.all",
-    "energy.ledgerentry.filter",
-    "nodes.node.all",
-    "nodes.node.filter",
-    "nodes.nodelink.all",
-    "nodes.nodelink.filter",
-    "events.eventenvelope.all",
-    "events.eventenvelope.filter",
-]
-environment = []
-
-[tool.gway.scopes.arthexis-write]
-operations = [
-    "arthexis.event",
-]
-environment = []
 
 [tool.setuptools]
 include-package-data = true
@@ -68,8 +37,6 @@ py-modules = ["manage"]
 [tool.setuptools.package-data]
 "arthexis" = ["annual.json", "annual_selection.json", "almanac1967.json", "weather1967.json", "annual_fonts/*.woff2", "annual_fonts/*.txt", "intercal_ui/*.html", "intercal_ui/*.css", "intercal_ui/*.js"]
 "apps.base" = ["templates/**/*.html", "templates/**/*.txt"]
-"apps.demand" = ["templates/**/*.html", "static/**/*.js"]
-"apps.workflows" = ["templates/**/*.html"]
 
 [tool.setuptools.packages.find]
 include = ["apps*", "arthexis*", "scripts*"]

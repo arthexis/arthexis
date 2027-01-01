@@ -8,7 +8,7 @@ import struct
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from apps.configuration.codec import loads
+from apps.base.codec import loads
 
 from .publications import PublicationProvider
 

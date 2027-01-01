@@ -6,7 +6,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-from apps.configuration.models import ImmutableModel
+from apps.base.immutable import ImmutableModel
 
 from .drift import (
     Drift as Drift,

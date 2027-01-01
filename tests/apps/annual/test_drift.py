@@ -14,7 +14,7 @@ from apps.annual.models import (
     Edition, Revision,
 )
 from apps.annual.updates import updates
-from apps.configuration.codec import ConfigurationError
+from apps.base.codec import ConfigurationError
 from apps.governance.models import OwnerState
 from apps.governance.services import bootstrap_owner
 

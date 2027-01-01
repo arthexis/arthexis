@@ -7,7 +7,7 @@ from uuid import UUID
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 
-from apps.configuration.codec import ConfigurationError, digest
+from apps.base.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
 
 from .feed import public_revisions
