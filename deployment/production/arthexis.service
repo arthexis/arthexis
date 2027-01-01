@@ -1,6 +1,7 @@
 [Unit]
 Description=Arthexis developer hub
 After=network.target
+ConditionPathExists=!/opt/arthexis/.writer-fence
 [Service]
 User=arthexis
 Group=arthexis

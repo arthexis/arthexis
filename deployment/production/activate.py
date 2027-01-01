@@ -2,6 +2,7 @@
 """Transaction boundary for explicit Arthexis deployment, never eligibility staging."""
 from contextlib import closing
 import hashlib
+import importlib.util
 import fcntl
 import json
 import os
@@ -24,6 +25,20 @@ SERVICE = "arthexis.service"
 DB = DATA / "db.sqlite3"
 PROC_ROOT = Path("/proc")
 CGROUP_ROOT = Path("/sys/fs/cgroup")
+
+
+def load_reservation():
+    # Product bundles vendor the exact reviewed Ansibler stdlib helper.
+    source = Path(__file__).resolve().with_name("sqlite_reservation.py")
+    spec = importlib.util.spec_from_file_location("arthexis_sqlite_reservation", source)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("missing SQLite reservation helper")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+reservation_api = load_reservation()
 
 
 class CutoverBlocked(RuntimeError):
@@ -297,19 +312,20 @@ def run_preparation(target, image, custody, digest):
 
 
 def transition_attempt(target, old):
-    """Admit at most one corrected revision after a proven pre-writer rollback.
+    """Select new custody only after verifying every retained rollback.
 
-    The original reservation and its before-image remain untouched. A different
-    manually requested revision takes a new before-image of the current store.
-    A missing or ambiguous receipt, second retry, or same revision fails closed.
+    A new reviewed revision takes a fresh snapshot. Previous attempts remain
+    immutable; no same-revision replay, interrupted activation, or ambiguous
+    predecessor is accepted. This is a recovery check, not a second permission.
     """
     original = BACKUPS / "transition-v4"
+    retries = sorted(BACKUPS.glob("transition-v4-retry-*"))
     if not os.path.lexists(original):
-        if any(BACKUPS.glob("transition-v4-retry-*")):
+        if retries:
             raise RuntimeError("unreconciled transition custody")
         return original
-    if any(BACKUPS.glob("transition-v4-retry-*")) or os.path.lexists(ROOT / ".activation-pending"):
-        raise RuntimeError("prior transition requires review")
+    if os.path.lexists(ROOT / ".activation-pending") or os.path.lexists(ROOT / ".writer-fence"):
+        raise RuntimeError("prior activation requires review")
     import pwd
     root_uid = os.geteuid()
     app_uid = pwd.getpwnam("arthexis").pw_uid
@@ -319,10 +335,11 @@ def transition_attempt(target, old):
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or stat.S_IMODE(info.st_mode) != 0o700:
             raise RuntimeError("untrusted transition custody")
 
-    def private_file(path, uid, mode, limit):
+    def private_file(path, uid, mode, limit=None):
         info = path.lstat()
         if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != uid
-                or stat.S_IMODE(info.st_mode) != mode or not 0 < info.st_size <= limit):
+                or stat.S_IMODE(info.st_mode) != mode or not info.st_size
+                or (limit is not None and info.st_size > limit)):
             raise RuntimeError("untrusted transition evidence")
         return path
 
@@ -334,32 +351,72 @@ def transition_attempt(target, old):
     if (set(diagnostic) != {"schema", "revision", "reason"} or diagnostic["schema"] != 1
             or not isinstance(failed, str) or not re.fullmatch(r"[a-f0-9]{40}", failed)
             or not re.fullmatch(r"[a-f0-9]{40}", revision) or failed == revision
-            or diagnostic["reason"] != "activation_failed"):
+            or diagnostic["reason"] not in ("activation_failed", "before_image_drift",
+                                            "writer_reservation_unavailable", "foreign_store_handle")):
         raise RuntimeError("prior transition requires review")
     if old is None or (ROOT / "current").resolve(strict=True) != old:
         raise RuntimeError("prior release identity changed")
     contract = json.loads((target / "transition/v4/contract.json").read_bytes())
     if old.parent.name != contract["revision"]:
         raise RuntimeError("legacy source revision changed")
-    records = list(BACKUPS.glob(failed + "-*"))
-    if len(records) != 1:
-        raise RuntimeError("prior rollback evidence ambiguous")
-    record = records[0]
-    private_directory(record, root_uid)
-    if os.path.lexists(record / "activated.json"):
-        raise RuntimeError("prior release may have opened writers")
-    receipt = private_file(record / "rolled-back.json", root_uid, 0o600, 8192)
-    checkpoint, backup_record = map(json.loads, receipt.read_text().splitlines())
-    snapshot = private_file(record / "before.sqlite3", root_uid, 0o600, 1024**3)
-    if (checkpoint != {"previous": str(old), "target": str(ROOT / "releases" / failed / "source")}
-            or backup_record != {"backup": str(snapshot), "evidence": str(record)}):
-        raise RuntimeError("prior rollback receipt mismatch")
-    image = private_file(original / "before.sqlite", app_uid, 0o400, 1024**3)
-    if fingerprint(snapshot) != fingerprint(image) or generation(snapshot) != 2:
-        raise RuntimeError("prior before-image mismatch")
-    # Keep the failed attempt intact and never reuse its candidate. The normal
-    # locked activation path will take a fresh fenced snapshot and reserve this
-    # separate directory exclusively.
+
+    def rollback_record(prior):
+        records = list(BACKUPS.glob(prior + "-*"))
+        if len(records) != 1:
+            raise RuntimeError("prior rollback evidence ambiguous")
+        record = records[0]
+        private_directory(record, root_uid)
+        if os.path.lexists(record / "activated.json"):
+            raise RuntimeError("prior release may have opened writers")
+        receipt = private_file(record / "rolled-back.json", root_uid, 0o600, 8192)
+        checkpoint, backup_record = map(json.loads, receipt.read_text().splitlines())
+        snapshot = private_file(record / "before.sqlite3", root_uid, 0o600)
+        if (checkpoint != {"previous": str(old), "target": str(ROOT / "releases" / prior / "source")}
+                or backup_record != {"backup": str(snapshot), "evidence": str(record)}):
+            raise RuntimeError("prior rollback receipt mismatch")
+        return snapshot, receipt
+
+    known = set()
+    timestamps = {}
+    for attempt in retries:
+        private_directory(attempt, root_uid)
+        prior = attempt.name.removeprefix("transition-v4-retry-")
+        if not re.fullmatch(r"[a-f0-9]{40}", prior) or prior == revision:
+            raise RuntimeError("invalid or repeated transition revision")
+        snapshot, receipt = rollback_record(prior)
+        image = private_file(attempt / "before.sqlite", app_uid, 0o400)
+        if fingerprint(snapshot) != fingerprint(image) or generation(snapshot) != 2:
+            raise RuntimeError("prior before-image mismatch")
+        known.add(prior)
+        timestamps[prior] = receipt.stat().st_mtime_ns
+
+    # The original pre-reservation revision predates explicit attempt names.
+    # Resolve it uniquely using its owner-private matching rollback checkpoint
+    # and snapshot. Do not import, alter or export any prior evidence.
+    original_image = private_file(original / "before.sqlite", app_uid, 0o400)
+    original_digest = fingerprint(original_image)
+    candidates = []
+    if not retries:
+        candidates.append(failed)
+    else:
+        for record in BACKUPS.iterdir():
+            match = re.fullmatch(r"([a-f0-9]{40})-[A-Za-z0-9_-]+", record.name)
+            if match and match[1] not in known and (record / "rolled-back.json").is_file():
+                candidates.append(match[1])
+    matches = []
+    for prior in sorted(set(candidates)):
+        try:
+            snapshot, receipt = rollback_record(prior)
+        except (OSError, ValueError, RuntimeError):
+            continue
+        if fingerprint(snapshot) == original_digest and generation(snapshot) == 2:
+            matches.append((prior, receipt.stat().st_mtime_ns))
+    if len(matches) != 1 or matches[0][0] == revision:
+        raise RuntimeError("original rollback evidence ambiguous")
+    known.add(matches[0][0])
+    timestamps[matches[0][0]] = matches[0][1]
+    if failed not in known or timestamps[failed] != max(timestamps.values()):
+        raise RuntimeError("latest rollback diagnostic does not match retained custody")
     return BACKUPS / ("transition-v4-retry-" + revision)
 
 
@@ -376,6 +433,8 @@ def prepare_presentation(target, snapshot, *, attempt=None):
     custody.mkdir(mode=0o700)
     shutil.copyfile(snapshot, image)
     image.chmod(0o400)
+    with image.open("rb") as stream:
+        os.fsync(stream.fileno())
     digest = fingerprint(snapshot)
     if fingerprint(image) != digest:
         raise RuntimeError("before-image mismatch")
@@ -414,20 +473,41 @@ def prepare_presentation(target, snapshot, *, attempt=None):
     return candidate
 
 
-def install_candidate(candidate):
-    """Replace only while fenced. The immutable before-image remains in custody."""
+def install_candidate(candidate, reservation):
+    """Stage privately; the held SQLite reservation owns final promotion."""
     with tempfile.NamedTemporaryFile(dir=DATA, delete=False) as stage:
         with candidate.open("rb") as source:
             shutil.copyfileobj(source, stage)
         stage.flush()
         os.fsync(stage.fileno())
     staged = Path(stage.name)
-    if fingerprint(staged) != fingerprint(candidate):
+    checksum = fingerprint(candidate)
+    if fingerprint(staged) != checksum:
         raise RuntimeError("candidate copy mismatch")
     shutil.chown(staged, user="arthexis", group="arthexis")
     require_stopped_writers()
-    os.replace(staged, DB)
-    sync_dir(DATA)
+    reservation.promote(staged, checksum)
+    return checksum
+
+
+def seal_writer_gate(revision):
+    gate = ROOT / ".writer-fence"
+    fd = os.open(gate, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as stream:
+        stream.write(revision + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    sync_dir(ROOT)
+
+
+def release_writer_gate(revision):
+    gate = ROOT / ".writer-fence"
+    info = gate.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_nlink != 1 or info.st_size != 41 or gate.read_text() != revision + "\n"):
+        raise RuntimeError("writer gate identity changed")
+    gate.unlink()
+    sync_dir(ROOT)
 
 
 def activate(revision, *, transition=None):
@@ -464,6 +544,7 @@ def activate(revision, *, transition=None):
         stream.flush()
         os.fsync(stream.fileno())
     sync_dir(ROOT)
+    seal_writer_gate(revision)
     run("systemctl", "daemon-reload")
     run("systemctl", "stop", "arthexis-mail.timer", "arthexis-mail.service")
     run("systemctl", "stop", SERVICE)
@@ -474,41 +555,70 @@ def activate(revision, *, transition=None):
     try:
         if presentation:
             wait_stopped_writers()
-        original = fingerprint(DB) if presentation and snapshot else None
-        if snapshot:
+        def record_backup():
+            with journal.open("a") as stream:
+                stream.write("\n" + json.dumps({"backup": str(snapshot) if snapshot else None,
+                                               "evidence": str(evidence)}))
+                stream.flush()
+                os.fsync(stream.fileno())
+
+        legacy = presentation and snapshot is not None and generation(DB) == 2
+        if transition is not None and not legacy:
+            raise CutoverBlocked("before_image_drift")
+        if legacy:
+            if transition is None:
+                raise RuntimeError("legacy transition requires reviewed custody")
+            import pwd
             inspect_store()
-            backup(DB, snapshot)
-        # Record durable recovery evidence before first schema change.
-        with journal.open("a") as stream:
-            stream.write("\n" + json.dumps({"backup": str(snapshot) if snapshot else None,
-                                           "evidence": str(evidence)}))
-            stream.flush()
-            os.fsync(stream.fileno())
-        candidate = prepare_presentation(target, snapshot, attempt=transition) if presentation else None
-        if presentation and snapshot:
-            require_stopped_writers()
-            if fingerprint(DB) != original:
-                raise CutoverBlocked("before_image_drift")
-        mutated = True
-        if candidate:
             try:
-                install_candidate(candidate)
-            except CutoverBlocked:
-                raise
-            except (OSError, sqlite3.Error, RuntimeError):
-                raise CutoverBlocked("candidate_install_failed") from None
+                with reservation_api.SQLiteReservation(DB, pwd.getpwnam("arthexis").pw_uid) as reservation:
+                    reservation.snapshot(snapshot)
+                    # Verify the separate custody image, never open a second
+                    # live source descriptor while holding SQLite locks.
+                    checked_db(snapshot)
+                    record_backup()
+                    candidate = prepare_presentation(target, snapshot, attempt=transition)
+                    if candidate is None:
+                        raise CutoverBlocked("candidate_validation_failed")
+                    try:
+                        candidate_digest = install_candidate(candidate, reservation)
+                    finally:
+                        # A refusal before os.replace leaves the live DB intact.
+                        mutated = reservation.replaced
+                # New inode, still behind the durable writer-start gate.
+                if fingerprint(DB) != candidate_digest:
+                    raise CutoverBlocked("candidate_install_failed")
+            except reservation_api.ReservationError as error:
+                code = str(error)
+                if code == "store_drift":
+                    code = "before_image_drift"
+                if code not in ("before_image_drift", "writer_reservation_unavailable",
+                                "foreign_store_handle", "holder_observation_unavailable",
+                                "store_identity", "store_sidecars", "store_format", "reservation_lost",
+                                "snapshot_identity", "snapshot_space", "snapshot_write",
+                                "snapshot_mismatch", "candidate_identity", "candidate_mismatch"):
+                    code = "candidate_install_failed"
+                raise CutoverBlocked(code) from None
         else:
+            if snapshot:
+                inspect_store()
+                backup(DB, snapshot)
+            record_backup()
+            mutated = True
             migrate(target, ["migrate", "--noinput"])
             migrate(target, ["seed"])
         checked_db(DB)
         point(str(target))
         starting = True
+        release_writer_gate(revision)
         run("systemctl", "start", SERVICE)
         ready(target)
         run("systemctl", "enable", SERVICE)
     except Exception:
         # If stop or rollback fails, retain the pending marker for explicit
         # reconciliation; do not claim success or attempt automatic replay.
+        if starting and not os.path.lexists(ROOT / ".writer-fence"):
+            seal_writer_gate(revision)
         run("systemctl", "stop", SERVICE)
         if presentation and starting:
             raise RuntimeError("possible new writes; retain both images for recovery")
@@ -517,6 +627,7 @@ def activate(revision, *, transition=None):
                 require_stopped_writers()
             restore(snapshot, evidence)
         point(old)
+        release_writer_gate(revision)
         if old:
             run("systemctl", "start", SERVICE)
             ready(old)
@@ -524,6 +635,7 @@ def activate(revision, *, transition=None):
             run("systemctl", "disable", SERVICE)
         journal.rename(evidence / "rolled-back.json")
         sync_dir(ROOT)
+        sync_dir(evidence)
         raise
     journal.rename(evidence / "activated.json")
     sync_dir(ROOT)
@@ -624,7 +736,7 @@ def inspect_store():
         raise CutoverBlocked("store_file_identity")
     if info.st_uid != pwd.getpwnam("arthexis").pw_uid or info.st_mode & 0o077:
         raise CutoverBlocked("store_owner_or_mode")
-    if not 512 <= info.st_size <= 1024**3:
+    if info.st_size < 512:
         raise CutoverBlocked("store_size_unsupported")
     if shutil.disk_usage(DATA).free < 8 * info.st_size:
         raise CutoverBlocked("store_space_insufficient")
@@ -715,7 +827,7 @@ def main():
     fd = os.open(ROOT / ".activation.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if os.path.lexists(ROOT / ".activation-pending"):
+        if os.path.lexists(ROOT / ".activation-pending") or os.path.lexists(ROOT / ".writer-fence"):
             raise RuntimeError("previous activation must be reconciled")
         try:
             handoff(sys.argv[1])

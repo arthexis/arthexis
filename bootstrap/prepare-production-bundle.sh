@@ -19,6 +19,7 @@ git -C "$source" checkout --quiet --detach FETCH_HEAD
 [[ "$(git -C "$source" rev-parse HEAD)" == "$revision" ]]
 cmp "$root/bootstrap/controller.sh" "$source/bootstrap/controller.sh"
 cmp "$root/bootstrap/controller_probe.py" "$source/bootstrap/controller_probe.py"
+cmp "$root/deployment/production/sqlite_reservation.py" "$source/bootstrap/sqlite_reservation.py"
 "$python" -I -B "$source/bootstrap/sync_pins.py" --check
 mkdir "$root/bundle/controller"
 cp "$source/requirements-runtime.txt" "$root/bundle/controller/"

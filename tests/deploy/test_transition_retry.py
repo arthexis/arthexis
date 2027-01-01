@@ -70,6 +70,62 @@ def test_distinct_revision_preserves_before_image(failed):
     assert failed.image.read_bytes() == before
 
 
+def test_multiple_verified_rollbacks_allow_only_new_revision(failed):
+    # Fold in a second verified attempt with distinct durable custody.
+    retry = activation.transition_attempt(failed.target, failed.old)
+    retry.mkdir(mode=0o700)
+    second_revision = failed.target.parent.name
+    second_record = failed.backups / (second_revision + "-fixture")
+    second_record.mkdir(mode=0o700)
+    second_snapshot = second_record / "before.sqlite3"
+    shutil.copyfile(failed.snapshot, second_snapshot)
+    second_snapshot.chmod(0o600)
+    second_image = retry / "before.sqlite"
+    shutil.copyfile(second_snapshot, second_image)
+    second_image.chmod(0o400)
+    second_receipt = second_record / "rolled-back.json"
+    second_receipt.write_text(json.dumps({
+        "previous": str(failed.old), "target": str(failed.target),
+    }) + "\n" + json.dumps({
+        "backup": str(second_snapshot), "evidence": str(second_record),
+    }))
+    second_receipt.chmod(0o600)
+    failed.diagnostic.write_text(json.dumps({"schema": 1, "revision": second_revision,
+                                             "reason": "before_image_drift"}))
+    third = failed.target.parent.with_name("d" * 40) / "source"
+    third.mkdir(parents=True)
+    (third / "transition/v4").mkdir(parents=True)
+    shutil.copyfile(failed.target / "transition/v4/contract.json",
+                    third / "transition/v4/contract.json")
+    assert activation.transition_attempt(third, failed.old) == failed.backups / (
+        "transition-v4-retry-" + "d" * 40
+    )
+    assert failed.image.read_bytes() == second_image.read_bytes()
+    assert second_receipt.exists()
+    with pytest.raises(RuntimeError):
+        activation.transition_attempt(failed.target, failed.old)
+    # A stale diagnostic cannot authorize another new reservation.
+    failed.diagnostic.write_text(json.dumps({"schema": 1, "revision": failed.prior.parent.name,
+                                             "reason": "activation_failed"}))
+    with pytest.raises(RuntimeError):
+        activation.transition_attempt(third, failed.old)
+
+
+def test_writer_gate_preserves_exact_attempt(tmp_path, monkeypatch):
+    monkeypatch.setattr(activation, "ROOT", tmp_path)
+    revision = "a" * 40
+    activation.seal_writer_gate(revision)
+    path = tmp_path / ".writer-fence"
+    assert path.read_text() == revision + "\n"
+    with pytest.raises(FileExistsError):
+        activation.seal_writer_gate(revision)
+    with pytest.raises(RuntimeError):
+        activation.release_writer_gate("b" * 40)
+    assert path.exists()
+    activation.release_writer_gate(revision)
+    assert not path.exists()
+
+
 @pytest.mark.parametrize("damage", ["pending", "activated", "missing_receipt", "same_revision",
                                     "before_changed", "bad_receipt", "redirect", "ambiguous"])
 def test_unverified_rollback_refused(failed, damage):
