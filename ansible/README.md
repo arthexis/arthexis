@@ -15,13 +15,17 @@ checked separately until the typed lifecycle can establish the effect and
 execution context. No secrets or inventory are committed.
 
 The existing required **python / Quality** job installs Ansibler 0.8.0 from
-an exact reviewed source revision and its hash-locked runtime, validates the
+the exact reviewed source revision in `.ansibler-revision` and its hash-locked runtime, validates the
 release declaration, all hook files and the readiness playbook, verifies
 rejection of an invalid fixture and Ansible syntax. It exercises the root
 launcher from an exported bundle. The
 controller wheelhouse, application wheels and exact reviewed `ansibler.gway`
 collection archive are packaged together before execution. No install-time
 GitHub or Watchtower connection, preinstalled Ansible or Ansibler is needed.
+The committed bootstrap helper prefers an already installed controller matching
+the exact lock, otherwise warns once in the local journal and uses verified
+offline wheels. CI exercises the real launcher in both modes. The production
+transition entrypoint and data models are unchanged.
 No production playbook is applied by CI. The Django consumer fixture executes
 only candidate tasks against private disposable databases. All unverified
 observations remain visible. Run `bash .github/scripts/check_ansibler.sh`
@@ -105,7 +109,7 @@ venv, static assets), then performs the native fresh/upgrade migration and
 verification checks from that release.
 The bundle is an integration-test artifact, not a production release.
 
-The candidate hooks and exact installed-module test are in [deployment-labs/django](../deployment-labs/django/README.md). The native migration and snapshot contracts are pinned via effects/django_migrate.references.json and effects/sqlite_snapshot.references.json. The bundle includes collection 0.3.0; only standalone DELETE-mode SQLite fixtures are accredited. Actual production journal mode, writer quiescence and custody are separate cutover requirements. The real release remains fenced against unaccredited mutation. CI preserves the static refusal of the staged hooks and rehearses fresh/upgrade, verify, retained backup and idempotence using Arthexis's native graph. Shared lifecycle admission, actual service fencing and recovery remain necessary before the ABB installer can be replaced.
+The candidate hooks and exact installed-module test are in [deployment-labs/django](../deployment-labs/django/README.md). The native migration and snapshot contracts are pinned via effects/django_migrate.references.json and effects/sqlite_snapshot.references.json. The bundle includes collection 0.3.1; only standalone DELETE-mode SQLite fixtures are accredited. Actual production journal mode, writer quiescence and custody are separate cutover requirements. The real release remains fenced against unaccredited mutation. CI preserves the static refusal of the staged hooks and rehearses fresh/upgrade, verify, retained backup and idempotence using Arthexis's native graph. Shared lifecycle admission, actual service fencing and recovery remain necessary before the ABB installer can be replaced.
 
 ## 4.0 manual review and transition
 
@@ -176,3 +180,5 @@ and release selected, preserve the reserved pre-4.0 directory and reconcile
 under the fence. A second legacy attempt in the same custody root fails even
 after interruption. A current backup skips conversion. The prepared receipt
 does not authorize activation, service changes or reopening writers.
+
+The reviewed Ansibler checkout is selected by `.ansibler-revision`. The lab application wheelhouse is built for Python 3.12; the application venv uses that interpreter independently of the controller (which may use Python 3.13).

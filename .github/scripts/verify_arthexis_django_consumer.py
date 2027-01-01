@@ -192,6 +192,7 @@ def exercise(
         "HOME": str(lab),
         "PYTHONDONTWRITEBYTECODE": "1",
         "ANSIBLE_COLLECTIONS_PATH": str(collections),
+        "ANSIBLE_COLLECTIONS_SCAN_SYS_PATH": "false",
         "ANSIBLE_LOCAL_TEMP": str(lab / "controller-tmp"),
         "ANSIBLE_REMOTE_TEMP": str(lab / "target-tmp"),
         "ANSIBLE_NOCOLOR": "1",
@@ -265,7 +266,7 @@ def exercise(
                 ]
             )
         )
-        args = [str(controller), "-i", "localhost,", str(path)]
+        args = [str(controller), "-I", "-B", "-m", "ansible.cli.playbook", "-i", "localhost,", str(path)]
         if check:
             args.append("--check")
         command(args, cwd=lab, env=run_env or env)

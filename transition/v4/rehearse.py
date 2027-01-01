@@ -14,7 +14,53 @@ HERE = Path(__file__).resolve().parent
 PIN = "c4331a80ca0bbc2229beb9a54f763d542f311873"
 
 
+def verify_permission_policy():
+    """A removed permission on a retained model must not silently disappear."""
+    from import_once import copy_rows
+
+    for same_model in (True, False):
+        with sqlite3.connect(":memory:") as old, sqlite3.connect(":memory:") as new:
+            for database in (old, new):
+                database.executescript("""
+                    CREATE TABLE django_content_type(id INTEGER PRIMARY KEY,app_label TEXT,model TEXT);
+                    CREATE TABLE auth_permission(id INTEGER PRIMARY KEY,content_type_id INT,codename TEXT);
+                    CREATE TABLE auth_group_permissions(id INTEGER PRIMARY KEY,group_id INT,permission_id INT);
+                    CREATE TABLE annual_edition(day INTEGER PRIMARY KEY);
+                """)
+            old.executescript("""
+                INSERT INTO django_content_type VALUES(1,'annual','article'),(2,'events','envelope');
+                INSERT INTO auth_permission VALUES(1,1,'view_article'),(2,2,'view_envelope');
+                INSERT INTO auth_group_permissions VALUES(1,1,1),(2,1,2);
+            """)
+            new.executescript("""
+                INSERT INTO django_content_type VALUES(4,'annual','article');
+                INSERT INTO auth_permission VALUES(20,4,'view_article');
+            """)
+            if same_model:
+                new.execute("INSERT INTO django_content_type VALUES(5,'events','envelope')")
+            new.commit()
+            old.executemany("INSERT INTO annual_edition VALUES(?)", ((i,) for i in range(365)))
+            old.commit()
+            tables = {"auth_group_permissions": ["id", "group_id", "permission_id"],
+                      "annual_edition": ["day"]}
+            if same_model:
+                try:
+                    copy_rows(old, new, tables)
+                except ValueError:
+                    new.rollback()
+                else:
+                    raise AssertionError("unmapped grant on retained model accepted")
+                assert new.execute("SELECT count(*) FROM auth_group_permissions").fetchone() == (0,)
+            else:
+                report = copy_rows(old, new, tables)
+                assert new.execute("SELECT * FROM auth_group_permissions").fetchall() == [(1, 1, 20)]
+                assert report["auth_group_permissions"]["archived_retired_grants"] == 1
+                assert old.execute("SELECT count(*) FROM auth_group_permissions").fetchone() == (2,)
+    print("Retired and retained permission handling passed.")
+
+
 def run():
+    verify_permission_policy()
     with tempfile.TemporaryDirectory() as directory:
         lab = Path(directory)
         old = lab / "old"
@@ -76,6 +122,12 @@ def run():
         report = json.loads(manifest.read_text())
         assert len(report["rows"]) == 160
         assert report["rows"]["events_eventenvelope"] == 3
+        assert report["rows"]["auth_group_permissions"] == 2
+        assert report["rows"]["auth_user_user_permissions"] == 2
+        private_report = json.loads((output / "private-report.json").read_text())
+        for table in ("auth_group_permissions", "auth_user_user_permissions"):
+            assert private_report[table]["rows"] == 1
+            assert private_report[table]["archived_retired_grants"] == 1
         assert report["states"]["events_eventenvelope"]["delivery_status"] == {"pending": 2, "other": 1}
         assert "private-" not in manifest.read_text()
         assert report["snapshot_sha256"] == hashlib.sha256(archive_file.read_bytes()).hexdigest()

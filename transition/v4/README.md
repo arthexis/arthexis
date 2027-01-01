@@ -20,7 +20,10 @@ No automatic activation or retry.
 
 The private report covers transformed rows in PK order and both file digests.
 All retained PKs and FKs are identity mappings except user/group permission
-edges translated via app, model and codename. Unmapped grants abort for review.
+edges translated via app, model and codename. Grants belonging to models absent
+from the verified 4.0 content-type catalog remain in the complete private
+archive and are counted separately in the private report. Unmapped grants on
+retained models abort for review rather than silently change permissions.
 Django metadata is rebuilt. Sessions and one-use pairings expire. The complete
 0400 archive includes old audit logs, delegated grants, commercial, energy,
 feedback, erasure and retired coordination records. No public archive route.

@@ -6,6 +6,7 @@
   become: false
   gather_facts: true
   vars:
+    ansible_python_interpreter: /usr/bin/python3
     acquired: "{{ playbook_dir }}/../.."
     release: "/opt/arthexis/releases/{{ arthexis_revision }}"
     source: "{{ release }}/source"
@@ -15,12 +16,12 @@
     - name: Require the exact production host and source pin
       ansible.builtin.assert:
         that:
-          - ansible_hostname == deployment_host
-          - ansible_user_id == 'root'
+          - ansible_facts['hostname'] == deployment_host
+          - ansible_facts['user_id'] == 'root'
           - arthexis_revision is match('^[a-f0-9]{40}$')
-          - ansible_architecture == 'x86_64'
-          - ansible_distribution == 'Ubuntu'
-          - ansible_distribution_version is version('24.04', '>=')
+          - ansible_facts['architecture'] == 'x86_64'
+          - ansible_facts['distribution'] == 'Ubuntu'
+          - ansible_facts['distribution_version'] is version('24.04', '>=')
     - name: Verify separately provisioned private runtime secret without exposing it
       ansible.builtin.command:
         argv:
@@ -88,6 +89,7 @@
                     if name.startswith("/opt/"):
                         assert s.st_uid == 0
             assert not os.path.lexists("/opt/arthexis/.activation-pending")
+            assert not os.path.lexists("/opt/arthexis/.writer-fence")
             p = pathlib.Path("/opt/arthexis/current")
             if os.path.lexists(p):
                 assert p.is_symlink() and p.lstat().st_uid == 0
