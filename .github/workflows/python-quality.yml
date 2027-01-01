@@ -94,7 +94,17 @@ jobs:
       - name: Check Ansible contracts with Ansibler
         if: env.VERSION_PR != 'true'
         shell: bash
+        env:
+          ARTHEXIS_BUNDLE_OUTPUT: ${{ runner.temp }}/arthexis-deploy-lab.tar.gz
         run: bash .github/scripts/check_ansibler.sh
+      - name: Retain tested offline Ansible lab bundle
+        if: env.VERSION_PR != 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: arthexis-deploy-lab
+          path: ${{ runner.temp }}/arthexis-deploy-lab.tar.gz
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Install actionlint
         if: env.VERSION_PR != 'true'
