@@ -65,7 +65,5 @@ HISTORICAL_BY_NAME = {op.name: op for op in (*HISTORICAL, *BITACORA_OPERATIONS)}
 
 def active():
     """Keep discovery and dispatch on exactly the same closed profile."""
-    if settings.ANNUAL_MCP_ENABLED is not True:
-        return {}
     return {"historical": HISTORICAL_BY_NAME, "campaigns": BY_NAME}.get(
         settings.ANNUAL_MCP_PROFILE, {})

@@ -45,8 +45,9 @@ El perfil histórico de Arthexis incorpora dos herramientas, con el mismo
 vínculo de operador y alcance de GWay que las noticias:
 `arthexis__arthexis_drive_annual_bitacora_read` (read) y
 `arthexis__arthexis_drive_annual_bitacora_edit` (execute).
-Destino: ABB, `node=ocpp-abb-1`, cuando se autorice su activación.
-El interruptor existente `ANNUAL_MCP_ENABLED` permanece falso.
+Destino: ABB, `node=ocpp-abb-1`. Las herramientas se registran con el
+despliegue del proveedor Drive existente; las escrituras mantienen el alcance
+execute, el vínculo vigente del operador y los recibos.
 
 Lectura: `{"bitacora":"pablo-vi","entry":"populorum"}` retorna
 `copy`, `expected` y el objetivo. Una entrada vacía representa
@@ -135,6 +136,6 @@ la segunda semilla añade bitácoras, fuentes y relaciones exactas por identidad
 de semilla, número de revisión y título. Es idempotente y nunca reescribe
 correcciones manuales. Las entradas con recibos editoriales se omiten por completo para no reintroducir enlaces retirados. Una relación no comprobada se omite y se contabiliza.
 La semilla de noticias permanece independiente y no modifica las bitácoras. La semilla biográfica no modifica las noticias ni la API editorial. No despliega la
-aplicación ni habilita el MCP.
+aplicación ni ejecuta operaciones MCP.
 
 Pruebas: `pytest tests/apps/annual/test_bitacoras.py tests/apps/annual/test_bitacora_editor.py tests/apps/integrations/test_historical_provider.py tests/arthexis/test_admin_site.py`.

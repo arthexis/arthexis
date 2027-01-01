@@ -32,8 +32,7 @@ COPY = {"title": "Nota sintética", "body": "Contenido de laboratorio.", "place"
 
 
 @pytest.fixture
-def lab(enrolled, settings):
-    settings.ANNUAL_MCP_ENABLED = True
+def lab(enrolled):
     for day in (DAY, OTHER):
         Edition.objects.get_or_create(day=day)
     return enrolled
@@ -191,8 +190,7 @@ def test_bitacora_mcp_edit_is_explicit_owner_bound_and_replayable(lab, settings)
     assert call(reader, "annual_bitacora_read", target)["expected"] == result["expected"]
     assert BitacoraEditReceipt.objects.get().binding_id == lab[2].pk
     assert rpc(writer, "annual_bitacora_edit", {**write, "command_id": str(uuid4())})["error"]["code"] == -32002
-    settings.ANNUAL_MCP_ENABLED = False
+    settings.ANNUAL_MCP_PROFILE = "unknown"
     assert rpc(writer, "annual_bitacora_edit", write)["error"]["code"] == -32602
-    settings.ANNUAL_MCP_ENABLED = True
     settings.ANNUAL_MCP_PROFILE = "campaigns"
     assert rpc(writer, "annual_bitacora_read", target)["error"]["code"] == -32602
