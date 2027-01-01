@@ -340,3 +340,59 @@ class BitacoraEditReceipt(ImmutableModel):
         default_permissions = ()
         indexes = [models.Index(fields=("bitacora_slug", "entry_slug", "-id"),
                                 name="annual_bitacora_edit_target")]
+
+
+class TerminalDossier(models.Model):
+    """Fictional, authenticated-only assessment, not historical evidence."""
+
+    bitacora = models.OneToOneField(Bitacora, on_delete=models.PROTECT, related_name="terminal_dossier")
+    restriction = models.CharField(max_length=2000)
+    published = models.BooleanField(default=False, help_text="Visible only to authenticated active readers.")
+
+    class Meta:
+        default_permissions = ()
+        verbose_name = "Expediente de Terminal"
+        verbose_name_plural = "Expedientes de Terminal"
+
+    def __str__(self):
+        return str(self.bitacora)
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class TerminalAbility(models.Model):
+    """One observed ability, classified by the Institution after observation."""
+
+    CLASSIFICATIONS = (
+        ("anima", "Aṇimā"), ("mahima", "Mahimā"), ("garima", "Garimā"),
+        ("laghima", "Laghimā"), ("prapti", "Prāpti"), ("prakamya", "Prākāmya"),
+        ("ishitva", "Īśitva"), ("vashitva", "Vaśitva"),
+    )
+    dossier = models.ForeignKey(TerminalDossier, on_delete=models.PROTECT, related_name="abilities")
+    name = models.CharField(max_length=180)
+    description = models.CharField(max_length=2000)
+    siddhi = models.CharField(max_length=12, choices=CLASSIFICATIONS)
+    level = models.PositiveSmallIntegerField(choices=[(n, str(n)) for n in range(1, 6)])
+
+    class Meta:
+        default_permissions = ()
+        ordering = ("siddhi", "level", "name")
+        verbose_name = "Habilidad observada"
+        verbose_name_plural = "Habilidades observadas"
+        constraints = [
+            models.UniqueConstraint(fields=("dossier", "siddhi", "level"), name="annual_terminal_ability_level"),
+            models.UniqueConstraint(fields=("dossier", "name"), name="annual_terminal_ability_name"),
+            models.CheckConstraint(condition=Q(level__gte=1, level__lte=5), name="annual_terminal_level_bounds"),
+            models.CheckConstraint(condition=Q(siddhi__in=("anima", "mahima", "garima", "laghima", "prapti",
+                                                           "prakamya", "ishitva", "vashitva")),
+                                   name="annual_terminal_siddhi_class"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)

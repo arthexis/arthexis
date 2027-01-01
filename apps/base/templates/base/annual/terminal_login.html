@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Acceso a Terminal · El Correo del Mundo</title>
+<style>
+{% include "base/annual/paper.css.html" %}
+main{max-width:520px;margin:32px auto}h2{font:600 30px Oswald,sans-serif}
+form{padding:20px;border:3px double}input{width:100%;font:inherit;padding:8px;margin:5px 0 12px}
+button{font:600 18px Oswald,sans-serif;padding:8px 20px;background:#743122;color:#fff;border:0}
+.errorlist{font-size:16px;color:#743122}
+</style></head>
+<body><header><div class="strip"><a href="{% url 'annual-bitacoras' %}">← Bitácoras de Terminal</a><span>Acceso reservado</span></div><h1>El Correo del Mundo</h1></header>
+<main><h2>Acceso a Terminal</h2><p>Las crónicas históricas pueden leerse sin cuenta. Inicia sesión para consultar los expedientes de ficción.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button type="submit">Entrar</button></form>
+</main></body></html>

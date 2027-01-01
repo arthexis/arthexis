@@ -11,6 +11,7 @@ from arthexis.annual import annual, annual_font, annual_font_licenses, atlas, bi
 from arthexis.markdown_site import markdown_document
 from arthexis.particle import particle
 from arthexis.public_web import home, public_view, readiness
+from arthexis.terminal import siddhi_library, terminal_login, terminal_logout
 
 
 @public_view
@@ -32,6 +33,10 @@ urlpatterns = [
     re_path(r"^1967/(?P<month>[0-9]{2})/(?P<day>[0-9]{2})/atlas$", atlas, name="annual-day-atlas"),
     path("1967/actualizaciones", latest, name="annual-updates"),
     path("1967/atlas", atlas, name="annual-atlas"),
+    path("1967/terminal/acceso", terminal_login, name="terminal-login"),
+    path("1967/terminal/salir", terminal_logout, name="terminal-logout"),
+    path("1967/terminal/siddhis", siddhi_library, name="terminal-siddhis"),
+    path("1967/terminal/siddhis/<slug:siddhi>", siddhi_library, name="terminal-siddhi"),
     path("1967/bitacoras", bitacoras, name="annual-bitacoras"),
     path("1967/bitacoras/<slug:slug>", bitacoras, name="annual-bitacora"),
     path("1967/mesa", desk),

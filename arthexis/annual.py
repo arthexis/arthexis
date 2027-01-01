@@ -9,8 +9,9 @@ from django.core.paginator import EmptyPage, Paginator
 from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
-from django.views.decorators.cache import cache_control
+from django.views.decorators.cache import cache_control, never_cache
 from django.views.decorators.http import require_safe
+from django.views.decorators.vary import vary_on_cookie
 
 from apps.annual.almanac import almanac
 from apps.annual.atlas import RESOURCES, contextual_links
@@ -20,6 +21,7 @@ from apps.annual.models import Bitacora
 from apps.annual.news_map import news_map
 from apps.annual.updates import updates
 from arthexis.public_web import public_view
+from arthexis.terminal import reader_can_view, visible_dossiers
 
 
 def _day_path(month, day):
@@ -81,15 +83,24 @@ def atlas(request, month=None, day=None):
 
 @public_view
 @require_safe
+@never_cache
+@vary_on_cookie
 def bitacoras(request, slug=None):
     """Separate retrospective biographies from the dated 1967 editions."""
     logs = Bitacora.objects.filter(published=True)
+    context = {"terminal_reader": reader_can_view(request.user)}
     if slug is None:
-        return render(request, "base/annual/bitacoras.html", {"logs": logs})
-    current = get_object_or_404(logs, slug=slug)
-    return render(request, "base/annual/bitacoras.html", {
-        "bitacora": current, "entries": entries_for(current),
-    })
+        context["logs"] = logs
+    else:
+        current = get_object_or_404(logs, slug=slug)
+        context.update(bitacora=current, entries=entries_for(current))
+        if context["terminal_reader"]:
+            context["dossier"] = visible_dossiers(request.user).filter(bitacora=current).prefetch_related("abilities").first()
+    response = render(request, "base/annual/bitacoras.html", context)
+    if context["terminal_reader"]:
+        response["X-Robots-Tag"] = "noindex, nofollow"
+        response["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 _FONT_DIR = Path(__file__).with_name("annual_fonts")

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>{% if classification %}{{ classification }} · {% endif %}Biblioteca de Siddhis</title>
+<style>
+{% include "base/annual/paper.css.html" %}
+h2{font:600 clamp(26px,4vw,42px) Oswald,sans-serif}h3,h4{font:600 22px Oswald,sans-serif}
+.classes{display:flex;flex-wrap:wrap;gap:8px 16px;border-block:1px solid;padding:10px 0}
+.level{border-bottom:1px solid #b7ac90;padding:8px 0}.variant{border-left:3px solid #743122;padding:8px 12px;margin:12px 0}
+.variant p{margin:6px 0;font-size:17px}.variant h4{margin:0 0 4px}
+</style></head>
+<body><header><div class="strip"><a href="{% url 'annual-bitacoras' %}">← Bitácoras de Terminal</a><span>Archivo de ficción · Acceso autenticado</span></div><h1>El Correo del Mundo</h1></header>
+<main><h2>Biblioteca de Siddhis{% if classification %} · {{ classification }}{% endif %}</h2>
+<p>Clasificación de manifestaciones observadas, no un catálogo de poderes disponibles para todos los Viajantes.</p>
+<nav class="classes" aria-label="Clasificaciones">
+<a href="{% url 'terminal-siddhis' %}">Todas</a>{% for code,label in classes %}<a href="{% url 'terminal-siddhi' code %}"{% if code == siddhi %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% for level, variants in groups %}
+<section class="level" id="nivel-{{ level }}"><h3>Nivel {{ level }}</h3>
+{% for ability in variants %}
+<article class="variant"><h4>{{ ability.name }} ({{ ability.get_siddhi_display }} {{ ability.level }})</h4>
+<a href="{% url 'annual-bitacora' ability.dossier.bitacora.slug %}#terminal-heading">{{ ability.dossier.bitacora.name }}</a>
+<p>{{ ability.description }}</p><p><strong>Restricción común:</strong> {{ ability.dossier.restriction }}</p></article>
+{% empty %}<p>No hay variantes documentadas de este nivel.</p>{% endfor %}
+</section>{% endfor %}
+</main></body></html>

@@ -1,0 +1,47 @@
+# Terminal: expedientes de ficción autenticados
+
+Las páginas históricas de `/1967` y `/1967/bitacoras` continúan públicas.
+Las capacidades ficticias se guardan aparte de hechos, fuentes y noticias.
+La migración 0008 crea tablas vacías, sin divulgar datos narrativos.
+
+- `/1967/terminal/acceso`: inicio de sesión de lector con la autenticación
+  de Django y el mismo presupuesto de intentos que Workbench. No hay registro
+  público ni se crean cuentas o permisos administrativos.
+- `/1967/terminal/siddhis/<clasificacion>`: biblioteca de habilidades
+  observadas, por nivel 1–5, con referencias a los personajes y su veredicto.
+  Solo cuentas activas autenticadas pueden acceder. No se muestran ni
+  expedientes borrador ni personajes no publicados.
+- En la ficha de personaje, cada habilidad conserva su nombre propio,
+  descripción y clasificación descriptiva (Siddhi y nivel). La restricción
+  común vive una sola vez en el expediente, no se inventa una por habilidad.
+  La clasificación no promete a otro personaje ninguna variante equivalente.
+- La ficha histórica varía por sesión y no es almacenable en caché; las
+  vistas con ficción llevan noindex, nofollow y no-referrer. La biblioteca
+  no presenta datos a una sesión anónima y no exporta a feeds ni al MCP
+  editorial histórico.
+
+## Carga privada y publicación autenticada
+
+No se almacenará un manifiesto de ficción en Git ni se incluirá en el
+paquete, los procesos de seed históricos o los fixtures públicos.
+El operador autorizado puede suministrar un JSON privado local con forma:
+
+```json
+{"version":1,"dossiers":[{"bitacora":"identificador-existente","restriction":"Veredicto de ejemplo","abilities":[{"name":"Ejemplo sintético","description":"Manifestación de ejemplo","siddhi":"prapti","level":1}]}]}
+```
+
+`manage.py load_terminal_dossiers /ruta/privada/catalogo.json` valida y
+muestra únicamente recuentos; no escribe. Con `--apply` crea expedientes
+borrador. Con `--apply --publish` autoriza su vista **solo** para lectores
+autenticados. Una segunda carga idéntica es idempotente y puede publicar
+borradores idénticos; una que difiere rechaza toda la transacción.
+No se sobrescriben correcciones ni se elimina información.
+Los lectores usan las cuentas activas existentes. El comando local
+explícito `manage.py create_terminal_reader NOMBRE` solicita una contraseña
+interactiva, valida la cuenta y crea únicamente usuarios ordinarios activos,
+sin grupos ni privilegios administrativos; no modifica cuentas existentes.
+No hay ruta web pública de alta. No se toca la política de acceso de Workbench ni de los MCP.
+
+El sistema no incluye contenido ficticio real hasta que exista un
+manifiesto privado expresamente cargado. Una instalación local de laboratorio
+debe usar un fichero sintético y evitar credenciales de producción.
