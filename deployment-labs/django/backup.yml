@@ -1,0 +1,12 @@
+---
+# Independent controller already observed the pre-image and quiesced writers.
+- name: Retain the exact independently observed SQLite image
+  ansibler.gway.sqlite_snapshot:
+    operation: backup
+    resource: application
+    database: "{{ arthexis_django.database }}"
+    backup: "{{ arthexis_django.backup }}"
+    lock: "{{ arthexis_django.lock }}"
+    expected_database_sha256: "{{ arthexis_django.expected_database_sha256 }}"
+  register: arthexis_snapshot
+  no_log: true
