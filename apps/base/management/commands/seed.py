@@ -13,6 +13,7 @@ class Command(BaseCommand):
         SchemaGeneration.objects.update_or_create(generation=2)
         if settings.PUBLIC_WEB:
             call_command("seed_annual")
+            call_command("seed_bitacoras")
         if settings.DEFAULT_ADMIN_EMAIL:
             _, created = provision_seed_owner(settings.DEFAULT_ADMIN_EMAIL)
             if created:

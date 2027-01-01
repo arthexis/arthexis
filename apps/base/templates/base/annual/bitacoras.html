@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% if bitacora %}{{ bitacora.name }} · {% endif %}Bitácoras · El Correo del Mundo</title>
+<style>
+{% include "base/annual/paper.css.html" %}
+h2{font:600 clamp(28px,4vw,42px)/1.2 Oswald,sans-serif;margin:24px 0 4px}
+.intro{max-width:75ch;font-size:18px}
+.index{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:22px;margin-top:25px}
+.index article{border-top:3px double;border-bottom:1px solid;padding:12px 0}
+.index h3,.timeline h3{font:600 25px/1.2 Oswald,sans-serif;margin:0 0 6px}
+.timeline{list-style:none;margin:25px 0;padding:0;border-top:3px double}
+.timeline li{display:grid;grid-template-columns:minmax(128px,190px) 1fr;gap:10px 20px;padding:18px 0;border-bottom:1px solid #b7ac90}
+.timeline time,.timeline .range{font:600 19px/1.2 Oswald,sans-serif;display:block}
+.timeline small{display:block}
+.timeline p{margin:6px 0;font-size:17px}
+.timeline .era{color:#743122}
+.timeline .in1967{border-left:4px solid #9e592e;padding-left:9px}
+.timeline a{overflow-wrap:anywhere}
+.related{margin-top:10px;padding:8px 12px;background:#ebe2ca}
+.related a{display:block}
+@media(max-width:580px){.timeline li{grid-template-columns:1fr;gap:6px}.strip{letter-spacing:0}.timeline .in1967{padding-left:7px}}
+</style>
+</head>
+<body>
+<header><div class="strip"><a href="{% url 'annual-1967' %}">← Volver al diario</a><span>Archivo retrospectivo</span></div>
+<h1>El Correo del Mundo</h1></header>
+<main>
+<h2>{% if bitacora %}{{ bitacora.name }}{% else %}Bitácoras{% endif %}</h2>
+<p class="intro">{% if bitacora %}{{ bitacora.summary }}{% else %}Personajes que ayudan a comprender el mundo de 1967, vistos a través de su trayectoria.{% endif %}
+Las cronologías son retrospectivas: separan los hechos de 1967 de los anteriores y posteriores. Las fechas de documentos y sucesos pueden diferir de la fecha de edición del diario.</p>
+{% if bitacora %}
+<nav><a href="{% url 'annual-bitacoras' %}">← Todas las bitácoras</a></nav>
+<ol class="timeline">
+{% for entry in entries %}
+<li id="{{ entry.slug }}"{% if entry.era == "1967" %} class="in1967"{% endif %}>
+<div>{% if entry.machine_date %}<time datetime="{{ entry.machine_date }}">{{ entry.date_label }}</time>{% else %}<span class="range">{{ entry.date_label }}</span>{% endif %}
+<small class="era">{{ entry.era }}</small>{% if entry.context %}<small>Contexto posterior o relacionado</small>{% endif %}
+{% if entry.place %}<small>{{ entry.place }}</small>{% endif %}</div>
+<div><h3>{{ entry.title }}</h3><p>{{ entry.summary }}</p>
+<small><a href="{{ entry.source.url }}" rel="noreferrer">Fuente documental</a> · {{ entry.evidence }}</small>
+{% if entry.links %}<div class="related"><small>Noticias de 1967 relacionadas</small>{% for link in entry.links %}
+<a href="{{ link.url }}">{{ link.title }} <small>Edición del {{ link.date|date:"d/m/Y" }}</small></a>
+{% endfor %}</div>{% endif %}</div>
+</li>
+{% empty %}<li>No hay entradas publicadas todavía.</li>{% endfor %}
+</ol>
+{% else %}
+<div class="index">
+{% for log in logs %}
+<article><h3><a href="{% url 'annual-bitacora' log.slug %}">{{ log.name }}</a></h3><p>{{ log.summary }}</p></article>
+{% empty %}<p>No hay bitácoras publicadas todavía.</p>{% endfor %}
+</div>
+{% endif %}
+</main>
+<footer><a href="{% url 'annual-atlas' %}">Atlas del Anillo Dorado</a> · <a href="{% url 'annual-1967' %}">Volver a 1967</a></footer>
+</body></html>

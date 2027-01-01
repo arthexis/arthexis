@@ -7,14 +7,16 @@ from pathlib import Path
 from django.conf import settings
 from django.core.paginator import EmptyPage, Paginator
 from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_safe
 
 from apps.annual.almanac import almanac
 from apps.annual.atlas import RESOURCES, contextual_links
+from apps.annual.bitacoras import entries_for, links_for_reader
 from apps.annual.feed import edition
+from apps.annual.models import Bitacora
 from apps.annual.news_map import news_map
 from apps.annual.updates import updates
 from arthexis.public_web import public_view
@@ -46,6 +48,7 @@ def annual(request, month=None, day=None):
         "canonical": canonical, "anchors": anchors,
         "cover_price": getattr(settings, "ANNUAL_COVER_PRICE", None),
         "edition": edition(anchors=anchors), "almanac": almanac(), "context_links": contextual_links(),
+        "bitacora_links": links_for_reader(),
     })
 
 
@@ -73,6 +76,19 @@ def atlas(request, month=None, day=None):
         "return_path": _day_path(month, day) if month else reverse("annual-1967"),
         "resources": sorted(RESOURCES, key=lambda r: (r.country, r.place, r.title)),
         "kinds": sorted({r.kind for r in RESOURCES}),
+    })
+
+
+@public_view
+@require_safe
+def bitacoras(request, slug=None):
+    """Separate retrospective biographies from the dated 1967 editions."""
+    logs = Bitacora.objects.filter(published=True)
+    if slug is None:
+        return render(request, "base/annual/bitacoras.html", {"logs": logs})
+    current = get_object_or_404(logs, slug=slug)
+    return render(request, "base/annual/bitacoras.html", {
+        "bitacora": current, "entries": entries_for(current),
     })
 
 

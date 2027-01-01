@@ -167,3 +167,154 @@ class EditorialReceipt(ImmutableModel):
         default_permissions = ()
         constraints = [models.UniqueConstraint(
             fields=["revision", "operation"], name="annual_single_effect")]
+
+
+class Bitacora(models.Model):
+    """Curated retrospective timeline, independent from the dated newspaper."""
+
+    slug = models.SlugField(max_length=80, unique=True)
+    name = models.CharField(max_length=180)
+    summary = models.TextField()
+    published = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ("name", "slug")
+        verbose_name = "Bitácora"
+        verbose_name_plural = "Bitácoras"
+
+    def __str__(self):
+        return self.name
+
+
+class BitacoraEntry(models.Model):
+    DAY, MONTH, YEAR, RANGE = "day", "month", "year", "range"
+    PRECISIONS = [(DAY, "Día"), (MONTH, "Mes"), (YEAR, "Año"), (RANGE, "Intervalo")]
+    bitacora = models.ForeignKey(Bitacora, on_delete=models.PROTECT, related_name="entries")
+    slug = models.SlugField(max_length=100)
+    start = models.DateField()
+    end = models.DateField()
+    precision = models.CharField(max_length=5, choices=PRECISIONS)
+    title = models.CharField(max_length=180)
+    summary = models.TextField()
+    place = models.CharField(max_length=160, blank=True, default="")
+    source = models.ForeignKey(Source, on_delete=models.PROTECT)
+    evidence = models.CharField(max_length=400)
+    published = models.BooleanField(default=False)
+    context = models.BooleanField(default=False, help_text="A related event, not a direct action by the person.")
+
+    class Meta:
+        ordering = ("start", "end", "slug")
+        verbose_name = "Entrada de bitácora"
+        verbose_name_plural = "Entradas de bitácora"
+        constraints = [
+            models.UniqueConstraint(fields=("bitacora", "slug"), name="annual_bitacora_slug"),
+            models.CheckConstraint(
+                condition=Q(precision__in=("day", "month", "year", "range")) & Q(end__gte=models.F("start")) &
+                (Q(precision="day", end=models.F("start")) | (~Q(precision="day") & Q(end__gt=models.F("start")))),
+                name="annual_bitacora_interval",
+            ),
+        ]
+
+    def clean(self):
+        from calendar import monthrange
+        from urllib.parse import urlsplit
+
+        from django.core.exceptions import ValidationError
+
+        errors = {}
+        if self.start and self.end:
+            if self.end < self.start:
+                errors["end"] = "El intervalo no puede terminar antes de comenzar."
+            elif self.precision == self.DAY and self.start != self.end:
+                errors["end"] = "Un día exacto debe tener los mismos extremos."
+            elif self.precision == self.MONTH and (
+                self.start.day != 1 or self.end != date(
+                    self.start.year, self.start.month, monthrange(self.start.year, self.start.month)[1])
+            ):
+                errors["end"] = "Usa el primer y último día del mes como límites."
+            elif self.precision == self.YEAR and (
+                self.start != date(self.start.year, 1, 1) or self.end != date(self.start.year, 12, 31)
+            ):
+                errors["end"] = "Usa los límites completos del año."
+            elif self.precision == self.RANGE and self.start >= self.end:
+                errors["end"] = "Un intervalo requiere dos días distintos."
+        url = Source.objects.filter(pk=self.source_id).values_list("url", flat=True).first() if self.source_id else None
+        if url:
+            try:
+                parsed = urlsplit(url)
+                if (parsed.scheme != "https" or not parsed.hostname or
+                        parsed.username is not None or parsed.password is not None):
+                    raise ValueError
+            except ValueError:
+                errors["source"] = "La referencia debe ser HTTPS, sin credenciales."
+        if not (self.summary or "").strip() or not (self.evidence or "").strip():
+            errors["evidence"] = "Incluye un resumen y el fundamento documental."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    @property
+    def date_label(self):
+        if self.precision == self.DAY:
+            return self.start.strftime("%d/%m/%Y")
+        if self.precision == self.MONTH:
+            months = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+                      "septiembre", "octubre", "noviembre", "diciembre")
+            return f"{months[self.start.month-1]} de {self.start.year}"
+        if self.precision == self.YEAR:
+            return str(self.start.year)
+        # Whole-year bounds are displayed as years, not fabricated exact dates.
+        if (self.start.month, self.start.day, self.end.month, self.end.day) == (1, 1, 12, 31):
+            return f"{self.start.year}–{self.end.year}"
+        return f"{self.start:%d/%m/%Y} – {self.end:%d/%m/%Y}"
+
+    @property
+    def machine_date(self):
+        if self.precision == self.DAY:
+            return self.start.isoformat()
+        if self.precision == self.MONTH:
+            return self.start.strftime("%Y-%m")
+        if self.precision == self.YEAR:
+            return str(self.start.year)
+        return ""
+
+    @property
+    def era(self):
+        if self.end < date(1967, 1, 1):
+            return "Antes de 1967"
+        if self.start > date(1967, 12, 31):
+            return "Después de 1967"
+        if self.start.year == self.end.year == 1967:
+            return "1967"
+        return "Abarca 1967"
+
+    def __str__(self):
+        return self.title
+
+
+class BitacoraArticle(models.Model):
+    """A reviewed revision supports a relationship to a stable historical article."""
+
+    entry = models.ForeignKey(BitacoraEntry, on_delete=models.PROTECT, related_name="article_links")
+    revision = models.ForeignKey(Revision, on_delete=models.PROTECT, related_name="bitacora_links")
+
+    class Meta:
+        verbose_name = "Artículo en bitácora"
+        verbose_name_plural = "Artículos en bitácora"
+        constraints = [models.UniqueConstraint(fields=("entry", "revision"), name="annual_bitacora_revision")]
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.revision_id and not Revision.objects.filter(
+            pk=self.revision_id, article__campaign__isnull=True, article__original__isnull=True,
+            review__isnull=False,
+        ).exists():
+            raise ValidationError({"revision": "Relaciona únicamente una revisión histórica revisada."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
