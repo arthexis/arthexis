@@ -378,6 +378,7 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"))
         page = browser.new_page(viewport={"width": 375, "height": 820})
+        page.add_init_script("try { sessionStorage.setItem('intercal.r80-layout.v1','R80-F55/2') } catch {}")
 
         def local(route):
             request = route.request
@@ -479,6 +480,7 @@ def main():
         assert not blocked, blocked
         page.close()
         other = browser.new_page()
+        other.add_init_script("try { sessionStorage.setItem('intercal.r80-layout.v1','R80-F55/2') } catch {}")
         other.goto(origin + "/intercal-67")
         picker = other.locator("#edition")
         expect(picker).to_have_value("1972")
@@ -546,6 +548,7 @@ def main():
         assert other.evaluate("sessionStorage.getItem('intercal.return-source.v1')") is None
         other.close()
         mobile = browser.new_page(has_touch=True, viewport={"width": 390, "height": 900})
+        mobile.add_init_script("try { sessionStorage.setItem('intercal.r80-layout.v1','R80-F55/2') } catch {}")
         mobile.add_init_script("Object.defineProperty(navigator,'connection',{value:{saveData:true}})")
         mobile.goto(origin + "/intercal")
         original = "DO :1 <- '.1$#2'~'.3$#4'\nPLEASE READ OUT :1\nDO GIVE UP\n"
@@ -578,6 +581,7 @@ def main():
         check_reserved_hold(mobile, origin)
         check_label_guards(mobile, origin)
         desktop = browser.new_page(viewport={"width": 1366, "height": 900})
+        desktop.add_init_script("try { sessionStorage.setItem('intercal.r80-layout.v1','R80-F55/2') } catch {}")
         desktop.add_init_script("Object.defineProperty(navigator,'connection',{value:{saveData:true}})")
         check_raw(desktop, origin)
         check_float(desktop, origin)

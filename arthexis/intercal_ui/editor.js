@@ -131,7 +131,7 @@ get("save").onclick = () => {
   if (!source.r80) return download(active.name,source.value);
   state.textContent = "R80 · Sin traducción .i";
   output.textContent = source.r80.reason;
-  download(active.name.slice(0,-2)+".r80",punches(source.r80.rows));
+  download(active.name.slice(0,-2)+".r80",punches(source.r80.rows,source.r80.version));
 };
 async function check() {
   retry.hidden = true;

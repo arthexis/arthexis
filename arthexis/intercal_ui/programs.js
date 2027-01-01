@@ -2,7 +2,7 @@
 // One versioned local document. Never store runtime state or stdin here.
 // Only the current tab remembers which file it is editing.
 import {examples} from "./runtime.js";
-import {project} from "./cards.js";
+import {project,rawVersion,balancedVersion} from "./cards.js";
 
 const library = "intercal.programs.v1", current = "intercal.active.v1";
 const initial = Object.entries(examples).map(([name,text])=>({
@@ -79,7 +79,7 @@ export function verify(list) {
     if (file.raw) {
       const {base,rows} = file.raw;
       if (typeof base!=="string" || !Array.isArray(rows) || !rows.length || file.text) throw Error();
-      file.raw = project(base,rows,file.raw.draft).raw;
+      file.raw = project(base,rows,file.raw.draft,rawVersion(file.raw)).raw;
       if (!file.raw) throw Error();
     }
     names.add(folded(file.name));
@@ -93,8 +93,9 @@ function read() {
     if (raw===previous || blocked) return;
     if (raw!==null) {
       const data = JSON.parse(raw);
-      if (data.version!==1 || (data.book!==null && typeof data.book!=="string")) throw Error();
+      if (![1,2].includes(data.version) || (data.book!==null && typeof data.book!=="string")) throw Error();
       verify(data.files);
+      if (data.version===1 && data.files.some(file=>file.raw?.version===balancedVersion)) throw Error();
       book = data.book;
       files = data.files;
     }
@@ -106,7 +107,8 @@ function read() {
 function persist(next,layout=book,atomic=false) {
   try {
     if (checkReset() || blocked || localStorage.getItem(library)!==previous) throw Error();
-    const raw = JSON.stringify({version:1,files:next,book:layout});
+    const version = next.some(file=>file.raw && rawVersion(file.raw)===balancedVersion) ? 2 : 1;
+    const raw = JSON.stringify({version,files:next,book:layout});
     localStorage.setItem(library,raw);
     previous = raw;
     files = next;
@@ -156,7 +158,7 @@ try {
     const old = legacy && !draft ? JSON.parse(legacy) : null;
     const match = !old && files.find(file=>!file.raw && file.text===draft);
     if (match) choose(match.id);
-    else create(draft,old ? project(old.base,old.rows).raw : undefined);
+    else create(draft,old ? project(old.base,old.rows,old.draft,rawVersion(old)).raw : undefined);
     if (!blocked) {
       sessionStorage.removeItem("intercal.return-source.v1");
       sessionStorage.removeItem("intercal.return-raw.v1");
