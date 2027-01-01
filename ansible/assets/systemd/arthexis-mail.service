@@ -15,7 +15,7 @@ EnvironmentFile=-/etc/arthexis/mail.env
 Environment=ARTHEXIS_DATA_DIR=/var/lib/arthexis
 Environment=ARTHEXIS_ALLOWED_HOSTS=arthexis.com,www.arthexis.com,127.0.0.1,localhost
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/opt/arthexis/current/.venv/bin/python manage.py mail_drain
+ExecStart=/opt/arthexis/current/bin/arthexis-mail
 TimeoutStartSec=45
 TimeoutStopSec=3
 KillMode=control-group
