@@ -8,6 +8,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.annual.chronicles import ADDITIONS, EIGHTH_BATCH, ELEVENTH_BATCH, FIFTH_BATCH, FOURTH_BATCH, NINTH_BATCH, SECOND_BATCH, SEVENTH_BATCH, SIXTH_BATCH, TENTH_BATCH, THIRD_BATCH, TWELFTH_BATCH, THIRTEENTH_BATCH, FOURTEENTH_BATCH, FIFTEENTH_BATCH, SIXTEENTH_BATCH, SEVENTEENTH_BATCH, EIGHTEENTH_BATCH, NINETEENTH_BATCH, TWENTIETH_BATCH, TWENTY_FIRST_BATCH, TWENTY_SECOND_BATCH, TWENTY_THIRD_BATCH, TWENTY_FOURTH_BATCH, TWENTY_FIFTH_BATCH, TWENTY_SIXTH_BATCH, TWENTY_SEVENTH_BATCH, TWENTY_EIGHTH_BATCH, TWENTY_NINTH_BATCH, THIRTIETH_BATCH, THIRTY_FIRST_BATCH, THIRTY_SECOND_BATCH, THIRTY_THIRD_BATCH, THIRTY_FOURTH_BATCH, expanded
+from apps.annual.focus_v1 import backfill
 from apps.annual.selection import selection
 from apps.annual import tlatelolco
 
@@ -81,15 +82,26 @@ def source():
     ) for day, key, row in stories}
     if len(notes) != len(stories):
         raise ValueError("Duplicate seed identity")
+    from apps.annual.models import POLARITY_CODES
+
+    for key, original in originals.items():
+        if key in updates:
+            label, patch = updates[key]
+            if "polarity" in original and "polarity" not in patch:
+                patch = {**patch, "polarity": original["polarity"]}
+                updates[key] = (label, patch)
+        for row in (original, updates.get(key, (None, {}))[1]):
+            if "polarity" in row and row["polarity"] not in POLARITY_CODES[1:]:
+                raise ValueError(f"Invalid polarity for {key}")
     return data, stories, notes, updates
 
 
 @transaction.atomic
-def seed():
+def seed(registry=apps):
     """Add missing records without changing existing publications."""
 
     def table(name):
-        return apps.get_model("annual", name)._base_manager
+        return registry.get_model("annual", name)._base_manager
 
     def lookup(name, field, values):
         model = table(name)
@@ -119,6 +131,7 @@ def seed():
     revisions = insert("Revision", (
         {"article_id": a.pk, "number": 1, "title": r["title"], "body": r["body"],
              "place_id": places[r["place"]], "category_id": categories[r["section"]],
+             **({"polarity": r["polarity"]} if "polarity" in r else {}),
              "provenance": r.get("credit", key)} for a, (_, key, r) in zip(articles, batch)))
     insert("Citation", ({"revision_id": v.pk, "source_id": sources[url]}
                         for v, (_, _, r) in zip(revisions, batch) for url in r["refs"]))
@@ -143,7 +156,8 @@ def seed():
             continue
         revision = table("Revision").create(
             article_id=first.article_id, number=2, title=first.title, body=copy["body"],
-            place_id=first.place_id, category_id=first.category_id, provenance=copy["credit"])
+            place_id=first.place_id, category_id=first.category_id, provenance=copy["credit"],
+            **({"polarity": copy["polarity"]} if "polarity" in copy else {}))
         insert("Citation", ({"revision_id": revision.pk, "source_id": sources[url]}
                             for url in copy["refs"]))
         table("Review").create(revision_id=revision.pk, note=f"{label} · expansion")
@@ -152,6 +166,9 @@ def seed():
                             "venue": r["v"], "hour": r["h"], "place_id": places[r["p"]],
                             "source_id": sources[r["u"]]}
                        for k, i, r in listings if (k, i) not in known))
+
+    if registry is apps:
+        backfill(registry)
 
 
 class Command(BaseCommand):

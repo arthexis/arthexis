@@ -73,12 +73,6 @@ function renderDesk(key) {
       link(line,'Fuente',person.source);
     }
   }
-  if (row.feast) {
-    const church = column('Santoral');
-    extra.push(church);
-    add(church,'h3',row.feast.summary);
-    add(church,'small','Misal de 1962 · Calendario general. La celebración local puede variar.');
-  }
   const moon = column('La Luna');
   add(moon,'p',row.moon+' % de la cara visible iluminada.');
   add(moon,'small','Cálculo aproximado al mediodía de Ciudad de México (18 UTC). J. Meeus, Astronomical Algorithms, cap. 48.');
@@ -151,31 +145,35 @@ function renderDesk(key) {
   }
   const market = column('Mercados y precios');
   market.className = 'prices';
-  add(market,'small','México · Pesos corrientes');
-  function quote(label,value,source,url) {
+  add(market,'small','Moneda corriente de cada lugar');
+  for (const id of row.market) {
+    const item = deskData.quotes[id];
     const line = add(market,'p');
-    link(line,label,url);
-    line.append(' · '+value);
-    add(line,'small',source);
+    link(line,item.label,item.url);
+    line.append(' · '+item.place+' · '+item.currency+' '+item.amount+' / '+item.unit);
+    add(line,'small',item.source+' · '+item.period);
   }
-  quote('Paridad fija','Dólar de EE. UU. · $12.50','Banco de México · desde 1954','https://www.banxico.org.mx/mercados/d/%7BC260B142-835E-2F6B-D7BD-3C9E182BB8B9%7D.pdf#page=2');
-  quote('Mínimo general diario','Área metropolitana de Monterrey · $24.25','DOF · zona 25 · 1966–67','https://sidof.segob.gob.mx/notas/getNewsletter/30-12-1965/Matutina/200016#page=155');
-  quote('Mínimo por jornada','Oficial hojalatero de autos y camiones · Monterrey $31.50 · D. F. $32.50','INEGI · 1966–67','https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/integracion/pais/historicas10/Tema6_Salarios.pdf#page=95');
-  quote('Mínimo por jornada','Oficial joyero-platero · Monterrey $31.50 · Guadalajara $29.25 · D. F. $32.50','INEGI · 1966–67','https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/integracion/pais/historicas10/Tema6_Salarios.pdf#page=97');
-  const end = key==='12-31';
-  quote('Combustibles · D. F.','Por litro · Mexolina $0.55 · Diésel $0.32','Pemex · 31 dic. '+(end?'1967':'1966'),'https://www.pemex.com/ri/Publicaciones/Anuario%20Estadistico%20Archivos/1988_ae_00_vc_e.pdf#page=127');
-  quote('Abasto · México','Tortilla de maíz $1.15 por kg · Bolillo, equivalente por kg '+(end?'$2.50':'$2.63'),'Referencia anual '+(end?'1967':'1966')+' · cuadro 4','https://ageconsearch.umn.edu/record/278344/files/ers-report-479.pdf#page=37');
   // Pair brief columns on busy days without hiding articles or leaving an empty cell.
   const hosts = [weather,moon];
-  while (root.childElementCount + Number(Boolean(row.ad)) > 6 && hosts.length && extra.length) {
+  while (root.childElementCount + Number(Boolean(row.ad || row.feast)) > 6 && hosts.length && extra.length) {
     const host = hosts.shift();
     const stack = document.createElement('div');
     host.replaceWith(stack);
     stack.append(host,extra.pop());
   }
+  if (!row.ad && !row.feast) return;
+  const side = add(root,'div');
+  side.className = 'daily-side';
+  if (row.feast) {
+    const church = add(side,'section');
+    add(church,'h2','Santoral');
+    add(church,'h3',row.feast.summary);
+    add(church,'small','Misal de 1962 · Calendario general. La celebración local puede variar.');
+  }
   if (row.ad) {
     const ad = cards[row.ad];
-    const box = column(ad.product);
+    const box = add(side,'section');
+    add(box,'h2',ad.product);
     box.className = 'advert';
     box.setAttribute('aria-label','Publicidad de época');
     add(box,'strong',ad.maker+' · '+ad.market);
