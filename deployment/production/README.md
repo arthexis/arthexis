@@ -1,10 +1,14 @@
 # Local installation and recovery
 
 The transport acquires an approved root-owned checkout and a private staging directory,
-writes the exact source revision to bundle/revision and supplies bundle/application
-with the wheels matching application.lock (Ubuntu 24.04 x86-64, Python 3.12).
-The host provides Ansible Core, systemd, the service account configuration and
-private backup storage. Run deploy.sh install-local REVISION HOST under the
+writes the exact source revision to bundle/revision. During acquisition,
+`bootstrap/prepare-production-bundle.sh` builds the wheelhouses from the product
+application lock and the controller lock at `.ansibler-revision`, checking the
+reviewed helpers. This is the only network-dependent preparation. The host
+provides Python 3.12 with venv support, systemd, service account configuration
+and private backup storage. It reuses a qualified installed controller or the
+private hash-verified offline wheel fallback; the application interpreter
+remains the independent system Python 3.12. Run deploy.sh install-local REVISION HOST under the
 serialized arthexis-deployment unit. The launcher makes no network requests.
 Only the transport should invoke the production path on ABB.
 

@@ -10,10 +10,31 @@ if [ "$#" -eq 3 ] && [ "$1" = install-local ]; then
     [ "${#2}" = 40 ] || exit 2
     root=$(cd -P "$(dirname -- "$0")" && pwd -P)
     [ "$(cat "$root/bundle/revision")" = "$2" ] || exit 2
-    cd /
+    # Only the admitted local checkout and its verified wheelhouse are used.
+    # Keep controller state private and the application's Python independent.
+    PATH=/usr/bin:/bin
+    export PATH
+    ANSIBLER_CONTROLLER_PYTHON=/usr/bin/python3
+    export ANSIBLER_CONTROLLER_PYTHON
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    mkdir -m 0700 "$work/home"
+    export HOME="$work/home"
+    cd "$work"
+    printf '[defaults]\n' > ansible.cfg
+    export ANSIBLE_CONFIG="$work/ansible.cfg"
+    export ANSIBLE_LOCAL_TEMP="$work/controller-tmp"
+    export ANSIBLE_REMOTE_TEMP="$work/target-tmp"
+    export ANSIBLE_COLLECTIONS_PATH="$work/collections"
+    export ANSIBLE_COLLECTIONS_SCAN_SYS_PATH=false
+    . "$root/bootstrap/controller.sh"
+    prepare_ansible_controller "$root" "$root/bundle/controller" "$work"
     umask 022
-    exec /usr/bin/ansible-playbook -i localhost, -c local "$root/deployment/production/install.yml" \
+    "$controller" -I -B -m ansible.cli.playbook -i localhost, -c local "$root/deployment/production/install.yml" \
         -e "arthexis_revision=$2" -e "deployment_host=$3"
+    exit 0
 fi
 if [ "$#" -eq 4 ] && [ "$1" = prepare-store ]; then
     root=$(cd -P "$(dirname -- "$0")" && pwd -P)
