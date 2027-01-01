@@ -364,3 +364,38 @@ export function structure(deck, line, action, input = "") {
   return {source:result.source, row:result.rows.indexOf(focus), count:result.rows.length,
     before:insert ? "" : original, after:remove ? "" : next};
 }
+
+// Physical edits are lossless. A source projection is available only when
+// every changed bit is accounted for by a supported field and re-encodes.
+export const blank = "0".repeat(80);
+export function project(base, rows) {
+  let deck = encode(base);
+  const errors = [];
+  for (let i=0;i<rows.length;i++) {
+    const wanted = rows[i];
+    requireCard(/^[01]{80}$/.test(wanted));
+    const original = deck.rows[i]?.bits ?? blank;
+    for (let j=0;j<80;j++) {
+      if (original[j]===wanted[j]) continue;
+      const field = blockAt(deck.rows[i],j);
+      try {
+        requireCard(field?.replace,"Sin traducción mecánica segura");
+        const value = parseInt(wanted.slice(field.column,field.column+field.width),2);
+        deck = encode(editField(deck,i,j,value));
+      } catch (error) {
+        errors.push("Tarjeta "+(1+Math.floor(i/12))+" · fila "+(i%12+1)+" · columna "+(j+1)+
+          " · "+(field?.name || "Reserva")+" · "+error.message);
+      }
+      if (field) j = field.column+field.width-1;
+    }
+  }
+  if (!errors.length && rows.length===deck.rows.length &&
+      rows.every((bits,i)=>bits===deck.rows[i].bits)) return {text:deck.source};
+  return {raw:{base,rows,reason:errors.join("\n") || "Estructura sin traducción inequívoca"}};
+}
+
+export function punches(rows) {
+  const padded = rows.slice();
+  while (padded.length%12) padded.push(blank);
+  return padded.join("\n")+"\n";
+}

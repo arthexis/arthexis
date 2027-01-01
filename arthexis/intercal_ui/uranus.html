@@ -27,16 +27,13 @@
 <p>Un lenguaje con su propio eje de rotación.</p></div>
 </div>
 <nav aria-label="Cuaderno">
-<button id="note">+ Markdown</button><button id="code">+ INTERCAL</button>
-<button class="run" id="all" disabled>▶ Ejecutar todas</button><button id="halt" disabled>Detener lote</button>
-<button id="save">Guardar en pestaña</button><button id="restore">Recuperar</button>
-<button id="open">Abrir .ipynb</button><input hidden type="file" id="file" accept=".ipynb">
-<button id="export">↓ Exportar .ipynb</button>
-<span id="engine" role="status">Comprobando motor…</span>
-<button id="undo" hidden>Deshacer eliminación</button>
+<div><button id="note">Markdown</button><button id="code">INTERCAL</button>
+<button class="run" id="all" disabled>Ejecutar</button><button id="halt" disabled>Detener</button>
+<button id="undo" hidden>Deshacer eliminación</button></div>
+<div><button id="open">Abrir</button><input hidden type="file" id="file" accept=".uranus,.ipynb,.painb">
+<button id="export">Exportar</button><button id="erase">Borrar datos</button>
+<span id="engine" role="status">Comprobando motor…</span></div>
 </nav>
-<p class="tip">Cada programa empieza desde cero · 60 s por celda. Ctrl/⌘ + Enter ejecuta. Mayús + Enter ejecuta y avanza. El lote se detiene al primer error.</p>
-<p class="tip">Guardar conserva código, entradas y notas al recargar esta pestaña. Exporta antes de cerrarla. Evita datos sensibles.</p>
 <div role="status" id="progress"></div><div role="status" id="message"></div>
 <noscript>Activa JavaScript para abrir el cuaderno.</noscript>
 <div id="cells"></div>
