@@ -35,4 +35,3 @@ class ImmutableModel(models.Model):
     def delete(self, *args, **kwargs):
         raise ConfigurationError("Published configuration is immutable.")
 
-
