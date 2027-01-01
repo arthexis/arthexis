@@ -46,3 +46,11 @@ section:focus-within{outline:2px solid var(--purple);outline-offset:2px}
 .tools button{min-height:36px;min-width:36px}
 button:focus-visible{outline:3px solid #226079;outline-offset:2px}
 @media(min-width:800px){nav{position:sticky;top:0;background:#f7f6fa;z-index:1}section,textarea{scroll-margin-top:145px}}
+
+.tools b{overflow-wrap:anywhere;max-width:100%}
+
+nav{display:grid;gap:5px;padding:8px 0}
+nav>div{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+nav button{padding:7px 10px}
+#erase{background:transparent;color:inherit;text-decoration:underline;border-color:transparent;font-weight:400}
+@media(max-width:520px){nav button{font-size:12px;padding:8px 5px}}
