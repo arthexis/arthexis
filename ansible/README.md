@@ -134,3 +134,16 @@ The schema 3 declaration binds the Accept=yes publications socket to its
 dynamic service family. The controller pin is the merged Ansibler #35
 revision. Quality requires DEP006 to stay visible until independent evidence
 proves the socket and all its sessions quiescent.
+
+### P1 and service evidence
+
+The separate [4.0 transition kit](../transition/v4/README.md) inventories
+the local verified backup on ABB. Routine deployment must neither invoke
+the importer nor transfer its private reports. Keep the archive outside
+the staged tree and deny the web and publications identities access.
+
+For #983 independently observe the effective writer roster, pending queues,
+timers, scheduled consumers, socket instances, cgroups and external relay
+registrations. Record evidence of quiescence before the final snapshot,
+then verify the surviving services and registrations before reopening writes.
+A zero count in the #992 manifest cannot satisfy a service check.
