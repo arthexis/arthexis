@@ -64,7 +64,7 @@ El resultado contiene el recibo y el nuevo digest.
 
 ## Primer catálogo
 
-La semilla inicial incluye Alfonso García Robles y Pablo VI. Los
+La semilla inicial incluye Alfonso García Robles, Pablo VI y Alípio Cristiano de Freitas. Los
 documentos institucionales permiten verificar cada entrada: semblanzas de
 El Colegio Nacional, Gaceta UNAM, Instituto Nobel Noruego, actas de la ONU
 y archivos ya utilizados de COPREDAL; perfil y documentos de la Santa Sede,
@@ -74,6 +74,19 @@ de la fecha de edición de una noticia, por ejemplo Populorum progressio
 (26 de marzo de 1967; edición del 28). Las dos noticias de Tlatelolco se
 enlazan a sus revisiones históricas número 2; la canonización de Pablo VI
 se identifica como contexto posterior, nunca como nota de 1967.
+
+La cronología de Alípio distingue el mes del ingreso al asilo (abril de
+1964) de los hechos fechados del 16 y 17 de abril. La investigación
+de Daniela Morales Muñoz, El Colegio de Michoacán (2016), remite a
+*O Jornal* y al correo aéreo de García Robles a Relaciones del 17 de
+abril (AHGE–SRE, exp. 2904–8 I). Se agrega ese informe también a
+García Robles, sin inferir una conversación privada. La sucesión de
+Costa e Silva en 1967 se enlaza a la noticia correspondiente como
+contexto, no como actuación o presencia documentada de Alípio.
+La fecha de muerte del 13 de junio de 2017 se apoya en la ficha de RTP
+y el voto municipal de Lisboa; el aviso sindical tiene metadatos
+de fecha inconsistentes y no se utiliza para fechar el fallecimiento.
+No se reproducen fotografías, grabaciones ni texto de las fuentes.
 
 La fecha del fallecimiento de García Robles se toma de El Colegio Nacional
 y Gaceta UNAM (2 de septiembre de 1991); el artículo del INEHRM consultado

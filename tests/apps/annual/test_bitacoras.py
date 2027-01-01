@@ -18,11 +18,11 @@ def test_curated_bitacoras_are_seeded_and_linked_without_altering_the_paper(clie
     call_command("seed_annual")
     call_command("seed_bitacoras")
     assert edition() == old
-    assert Bitacora.objects.count() == 2
+    assert Bitacora.objects.count() == 3
     assert BitacoraEntry.objects.count() == sum(len(row[3]) for row in BITACORAS)
-    assert BitacoraArticle.objects.count() == 16
+    assert BitacoraArticle.objects.count() == 17
     assert seed_bitacoras() == []
-    assert BitacoraArticle.objects.count() == 16
+    assert BitacoraArticle.objects.count() == 17
 
     index = reverse("annual-bitacoras")
     assert index == "/1967/bitacoras"
@@ -30,6 +30,7 @@ def test_curated_bitacoras_are_seeded_and_linked_without_altering_the_paper(clie
     assert page.status_code == 200 and client.post(index).status_code == 405
     assert "Alfonso García Robles" in page.content.decode()
     assert "Pablo VI" in page.content.decode()
+    assert "Alípio Cristiano de Freitas" in page.content.decode()
     assert reverse("annual-bitacora", args=("pablo-vi",)) in page.content.decode()
 
     log = Bitacora.objects.get(slug="pablo-vi")
@@ -98,3 +99,26 @@ def test_seed_preserves_edited_chronology_and_validates_dates():
             evidence="Fuente")
     # The chronological index does not invent a date for year-only events.
     assert log.entries.get(slug="nobel").date_label == "1982"
+
+@pytest.mark.django_db
+@override_settings(PUBLIC_WEB=True, ALLOWED_HOSTS=["testserver"])
+def test_alipio_timeline_documents_the_asylum_without_inventing_connections(client):
+    call_command("seed_annual")
+    call_command("seed_bitacoras")
+    acf = Bitacora.objects.get(slug="alipio-cristiano-de-freitas")
+    agr = Bitacora.objects.get(slug="alfonso-garcia-robles")
+    assert acf.entries.count() == 19
+    asylum = acf.entries.get(slug="asilo-mexicano")
+    assert asylum.precision == "month" and asylum.date_label == "abril de 1964"
+    assert acf.entries.get(slug="ventana-botafogo").start == date(1964, 4, 16)
+    report = acf.entries.get(slug="informe-agr")
+    assert report.start == date(1964, 4, 17)
+    assert report.source == agr.entries.get(slug="informe-alipio").source
+    context = next(item for item in entries_for(acf) if item.slug == "costa-e-silva")
+    assert context.context and context.links[0]["date"] == date(1967, 3, 15)
+    assert context.links[0]["url"] == "/1967/03/15#nota-862-1967-03-15-0"
+    assert any(link["url"] == "/1967/bitacoras/alipio-cristiano-de-freitas#costa-e-silva"
+               for link in links_for_reader()["nota-862-1967-03-15-0"])
+    detail = client.get(reverse("annual-bitacora", args=(acf.slug,))).content.decode()
+    assert "16/04/1964" in detail and "17/04/1964" in detail and "15/03/1967" in detail
+    assert seed_bitacoras() == [] and acf.entries.count() == 19
