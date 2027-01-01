@@ -37,6 +37,9 @@ def test_owner_timeline(setup, client, admin_user):
     bad = {**data, "copy": {**data["copy"], "title": "[[sin cierre"}}
     assert rpc(owner, "annual_draft", bad)["error"]["code"] == -32602
     data["copy"]["body"] = "Se anuncia [[BORRADOR-PRIVADO|un concurso]]."
+    bad = {**data, "copy": {**data["copy"], "polarity": "unknown"}}
+    assert rpc(owner, "annual_draft", bad)["error"]["code"] == -32602
+    data["copy"]["polarity"] = "hilo"
     variant = call(owner, "annual_draft", data)
     assert variant["kind"] == "alternative"
     article = variant["article"]
@@ -55,6 +58,9 @@ def test_owner_timeline(setup, client, admin_user):
     assert b"Un plano" in page.content
     stories = page.context["edition"]["days"]["04-29"]
     assert original["title"] not in [x["title"] for x in stories]
+    assert stories[1]["polarity"] == "hilo"
+    assert call(owner, "annual_read", {"article": article, "version": 1})["polarity"] == "hilo"
+    assert "polarity" not in client.get("/1967?drift=0").context["edition"]["days"]["04-29"][1]
     assert stories[1]["basis"] == 1
     assert stories[1]["kind"] == "alternative"
     assert stories[1]["body"][1]["text"] == "un concurso"
@@ -86,6 +92,7 @@ def test_owner_timeline(setup, client, admin_user):
                                    "expected": 2, "destination": "historical"})
     assert call(owner, "annual_read", read) == original
     assert client.get("/1967").context["edition"]["days"]["04-29"][1]["title"] == "Corrección"
+    assert client.get("/1967?drift=0").context["edition"]["days"]["04-29"][1]["polarity"] == "hilo"
     revoke_account(actor=actor, account_id=account.pk, expected_version=1)
     assert rpc(owner, "annual_index", date)["error"]["code"] == -32001
 
