@@ -26,6 +26,7 @@ cat "$work/release.json"
 "$python" -c 'import json,sys; assert any(d["rule"] == "DEP006" and d["level"] == "unverified" for d in json.load(open(sys.argv[1]))["diagnostics"])' "$work/release.json"
 "$cli" check "$root/deployment-checks" --json
 "$cli" check "$root/deployment-labs/stage" --json
+"$cli" check "$root/deployment/production" --json
 # The former consumer-v1 lab launcher required an installed Ansibler CLI.
 # Exercise its replacement via the actual native-Ansible bundle below.
 sh -n "$root/deploy.sh"

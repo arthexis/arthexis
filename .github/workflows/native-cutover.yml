@@ -4,6 +4,8 @@ on:
     paths:
       - 'deployment/production/**'
       - 'deploy.sh'
+      - '.ansibler-revision'
+      - 'bootstrap/**'
       - '.github/workflows/native-cutover.yml'
 permissions:
   contents: read
@@ -15,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: arthexis/gway-remote
-          ref: 94aabcebc4a4b4c0717f8fb19863a7ab8bd66343
+          ref: 4f69e6a0711a7bdfad6772808041765c29cfb0b3
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
