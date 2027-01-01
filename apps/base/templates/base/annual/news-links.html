@@ -1,0 +1,6 @@
+<ul>
+{% for row in rows %}
+<li><a href="{% url 'annual-day' row.day|date:'m' row.day|date:'d' %}#{{ row.fragment }}">{{ row.title }}</a>
+<small>{{ row.day|date:"d/m/Y" }}{% if show_place %} · {{ row.place }}{% endif %}</small></li>
+{% endfor %}
+</ul>

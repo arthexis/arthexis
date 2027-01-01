@@ -21,7 +21,7 @@ def test_drift_upgrade_replay_and_restore(tmp_path):
         from django.db.migrations.executor import MigrationExecutor
         from apps.annual.models import (
             Article, Campaign, Drift, DriftCampaign, DriftDerivedEvent, DriftHistoricalReference,
-            Revision,
+            Revision, NewsFocus,
         )
         from apps.annual.feed import edition
         from apps.annual.updates import updates
@@ -38,12 +38,13 @@ def test_drift_upgrade_replay_and_restore(tmp_path):
                 for model in existing
             }
 
-        call_command("seed_annual")
+        from apps.annual.management.commands.seed_annual import seed
+        from apps.annual.archive import bundled
+        seed(state.apps)
         owner = get_user_model().objects.create_user(username="fixture")
         campaign = Campaign.objects.create(owner=owner, epoch=1, name="A")
         private = Article.objects.create(edition_id="1967-01-01", campaign=campaign)
-        baseline = edition(), updates()
-        assert len(baseline[0]["days"]) == 365 and baseline[1]
+        expected = bundled()[0]
         before = corpus()
         tables = set(connection.introspection.table_names())
 
@@ -52,8 +53,12 @@ def test_drift_upgrade_replay_and_restore(tmp_path):
             assert corpus() == before
 
         migrate()
+        assert not Revision.objects.exclude(polarity="").exists()
+        baseline = edition(), updates()
+        assert baseline[0] == expected and baseline[1]
         models = (Drift, DriftCampaign, DriftDerivedEvent, DriftHistoricalReference)
-        assert set(connection.introspection.table_names()) - tables == {m._meta.db_table for m in models}
+        assert set(connection.introspection.table_names()) - tables == {m._meta.db_table for m in (*models, NewsFocus)}
+        assert NewsFocus.objects.count() == 30
         assert all(not model.objects.exists() for model in models)
         drift = Drift.objects.create(number=1, owner=owner, epoch=1, name="Example",
                                      operator_description="Fixture", root_event="Sample", premise="Test")

@@ -21,10 +21,13 @@ function add(parent, tag, text='') {
   parent.append(node);
   return node;
 }
+{% include "base/annual/document-links.html" %}
+document.querySelectorAll('footer a[href]').forEach(documentLink);
 function link(parent, text, href) {
   const node = add(parent,'a',text);
   node.href = href;
   node.rel = 'noreferrer';
+  documentLink(node);
 }
 {% if not desk %}
 {% include "base/annual/edition-qr.html" %}
@@ -117,6 +120,7 @@ function narrative(article, item, key) {
     a.className = 'context';
     a.href = url;
     a.rel = 'noreferrer';
+    documentLink(a);
     cursor = end;
   }
   line.append(text.slice(cursor));
@@ -128,6 +132,26 @@ function story(parent, item, prefix='', key) {
   attribution(article,item,prefix);
   copyField(article,'h2',item.title);
   narrative(article,item,key);
+  const symbols = {daga:'♠', copa:'♥', hilo:'♣', velo:'♦'};
+  if (Object.hasOwn(symbols,item.polarity)) {
+    const code = item.polarity;
+    article.classList.add('marked');
+    article.tabIndex = 0;
+    const mark = add(article,'span',symbols[code]);
+    mark.className = 'polarity';
+    mark.setAttribute('role','img');
+    mark.setAttribute('aria-label','Polaridad editorial · '+code[0].toUpperCase()+code.slice(1));
+    article.addEventListener('pointerenter',event=>{
+      if (event.pointerType !== 'touch') article.classList.add('pointed');
+    });
+    article.addEventListener('pointerleave',()=>article.classList.remove('pointed'));
+    article.addEventListener('click',event=>{
+      if (event.target.closest('a,details,button') || event.pointerType !== 'touch') return;
+      article.focus({preventScroll:true});
+      article.classList.add('touched');
+    });
+    article.addEventListener('blur',()=>article.classList.remove('touched'));
+  }
   const city = cities[item.place] || (item.place.endsWith(', Distrito Federal') || item.place.endsWith(', Ciudad de México') ? cities['Ciudad de México'] : null);
   if (!item.credit && !item.refs.length && !city && item.kind!=='alternative') return;
   const refs = add(article,'details');
