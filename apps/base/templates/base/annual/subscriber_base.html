@@ -11,7 +11,7 @@ button,.button{display:inline-block;padding:9px 16px;border:1px solid #743122;ba
 .errorlist{color:#743122}.entry{border-bottom:1px solid #b7ac90;padding:12px 0}.entry p{overflow-wrap:anywhere}footer{border-top:3px double;margin-top:28px;padding-top:10px}
 </style></head>
 <body><header><div class="strip"><a href="{% url 'annual-1967' %}">← Volver al diario</a><span>Correspondencia reservada</span></div><h1>{% block masthead %}El Correo del Mundo{% endblock %}</h1></header>
-<main><nav><a href="{% url 'annual-bitacoras' %}">Bitácoras de Terminal</a><a href="{% url 'terminal-siddhis' %}">Biblioteca de Siddhis</a>
-<form class="subscriber-logout" method="post" action="{% url 'terminal-logout' %}">{% csrf_token %}<button type="submit">Cerrar sesión</button></form></nav>
+<main>{% block subscriber_nav %}<nav><a href="{% url 'annual-bitacoras' %}">Bitácoras de Terminal</a><a href="{% url 'terminal-siddhis' %}">Biblioteca de Siddhis</a>
+<form class="subscriber-logout" method="post" action="{% url 'terminal-logout' %}">{% csrf_token %}<button type="submit">Cerrar sesión</button></form></nav>{% endblock %}
 {% block content %}{% endblock %}</main>
 <footer>El Correo del Mundo · 1967 · Acceso reservado a suscriptores</footer></body></html>

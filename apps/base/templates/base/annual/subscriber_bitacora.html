@@ -1,9 +1,10 @@
 {% extends "base/annual/subscriber_base.html" %}
 {% block title %}{{ log.name }} · Bitácora de suscriptor{% endblock %}
+{% block subscriber_nav %}<nav><a href="{% url 'annual-bitacoras' %}">← Bitácoras de Terminal</a></nav>{% endblock %}
 {% block content %}<h2>{{ log.name }}</h2><p>Bitácora de suscriptor · Acceso reservado</p><p>{{ log.summary }}</p>
 {% if is_owner %}<p><a href="{% url 'terminal-profile' %}">Editar mi bitácora</a></p>{% endif %}
 <section><h3>Cronología</h3>
-{% for entry in entries %}<article class="entry"><small>{{ entry.date_label }} · {{ entry.era }}{% if entry.place %} · {{ entry.place }}{% endif %}{% if entry.context %} · Hecho contextual{% endif %}</small>
+{% for entry in entries %}<article class="entry"><small>{{ entry.date_label }}{% if entry.place %} · {{ entry.place }}{% endif %}{% if entry.context %} · Hecho contextual{% endif %}</small>
 <h3>{{ entry.title }}</h3><p>{{ entry.summary }}</p>
 {% if entry.source_url %}<a href="{{ entry.source_url }}" rel="noreferrer">Fuente documental</a>{% endif %}{% if entry.evidence %}<p>{{ entry.evidence }}</p>{% endif %}
 {% for link in entry.links %}<p><a href="{{ link.url }}">{{ link.title }} · {{ link.date|date:"d/m/Y" }}</a></p>{% endfor %}</article>
