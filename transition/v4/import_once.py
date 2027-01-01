@@ -48,6 +48,7 @@ def permissions(db):
 def copy_rows(old, new, tables):
     source = permissions(old)
     target = {key: pk for pk, key in permissions(new).items()}
+    retained_types = set(new.execute("SELECT app_label,model FROM django_content_type"))
     report = {}
     new.execute("PRAGMA foreign_keys=ON")
     new.execute("BEGIN IMMEDIATE")
@@ -57,13 +58,28 @@ def copy_rows(old, new, tables):
         query = f'SELECT {fields} FROM "{table}" ORDER BY 1'
         require(not new.execute(query).fetchone())
         rows = list(old.execute(query))
+        archived_grants = 0
         if "permission_id" in columns:
+            require(table in ("auth_group_permissions", "auth_user_user_permissions"))
             i = columns.index("permission_id")
-            rows = [r[:i] + (target[source[r[i]]],) + r[i+1:] for r in rows]
+            translated = []
+            for row in rows:
+                key = source[row[i]]
+                if key in target:
+                    translated.append(row[:i] + (target[key],) + row[i+1:])
+                else:
+                    # The complete source (including grant identity) is archived.
+                    # A missing permission on a retained model is not a retirement.
+                    require(key[:2] not in retained_types)
+                    archived_grants += 1
+            require(len(translated) + archived_grants == len(rows))
+            rows = translated
         params = ",".join("?" for _ in columns)
         new.executemany(f'INSERT INTO "{table}" ({fields}) VALUES ({params})', rows)
         require(digest(rows) == digest(new.execute(query)))
         report[table] = {"rows": len(rows), "sha256": digest(rows)}
+        if "permission_id" in columns:
+            report[table]["archived_retired_grants"] = archived_grants
     require(report["annual_edition"]["rows"] == 365)
     require(not new.execute("PRAGMA foreign_key_check").fetchone())
     new.commit()

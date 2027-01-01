@@ -1,5 +1,5 @@
 """Synthetic assertions evaluated under each release's own manage.py shell."""
-from django.contrib.auth.models import User, Permission
+from django.contrib.auth.models import User, Permission, Group
 from apps.annual.models import SubscriberBitacora, EditorialReceipt, BitacoraEditReceipt
 from apps.annual.feed import public_revisions
 from apps.governance import operator_sessions
@@ -21,12 +21,19 @@ if legacy:
                              expected_version=account.version)
     reader = User.objects.create_user(username="reader", is_active=False)
     reader.user_permissions.add(Permission.objects.get(codename="view_user", content_type__app_label="auth"))
+    retired = Permission.objects.get(codename="view_eventenvelope", content_type__app_label="events")
+    reader.user_permissions.add(retired)
+    group = Group.objects.create(name="fixture")
+    group.permissions.add(retired, Permission.objects.get(codename="view_user", content_type__app_label="auth"))
+    reader.groups.add(group)
     SubscriberBitacora.objects.create(owner=reader, name="Fixture", summary="Private example")
 else:
     from apps.annual.publications import invoke
 
     reader = User.objects.get(username="reader")
     assert not reader.is_active and reader.user_permissions.get().codename == "view_user"
+    group = reader.groups.get(name="fixture")
+    assert group.permissions.get().codename == "view_user"
     assert SubscriberBitacora.objects.get(owner=reader).summary == "Private example"
 
 
