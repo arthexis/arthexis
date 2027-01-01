@@ -12,7 +12,7 @@ from django.utils import timezone
 from apps.governance import operator_sessions as ops
 from apps.governance.models import BrowserPairing, GovernanceEvent, OwnerState
 from apps.governance.services import authorize, bootstrap_owner, link_account, revoke_account
-from apps.integrations.drive_provider import invoke
+from apps.governance.management.commands.approve_browser import approve_browser
 
 pytestmark = pytest.mark.django_db
 PRINCIPAL = "a" * 24
@@ -32,22 +32,11 @@ def enrolled(django_user_model, settings):
 
 
 def approval(key, *, principal=PRINCIPAL, scope="execute"):
-    return invoke(principal=principal, scope=scope, name="arthexis_browser_authenticate",
-                  arguments={"challenge_id": str(key)})
+    return approve_browser(principal, scope, str(key))
 
 
 def test_pairing_full_browser_and_mcp(enrolled):
-    from apps.demand.models import Repository
-    from apps.demand.products import revise
-
     owner, account, bound = enrolled
-    repo = Repository.objects.create(
-        provider="github-inventory-v1", external_id=44, name="example/catalog",
-        enabled=False, status="inventory-only",
-    )
-    revise(actor=owner, key="catalog", expected_revision=0, command_id=uuid4(),
-           name="Catalog fixture", lifecycle="active", metadata={},
-           components=[{"key": "core", "repository_id": repo.pk}])
     browser = Client(enforce_csrf_checks=True)
     path = reverse("operator-login")
     assert browser.get(path).status_code == 200
@@ -69,32 +58,16 @@ def test_pairing_full_browser_and_mcp(enrolled):
     assert other.post(path, {"action": "finish", "challenge_id": key}).status_code == 403
     response = browser.post(path, {"action": "finish", "csrfmiddlewaretoken": csrf})
     assert response.status_code == 302
-    assert response.url == reverse("admin:workbench-products")
+    assert response.url == reverse("admin:index")
     catalog = browser.get(response.url)
     assert catalog.status_code == 200
-    owner_links = (
-        reverse("admin:demand_product_operations"),
-        reverse("admin:demand_product_changelist"),
-        reverse("admin:workbench-product-architecture", args=["catalog"]),
-        reverse("admin:workbench-retirement", args=[repo.pk]),
-    )
-    assert b'https://github.com/example/catalog' in catalog.content
-    for url in owner_links:
-        assert f'href="{url}"'.encode() not in catalog.content
-        assert browser.get(url).status_code == 403
-    monitor = reverse("admin:workbench-workflows")
-    assert monitor.encode() not in catalog.content
-    assert browser.get(monitor).status_code == 403
-    assert browser.get(reverse("admin:workflow-monitor", args=[1])).status_code == 403
-    assert browser.get(reverse("admin:gway-account-rotation")).status_code == 403
     assert browser.post(response.url, {"csrfmiddlewaretoken": browser.cookies["csrftoken"].value}).status_code == 403
     assert browser.get(reverse("admin:password_change")).status_code == 403
     with pytest.raises(PermissionDenied):
         approval(key)
     with pytest.raises(PermissionDenied):
         ops.consume(challenge_id=key, nonce=nonce)
-    for operation, channel in (("operator.browser.approve", "mcp"), ("operator.browser.login", "browser"),
-                              ("repository.activity.list", "browser"), ("mcp.drive", "mcp")):
+    for operation, channel in (("operator.browser.approve", "relay"), ("operator.browser.login", "browser")):
         assert GovernanceEvent.objects.filter(operation=operation, channel=channel,
             actor=owner, operator=bound.user).exists()
     assert not bound.user.has_usable_password() and not bound.user.is_superuser and not bound.user.email
@@ -105,10 +78,6 @@ def test_pairing_full_browser_and_mcp(enrolled):
     human.force_login(owner)
     human_catalog = human.get(response.url)
     assert human_catalog.status_code == 200
-    for url in owner_links:
-        assert f'href="{url}"'.encode() in human_catalog.content
-    assert GovernanceEvent.objects.filter(operation="repository.activity.list",
-                                         actor=owner, operator__isnull=True).exists()
 
 
 def test_session_binding_expiration_and_account_revocation(enrolled):
@@ -145,7 +114,7 @@ def test_operator_no_direct_owner_or_delegation(enrolled):
     assert ops.enroll(account_id=account.pk, expected_epoch=1, expected_version=account.version).pk == bound.pk
     client = Client()
     client.force_login(bound.user)
-    assert client.get(reverse("admin:workbench-products")).status_code == 403
+    assert client.get(reverse("admin:index")).status_code == 403
 
 
 def test_rename_preserves_owner_recovery_and_association(enrolled, django_user_model):

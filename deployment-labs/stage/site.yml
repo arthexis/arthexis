@@ -32,11 +32,10 @@
           - apps
           - arthexis
           - bin
-          - scripts
-          - deploy
+          - scripts/publications-provider-bridge.py
           - docs
-          - recovery
           - ansible
+          - deploy.sh
           - manage.py
           - requirements.txt
           - pyproject.toml

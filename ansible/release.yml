@@ -1,5 +1,5 @@
 ---
-version: 2
+version: 3
 provider: arthexis
 revision: initial
 # Logical service and store identities; the trusted controller binds the
@@ -11,13 +11,15 @@ authority:
 services:
   arthexis: {needs: []}
   arthexis-mail: {needs: [arthexis]}
-  arthexis-drive: {needs: [arthexis]}
+  arthexis-publications: {needs: [arthexis]}
+sockets:
+  arthexis-publications: {service: arthexis-publications, accept: true}
 timers:
   arthexis-mail: {service: arthexis-mail}
 stores:
   application:
     owner: arthexis
-    writers: [arthexis, arthexis-mail, arthexis-drive]
+    writers: [arthexis, arthexis-mail, arthexis-publications]
 # No SQL migration declaration: Django's graph and its independent evidence
 # must be handled by an accredited typed extension, not fabricated SQL versions.
 migrations: {}
@@ -26,10 +28,10 @@ migrations: {}
 entrypoints:
   - current/bin/arthexis-web
   - current/bin/arthexis-mail
-  - current/bin/arthexis-drive
+  - current/bin/arthexis-publications
   - previous/bin/arthexis-web
   - previous/bin/arthexis-mail
-  - previous/bin/arthexis-drive
+  - previous/bin/arthexis-publications
 hooks:
   pre_cut: [hooks/pre_cut/main.yml]
   cut: [hooks/cut/main.yml]

@@ -7,10 +7,10 @@ from apps.base.models import SchemaGeneration
 
 
 class Command(BaseCommand):
-    help = "Ensures the Arthexis 2.0 schema-generation marker exists."
+    help = "Ensures the Arthexis 4.0 schema-generation marker exists."
 
     def handle(self, *args, **options):
-        SchemaGeneration.objects.update_or_create(generation=2)
+        SchemaGeneration.objects.update_or_create(generation=4)
         if settings.PUBLIC_WEB:
             call_command("seed_annual")
             call_command("seed_bitacoras")
@@ -18,4 +18,4 @@ class Command(BaseCommand):
             _, created = provision_seed_owner(settings.DEFAULT_ADMIN_EMAIL)
             if created:
                 self.stdout.write("Administrator created; password setup required.")
-        self.stdout.write(self.style.SUCCESS("Arthexis 2.0 foundation is ready."))
+        self.stdout.write(self.style.SUCCESS("Arthexis 4.0 foundation is ready."))

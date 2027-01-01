@@ -4,8 +4,8 @@
 Ansible directly. It no longer uses the previous consumer-v1 lab-only
 Ansibler CLI. The root launcher supports the disposable Django lifecycle
 only; production activation is not yet implemented.
-`release.yml` declares the application, mail worker and Drive service as
-logical resources. The actual socket-activated Drive instances and writer
+`release.yml` declares the application, mail worker and publications service as
+logical resources. The actual socket-activated publications instances and writer
 roster must be bound by the controller; a template service is not one process.
 The existing product database path and active release pointer are observed by
 pre/post-cut hooks. The checked-in hooks do not claim runtime identity or
@@ -73,7 +73,7 @@ historical baseline does not grant permission to use it on another host.
 | --- | --- | --- |
 | `arthexis.service` | `current/bin/arthexis-web 8888` | Loopback Daphne ASGI server |
 | `arthexis-mail.service` | `current/bin/arthexis-mail` | Bounded Django oneshot, scheduled by `arthexis-mail.timer` |
-| `arthexis-drive@.service` | `current/bin/arthexis-drive` | Private socket-activated Django session, launched by `arthexis-drive.socket` |
+| `arthexis-publications@.service` | `current/bin/arthexis-publications` | Private socket-activated Django session, launched by `arthexis-publications.socket` |
 
 `release.yml` declares stable current/previous paths. The wrappers resolve
 their own release and use its Python environment; they do not invoke
@@ -83,15 +83,15 @@ identity, sandbox, activation conditions, socket peer checks and deadlines
 are unchanged. A release predating these entrypoints must restore its
 matching old unit assets if rolled back; no first-cut rollback parity is
 claimed yet. The generic lifecycle must still account for every live
-`arthexis-drive@…` instance and inhibit the socket as well as the mail
-timer before stopping writers. Declaring the logical Drive service does
+`arthexis-publications@…` instance and inhibit the socket as well as the mail
+timer before stopping writers. Declaring the logical publications service does
 not make its dynamic instances an ordinary single unit.
 
 The disposable Django fixture exercises a real loopback web start,
 readiness response and graceful stop, runs the actual mail worker on an
-empty private store, and verifies that Drive rejects an uninstalled
+empty private store, and verifies that publications rejects an uninstalled
 context. This is not an accreditation of the host systemd or private
-Drive relay; those remain guarded until the real lifecycle integration.
+publications relay; those remain guarded until the real lifecycle integration.
 
 ## Offline bundle and Django consumer (#983)
 
@@ -106,3 +106,73 @@ verification checks from that release.
 The bundle is an integration-test artifact, not a production release.
 
 The candidate hooks and exact installed-module test are in [deployment-labs/django](../deployment-labs/django/README.md). The native migration and snapshot contracts are pinned via effects/django_migrate.references.json and effects/sqlite_snapshot.references.json. The bundle includes collection 0.3.0; only standalone DELETE-mode SQLite fixtures are accredited. Actual production journal mode, writer quiescence and custody are separate cutover requirements. The real release remains fenced against unaccredited mutation. CI preserves the static refusal of the staged hooks and rehearses fresh/upgrade, verify, retained backup and idempotence using Arthexis's native graph. Shared lifecycle admission, actual service fencing and recovery remain necessary before the ABB installer can be replaced.
+
+## 4.0 manual review and transition
+
+Use the existing manual **python / Quality** workflow on the reviewed
+revision to build and run the offline lab. Extract its lab artifact privately
+and run `./deploy.sh lab`. The upgrade case starts from a partially applied
+4.0 graph. It cannot convert 2.x. The separate transition artifact and
+[offline procedure](../transition/v4/README.md) are for that boundary only.
+
+Do not register this bundle in ABB. Before cutover Remote must attest
+the new publications bridge and independently review the execute-only
+`approve_browser` command. The latter accepts a single browser challenge,
+never a principal or scope from the browser. Its process environment must
+come only from an authenticated trusted relay. It is absent from MCP discovery.
+The six legacy annual wire names remain stable. No other Drive calls survive.
+
+Before a first transition, independently inventory and fence the old Drive
+socket and every instance, all web and mail writers, timers and any queue
+consumers. Retain old units and release for rollback. Verify new socket and
+writer membership separately. Repo/GitHub owns repository state and workflows,
+CI Base owns checks, Remote owns dispatch and receipts and Ansibler owns
+local lifecycle validation. Only a separately authorized manual operation
+may switch pointers or reopen writers. No activation is available here.
+
+The schema 3 declaration binds the Accept=yes publications socket to its
+dynamic service family. The controller pin is the merged Ansibler #35
+revision. Quality requires DEP006 to stay visible until independent evidence
+proves the socket and all its sessions quiescent.
+
+### P1 and service evidence
+
+The separate [4.0 transition kit](../transition/v4/README.md) inventories
+the local verified backup on ABB. Routine deployment must neither invoke
+the importer nor transfer its private reports. Keep the archive outside
+the staged tree and deny the web and publications identities access.
+
+For #983 independently observe the effective writer roster, pending queues,
+timers, scheduled consumers, socket instances, cgroups and external relay
+registrations. Record evidence of quiescence before the final snapshot,
+then verify the surviving services and registrations before reopening writes.
+A zero count in the #992 manifest cannot satisfy a service check.
+
+### Conditional store preparation (#983, #992)
+
+Run the native snapshot and independent verification under the installation
+writer fence **before** any Django migration plan on an unknown store.
+Use deployment-labs/django/prepare.yml with the existing snapshot bindings
+and a fixed private custody directory per installation. The application
+interpreter must be in the release venv. The controller passes the verified
+before-image and its independently observed digest, never the live database.
+The task invokes `deploy.sh prepare-store BACKUP SHA256 CUSTODY` and logs
+no database values. There is no operator-selected migration flag.
+
+* `fresh` requires a prepared empty SQLite file. Continue the normal graph.
+* `current` requires a generation 4 store with its baseline migrations.
+  Continue the normal graph without loading or requiring the kit.
+* `prepared` means the verified generation 2 backup went through P1 and
+  import. The externally packaged kit must be staged at transition/v4 in
+  the private preparation checkout only. Both files are digest pinned.
+  Verify pre-4.0/prepared.json against the retained backup and candidate.
+  Use a **copy** of verified/candidate.sqlite in the activation plan and
+  leave the original backup and evidence private and unchanged. Never
+  apply the new migration graph to the old database. Do not reseed the
+  imported copy before validating its historical publication evidence.
+
+Treat all other outcomes as failed preparation. Keep the previous database
+and release selected, preserve the reserved pre-4.0 directory and reconcile
+under the fence. A second legacy attempt in the same custody root fails even
+after interruption. A current backup skips conversion. The prepared receipt
+does not authorize activation, service changes or reopening writers.

@@ -1,7 +1,0 @@
-#!/bin/sh
-set -eu
-unset CDPATH
-root=$(cd -P "$(dirname -- "$0")/.." && pwd -P)
-cd "$root"
-[ "$#" -eq 0 ] || exit 2
-exec "$root/.venv/bin/python" manage.py drive_provider --private-socket

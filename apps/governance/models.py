@@ -3,7 +3,7 @@ import uuid
 from django.conf import settings
 from django.db import models
 
-from apps.configuration.models import ImmutableModel
+from apps.base.immutable import ImmutableModel
 
 
 class OwnerState(models.Model):
@@ -18,19 +18,6 @@ class OwnerState(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(id=1), name="governance_single_owner")
         ]
-
-
-class Delegation(models.Model):
-    owner_epoch = models.PositiveBigIntegerField()
-    recipient = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
-    )
-    task = models.SlugField(max_length=80)
-    capabilities = models.JSONField()
-    expires_at = models.DateTimeField()
-    revoked_at = models.DateTimeField(null=True, blank=True)
-    version = models.PositiveIntegerField(default=1)
-    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class ExternalAccount(models.Model):
@@ -58,9 +45,7 @@ class GovernanceEvent(ImmutableModel):
                                  on_delete=models.PROTECT, related_name="+")
     channel = models.CharField(max_length=16, default="legacy")
     owner_epoch = models.PositiveBigIntegerField()
-    delegation = models.ForeignKey(
-        Delegation, null=True, on_delete=models.PROTECT
-    )
+    delegation_id = models.PositiveBigIntegerField(null=True)
     origin = models.CharField(max_length=24, default="authenticated")
     local_uid = models.PositiveBigIntegerField(null=True, blank=True)
     operation = models.CharField(max_length=100)

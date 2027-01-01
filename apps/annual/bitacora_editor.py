@@ -7,7 +7,7 @@ from uuid import UUID
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 
-from apps.configuration.codec import ConfigurationError, digest
+from apps.base.codec import ConfigurationError, digest
 from apps.governance.services import GovernanceConflict, local_operation
 
 from .feed import public_revisions
@@ -162,7 +162,7 @@ def edit(*, actor, binding, command_id, bitacora, entry, expected, copy, review)
 
 
 def bitacora_read(state, binding, bitacora, entry):
-    """Historical federation read; caller identity is resolved by Drive."""
+    """Historical federation read; caller identity is resolved by the publications relay."""
     return read(actor=state.owner, bitacora=bitacora, entry=entry)
 
 

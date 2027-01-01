@@ -1,7 +1,0 @@
-{% extends "admin/base_site.html" %}
-{% block content %}
-<h2>Workflow definition archive</h2>
-<p>Definitions are read-only. <a href="{% url 'admin:workbench-workflows' %}">Monitor workflow instances</a></p>
-<ul>{% for row in rows %}<li><a href="{% url 'admin:workflow-designer' row.id %}">{{ row.key }}</a> · latest revision {{ row.latest_revision }}</li>{% empty %}<li>No definitions on this page.</li>{% endfor %}</ul>
-{% if next_cursor %}<a href="?after={{ next_cursor }}">Next page</a>{% endif %}
-{% endblock %}
