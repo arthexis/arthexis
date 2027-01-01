@@ -91,6 +91,7 @@ stdin.oninput = () => {
 function busy(value) {
   for (const b of document.querySelectorAll("nav button")) b.disabled = value;
   run.disabled = source.readOnly = stdin.readOnly = value;
+  for (const field of document.querySelectorAll(".reading textarea")) field.disabled = value;
   stop.disabled = !value;
 }
 run.onclick = () => {

@@ -89,15 +89,20 @@ def _release():
 
 
 def _compiler_version():
-    """Use the verified pair's common emitter/runtime revision, never a guessed release."""
+    """Read the upstream version attested by the verified compiler pair."""
     try:
         manifest = json.loads(_release().read("site/sbom.cdx.json"))
-        parts = {item["name"]: item.get("version") for item in manifest["components"]}
-        emitter = parts["C-INTERCAL emitter"]
+        emitter, = (item for item in manifest["components"] if item["name"] == "C-INTERCAL emitter")
+        runtime, = (item for item in manifest["components"] if item["name"] == "C-INTERCAL libick and headers")
+        revision = emitter["version"]
         if (manifest["metadata"]["component"]["version"] == REVISION
-                and emitter == parts["C-INTERCAL libick and headers"]
-                and re.fullmatch(r"[a-f0-9]{40}", emitter)):
-            return emitter.encode("ascii")
+                and revision == runtime["version"] and re.fullmatch(r"[a-f0-9]{40}", revision)):
+            # This SBOM uses git IDs in version. Only the explicit upstream
+            # declaration identifies the compiler release (also AC_INIT in SOURCE).
+            versions = re.findall(r"\bArthexis fork of ([0-9]+(?:\.[0-9]+){1,2})\.(?=\s|$)",
+                                  emitter["description"])
+            if len(versions) == 1:
+                return versions[0].encode("ascii")
     except (OSError, BadZipFile, ValueError, KeyError, TypeError):
         pass
     return b""

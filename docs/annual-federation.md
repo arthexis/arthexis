@@ -84,13 +84,18 @@ de archivos del sistema, disponibilidad del nodo ni permisos efectivos en ABB.
 2. Obtener orden independiente de activación y despliegue. El interruptor
    sigue fijado en falso en la configuración del proyecto. Sólo para el
    perfil histórico se revisaría su cambio. No se necesita un push por nota.
-3. Comprobar mediante el mecanismo oficial el manifiesto
-   `/etc/gway-mcp-providers/arthexis.json` del proveedor existente, su
-   puente fijo `/opt/arthexis/current/scripts/drive-provider-bridge.py`
-   y su resolución a la revisión activa de 40 caracteres bajo
-   `/opt/arthexis/releases/<revision>/source`. Verificar UID del par,
-   socket `/run/arthexis-drive.sock`, revisión coincidente y base canónica
-   `/var/lib/arthexis/db.sqlite3`. Una activación pendiente debe bloquearlo.
+3. Comprobar en lectura, mediante el mecanismo oficial, el formato realmente
+   instalado de `/etc/gway-mcp-providers/arthexis.json`. Según el
+   [runbook de GWay Remote](https://github.com/arthexis/gway-remote/blob/3f984fed0eff163cc33c8e4d33666c6e4ba54eb0/docs/operations/arthexis-abb-auto.md),
+   el despliegue ordinario todavía escribe los cuatro campos originales, con
+   `revision` y puente fijados a `/opt/arthexis/releases/<revision>/source`.
+   El formato estable de tres campos, sin `revision`, con puente fijo
+   `/opt/arthexis/current/scripts/drive-provider-bridge.py`, corresponde a
+   un corte separado tras verificar el lector dual. No es requisito para
+   integrar este perfil desactivado. En ambos casos, verificar la resolución
+   a la revisión activa de 40 caracteres, UID del par, socket
+   `/run/arthexis-drive.sock` y base canónica `/var/lib/arthexis/db.sqlite3`.
+   Una activación pendiente debe bloquearlo.
 4. Verificar admisión OAuth existente, cuenta `gway-remote` vinculada al
    propietario vigente, asociación `OperatorBinding` inscrita, activa y
    de la misma versión. La identidad se recibe del transporte. El cliente

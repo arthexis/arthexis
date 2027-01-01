@@ -368,7 +368,7 @@ export function structure(deck, line, action, input = "") {
 // Physical edits are lossless. A source projection is available only when
 // every changed bit is accounted for by a supported field and re-encodes.
 export const blank = "0".repeat(80);
-export function project(base, rows) {
+function inspect(base, rows) {
   let deck = encode(base);
   const errors = [];
   for (let i=0;i<rows.length;i++) {
@@ -383,15 +383,122 @@ export function project(base, rows) {
         const value = parseInt(wanted.slice(field.column,field.column+field.width),2);
         deck = encode(editField(deck,i,j,value));
       } catch (error) {
-        errors.push("Tarjeta "+(1+Math.floor(i/12))+" · fila "+(i%12+1)+" · columna "+(j+1)+
-          " · "+(field?.name || "Reserva")+" · "+error.message);
+        errors.push({index:i,column:j+1,field:field?.name || "Reserva",message:error.message});
       }
       if (field) j = field.column+field.width-1;
     }
   }
+  for (let i=rows.length;i<deck.rows.length;i++)
+    errors.push({index:i,field:"Fila ausente",message:"Faltan perforaciones de la instrucción"});
+  return {deck,errors};
+}
+
+function position({index,column,field}) {
+  return "Tarjeta "+(1+Math.floor(index/12))+" · fila "+(index%12+1)+
+    (column ? " · columna "+column : "")+" · "+field;
+}
+
+export function project(base, rows, draft) {
+  const {deck,errors} = inspect(base,rows);
+  if (draft) {
+    const {index,text} = draft;
+    requireCard(Number.isInteger(index) && deck.rows[index]?.head &&
+      typeof text==="string" && !/[\r\n\0]/.test(text));
+    draft = {index,text};
+    errors.unshift({index,field:"Borrador pendiente",message:"Revisa Vista previa en 1967"});
+  }
   if (!errors.length && rows.length===deck.rows.length &&
       rows.every((bits,i)=>bits===deck.rows[i].bits)) return {text:deck.source};
-  return {raw:{base,rows,reason:errors.join("\n") || "Estructura sin traducción inequívoca"}};
+  const reason = errors.map(error=>position(error)+" · "+error.message).join("\n");
+  return {raw:{base,rows,draft,reason:reason || "Estructura sin traducción inequívoca"}};
+}
+
+// Display only. Never put this partial reading in file.text or the compiler.
+// A continuation belongs to one logical instruction, even across cards.
+export function preview(base, rows, draft) {
+  const {deck,errors} = rows ? inspect(base,rows) : {deck:encode(base),errors:[]};
+  if (draft) errors.unshift({index:draft.index,field:"Borrador pendiente",
+    message:"Revisa Vista previa en 1967"});
+  const lines = deck.source.split("\n").map(text=>[{text}]);
+  const physical = [];
+  const broken = new Set();
+  const extra = [];
+  for (const error of errors) {
+    const {index} = error;
+    if (physical[index]) continue; // One marker per row. Run reports every field.
+    const marker = {text:"⟦R80 · "+position(error)+"⟧",error};
+    physical[index] = marker;
+    const row = deck.rows[index];
+    if (!row) extra.push(marker);
+    else {
+      const line = row.lineNumber;
+      if (!broken.has(line)) lines[line] = [];
+      broken.add(line);
+      lines[line].push(marker);
+    }
+  }
+  deck.rows.forEach(({head,lineNumber},index)=>{
+    if (broken.has(lineNumber)) return;
+    if (head) {
+      const crosses = deck.rows[(Math.floor(index/12)+1)*12]?.lineNumber===lineNumber;
+      physical[index] = {text:lines[lineNumber][0].text,editable:!crosses};
+    }
+    else if (index%12===0) physical[index] = {text:"↳ Continuación de la línea "+(lineNumber+1)};
+  });
+  // An ending LF is a terminator. Unpunched padding contributes no source.
+  if (extra.length && lines.at(-1)[0]?.text==="") lines.pop();
+  return {terminal:lines.flat().concat(extra),physical};
+}
+
+// A card reading may replace exactly one complete, decodable instruction.
+// Keep all other physical rows verbatim, including unrelated RAW punches.
+export function editReading(base, rows, index, text) {
+  requireCard(!/[\r\n\0]/.test(text),"Usa una sola línea");
+  const {deck,errors} = inspect(base,rows);
+  const row = deck.rows[index];
+  requireCard(row?.head && !errors.some(e=>deck.rows[e.index]?.lineNumber===row.lineNumber),
+    "Corrige primero las perforaciones de esta instrucción");
+  let end = index+1;
+  while (deck.rows[end]?.lineNumber===row.lineNumber) end++;
+  const count = end-index;
+  requireCard(index%12+count<=12,"La instrucción continúa en otra tarjeta");
+  const lines = deck.source.split("\n");
+  lines[row.lineNumber] = text;
+  const next = encode(lines.join("\n"));
+  requireCard(next.rows.length===deck.rows.length,"Conserva "+count+" fila(s) físicas");
+  validateLabels(deck,next);
+  const bits = rows.slice();
+  for (let i=index;i<end;i++) bits[i] = next.rows[i].bits;
+  return project(next.source,bits);
+}
+
+// Use only the selected field's bits. Replacing the full row here would
+// silently erase unrelated physical punches on a partially readable deck.
+export function editPunchField(base,rows,index,column,value,draft) {
+  const {deck} = inspect(base,rows);
+  const field = blockAt(deck.rows[index],column);
+  requireCard(field?.replace && rows[index],"Campo fijo");
+  const source = editField(deck,index,column,value);
+  const next = rows.slice();
+  next[index] = next[index].slice(0,field.column)+bits(value,field.width)+
+    next[index].slice(field.column+field.width);
+  return project(source,next,draft);
+}
+
+// R80 has no skip instruction. Never fabricate instructions in gaps or
+// overwrite a punch beyond the end of the backing source.
+export function appendReading(base,rows,text) {
+  const {deck} = inspect(base,rows);
+  const index = deck.rows.length;
+  requireCard(rows.length>=index && (!rows[index] || rows[index]===blank),
+    "Corrige las perforaciones de la siguiente fila");
+  requireCard(!/[\r\n]/.test(text) && instruction(text,0).length===1);
+  const source = deck.source+(deck.source && !deck.source.endsWith("\n") ? "\n" : "")+text+"\n";
+  const check = encode(source);
+  validateLabels(deck,check);
+  const next = rows.slice();
+  next[index] = check.rows[index].bits;
+  return project(source,next);
 }
 
 export function punches(rows) {

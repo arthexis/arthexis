@@ -96,18 +96,30 @@ the deck restores the last edit.
 A physical punch always survives even if the result cannot be translated.
 The codec checks the existing source layout and requires an exact bitwise
 round trip. New instructions cannot be inferred from padding or unfamiliar
-layouts. A failed projection suspends semantic edits and execution. Run
-reports the affected positions. The 1972 view shows the diagnostic and
-raw rows. Download in this state produces a .r80 text file, 80 binary
+layouts. A failed projection prevents execution of the entire file. Run
+reports the affected positions. The 1972 view keeps readable instructions
+in order and marks the affected physical rows instead of guessing what
+a damaged instruction (including its continuations) would do. This view
+is never compiler input. Right-click on padding to choose a starter for
+the next contiguous row. Other punches stay intact.
+
+Vista previa is optional and never printed. Edit one readable instruction
+on its card without changing its physical length. Cross-card instructions
+are read-only here. Multi-line paste is refused. One pending draft per
+file is kept with its punches, including on reload and in Uranus. Correct
+it or press Escape to discard the draft. Execution remains blocked until
+both the draft and any punch errors have been resolved.
+
+Download in this state produces a .r80 text file, 80 binary
 digits per line, 12 lines per card, LF terminated, with no hidden source.
 This is an export only. Undo or correct the holes to recover source mode.
 An unsupported textual program remains available in 1972 and can still
 run through the compiler with its ordinary diagnostics.
 
 2027 navigates to the existing /uranus notebook. The same selector returns
-to /intercal (1972) or /intercal?edition=1967. Active years show the first
-eight characters of the C-INTERCAL component revision in the verified
-CycloneDX SBOM. The emitter, headers and runtime must agree. Without the
+to /intercal (1972) or /intercal?edition=1967. All active years display the same
+C-INTERCAL upstream release from the verified CycloneDX emitter description
+(Arthexis fork of 0.30 in the current pair). The emitter, headers and runtime must agree. Without reliable release metadata or the
 artifact the selector displays years alone. No compiler changes on a view switch.
 
 The three starter files and user programs have stable IDs. A rename changes
