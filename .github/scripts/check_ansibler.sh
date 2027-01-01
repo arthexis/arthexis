@@ -4,7 +4,7 @@ set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/arthexis-ansibler.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-revision=3e3a0402fb7264b3dceb58a6aa9efbdf05d560bc
+revision=1e1a99463839781cfdf138de1a10544678b8c267
 git init -q "$work/controller"
 git -C "$work/controller" fetch --quiet --depth=1 https://github.com/arthexis/ansibler.git "$revision"
 git -C "$work/controller" checkout --quiet --detach FETCH_HEAD
@@ -18,7 +18,9 @@ cli="$work/venv/bin/ansibler"
 "$cli" --version
 # The JSON includes unresolved conditions, which must remain visible. Nonzero
 # exit (including incomplete scans) fails the existing required Quality job.
-"$cli" check "$root/ansible" --json
+"$cli" check "$root/ansible" --json > "$work/release.json"
+cat "$work/release.json"
+"$python" -c 'import json,sys; assert any(d["rule"] == "DEP006" and d["level"] == "unverified" for d in json.load(open(sys.argv[1]))["diagnostics"])' "$work/release.json"
 "$cli" check "$root/deployment-checks" --json
 "$cli" check "$root/deployment-labs/stage" --json
 # The former consumer-v1 lab launcher required an installed Ansibler CLI.
@@ -92,7 +94,7 @@ export ANSIBLE_CONFIG="$work/ansible.cfg" ANSIBLE_LOCAL_TEMP="$work/local-tmp"
 # the resulting exported bundle lacks Git metadata and the Ansibler CLI.
 bundle="$work/exported"
 mkdir -p "$bundle/bundle/controller" "$bundle/bundle/application" "$bundle/bundle/collections"
-git -C "$root" ls-files -z -- . ":!transition" | tar -C "$root" --null -T - -cf - | tar -C "$bundle" -xf -
+git -C "$root" ls-files -z -- apps arthexis bin scripts/publications-provider-bridge.py docs ansible deployment-labs .github/scripts/verify_arthexis_django_consumer.py deploy.sh manage.py requirements.txt pyproject.toml VERSION README.md PLAN.md FROZEN_1X_SOURCE.md AGENTS.md | tar -C "$root" --null -T - -cf - | tar -C "$bundle" -xf -
 "$work/venv/bin/ansible-galaxy" collection build "$work/controller/extensions/gway" --output-path "$bundle/bundle/collections"
 cp "$work/controller/requirements-runtime.txt" "$bundle/bundle/controller/"
 "$python" -m pip download --disable-pip-version-check --require-hashes --only-binary=:all: \

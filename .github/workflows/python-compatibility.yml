@@ -151,7 +151,7 @@ jobs:
           cache: pip
       - name: Install test runtime
         if: env.VERSION_PR != 'true'
-        run: python -m pip install -e '.[dev]'
+        run: python -m pip install -e '.[dev]' celery==5.5.3 channels==4.3.2 channels_redis==4.3.0
 
       - name: Compile rebuilt source
         if: env.VERSION_PR != 'true'
