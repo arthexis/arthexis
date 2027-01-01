@@ -1,0 +1,77 @@
+<aside class="geo" aria-labelledby="gazette">
+<h2 id="gazette">Mapa de noticias <small>{{ map.placed }} notas · {{ map.cities|length }} ciudades</small></h2>
+<div class="spread">
+<div>
+<div class="chart">
+<svg viewBox="0 0 1088 624" role="img" aria-label="Sur de Estados Unidos, México, Centroamérica, Caribe y norte de Sudamérica">
+<defs><pattern id="meridian" width="80" height="80" patternUnits="userSpaceOnUse">
+<path d="M0 80V0H80" fill="none" stroke="#988057" stroke-width="1.5" opacity=".42"/></pattern></defs>
+{% include "base/annual/coast.html" %}
+<path d="M0 0H1088V624H0Z" fill="url(#meridian)"/>
+<g text-anchor="middle" font-style="italic" fill="#755730" font-size="26">
+<text x="240" y="456">Océano Pacífico</text>
+<text x="526" y="247" font-size="19">Golfo de México</text>
+<text x="840" y="180">Atlántico</text>
+<text x="764" y="395">Mar Caribe</text>
+</g>
+<g transform="translate(1028,53)" fill="#604624"><text text-anchor="middle" y="-6" font-size="25">N</text><path d="M0 0L-12 50L0 40L12 50Z"/></g>
+{% for city in map.cities %}<circle cx="{{ city.x }}%" cy="{{ city.y }}%" r="5" fill="#863619" stroke="#fff5da" stroke-width="2"/>{% endfor %}
+</svg>
+{% for city in map.cities %}
+<button hidden type="button" class="pin" style="left:{{ city.x }}%;top:{{ city.y }}%" data-count="{{ city.stories|length }}" data-name="{{ city.name }}"></button>
+{% endfor %}
+</div>
+<p class="legend">Centros urbanos aproximados · El número reúne las notas cercanas. Costas y ciudades de Natural Earth, referencia moderna.</p>
+</div>
+<div class="gazette-list">
+{% for city in map.cities %}
+<details id="city-{{ forloop.counter }}"><summary>{{ city.name }} · {{ city.stories|length }}</summary>
+{% include "base/annual/news-links.html" with rows=city.stories %}</details>
+{% endfor %}
+</div>
+</div>
+{% if map.outside %}
+<details><summary>Fuera del mapa · {{ map.outside|length }}</summary>
+{% include "base/annual/news-links.html" with rows=map.outside show_place=True %}</details>
+{% endif %}
+{% if map.rest %}
+<details id="sin-punto"{% if show_unplaced %} open{% endif %}>
+<summary>Sin punto verificado · {{ map.rest.paginator.count }}</summary>
+{% include "base/annual/news-links.html" with rows=map.rest show_place=True %}
+<nav aria-label="Noticias sin punto">
+{% if map.rest.has_previous %}<a href="?sin_punto={{ map.rest.previous_page_number }}#sin-punto">← Anterior</a>{% endif %}
+{{ map.rest.number }} de {{ map.rest.paginator.num_pages }}
+{% if map.rest.has_next %}<a href="?sin_punto={{ map.rest.next_page_number }}#sin-punto">Siguiente →</a>{% endif %}
+</nav></details>
+{% endif %}
+</aside>
+<script>
+(()=>{
+  const chart=document.querySelector('.chart');
+  const pins=[...chart.querySelectorAll('.pin')];
+  const list=[...document.querySelectorAll('.gazette-list details')];
+  const layout=()=>{
+    const groups=[];
+    pins.forEach((pin,i)=>{
+      const x=chart.clientWidth*parseFloat(pin.style.left)/100;
+      const y=chart.clientHeight*parseFloat(pin.style.top)/100;
+      const group=groups.find(g=>Math.abs(g.x-x)<42 && Math.abs(g.y-y)<42);
+      pin.hidden=Boolean(group);
+      if (group) group.items.push(i);
+      else groups.push({pin,x,y,items:[i]});
+    });
+    for (const {pin,items} of groups) {
+      const count=items.reduce((n,i)=>n+Number(pins[i].dataset.count),0);
+      pin.textContent=count;
+      pin.setAttribute('aria-controls',items.map(i=>list[i].id).join(' '));
+      pin.setAttribute('aria-label',items.map(i=>pins[i].dataset.name).join(' · ')+', notas: '+count);
+      pin.onclick=()=>{
+        list.forEach((entry,i)=>entry.open=items.includes(i));
+        list[items[0]].querySelector('summary').focus();
+      };
+    }
+  };
+  layout();
+  new ResizeObserver(layout).observe(chart);
+})();
+</script>

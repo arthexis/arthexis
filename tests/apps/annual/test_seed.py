@@ -508,3 +508,20 @@ def test_xxix_preserves_the_complete_post_tlatelolco_archive(monkeypatch):
     for (day, _), story in seed_annual.TWENTY_NINTH_BATCH.items():
         before["days"][day].append(story)
     assert edition() == before
+
+
+@pytest.mark.django_db
+def test_polarity_import(monkeypatch):
+    from apps.annual.management.commands import seed_annual
+
+    key, row = next(iter(seed_annual.TWENTY_NINTH_BATCH.items()))
+    patch = {**row, "polarity": "unknown"}
+    monkeypatch.setitem(seed_annual.TWENTY_NINTH_BATCH, key, patch)
+    with pytest.raises(ValueError, match="Invalid polarity"):
+        seed_annual.seed()
+    assert not Article.objects.exists()
+    patch["polarity"] = "velo"
+    fallback = edition()
+    seed_annual.seed()
+    assert edition() == fallback
+    assert any(item.get("polarity") == "velo" for item in fallback["days"][key[0]])

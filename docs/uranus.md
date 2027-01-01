@@ -12,10 +12,40 @@ minutes discard the worker. Run all still stops on the first failure.
 Editing code or input clears that cell's output. Markdown supports two
 heading levels, bold and inline code. HTML is literal text.
 
-Save explicitly to sessionStorage and recover after reloading the same tab. Export before closing. The .ipynb file uses
-nbformat 4.4 with code, Markdown, outputs and per-cell input metadata.
-Do not enter secrets. Export does not install a kernel, save a compiled
-binary. Open accepts Uranus nbformat 4 JSON with string sources up to 4 MiB, 128 cells, 65536 bytes per source and 16384 bytes per input. All limits use UTF-8 bytes. Export offers a source-only copy if outputs push the serialized file over the limit. Saving in the tab omits outputs. It validates before replacement and ignores outputs and executable metadata. Nothing runs on import.
+## Programs and portable files
+
+Code cells share IDs with the file list in both INTERCAL editors. The
+built-in notebook links Romanos.i, Hola.i and Criba.i in lesson order.
+New programs join the end of the notebook. Removing a cell detaches it
+without deleting the local file. A notebook export includes its current
+cells only. A file with unresolved physical edits is read-only in Uranus
+and blocks batch execution until corrected in 1967.
+
+The browser saves program names, code, unresolved rows, Markdown and cell
+order together in intercal.programs.v1. The active ID is tab-local.
+Legacy return drafts and saved uranus.v1 books are migrated on first use
+when they do not conflict with a current document. A storage failure
+shows a warning. Download before leaving. Do not enter secrets on a shared
+device. Input, worker state and results are not autosaved. Export before
+leaving to retain standard input. Borrar datos asks for confirmation and
+clears only the editor records. A reset generation prevents stale tabs
+from writing an earlier notebook back.
+
+The canonical .uranus file is UTF-8 JSON with format "uranus", version 1
+and ordered cells. Each cell has cell_type (markdown or code) and source
+as a string. Code cells use a stable id, canonical .i name, optional
+metadata.uranus.stdin and optional inert execution records. An unresolved
+cell carries r80.base and r80.rows with empty source. Its base supplies
+the layout for recovery and must never run as a fallback. Opening validates
+before confirmation, replaces the shared document and ignores execution
+results. Zero code cells is valid. No sample programs are inserted.
+
+The previous Uranus nbformat 4 INTERCAL JSON with string sources is
+accepted under .ipynb and .painb. No separate PAINB schema was found.
+Missing identifiers and names are assigned on import. Limits are 4 MiB
+per document, 128 cells, 64 KiB per source and 16 KiB per input, measured
+in UTF-8. Oversized outputs can be omitted after confirmation. Test against
+a local pair with scripts/check_programs.py and scripts/check_uranus.py.
 
 Move cells with the up and down buttons. Run all uses visual order and stops on cancellation or the first failure. Ctrl or Command + Enter runs in place. Shift + Enter advances when a following cell exists. Interaction reference [Colab features](https://colab.research.google.com/notebooks/basic_features_overview.ipynb).
 

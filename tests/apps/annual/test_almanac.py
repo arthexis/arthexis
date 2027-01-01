@@ -76,11 +76,13 @@ def test_public_issues_and_read_only_density(client, settings):
     assert "No hay patrocinio actual" in sources
     assert "Selección de época. Sin anuncio" not in html
     assert "Recreación publicitaria" not in html
-    market = html.split("column('Mercados y precios')", 1)[1].split("quote('Combustibles", 1)[0]
-    assert "Mínimo general diario','Área metropolitana de Monterrey · $24.25" in market
-    assert "200016#page=155" in market and "$27.50" not in market
-    assert market.count("Mínimo por jornada") == 2
-    assert "column(ad.product)" in html
+    assert "column('Mercados y precios')" in html and "deskData.quotes[id]" in html
+    quotes = page.context["almanac"]["quotes"]
+    minimum = next(q for q in quotes if q["label"] == "Mínimo general")
+    assert minimum["place"] == "Área metropolitana de Monterrey" and minimum["amount"] == "24.25"
+    assert "200016#page=155" in minimum["url"]
+    assert len({q["label"] for q in quotes if q["group"] == "trade"}) == 2
+    assert "add(box,'h2',ad.product)" in html
     assert page.context["almanac"] == almanac()
     assert sum(map(len, page.context["edition"]["days"].values())) == 869
     assert "campaign" not in json.dumps(page.context["almanac"])
@@ -111,3 +113,44 @@ def test_reader_distinguishes_private_variants():
                   "Ficción · Prueba · privada", "Consultar la edición histórica del día"):
         assert label in mixed
     assert 'id="desk-data"' not in mixed
+
+
+def test_markets_are_dated_local_references():
+    from collections import Counter
+    from decimal import Decimal
+
+    from apps.annual.markets import QUOTES, selection
+
+    calendar = almanac()["calendar"]
+    previous = None
+    seen = Counter()
+    for key, row in calendar.items():
+        day = date.fromisoformat("1967-" + key)
+        assert row["market"] == selection(day) != previous
+        previous = row["market"]
+        items = [QUOTES[i] for i in previous]
+        assert len(items) == len(set(previous)) == 4
+        seen.update(previous)
+        assert len({q["group"] for q in items}) >= 2
+        for q in items:
+            assert q["start"] <= day.isoformat() <= q["end"]
+            if "observed" in q:
+                assert q["observed"] == ("1967-12-31" if key == "12-31" else "1966-12-31")
+            if q["group"] == "minimum" and q["currency"] == "USD":
+                assert q["amount"] == ("1.25" if key < "02-01" else "1.40")
+    assert set(seen) == set(range(len(QUOTES)))
+    regular = [seen[i] for i,q in enumerate(QUOTES)
+               if q["start"] <= "1967-01-01" and q["end"] >= "1967-12-30"]
+    assert max(regular) - min(regular) <= 2
+    assert QUOTES[0]["amount"] == "12.50" and QUOTES[0]["unit"] == "USD"
+    for q in QUOTES:
+        assert all(q.values()) and Decimal(q["amount"]) > 0
+        assert q["url"].startswith("https://")
+        assert q["currency"] in {"pesos mexicanos", "USD"}
+
+def test_sparse_market_never_uses_future_data(monkeypatch):
+    from apps.annual import markets
+
+    monkeypatch.setattr(markets, "QUOTES", [markets.QUOTES[0], markets.QUOTES[3]])
+    assert markets.selection(date(1967, 1, 1)) == [0]
+    assert markets.selection(date(1967, 2, 1)) == [0, 1]

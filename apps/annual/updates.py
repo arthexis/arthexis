@@ -31,7 +31,7 @@ def _changes(ids):
     last = {}
     changes = {}
     for row in revisions:
-        signature = (row.title, row.body, row.place_id, row.category_id,
+        signature = (row.polarity, row.title, row.body, row.place_id, row.category_id,
                      public_credit(row, expansions), tuple(c.source_id for c in row.citation_set.all()))
         if last.get(row.article_id) != signature:
             last[row.article_id] = signature
