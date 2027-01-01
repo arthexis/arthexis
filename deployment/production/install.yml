@@ -176,7 +176,7 @@
               - --isolated
               - --no-index
               - --require-hashes
-              - --only-binary=:all:
+              - '--only-binary=:all:'
               - "--find-links={{ acquired }}/bundle/application"
               - -r
               - "{{ playbook_dir }}/application.lock"
