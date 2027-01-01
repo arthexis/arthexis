@@ -49,6 +49,10 @@ def test_terminal_is_auth_only_and_no_history_leak(client, readers, dossiers):
     text = page.content.decode()
     assert "Habilidad fixture-a" in text and "Secreto fixture-a" in text
     assert f'{lib}#nivel-2' in text and "Expediente de ficción" in text
+    for body in (text, client.get(reverse("annual-bitacoras")).content.decode()):
+        assert "Biblioteca de Siddhis" not in body and "Cerrar sesión" not in body
+        assert "Manejar Suscripción" not in body and 'class="terminal-nav"' not in body
+    assert "Las cronologías son retrospectivas" not in text
     assert "no-store" in page.headers["Cache-Control"] and "Cookie" in page.headers["Vary"]
     assert page.headers["X-Robots-Tag"] == "noindex, nofollow"
     library = client.get(lib)
@@ -212,7 +216,11 @@ def test_subscriber_existing_account_profile_and_private_timeline(client, reader
     assert client.post(new, payload).url == profile
     entry = SubscriberEntry.objects.get()
     edit = reverse("terminal-entry-edit", args=(entry.pk,))
-    assert "Evento reservado" in client.get(path).content.decode()
+    private = client.get(path).content.decode()
+    assert "Evento reservado" in private and "Editar mi bitácora" in private
+    assert "Biblioteca de Siddhis" not in private and "Cerrar sesión" not in private
+    assert "Manejar Suscripción</a>" not in private
+    assert "01/01/1967 · 1967" not in private
     assert "no-store" in client.get(path).headers["Cache-Control"]
     client.force_login(readers)
     assert "Perfil reservado" in client.get(index).content.decode()
