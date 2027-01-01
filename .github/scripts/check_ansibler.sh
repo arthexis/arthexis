@@ -4,11 +4,14 @@ set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/arthexis-ansibler.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-revision=1e1a99463839781cfdf138de1a10544678b8c267
+revision=$(cat "$root/.ansibler-revision")
+[[ "$revision" =~ ^[0-9a-f]{40}$ ]]
 git init -q "$work/controller"
 git -C "$work/controller" fetch --quiet --depth=1 https://github.com/arthexis/ansibler.git "$revision"
 git -C "$work/controller" checkout --quiet --detach FETCH_HEAD
 [[ "$(git -C "$work/controller" rev-parse HEAD)" == "$revision" ]]
+cmp "$root/bootstrap/controller.sh" "$work/controller/bootstrap/controller.sh"
+cmp "$root/bootstrap/controller_probe.py" "$work/controller/bootstrap/controller_probe.py"
 python3.12 -m venv "$work/venv"
 python="$work/venv/bin/python"
 "$python" -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r "$work/controller/requirements-runtime.txt"
@@ -96,7 +99,7 @@ export ANSIBLE_CONFIG="$work/ansible.cfg" ANSIBLE_LOCAL_TEMP="$work/local-tmp"
 # the resulting exported bundle lacks Git metadata and the Ansibler CLI.
 bundle="$work/exported"
 mkdir -p "$bundle/bundle/controller" "$bundle/bundle/application" "$bundle/bundle/collections"
-git -C "$root" ls-files -z -- apps arthexis bin scripts/publications-provider-bridge.py docs ansible deployment-labs .github/scripts/verify_arthexis_django_consumer.py deploy.sh manage.py requirements.txt pyproject.toml VERSION README.md PLAN.md FROZEN_1X_SOURCE.md AGENTS.md | tar -C "$root" --null -T - -cf - | tar -C "$bundle" -xf -
+git -C "$root" ls-files -z -- apps arthexis bin scripts/publications-provider-bridge.py docs ansible deployment-labs bootstrap .github/scripts/verify_arthexis_django_consumer.py deploy.sh manage.py requirements.txt pyproject.toml VERSION README.md PLAN.md FROZEN_1X_SOURCE.md AGENTS.md | tar -C "$root" --null -T - -cf - | tar -C "$bundle" -xf -
 "$work/venv/bin/ansible-galaxy" collection build "$work/controller/extensions/gway" --output-path "$bundle/bundle/collections"
 cp "$work/controller/requirements-runtime.txt" "$bundle/bundle/controller/"
 "$python" -m pip download --disable-pip-version-check --require-hashes --only-binary=:all: \
@@ -114,7 +117,17 @@ fi
 [[ ! -e "$bundle/.git" ]]
 # The bundle cannot accidentally apply to a real deployment target.
 if "$bundle/deploy.sh" apply; then exit 1; fi
-"$bundle/deploy.sh" lab
+"$bundle/deploy.sh" lab 2>&1 | tee "$work/fallback.log"
+grep -F 'using bundled wheels temporarily' "$work/fallback.log"
+# Exercise a different supported controller minor from the application ABI.
+# The runtime remains 3.12 even when the controller is 3.13.
+reuse_python="${ANSIBLER_REUSE_PYTHON:-$python}"
+"$reuse_python" -m venv "$work/reuse-controller"
+reuse_python="$work/reuse-controller/bin/python"
+"$reuse_python" -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r "$work/controller/requirements-runtime.txt"
+ANSIBLER_CONTROLLER_PYTHON="$reuse_python" ARTHEXIS_APPLICATION_PYTHON="$work/tools/python3.12" "$bundle/deploy.sh" lab 2>&1 | tee "$work/reuse.log"
+grep -F 'Ansible controller: compatible installed environment' "$work/reuse.log"
+! grep -F 'using bundled wheels temporarily' "$work/reuse.log"
 if [[ -n "${ARTHEXIS_BUNDLE_OUTPUT:-}" ]]; then
   tar -C "$bundle" -czf "$ARTHEXIS_BUNDLE_OUTPUT" .
 fi

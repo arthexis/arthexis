@@ -68,6 +68,11 @@ jobs:
         run: python3 .github/scripts/validate_version_only_pr.py "$BASE_SHA" "$HEAD_SHA"
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        id: controller_python
+        if: env.VERSION_PR != 'true'
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
           cache: pip
@@ -96,6 +101,7 @@ jobs:
         shell: bash
         env:
           ARTHEXIS_BUNDLE_OUTPUT: ${{ runner.temp }}/arthexis-deploy-lab.tar.gz
+          ANSIBLER_REUSE_PYTHON: ${{ steps.controller_python.outputs.python-path }}
         run: bash .github/scripts/check_ansibler.sh
       - name: Retain tested offline Ansible lab bundle
         if: env.VERSION_PR != 'true'
