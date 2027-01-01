@@ -129,3 +129,8 @@ writer membership separately. Repo/GitHub owns repository state and workflows,
 CI Base owns checks, Remote owns dispatch and receipts and Ansibler owns
 local lifecycle validation. Only a separately authorized manual operation
 may switch pointers or reopen writers. No activation is available here.
+
+The schema 3 declaration binds the Accept=yes publications socket to its
+dynamic service family. The controller pin is the merged Ansibler #35
+revision. Quality requires DEP006 to stay visible until independent evidence
+proves the socket and all its sessions quiescent.

@@ -1,5 +1,5 @@
 ---
-version: 2
+version: 3
 provider: arthexis
 revision: initial
 # Logical service and store identities; the trusted controller binds the
@@ -12,6 +12,8 @@ services:
   arthexis: {needs: []}
   arthexis-mail: {needs: [arthexis]}
   arthexis-publications: {needs: [arthexis]}
+sockets:
+  arthexis-publications: {service: arthexis-publications, accept: true}
 timers:
   arthexis-mail: {service: arthexis-mail}
 stores:

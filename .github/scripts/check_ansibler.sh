@@ -4,7 +4,7 @@ set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/arthexis-ansibler.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
-revision=3e3a0402fb7264b3dceb58a6aa9efbdf05d560bc
+revision=1e1a99463839781cfdf138de1a10544678b8c267
 git init -q "$work/controller"
 git -C "$work/controller" fetch --quiet --depth=1 https://github.com/arthexis/ansibler.git "$revision"
 git -C "$work/controller" checkout --quiet --detach FETCH_HEAD
@@ -18,7 +18,9 @@ cli="$work/venv/bin/ansibler"
 "$cli" --version
 # The JSON includes unresolved conditions, which must remain visible. Nonzero
 # exit (including incomplete scans) fails the existing required Quality job.
-"$cli" check "$root/ansible" --json
+"$cli" check "$root/ansible" --json > "$work/release.json"
+cat "$work/release.json"
+"$python" -c 'import json,sys; assert any(d["rule"] == "DEP006" and d["level"] == "unverified" for d in json.load(open(sys.argv[1]))["diagnostics"])' "$work/release.json"
 "$cli" check "$root/deployment-checks" --json
 "$cli" check "$root/deployment-labs/stage" --json
 # The former consumer-v1 lab launcher required an installed Ansibler CLI.
