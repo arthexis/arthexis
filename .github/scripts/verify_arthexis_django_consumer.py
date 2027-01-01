@@ -4,6 +4,7 @@ import argparse
 import http.client
 import json
 import os
+import secrets
 import socket
 import sqlite3
 import subprocess
@@ -191,7 +192,7 @@ def exercise(
     }
     output = lab / "result.json"
 
-    def play(hook: Path, register: str, *, check=False):
+    def play(hook: Path, register: str, *, check=False, run_env=None):
         path = lab / "play.json"
         output.unlink(missing_ok=True)
         path.write_text(
@@ -224,7 +225,7 @@ def exercise(
         args = [str(controller), "-i", "localhost,", str(path)]
         if check:
             args.append("--check")
-        command(args, cwd=lab, env=env)
+        command(args, cwd=lab, env=run_env or env)
         return json.loads(output.read_text())
 
     cut = ROOT / "deployment-labs/django/cut.yml"
@@ -296,6 +297,60 @@ def exercise(
     assert db.read_bytes() == after
     print(
         f"Arthexis Django {'upgrade' if upgrade else 'fresh'}: {planned['pending']} native migrations; verify, backup, no-op passed."
+    )
+    # Run the actual product seed with public-web content enabled, but no
+    # credential, external relay, production configuration or live database.
+    seed_env = {
+        **env,
+        "ARTHEXIS_PUBLIC_WEB": "1",
+        "ARTHEXIS_SECRET_KEY": secrets.token_urlsafe(32),
+    }
+    seed = ROOT / "deployment-labs/django/seed.yml"
+    preview = play(seed, "arthexis_seed", check=True, run_env=seed_env)
+    assert preview["skipped"] and db.read_bytes() == after
+    assert play(seed, "arthexis_seed", run_env=seed_env)["rc"] == 0
+    query = [
+        str(application),
+        "-c",
+        "import json,django; django.setup(); "
+        "from apps.annual.models import Article,Bitacora,BitacoraEntry,Edition; "
+        "from django.contrib.auth import get_user_model; "
+        "print(json.dumps([Article.objects.count(),Bitacora.objects.count(),"
+        "BitacoraEntry.objects.count(),Edition.objects.count(),get_user_model().objects.count()]))",
+    ]
+    counts = json.loads(command(query, cwd=source, env=seed_env))
+    assert counts[0] > 1000 and counts[1] > 0 and counts[2] > counts[1]
+    assert counts[3:] == [365, 0]
+    # Simulate a legitimate operator edit after seed on a disposable entry.
+    command(
+        [
+            str(application),
+            "-c",
+            "import django; django.setup(); from apps.annual.models import Bitacora; "
+            "row=Bitacora.objects.order_by('pk').first(); "
+            "row.summary='fixture-editor-preserved'; row.save(update_fields=['summary'])",
+        ],
+        cwd=source,
+        env=seed_env,
+    )
+    seeded = db.read_bytes()
+    assert play(seed, "arthexis_seed", run_env=seed_env)["rc"] == 0
+    assert json.loads(command(query, cwd=source, env=seed_env)) == counts
+    command(
+        [
+            str(application),
+            "-c",
+            "import django; django.setup(); from apps.annual.models import Bitacora; "
+            "assert Bitacora.objects.order_by('pk').first().summary=='fixture-editor-preserved'",
+        ],
+        cwd=source,
+        env=seed_env,
+    )
+    post_seed = play(verify, "arthexis_django_verified", run_env=seed_env)
+    assert post_seed["state"] == "ready" and post_seed["pending"] == 0
+    assert db.read_bytes() == seeded and backup.read_bytes() == before
+    print(
+        f"Arthexis seed {'upgrade' if upgrade else 'fresh'}: {counts[:4]}, editor preserved, repeat byte-no-op."
     )
     if not upgrade:
         verify_entrypoints(source, lab, env)

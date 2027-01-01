@@ -1,0 +1,12 @@
+---
+# Candidate product hook: execution only after the actual writer fence,
+# snapshot and native migration have been independently verified.
+- name: Execute the product's fixed, reviewed seed command
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_python_interpreter }}"
+      - "{{ arthexis_django.project_root }}/manage.py"
+      - seed
+    chdir: "{{ arthexis_django.project_root }}"
+  register: arthexis_seed
+  no_log: true
