@@ -465,6 +465,35 @@ def publish(source):
         raise RuntimeError("provider readback failed")
 
 
+def restrict_legacy_store():
+    """Tighten a single owner-controlled regular file inside the private data root."""
+    import pwd
+    import stat
+
+    uid = pwd.getpwnam("arthexis").pw_uid
+    directory = os.open(DATA, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        parent = os.fstat(directory)
+        if parent.st_uid != uid or stat.S_IMODE(parent.st_mode) != 0o700:
+            raise RuntimeError("untrusted store directory")
+        fd = os.open(DB.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        try:
+            info = os.fstat(fd)
+            mode = stat.S_IMODE(info.st_mode)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != uid or info.st_nlink != 1
+                    or mode not in (0o600, 0o640, 0o644)):
+                raise RuntimeError("unexpected legacy store permissions")
+            if mode != 0o600:
+                os.fchmod(fd, 0o600)
+                os.fsync(fd)
+            if not os.path.samestat(info, DB.lstat()) or stat.S_IMODE(os.fstat(fd).st_mode) != 0o600:
+                raise RuntimeError("store identity changed")
+        finally:
+            os.close(fd)
+    finally:
+        os.close(directory)
+
+
 def inspect_store():
     import pwd
     info = DB.lstat()
@@ -502,6 +531,7 @@ def handoff(revision):
             raise RuntimeError("unexpected active provider")
         return ready(target)
     if old:
+        restrict_legacy_store()
         if generation(DB) == 2 and os.path.lexists(BACKUPS / "transition-v4"):
             raise RuntimeError("prior transition requires review")
         identity = inspect_store()
