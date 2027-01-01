@@ -72,11 +72,16 @@ class Article(models.Model):
         ]
 
 
+POLARITIES = (("daga", "Daga ♠"), ("copa", "Copa ♥"), ("hilo", "Hilo ♣"), ("velo", "Velo ♦"))
+POLARITY_CODES = ("", *dict(POLARITIES))
+
+
 class Revision(ImmutableModel):
     article = models.ForeignKey(Article, on_delete=models.PROTECT)
     number = models.PositiveIntegerField()
     title = models.CharField(max_length=180)
     body = models.TextField()
+    polarity = models.CharField(max_length=4, choices=POLARITIES, blank=True, default="", db_default="")
     place = models.ForeignKey(Place, on_delete=models.PROTECT)
     category = models.ForeignKey(Category, on_delete=models.PROTECT)
     provenance = models.CharField(max_length=400)
@@ -84,8 +89,10 @@ class Revision(ImmutableModel):
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["article", "number"],
-                                               name="annual_revision")]
+        constraints = [
+            models.UniqueConstraint(fields=["article", "number"], name="annual_revision"),
+            models.CheckConstraint(condition=Q(polarity__in=POLARITY_CODES), name="annual_polarity"),
+        ]
 
 
 class Citation(ImmutableModel):
@@ -117,3 +124,28 @@ class Listing(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["period", "position"],
                                               name="annual_listing")]
+
+
+class NewsFocus(ImmutableModel):
+    """Optional reviewed geography belonging to one edition of a story."""
+
+    revision = models.OneToOneField(Revision, related_name="focus", on_delete=models.PROTECT)
+    canonical = models.CharField(max_length=160)
+    precision = models.CharField(max_length=8, choices=[
+        ("city", "Ciudad"), ("region", "Región"), ("country", "País"),
+    ])
+    latitude = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    provenance = models.CharField(max_length=400)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(canonical="") & ~Q(provenance="") & (
+                    Q(precision="city", latitude__isnull=False, longitude__isnull=False,
+                      latitude__range=(-90, 90), longitude__range=(-180, 180))
+                    | Q(precision__in=("region", "country"), latitude=None, longitude=None)
+                ),
+                name="annual_focus_coordinates",
+            ),
+        ]
