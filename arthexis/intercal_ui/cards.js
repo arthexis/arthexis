@@ -1,7 +1,65 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Source-backed R80. Field edits
 // are decoded against the original spans and checked by re-encoding.
-const version = "R80-F55/2";
+export const legacyVersion = "R80-F55/2";
+export const balancedVersion = "R80-F55/3";
+const version = legacyVersion; // source-backed logical codec
+const opcode = new Map([[1,21],[8,1],[9,26],[11,8],[12,16],[13,13],
+  [14,14],[15,11],[16,4],[17,19],[18,2],[19,25]]);
+const inverseOpcode = new Map([...opcode].map(([logical,physical])=>[physical,logical]));
+const mod = (n,m) => ((n%m)+m)%m;
+function layout(format) {
+  requireCard(format===legacyVersion || format===balancedVersion,"Versión R80 desconocida");
+  return format===balancedVersion;
+}
+export function rawVersion(raw) {
+  const format = raw ? (raw.version===undefined ? legacyVersion : raw.version) : balancedVersion;
+  layout(format);
+  return format;
+}
+// r is the row within the physical card, not the source line number.
+export function physicalColumn(column,index,format=balancedVersion) {
+  return layout(format) ? mod(11*column+43*(index%12),80) : column;
+}
+export function logicalColumn(column,index,format=balancedVersion) {
+  return layout(format) ? mod(51*(column-43*(index%12)),80) : column;
+}
+function rotate(text,k) {
+  const n = mod(k,text.length);
+  return text.slice(n)+text.slice(0,n);
+}
+export function physicalRow(row,index,format=balancedVersion) {
+  const value = row?.bits ?? blank;
+  if (!layout(format)) return value;
+  let logical = value;
+  if (row?.head) {
+    const code = opcode.get(parseInt(value.slice(20,25),2));
+    requireCard(code!==undefined,"Código R80 desconocido");
+    logical = value.slice(0,20)+rotate(bits(code,5),index%12)+value.slice(25);
+  }
+  const physical = Array(80);
+  for (let c=0;c<80;c++) physical[physicalColumn(c,index,format)] = logical[c];
+  return physical.join("");
+}
+export const physicalRows = (deck,format=balancedVersion) =>
+  deck.rows.map((row,index)=>physicalRow(row,index,format));
+// Undo only the permutation and codebook. Invalid opcodes never become a
+// legal instruction by guessing; keep the original physical row as evidence.
+export function logicalRow(physical,index,template,format=balancedVersion) {
+  requireCard(/^[01]{80}$/.test(physical));
+  if (!layout(format)) return {bits:physical,invalidOpcode:false};
+  let word = Array.from({length:80},(_,c)=>physical[physicalColumn(c,index,format)]).join("");
+  let invalidOpcode = false;
+  if (template?.head) {
+    const code = inverseOpcode.get(parseInt(rotate(word.slice(20,25),-(index%12)),2));
+    invalidOpcode = code===undefined;
+    word = word.slice(0,20)+(invalidOpcode ? template.bits.slice(20,25) : bits(code,5))+word.slice(25);
+  }
+  return {bits:word,invalidOpcode};
+}
+export function fieldColumns(field,index,format) {
+  return Array.from({length:field.width},(_,i)=>physicalColumn(field.column+i,index,format));
+}
 const zero = n => "0".repeat(n);
 function requireCard(ok, message = "Formato no representable en tarjetas") {
   if (!ok) throw new Error(message);
@@ -368,13 +426,22 @@ export function structure(deck, line, action, input = "") {
 // Physical edits are lossless. A source projection is available only when
 // every changed bit is accounted for by a supported field and re-encodes.
 export const blank = "0".repeat(80);
-function inspect(base, rows) {
+function inspect(base, rows, format=legacyVersion) {
+  layout(format);
   let deck = encode(base);
   const errors = [];
   for (let i=0;i<rows.length;i++) {
-    const wanted = rows[i];
-    requireCard(/^[01]{80}$/.test(wanted));
-    const original = deck.rows[i]?.bits ?? blank;
+    const template = deck.rows[i];
+    const expected = physicalRow(template,i,format);
+    const {bits:wanted,invalidOpcode} = logicalRow(rows[i],i,template,format);
+    const original = template?.bits ?? blank;
+    const physicalErrorColumn = field => {
+      const candidates = fieldColumns(field,i,format);
+      return (candidates.find(col=>expected[col]!==rows[i][col]) ?? candidates[0])+1;
+    };
+    if (invalidOpcode) errors.push({index:i,column:physicalErrorColumn({column:20,width:5}),
+      field:"Instrucción",message:"Código de operación R80 inválido"});
+
     for (let j=0;j<80;j++) {
       if (original[j]===wanted[j]) continue;
       const field = blockAt(deck.rows[i],j);
@@ -383,7 +450,8 @@ function inspect(base, rows) {
         const value = parseInt(wanted.slice(field.column,field.column+field.width),2);
         deck = encode(editField(deck,i,j,value));
       } catch (error) {
-        errors.push({index:i,column:j+1,field:field?.name || "Reserva",message:error.message});
+        errors.push({index:i,column:physicalErrorColumn(field ?? {column:j,width:1}),
+          field:field?.name || "Reserva",message:error.message});
       }
       if (field) j = field.column+field.width-1;
     }
@@ -398,8 +466,8 @@ function position({index,column,field}) {
     (column ? " · columna "+column : "")+" · "+field;
 }
 
-export function project(base, rows, draft) {
-  const {deck,errors} = inspect(base,rows);
+export function project(base, rows, draft, format=legacyVersion) {
+  const {deck,errors} = inspect(base,rows,format);
   if (draft) {
     const {index,text} = draft;
     requireCard(Number.isInteger(index) && deck.rows[index]?.head &&
@@ -408,15 +476,15 @@ export function project(base, rows, draft) {
     errors.unshift({index,field:"Borrador pendiente",message:"Revisa Vista previa en 1967"});
   }
   if (!errors.length && rows.length===deck.rows.length &&
-      rows.every((bits,i)=>bits===deck.rows[i].bits)) return {text:deck.source};
+      rows.every((bits,i)=>bits===physicalRow(deck.rows[i],i,format))) return {text:deck.source};
   const reason = errors.map(error=>position(error)+" · "+error.message).join("\n");
-  return {raw:{base,rows,draft,reason:reason || "Estructura sin traducción inequívoca"}};
+  return {raw:{base,rows,draft,version:format,reason:reason || "Estructura sin traducción inequívoca"}};
 }
 
 // Display only. Never put this partial reading in file.text or the compiler.
 // A continuation belongs to one logical instruction, even across cards.
-export function preview(base, rows, draft) {
-  const {deck,errors} = rows ? inspect(base,rows) : {deck:encode(base),errors:[]};
+export function preview(base, rows, draft, format=legacyVersion) {
+  const {deck,errors} = rows ? inspect(base,rows,format) : {deck:encode(base),errors:[]};
   if (draft) errors.unshift({index:draft.index,field:"Borrador pendiente",
     message:"Revisa Vista previa en 1967"});
   const lines = deck.source.split("\n").map(text=>[{text}]);
@@ -452,9 +520,9 @@ export function preview(base, rows, draft) {
 
 // A card reading may replace exactly one complete, decodable instruction.
 // Keep all other physical rows verbatim, including unrelated RAW punches.
-export function editReading(base, rows, index, text) {
+export function editReading(base, rows, index, text, format=legacyVersion) {
   requireCard(!/[\r\n\0]/.test(text),"Usa una sola línea");
-  const {deck,errors} = inspect(base,rows);
+  const {deck,errors} = inspect(base,rows,format);
   const row = deck.rows[index];
   requireCard(row?.head && !errors.some(e=>deck.rows[e.index]?.lineNumber===row.lineNumber),
     "Corrige primero las perforaciones de esta instrucción");
@@ -468,27 +536,29 @@ export function editReading(base, rows, index, text) {
   requireCard(next.rows.length===deck.rows.length,"Conserva "+count+" fila(s) físicas");
   validateLabels(deck,next);
   const bits = rows.slice();
-  for (let i=index;i<end;i++) bits[i] = next.rows[i].bits;
-  return project(next.source,bits);
+  for (let i=index;i<end;i++) bits[i] = physicalRow(next.rows[i],i,format);
+  return project(next.source,bits,undefined,format);
 }
 
 // Use only the selected field's bits. Replacing the full row here would
 // silently erase unrelated physical punches on a partially readable deck.
-export function editPunchField(base,rows,index,column,value,draft) {
-  const {deck} = inspect(base,rows);
+export function editPunchField(base,rows,index,column,value,draft,format=legacyVersion) {
+  const {deck} = inspect(base,rows,format);
   const field = blockAt(deck.rows[index],column);
   requireCard(field?.replace && rows[index],"Campo fijo");
   const source = editField(deck,index,column,value);
   const next = rows.slice();
-  next[index] = next[index].slice(0,field.column)+bits(value,field.width)+
-    next[index].slice(field.column+field.width);
-  return project(source,next,draft);
+  const expected = physicalRow(encode(source).rows[index],index,format);
+  const changed = next[index].split("");
+  for (const col of fieldColumns(field,index,format)) changed[col] = expected[col];
+  next[index] = changed.join("");
+  return project(source,next,draft,format);
 }
 
 // R80 has no skip instruction. Never fabricate instructions in gaps or
 // overwrite a punch beyond the end of the backing source.
-export function appendReading(base,rows,text) {
-  const {deck} = inspect(base,rows);
+export function appendReading(base,rows,text,format=legacyVersion) {
+  const {deck} = inspect(base,rows,format);
   const index = deck.rows.length;
   requireCard(rows.length>=index && (!rows[index] || rows[index]===blank),
     "Corrige las perforaciones de la siguiente fila");
@@ -497,12 +567,13 @@ export function appendReading(base,rows,text) {
   const check = encode(source);
   validateLabels(deck,check);
   const next = rows.slice();
-  next[index] = check.rows[index].bits;
-  return project(source,next);
+  next[index] = physicalRow(check.rows[index],index,format);
+  return project(source,next,undefined,format);
 }
 
-export function punches(rows) {
+export function punches(rows,format=legacyVersion) {
+  const balanced = layout(format);
   const padded = rows.slice();
   while (padded.length%12) padded.push(blank);
-  return padded.join("\n")+"\n";
+  return (balanced ? balancedVersion+"\n" : "")+padded.join("\n")+"\n";
 }

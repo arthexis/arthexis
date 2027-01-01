@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-import {project,blank,preview,editReading,encode,blockAt,editPunchField,appendReading,structure} from "./cards.js";
+import {project,blank,preview,editReading,encode,blockAt,editPunchField,appendReading,structure,
+  physicalRows,logicalRow,logicalColumn,fieldColumns,rawVersion,legacyVersion,balancedVersion} from "./cards.js";
 
 export function cardPosition(index) {
   return index<0 ? "" : "Columna "+(index%80+1)+" · Renglón "+(Math.floor(index/80)+1);
@@ -30,6 +31,10 @@ export function mountDeck(source) {
   const positions = new Map();
   const heights = new Map();
   let front = 0, stacked = false, showPreview = false, undo, notice;
+  let choiceVersion = balancedVersion;
+  const layoutKey = "intercal.r80-layout.v1";
+  try { if (sessionStorage.getItem(layoutKey)===legacyVersion) choiceVersion = legacyVersion; }
+  catch { /* A private tab still has a working layout selector. */ }
   source.addEventListener("programchange",()=>{
     positions.clear();
     heights.clear();
@@ -55,11 +60,14 @@ export function mountDeck(source) {
     get("cards").hidden = edition.value !== "1967";
     print.hidden = get("format").hidden = get("cards").hidden;
     const raw = source.r80;
+    const format = raw ? rawVersion(raw) : choiceVersion;
+    if (raw) choiceVersion = format;
+    get("format").textContent = "· "+format+" · 12 × 80";
     source.hidden = !get("cards").hidden || Boolean(raw);
     const diagnostic = get("rawError");
     diagnostic.hidden = !raw || !get("cards").hidden;
     if (diagnostic.hidden) diagnostic.replaceChildren();
-    else renderReading(diagnostic,preview(raw.base,raw.rows,raw.draft).terminal);
+    else renderReading(diagnostic,preview(raw.base,raw.rows,raw.draft,format).terminal);
     get("save").textContent = raw ? "↓ Descargar .r80" : "↓ Descargar .i";
     if (undo && source.value !== undo.after) undo = null;
     container.replaceChildren();
@@ -70,7 +78,7 @@ export function mountDeck(source) {
     let deck;
     try { deck = encode(raw?.base ?? source.value); }
     catch (error) { warning.textContent = error.message + ". Selecciona 1972 para editar."; return; }
-    const bits = raw?.rows ?? deck.rows.map(r=>r.bits);
+    const bits = raw?.rows ?? physicalRows(deck,format);
     function punch(index,column) {
       const next = bits.slice();
       while (next.length<=index) next.push(blank);
@@ -83,7 +91,7 @@ export function mountDeck(source) {
         const reading = card.querySelector(".reading");
         if (reading?.offsetHeight) heights.set(page,reading.getBoundingClientRect().height);
       });
-      const projection = project(deck.source,next,raw?.draft);
+      const projection = project(deck.source,next,raw?.draft,format);
       undo = {before:source.value,raw,after:projection.text ?? "",index,column};
       source.r80 = projection.raw;
       source.value = undo.after;
@@ -144,7 +152,19 @@ export function mountDeck(source) {
     toggle.type = "checkbox";
     toggle.checked = showPreview;
     choice.append(toggle,"Vista previa");
-    toolbar.append(mode,choice);
+    const layoutSelect = document.createElement("select");
+    layoutSelect.setAttribute("aria-label","Distribución R80");
+    layoutSelect.add(new Option("Distribuida",balancedVersion));
+    layoutSelect.add(new Option("Clásica",legacyVersion));
+    layoutSelect.value = format;
+    layoutSelect.disabled = Boolean(raw);
+    layoutSelect.onchange = () => {
+      choiceVersion = layoutSelect.value;
+      try { sessionStorage.setItem(layoutKey,choiceVersion); } catch { /* Keep local choice. */ }
+      positions.clear();
+      refresh();
+    };
+    toolbar.append(mode,layoutSelect,choice);
     if (count>1) toolbar.append(tabs);
     container.classList.toggle("stacked",stacked);
     mode.onchange = () => {
@@ -169,9 +189,11 @@ export function mountDeck(source) {
     }
     for (let page=0;page<count;page++) {
       let cursor = positions.get(page) ?? 0;
-      const rows = bits.slice(page*12,page*12+12).map((bits,i)=>({
-        blocks:[],...deck.rows[page*12+i],bits
-      }));
+      const rows = bits.slice(page*12,page*12+12).map((bits,i)=>{
+        const template = deck.rows[page*12+i];
+        const logical = logicalRow(bits,page*12+i,template,format);
+        return {blocks:[],...template,bits,logical:logical.bits,invalidOpcode:logical.invalidOpcode};
+      });
       const card = document.createElement("article");
       const title = document.createElement("strong");
       title.textContent = "Tarjeta "+(page+1)+" de "+count+(rows.length?"":" · En blanco");
@@ -211,8 +233,20 @@ export function mountDeck(source) {
       shade.setAttribute("class","shade");
       function highlight(index) {
         const y = Math.floor(index/80);
-        const block = index<0 ? null : blockAt(rows[y],index%80) ?? {column:index%80,width:1};
-        shade.setAttribute("d", block ? "M"+block.column*10+" "+y*16+"h"+block.width*10+"v16h-"+block.width*10+"z" : "");
+        const col = logicalColumn(index%80,y,format);
+        const block = index<0 ? null : blockAt(rows[y],col) ?? {column:col,width:1};
+        const columns = block ? fieldColumns(block,y,format).sort((a,b)=>a-b) : [];
+        // The distributed field is a collection of physical cells, not a
+        // rectangular logical span. Merge only contiguous physical cells.
+        let shape = "";
+        for (let i=0;i<columns.length;) {
+          const start = columns[i];
+          let end = start+1;
+          while (++i<columns.length && columns[i]===end) end++;
+          const width = (end-start)*10;
+          shape += "M"+start*10+" "+y*16+"h"+width+"v16h-"+width+"z";
+        }
+        shade.setAttribute("d",shape);
         position.hidden = index<0;
         position.textContent = cardPosition(index);
       }
@@ -226,7 +260,7 @@ export function mountDeck(source) {
         mark.setAttribute("d","M"+(col*10)+" "+row*16+"h10v16h-10z");
         const punched = rows[row]?.bits[col] === "1";
         let position = "Fila "+(row+1)+" · columna "+(col+1)+(punched?" · perforada":" · vacía");
-        position += " · "+(rows[row] ? blockAt(rows[row],col)?.name || "Reserva" : "Sin instrucción");
+        position += " · "+(rows[row] ? blockAt(rows[row],logicalColumn(col,row,format))?.name || "Reserva" : "Sin instrucción");
         surface.setAttribute("aria-label",title.textContent+" · "+position);
       }
       function commit(result,index,column) {
@@ -259,7 +293,8 @@ export function mountDeck(source) {
           return;
         }
         const index = page*12+Math.floor(cursor/80);
-        let field = blockAt(row,col), current, propose;
+        const logical = logicalColumn(col,index,format);
+        let field = blockAt(row,logical), current, propose;
         if (!deck.rows[index]) {
           const at = deck.rows.length;
           if (raw?.draft || (bits[at] && bits[at]!==blank)) {
@@ -270,19 +305,22 @@ export function mountDeck(source) {
             "PLEASE READ OUT #1","PLEASE DO .1 <- #1"];
           field = {name:"Añadir instrucción",options,placeholder:"Elegir instrucción…",
             caption:"Tarjeta "+(1+Math.floor(at/12))+" · fila "+(at%12+1)};
-          propose = n=>appendReading(deck.source,bits,options[n]);
+          propose = n=>appendReading(deck.source,bits,options[n],format);
         } else {
           if (!field?.replace) {
             explain((field?.name || "Reserva")+" · Campo fijo");
             return;
           }
-          current = parseInt(row.bits.slice(field.column,field.column+field.width),2);
-          propose = n=>editPunchField(deck.source,bits,index,col,n,raw?.draft);
+          current = row.invalidOpcode && field.column===20 ? undefined :
+            parseInt(row.logical.slice(field.column,field.column+field.width),2);
+          propose = n=>editPunchField(deck.source,bits,index,logical,n,raw?.draft,format);
+          if (format===balancedVersion) field = {...field,
+            caption:"Columnas lógicas "+(field.column+1)+"–"+(field.column+field.width)};
         }
         surface.focus({preventScroll:true});
         editing = true;
         highlight(cursor);
-        promptField(field,current,n=>commit(propose(n),index,col),shade,
+        promptField(field,current,n=>commit(propose(n),index,col),format===balancedVersion ? mark : shade,
           propose,!raw && deck.rows[index] ? ()=>change(index) : null,undo ? revert : null,
           ()=>{ editing = false; highlight(surface.matches(":focus") ? cursor : -1); });
         return true;
@@ -388,7 +426,7 @@ export function mountDeck(source) {
       sheets.push({card,tab,surface,locate,clear:()=>highlight(-1)});
     }
     function readings() {
-      const reading = showPreview ? preview(deck.source,raw?.rows,raw?.draft) : null;
+      const reading = showPreview ? preview(deck.source,raw?.rows,raw?.draft,format) : null;
       sheets.forEach(({card},page)=>{
         card.querySelector(".reading")?.remove();
         if (!reading) return;
@@ -424,9 +462,10 @@ export function mountDeck(source) {
             const {value,selectionStart,selectionEnd} = field;
             let result;
             try {
-              result = discard ? project(deck.source,bits) : editReading(deck.source,bits,index,value);
+              result = discard ? project(deck.source,bits,undefined,format) :
+                editReading(deck.source,bits,index,value,format);
             } catch (error) {
-              result = project(deck.source,bits,{index,text:value});
+              result = project(deck.source,bits,{index,text:value},format);
             }
             front = page;
             undo = {before:source.value,raw,after:result.text ?? "",index,column:0};
@@ -473,7 +512,7 @@ export function mountDeck(source) {
             note.id = "draft-error";
             note.role = "status";
             note.textContent = "Borrador sin perforar · ";
-            try { editReading(deck.source,bits,index,field.value); }
+            try { editReading(deck.source,bits,index,field.value,format); }
             catch (error) { note.append(error.message+" "); }
             const discard = document.createElement("button");
             discard.type = "button";

@@ -288,7 +288,10 @@ function documentData() {
       const file = find(cell.file);
       item.id = file.id;
       item.name = file.name;
-      if (file.raw) item.r80 = {base:file.raw.base,rows:file.raw.rows,draft:file.raw.draft};
+      if (file.raw) {
+        item.r80 = {base:file.raw.base,rows:file.raw.rows,draft:file.raw.draft,version:file.raw.version};
+        if (file.raw.version==="R80-F55/3") book.version = 2;
+      }
       item.execution_count = running === cell ? null : cell.count;
       item.outputs = cell.output.textContent ? [{
         output_type: "stream", name: cell.status.textContent.includes("Error") ? "stderr" : "stdout",
@@ -340,7 +343,7 @@ const limit = 4 * 1024 * 1024;
 
 function validate(book) {
   const legacy = book.nbformat===4 && book.metadata?.language_info?.name==="INTERCAL";
-  if ((!legacy && (book.format!=="uranus" || book.version!==1)) ||
+  if ((!legacy && (book.format!=="uranus" || ![1,2].includes(book.version))) ||
       !Array.isArray(book.cells) || book.cells.length>128) throw Error();
   let number = 0;
   return book.cells.map(item=>{
@@ -359,7 +362,10 @@ function validate(book) {
           !Array.isArray(rows) || !rows.length || !rows.every(r=>typeof r==="string" && /^[01]{80}$/.test(r))) throw Error();
       const draft = item.r80.draft;
       if (draft!==undefined && (typeof draft?.text!=="string" || bytes(draft.text)>65536)) throw Error();
-      file.raw = {base,rows,draft};
+      const version = item.r80.version;
+      if (version!==undefined && version!=="R80-F55/2" && version!=="R80-F55/3" ||
+          version==="R80-F55/3" && book.version!==2) throw Error();
+      file.raw = {base,rows,draft,version};
     }
     return {file,input};
   });
