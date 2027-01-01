@@ -1,4 +1,5 @@
 import hashlib
+import json
 from zipfile import ZipFile
 
 from django.test import override_settings
@@ -50,6 +51,11 @@ def test_pinned_members(client, monkeypatch, tmp_path):
             b'const sysroot = await (await fetch(new URL("sysroot.tar", import.meta.url).href)).arrayBuffer();\n'
             b'const invocation = await getCompilerInvocation(fileName, source, flags);',
         )
+        archive.writestr("site/sbom.cdx.json", json.dumps({
+            "metadata": {"component": {"version": intercal.REVISION}},
+            "components": [{"name": name, "version": "abcde123" * 5} for name in (
+                "C-INTERCAL emitter", "C-INTERCAL libick and headers")],
+        }))
         archive.writestr("site/ick.wasm", b"wasm")
         archive.writestr(intercal.SOURCE, b"source")
         archive.writestr("other", b"private")
@@ -60,6 +66,8 @@ def test_pinned_members(client, monkeypatch, tmp_path):
     try:
         for url in ("/intercal", "/uranus", "/intercal/ui/runtime.js", "/uranus/ui/uranus.js"):
             assert client.get(url).status_code == 200
+        assert b"abcde123" * 5 in client.get("/intercal/ui/edition.js").content
+        assert client.get("/intercal/ui/programs.js").status_code == 200
         worker = client.get(BASE + "site/engine.mjs")
         assert b"-DHAVE_STDARG_H=1" in worker.content
         assert b"+wimpmode" not in worker.content

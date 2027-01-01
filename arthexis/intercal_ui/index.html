@@ -15,12 +15,15 @@
 <header><a href="/">ARTHEXIS</a> / LABORATORIO <span>01 — WASM</span></header>
 <div class="headline"><h1>INTERCAL<span>.</span></h1></div>
 <p>Escribe, compila y ejecuta en este navegador. Tu código se queda aquí.</p>
-<nav aria-label="Ejemplos"><b>Ejemplos</b>
-<button>Hola</button><button>Romanos</button><button>Criba</button></nav>
+<nav aria-label="Programas"><b>Programas</b><button id="newProgram">+ Nuevo</button><button id="erase">Borrar datos</button></nav>
+<dialog id="naming" aria-label="Renombrar archivo"><form>
+<label>Nombre <input required maxlength="50" autocomplete="off"></label>
+<p role="alert"></p><button>Renombrar</button> <button type="button">Cerrar</button>
+</form></dialog>
 <section class="desk">
 <div class="panel">
-<div class="bar program"><label for="source">programa.i <span id="format" hidden>· R80 · 12 × 80</span></label>
-<div><button id="printDeck" hidden>Imprimir</button> <button id="save">↓ Descargar .i</button></div></div>
+<div class="bar program"><label for="source"><strong id="filename"></strong> <span id="format" hidden>· R80 · 12 × 80</span></label>
+<button id="rename">Renombrar</button><div><button id="printDeck" hidden>Imprimir</button> <button id="save">↓ Descargar .i</button></div></div>
 <div id="cards" hidden><p id="warning" role="status"></p><div id="deck"></div></div>
 <pre id="rawError" tabindex="0" role="status" hidden></pre>
 <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>

@@ -9,6 +9,11 @@ export function mountDeck(source) {
   print.onclick = () => window.print();
   const positions = new Map();
   let front = 0, stacked = false, undo, notice;
+  source.addEventListener("programchange",()=>{
+    positions.clear();
+    undo = null;
+    front = 0;
+  });
   function restore(index) {
     const page = Math.floor(index/12);
     const card = container.querySelectorAll(".punch")[page];
@@ -38,7 +43,7 @@ export function mountDeck(source) {
     clearTimeout(notice);
     warning.textContent = "";
     print.disabled = true;
-    if (get("cards").hidden) return;
+    if (get("cards").hidden || source.disabled) return;
     let deck;
     try { deck = encode(raw?.base ?? source.value); }
     catch (error) { warning.textContent = error.message + ". Selecciona 1972 para editar."; return; }
